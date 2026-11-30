@@ -570,6 +570,19 @@ export async function answerPurchaseSuggestion(input: {
   }, "Could not save that.");
 }
 
+/** "Log all": approve every suggestion in the group the person is looking at. */
+export async function logAllPurchaseSuggestions(input: {
+  ids: string[];
+}): Promise<{ ok: true; logged: number } | { ok: false; error: string }> {
+  const parsed = z.object({ ids: z.array(z.string().min(1).max(100)).min(1).max(200) }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Nothing to log." };
+  return withFinanceUser<{ ok: true; logged: number } | { ok: false; error: string }>(async (userId) => {
+    const logged = await financeService.approvePurchaseSuggestions(userId, parsed.data.ids, null);
+    revalidateFinance();
+    return { ok: true, logged };
+  }, "Could not save that.");
+}
+
 const catchUpSchema = z.object({
   balances: z
     .array(z.object({ accountId: z.string().min(1), balance: z.string().max(40) }))

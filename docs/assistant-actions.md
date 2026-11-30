@@ -372,7 +372,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `suggest_purchase`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `complete_task`, `create_calendar_block`, `delete_calendar_event`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -487,6 +487,25 @@ Balances, budgets and pace are untouched until a person approves; approving
 creates the entry exactly like a typed purchase (shop rules apply, credited to
 whoever approved). `category` and `date` are optional; future dates are refused.
 Unanswered suggestions drop off after 30 days. `finance_write` stays unsupported.
+
+### Statement drop: suggest many purchases (low risk; logs nothing)
+
+```json
+{ "action": "suggest_purchases", "input": { "source": "Chase statement, November", "purchases": [
+  { "amount": 42.10, "description": "Costco", "date": "2026-11-12", "category": "Groceries" },
+  { "amount": 6.75, "description": "Blue Bottle", "date": "2026-11-13" }
+] } }
+```
+
+For a card or bank statement the owner hands to an agent. Up to 60 rows per
+call; every row needs a `date`. Rows are compared with money already in the
+app first: a logged purchase with the same amount within 3 days absorbs one
+row ("already logged"), and an open suggestion with the same amount and day
+absorbs one ("already waiting"), so sending the same statement twice adds
+nothing. The preview says how many rows are new. Only the new rows become
+suggestions. With four or more waiting, Money → Needs you folds them into one
+row with **Log all** and **Review** (one by one). Send purchases only, not
+payments, refunds or transfers.
 
 ### Undo from the hub
 

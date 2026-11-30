@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { formatUSDFromCents } from "@/lib/money";
-import { answerPurchaseSuggestion, markCardBillPaid } from "../actions";
+import { answerPurchaseSuggestion, logAllPurchaseSuggestions, markCardBillPaid } from "../actions";
 import type { NeedsYouItem } from "../_lib/needs-you";
 
 export type { NeedsYouItem };
@@ -131,6 +131,8 @@ function Row({ item }: { item: NeedsYouItem }) {
       );
     case "suggestion":
       return <SuggestionRow item={item} />;
+    case "suggestions":
+      return <SuggestionGroupRow item={item} />;
     case "card":
       return <CardRow item={item} />;
     case "short":
@@ -270,6 +272,66 @@ function SuggestionRow({ item }: { item: Extract<NeedsYouItem, { kind: "suggesti
           </button>
         </span>
       )}
+    </div>
+  );
+}
+
+/** A statement's worth of suggestions: log them all, or open and go one by one. */
+function SuggestionGroupRow({ item }: { item: Extract<NeedsYouItem, { kind: "suggestions" }> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const count = item.items.length;
+  const logAll = () => {
+    setBusy(true);
+    setError(null);
+    logAllPurchaseSuggestions({ ids: item.items.map((s) => s.id) })
+      .then((r) => {
+        if (!r.ok) setError(r.error);
+        else setDone(`Logged ${r.logged} ${r.logged === 1 ? "purchase" : "purchases"}.`);
+      })
+      .catch(() => setError("Could not save that."))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div>
+      <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
+        <Icon glyph="✨" tone="accent" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+            {count} purchases to check <span className="tabular">{exact(item.totalCents)}</span>
+          </span>
+          <span className="block truncate text-[0.75rem]" style={{ color: error ? "var(--attention)" : "var(--text-faint)" }}>
+            {error ?? done ?? "Suggested by Claude · nothing is logged until you say so"}
+          </span>
+        </span>
+        {done ? null : (
+          <span className="flex shrink-0 gap-1.5">
+            <button type="button" disabled={busy} className="btn-ink" onClick={logAll}>
+              {busy ? "Logging…" : "Log all"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              className="btn-ghost"
+              aria-expanded={open}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {open ? "Hide" : "Review"}
+            </button>
+          </span>
+        )}
+      </div>
+      {open && !done ? (
+        <ul className="border-t" style={{ borderColor: "var(--border-faint)" }}>
+          {item.items.map((s) => (
+            <li key={s.id} className="border-t first:border-t-0" style={{ borderColor: "var(--border-faint)" }}>
+              <SuggestionRow item={s} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

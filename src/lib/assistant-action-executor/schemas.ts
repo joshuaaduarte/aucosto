@@ -157,6 +157,23 @@ export const SuggestPurchaseInput = z.object({
   date: z.string().regex(YMD, "date must be YYYY-MM-DD").optional(),
 });
 
+export const SuggestPurchasesInput = z.object({
+  /** Where the rows came from, e.g. "Chase statement, November". Shown in the summary. */
+  source: z.string().max(80).optional(),
+  purchases: z
+    .array(
+      z.object({
+        amount: z.union([z.number(), z.string().min(1).max(20)]),
+        description: z.string().min(1).max(120),
+        category: z.string().max(40).optional(),
+        date: z.string().regex(YMD, "date must be YYYY-MM-DD"),
+      }),
+      { error: "purchases is required (a list of { amount, description, date })" },
+    )
+    .min(1, "purchases cannot be empty")
+    .max(60, "at most 60 purchases per call"),
+});
+
 export const LogWakeTimeInput = z.object({
   wakeTime: z
     .string({ error: "wakeTime is required (HH:MM, 24-hour)" })
@@ -370,6 +387,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   log_wake_time: LogWakeTimeInput,
   log_sleep: LogSleepInput,
   suggest_purchase: SuggestPurchaseInput,
+  suggest_purchases: SuggestPurchasesInput,
   create_habit: CreateHabitInput,
   add_reflection: AddReflectionInput,
   update_project: UpdateProjectInput,

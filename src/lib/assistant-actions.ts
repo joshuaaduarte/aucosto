@@ -174,6 +174,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Suggest a purchase (amount in dollars, description, optional category and date). Nothing is logged: it waits in Money → Needs you until the owner approves or dismisses it",
   },
+  suggest_purchases: {
+    action: "suggest_purchases",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Statement drop: suggest up to 60 purchases at once ({ source?, purchases: [{ amount, description, date, category? }] }). Rows already logged or already waiting are skipped. Nothing is logged until the owner approves in Money → Needs you",
+  },
   finance_write: {
     action: "finance_write",
     risk: "high",
