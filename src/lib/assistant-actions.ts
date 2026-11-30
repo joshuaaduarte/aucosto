@@ -166,6 +166,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description: "Log a finished night of sleep: bedDate + bedTime, wakeDate + wakeTime (local)",
   },
+  suggest_purchase: {
+    action: "suggest_purchase",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Suggest a purchase (amount in dollars, description, optional category and date). Nothing is logged: it waits in Money → Needs you until the owner approves or dismisses it",
+  },
   finance_write: {
     action: "finance_write",
     risk: "high",

@@ -143,6 +143,20 @@ export const AddHomeListItemsInput = z.object({
     .max(2000),
 });
 
+export const SuggestPurchaseInput = z.object({
+  /** Dollars, e.g. 42.1 or "42.10". */
+  amount: z.union([z.number(), z.string().min(1).max(20)], {
+    error: "amount is required (dollars, e.g. 42.10)",
+  }),
+  description: z
+    .string({ error: "description is required (the shop or what it was)" })
+    .min(1, "description cannot be empty")
+    .max(120),
+  category: z.string().max(40).optional(),
+  /** Local day of the purchase. Defaults to today. */
+  date: z.string().regex(YMD, "date must be YYYY-MM-DD").optional(),
+});
+
 export const LogWakeTimeInput = z.object({
   wakeTime: z
     .string({ error: "wakeTime is required (HH:MM, 24-hour)" })
@@ -355,6 +369,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   add_home_list_items: AddHomeListItemsInput,
   log_wake_time: LogWakeTimeInput,
   log_sleep: LogSleepInput,
+  suggest_purchase: SuggestPurchaseInput,
   create_habit: CreateHabitInput,
   add_reflection: AddReflectionInput,
   update_project: UpdateProjectInput,

@@ -3,6 +3,7 @@
 // tests/finance-needs-you.test.ts.
 
 export type NeedsYouItem =
+  | { kind: "suggestion"; id: string; description: string; amountCents: number; category: string | null; dateKey: string }
   | { kind: "sort"; count: number }
   | { kind: "card"; id: string; name: string; amountCents: number; daysUntil: number; fromAccountId: string | null }
   | { kind: "short"; cents: number }
@@ -27,6 +28,8 @@ export type NeedsYouInput = {
   bills: Array<{ id: string; name: string; amountCents: number | null; daysUntil: number; autopay: boolean }>;
   balancesToUpdate: number;
   checkInDone: boolean;
+  /** Purchases an agent suggested that nobody has answered yet. */
+  suggestions?: Array<{ id: string; description: string; amountCents: number; category: string | null; dateKey: string }>;
   now: Date;
 };
 
@@ -61,6 +64,10 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
     };
     (c.daysUntil! <= 3 ? urgent : rest).push(item);
   }
+
+  // Suggested purchases are one tap each and block nothing, so they sit
+  // after the money warnings and before sorting.
+  for (const s of input.suggestions ?? []) urgent.push({ kind: "suggestion", ...s });
 
   if (input.toSortCount > 0) urgent.push({ kind: "sort", count: input.toSortCount });
 

@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { formatUSDFromCents } from "@/lib/money";
-import { markCardBillPaid } from "../actions";
+import { answerPurchaseSuggestion, markCardBillPaid } from "../actions";
 import type { NeedsYouItem } from "../_lib/needs-you";
 
 export type { NeedsYouItem };
@@ -129,6 +129,8 @@ function Row({ item }: { item: NeedsYouItem }) {
           hint={item.count > 3 ? "One at a time, about a minute" : "Give them a category"}
         />
       );
+    case "suggestion":
+      return <SuggestionRow item={item} />;
     case "card":
       return <CardRow item={item} />;
     case "short":
@@ -220,6 +222,54 @@ function CardRow({ item }: { item: Extract<NeedsYouItem, { kind: "card" }> }) {
       >
         {pending ? "Saving…" : "Paid"}
       </button>
+    </div>
+  );
+}
+
+/** A purchase Claude heard about: nothing is logged until "Log it". */
+function SuggestionRow({ item }: { item: Extract<NeedsYouItem, { kind: "suggestion" }> }) {
+  const [busy, setBusy] = useState(false);
+  const [answered, setAnswered] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const answer = (approve: boolean) => {
+    setBusy(true);
+    setError(null);
+    answerPurchaseSuggestion({ id: item.id, approve })
+      .then((r) => {
+        if (r && !r.ok) setError(r.error);
+        else setAnswered(approve ? "Logged." : "Dismissed.");
+      })
+      .catch(() => setError("Could not save that."))
+      .finally(() => setBusy(false));
+  };
+  const day = new Date(`${item.dateKey}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return (
+    <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
+      <Icon glyph="✨" tone="accent" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+          {item.description} <span className="tabular">{exact(item.amountCents)}</span>
+        </span>
+        <span className="block truncate text-[0.75rem]" style={{ color: error ? "var(--attention)" : "var(--text-faint)" }}>
+          {error ?? answered ?? `Suggested by Claude · ${day}${item.category ? ` · ${item.category}` : ""}`}
+        </span>
+      </span>
+      {answered ? null : (
+        <span className="flex shrink-0 gap-1.5">
+          <button type="button" disabled={busy} className="btn-ink" onClick={() => answer(true)}>
+            Log it
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className="btn-ghost"
+            onClick={() => answer(false)}
+            aria-label={`Dismiss ${item.description}`}
+          >
+            Dismiss
+          </button>
+        </span>
+      )}
     </div>
   );
 }
