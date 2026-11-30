@@ -4,6 +4,8 @@
 import "server-only";
 import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeUpdateCalendarEvent, previewCreateCalendarBlock, previewDeleteCalendarEvent, previewUpdateCalendarEvent } from "./calendar";
 import { executeCreateHabit, executeLogHabit, previewCreateHabit, previewLogHabit } from "./habits";
+import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
+import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
 import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
 import { executeAddReflection, previewAddReflection } from "./reflect";
 import { executeAddGiftIdea, executeAddPersonFollowup, executeAddRolodexInteraction, executeCreateRolodexPerson, executeUpdateRolodexPerson, previewAddGiftIdea, previewAddPersonFollowup, previewAddRolodexInteraction, previewCreateRolodexPerson, previewUpdateRolodexPerson } from "./rolodex";
@@ -53,6 +55,10 @@ const PREVIEWS: Record<
   add_rolodex_interaction: previewAddRolodexInteraction,
   add_person_followup: previewAddPersonFollowup,
   add_gift_idea: previewAddGiftIdea,
+  // home + rhythms
+  add_home_list_items: previewAddHomeListItems,
+  log_wake_time: previewLogWakeTime,
+  log_sleep: previewLogSleep,
 };
 
 const EXECUTES: Record<
@@ -90,6 +96,10 @@ const EXECUTES: Record<
   add_rolodex_interaction: executeAddRolodexInteraction,
   add_person_followup: executeAddPersonFollowup,
   add_gift_idea: executeAddGiftIdea,
+  // home + rhythms
+  add_home_list_items: executeAddHomeListItems,
+  log_wake_time: executeLogWakeTime,
+  log_sleep: executeLogSleep,
 };
 
 // ── Public API ────────────────────────────────────────────────────────────

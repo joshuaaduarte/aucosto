@@ -4,7 +4,7 @@
 import "server-only";
 import { listHabits, logHabitProgress, createHabit } from "@/lib/services/habits";
 import { CreateHabitInput, LogHabitInput } from "./schemas";
-import { err2, requiredNameError, resolveHabitByName, zodErr } from "./shared";
+import { err, err2, parseLocalDateTimeStrict, requiredNameError, resolveHabitByName, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
 export async function previewLogHabit(
@@ -15,7 +15,18 @@ export async function previewLogHabit(
   if (!parsed.success) {
     return zodErr(parsed.error);
   }
-  const { habitName, value, note } = parsed.data;
+  const { habitName, value, note, date } = parsed.data;
+
+  let loggedAtIso: string | null = null;
+  if (date) {
+    // Noon keeps the entry on the intended local day whatever the DST offset.
+    const at = parseLocalDateTimeStrict(date, "12:00");
+    if (!at.ok) return err(at.error);
+    const todayNoon = new Date();
+    todayNoon.setHours(12, 0, 0, 0);
+    if (at.date.getTime() > todayNoon.getTime()) return err(`"${date}" is in the future`);
+    if (at.date.getTime() < todayNoon.getTime()) loggedAtIso = at.date.toISOString();
+  }
 
   const resolved = await resolveHabitByName(userId, habitName);
   if (resolved.match.kind !== "exact") {
@@ -31,12 +42,13 @@ export async function previewLogHabit(
   const habit = resolved.match.match!;
   return {
     ok: true,
-    previewText: `Log habit "${habit.title}"${value !== undefined ? ` (${value}x)` : ""}`,
+    previewText: `Log habit "${habit.title}"${value !== undefined ? ` (${value}x)` : ""}${loggedAtIso ? ` for ${date}` : ""}`,
     normalizedInput: {
       habitId: habit.id,
       habitTitle: habit.title,
       value: value ?? 1,
       note: note ?? null,
+      loggedAtIso,
     },
     warnings: [],
   };
@@ -89,6 +101,7 @@ export async function executeLogHabit(
     quantity: typeof n.value === "number" ? n.value : 1,
     notes: n.note ? String(n.note) : null,
     mode: "full",
+    ...(typeof n.loggedAtIso === "string" ? { loggedAt: new Date(n.loggedAtIso) } : {}),
   });
   if (!result) return err2(`Habit "${n.habitId}" not found`);
   return {

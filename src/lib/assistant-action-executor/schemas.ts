@@ -124,6 +124,36 @@ export const LogHabitInput = z.object({
     .min(1, "habitName cannot be empty"),
   value: z.number().positive("value must be a positive number").optional(),
   note: z.string().optional(),
+  /** A past day to log for ("I ran yesterday"). Defaults to today. */
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD (e.g. 2026-10-16)")
+    .optional(),
+});
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+export const AddHomeListItemsInput = z.object({
+  /** Name of the Home list. Optional when there is only one list. */
+  listName: z.string().min(1).max(40).optional(),
+  items: z
+    .string({ error: "items is required (comma separated, e.g. \"milk, eggs\")" })
+    .min(1, "items cannot be empty")
+    .max(2000),
+});
+
+export const LogWakeTimeInput = z.object({
+  wakeTime: z
+    .string({ error: "wakeTime is required (HH:MM, 24-hour)" })
+    .regex(HHMM, "wakeTime must be HH:MM from 00:00 to 23:59"),
+});
+
+export const LogSleepInput = z.object({
+  bedDate: z.string({ error: "bedDate is required (YYYY-MM-DD)" }).regex(YMD, "bedDate must be YYYY-MM-DD"),
+  bedTime: z.string({ error: "bedTime is required (HH:MM)" }).regex(HHMM, "bedTime must be HH:MM from 00:00 to 23:59"),
+  wakeDate: z.string({ error: "wakeDate is required (YYYY-MM-DD)" }).regex(YMD, "wakeDate must be YYYY-MM-DD"),
+  wakeTime: z.string({ error: "wakeTime is required (HH:MM)" }).regex(HHMM, "wakeTime must be HH:MM from 00:00 to 23:59"),
 });
 
 export const CreateHabitInput = z.object({
@@ -322,6 +352,9 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   log_time_entries: LogTimeEntriesInput,
   delete_time_entry: DeleteTimeEntryInput,
   log_habit: LogHabitInput,
+  add_home_list_items: AddHomeListItemsInput,
+  log_wake_time: LogWakeTimeInput,
+  log_sleep: LogSleepInput,
   create_habit: CreateHabitInput,
   add_reflection: AddReflectionInput,
   update_project: UpdateProjectInput,

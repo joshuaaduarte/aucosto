@@ -10,6 +10,7 @@ export {
   deleteHabit,
   logHabitProgress,
   markHabitDoneFromTimer,
+  removeLatestHabitEntryCreatedBetween,
   removeTodayHabitEntries,
   startTimerForHabit,
   updateHabit,
