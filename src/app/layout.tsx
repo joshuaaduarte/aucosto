@@ -1,19 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Inter_Tight, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
 
-const interTight = Inter_Tight({
+// Fonts are self-hosted (latin, variable weight; files from Fontsource, SIL
+// OFL). `next/font/google` downloads them at build time, and that download
+// failing intermittently broke production and preview builds several times.
+const interTight = localFont({
+  src: "./fonts/inter-tight-latin-wght-normal.woff2",
   variable: "--font-inter-tight",
-  subsets: ["latin"],
   display: "swap",
-  weight: ["400", "500", "600", "700"],
+  weight: "100 900",
 });
 
-const jetbrains = JetBrains_Mono({
+const jetbrains = localFont({
+  src: "./fonts/jetbrains-mono-latin-wght-normal.woff2",
   variable: "--font-jetbrains",
-  subsets: ["latin"],
   display: "swap",
+  weight: "100 800",
 });
 
 export const metadata: Metadata = {
