@@ -372,7 +372,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `suggest_purchase`
 - `medium`: `complete_task`, `create_calendar_block`, `delete_calendar_event`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -474,6 +474,19 @@ POST /api/assistant/actions/execute
   optional when there is exactly one list; a wrong name returns the valid names.
 - `log_habit.date` logs for a past local day (never the future). Omit for today.
 - All times are app-local, 24-hour.
+
+### Suggest a purchase (low risk; logs nothing)
+
+```json
+{ "action": "suggest_purchase", "input": { "amount": 42.10, "description": "Costco", "category": "Groceries", "date": "2026-11-30" } }
+```
+
+Agents still cannot write money. This records a **suggestion** (one event, no
+transaction) that shows in Money → "Needs you" with **Log it** / **Dismiss**.
+Balances, budgets and pace are untouched until a person approves; approving
+creates the entry exactly like a typed purchase (shop rules apply, credited to
+whoever approved). `category` and `date` are optional; future dates are refused.
+Unanswered suggestions drop off after 30 days. `finance_write` stays unsupported.
 
 ### Undo from the hub
 

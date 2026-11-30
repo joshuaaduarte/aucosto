@@ -4,6 +4,7 @@
 import "server-only";
 import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeUpdateCalendarEvent, previewCreateCalendarBlock, previewDeleteCalendarEvent, previewUpdateCalendarEvent } from "./calendar";
 import { executeCreateHabit, executeLogHabit, previewCreateHabit, previewLogHabit } from "./habits";
+import { executeSuggestPurchase, previewSuggestPurchase } from "./finance";
 import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
 import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
@@ -59,6 +60,7 @@ const PREVIEWS: Record<
   add_home_list_items: previewAddHomeListItems,
   log_wake_time: previewLogWakeTime,
   log_sleep: previewLogSleep,
+  suggest_purchase: previewSuggestPurchase,
 };
 
 const EXECUTES: Record<
@@ -100,6 +102,7 @@ const EXECUTES: Record<
   add_home_list_items: executeAddHomeListItems,
   log_wake_time: executeLogWakeTime,
   log_sleep: executeLogSleep,
+  suggest_purchase: executeSuggestPurchase,
 };
 
 // ── Public API ────────────────────────────────────────────────────────────

@@ -22,6 +22,9 @@ const EVENT_LABELS: Record<string, string> = {
   "plan.confirmed": "confirmed the day's plan",
 
   // finance — manual edits
+  "finance.purchase_suggested": "suggested a purchase",
+  "finance.purchase_suggestion_approved": "approved a suggested purchase",
+  "finance.purchase_suggestion_dismissed": "dismissed a suggested purchase",
   "finance.account_created": "added a finance account",
   "finance.account_updated": "updated a finance account",
   "finance.goal_created": "added a goal bucket",

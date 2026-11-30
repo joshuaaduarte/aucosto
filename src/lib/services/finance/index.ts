@@ -30,6 +30,12 @@ export { syncFinanceConnection } from "./teller-sync";
 export { deleteShopRule, listShopRules, saveShopRule, type SaveShopRuleInput } from "./rules";
 export { handleTellerWebhookEvent } from "./webhooks";
 export {
+  approvePurchaseSuggestion,
+  dismissPurchaseSuggestion,
+  listOpenPurchaseSuggestions,
+  suggestPurchase,
+} from "./suggestions";
+export {
   archiveBill,
   deleteBudget,
   getMoneyDateDone,

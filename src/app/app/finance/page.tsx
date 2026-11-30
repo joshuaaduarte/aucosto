@@ -18,7 +18,9 @@ import {
   listStatementChecks,
   listTransactions,
   hasShortcutKey,
+  listOpenPurchaseSuggestions,
 } from "@/lib/services/finance";
+import type { PurchaseSuggestion } from "@/lib/finance-suggestions";
 import { householdMemberNames } from "@/lib/household";
 import { findRecurringCandidates } from "@/lib/finance-summary";
 import {
@@ -98,6 +100,7 @@ export default async function FinancePage({
   const userId = context.financeUserId;
 
   const now = new Date();
+  const suggestions = tab === "overview" ? await listOpenPurchaseSuggestions(userId, now) : [];
   const weekKey = moneyDateWeekKey(now);
   const [
     accounts,
@@ -256,7 +259,13 @@ export default async function FinancePage({
       </nav>
 
       {tab === "overview" ? (
-        <OverviewTab tracking={tracking} planning={planning} salary={salary} now={now} />
+        <OverviewTab
+          tracking={tracking}
+          planning={planning}
+          salary={salary}
+          suggestions={suggestions}
+          now={now}
+        />
       ) : null}
 
       {tab === "spending" ? (
@@ -528,11 +537,13 @@ function OverviewTab({
   tracking,
   planning,
   salary,
+  suggestions,
   now,
 }: {
   tracking: TrackingView;
   planning: HouseholdPlanningData;
   salary: SalaryView;
+  suggestions: PurchaseSuggestion[];
   now: Date;
 }) {
   const nw = tracking.netWorthPoints;
@@ -548,6 +559,7 @@ function OverviewTab({
     bills: planning.bills,
     balancesToUpdate: tracking.checkInDue.length,
     checkInDone: Boolean(planning.moneyDateDone),
+    suggestions,
     now,
   });
   return (

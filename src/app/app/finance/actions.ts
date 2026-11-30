@@ -551,6 +551,25 @@ export async function markCardBillPaid(input: {
   }, "Could not mark it paid.");
 }
 
+/** Approve (log) or dismiss a purchase an agent suggested. */
+export async function answerPurchaseSuggestion(input: {
+  id: string;
+  approve: boolean;
+}): Promise<PlanningState> {
+  const parsed = z.object({ id: z.string().min(1).max(100), approve: z.boolean() }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Unknown suggestion." };
+  return withFinanceUser<PlanningState>(async (userId) => {
+    if (parsed.data.approve) {
+      // addEntry credits whoever is acting (withFinanceUser runs as the viewer).
+      await financeService.approvePurchaseSuggestion(userId, parsed.data.id, null);
+    } else {
+      await financeService.dismissPurchaseSuggestion(userId, parsed.data.id);
+    }
+    revalidateFinance();
+    return { ok: true };
+  }, "Could not save that.");
+}
+
 const catchUpSchema = z.object({
   balances: z
     .array(z.object({ accountId: z.string().min(1), balance: z.string().max(40) }))
