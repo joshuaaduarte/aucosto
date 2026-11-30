@@ -2,8 +2,21 @@
 // only things you can act on, most urgent first. Pure; tested in
 // tests/finance-needs-you.test.ts.
 
+import { SUGGESTION_GROUP_MIN } from "@/lib/finance-suggestions";
+
+export type SuggestionItem = {
+  kind: "suggestion";
+  id: string;
+  description: string;
+  amountCents: number;
+  category: string | null;
+  dateKey: string;
+};
+
 export type NeedsYouItem =
-  | { kind: "suggestion"; id: string; description: string; amountCents: number; category: string | null; dateKey: string }
+  | SuggestionItem
+  /** A statement's worth of suggestions, folded into one row with "Log all". */
+  | { kind: "suggestions"; items: SuggestionItem[]; totalCents: number }
   | { kind: "sort"; count: number }
   | { kind: "card"; id: string; name: string; amountCents: number; daysUntil: number; fromAccountId: string | null }
   | { kind: "short"; cents: number }
@@ -67,7 +80,17 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
 
   // Suggested purchases are one tap each and block nothing, so they sit
   // after the money warnings and before sorting.
-  for (const s of input.suggestions ?? []) urgent.push({ kind: "suggestion", ...s });
+  // A statement's worth folds into one row so it can't bury everything else.
+  const suggested: SuggestionItem[] = (input.suggestions ?? []).map((s) => ({ kind: "suggestion", ...s }));
+  if (suggested.length >= SUGGESTION_GROUP_MIN) {
+    urgent.push({
+      kind: "suggestions",
+      items: suggested,
+      totalCents: suggested.reduce((sum, s) => sum + s.amountCents, 0),
+    });
+  } else {
+    urgent.push(...suggested);
+  }
 
   if (input.toSortCount > 0) urgent.push({ kind: "sort", count: input.toSortCount });
 

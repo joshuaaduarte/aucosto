@@ -31,9 +31,12 @@ export { deleteShopRule, listShopRules, saveShopRule, type SaveShopRuleInput } f
 export { handleTellerWebhookEvent } from "./webhooks";
 export {
   approvePurchaseSuggestion,
+  approvePurchaseSuggestions,
   dismissPurchaseSuggestion,
   listOpenPurchaseSuggestions,
+  planPurchaseSuggestions,
   suggestPurchase,
+  suggestPurchases,
 } from "./suggestions";
 export {
   archiveBill,

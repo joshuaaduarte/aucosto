@@ -72,3 +72,82 @@ export function suggestionAmountCents(amount: number | string): number | null {
 export function localDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
+
+// ── Statement drop: many suggestions at once ────────────────────────────────
+
+/** Most rows one statement drop may carry. */
+export const MAX_STATEMENT_ROWS = 60;
+/** A logged entry this many days either side of a row counts as the same purchase. */
+export const STATEMENT_MATCH_DAYS = 3;
+/** From this many open suggestions, Needs you folds them into one group. */
+export const SUGGESTION_GROUP_MIN = 4;
+
+export type StatementRow = {
+  amountCents: number;
+  description: string;
+  category: string | null;
+  dateKey: string;
+};
+
+export type StatementPlan = {
+  /** Rows worth suggesting. */
+  fresh: StatementRow[];
+  /** Rows that match money already logged. */
+  alreadyLogged: StatementRow[];
+  /** Rows already waiting as a suggestion. */
+  alreadySuggested: StatementRow[];
+};
+
+function dayNumber(dateKey: string): number {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return Math.round(Date.UTC(y!, m! - 1, d!) / 86_400_000);
+}
+
+/**
+ * Sort a statement's rows into "new", "already logged" and "already
+ * suggested". Each logged entry or open suggestion can absorb one row only,
+ * so two coffees on the same day stay two purchases.
+ */
+export function planStatementSuggestions(
+  rows: StatementRow[],
+  logged: Array<{ amountCents: number; dateKey: string }>,
+  open: Array<{ amountCents: number; dateKey: string }>,
+): StatementPlan {
+  const loggedLeft = logged.map((entry) => ({ ...entry, day: dayNumber(entry.dateKey), used: false }));
+  const openLeft = open.map((entry) => ({ ...entry, used: false }));
+  const plan: StatementPlan = { fresh: [], alreadyLogged: [], alreadySuggested: [] };
+  for (const row of rows) {
+    const day = dayNumber(row.dateKey);
+    // Nearest date wins, so a weekly charge pairs with the right week.
+    let best: (typeof loggedLeft)[number] | null = null;
+    for (const entry of loggedLeft) {
+      if (entry.used || entry.amountCents !== row.amountCents) continue;
+      const gap = Math.abs(entry.day - day);
+      if (gap > STATEMENT_MATCH_DAYS) continue;
+      if (!best || gap < Math.abs(best.day - day)) best = entry;
+    }
+    if (best) {
+      best.used = true;
+      plan.alreadyLogged.push(row);
+      continue;
+    }
+    const waiting = openLeft.find(
+      (entry) => !entry.used && entry.amountCents === row.amountCents && entry.dateKey === row.dateKey,
+    );
+    if (waiting) {
+      waiting.used = true;
+      plan.alreadySuggested.push(row);
+      continue;
+    }
+    plan.fresh.push(row);
+  }
+  return plan;
+}
+
+/** "12 new, 5 already logged, 1 already waiting". */
+export function statementPlanText(plan: StatementPlan): string {
+  const parts = [`${plan.fresh.length} new`];
+  if (plan.alreadyLogged.length) parts.push(`${plan.alreadyLogged.length} already logged`);
+  if (plan.alreadySuggested.length) parts.push(`${plan.alreadySuggested.length} already waiting`);
+  return parts.join(", ");
+}
