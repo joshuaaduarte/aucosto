@@ -37,6 +37,32 @@ curl -X POST https://<host>/api/location/ingest \
   -d '{"place":"Gym","kind":"arrive"}'
 ```
 
+## Visits become draft time blocks
+
+An `arrive` followed by a `leave` at the same place (or an arrival somewhere
+else, when the exit was missed) is a **visit**. Visits of 15 minutes to 14
+hours that ended since yesterday morning show up in the hub's and the Time
+page's "Did these happen?" card, marked "from your location". **Log it**
+creates a time entry with the place as its label and a guessed category (Gym →
+exercise, Office → work, Car → commute, Costco → errands); **Skip** is
+remembered. A visit is left out when it was at Home, when tracked time already
+covers half of it, or when a calendar event overlaps it (the event is offered
+instead). Rules: `src/lib/location-visits.ts`.
+
+## Other phone triggers (same endpoint, no code)
+
+"Place" is just a name, so any iOS automation with an on and an off can draft
+time the same way. Send `arrive` when it starts and `leave` when it ends:
+
+| Automation trigger | `place` to send |
+| --- | --- |
+| CarPlay connects / disconnects | `Car` |
+| Work Focus turns on / off | `Deep work` |
+| A reading app is opened / closed | `Reading` |
+| A workout starts / ends on Apple Watch | `Workout` |
+
+Each becomes a one-tap draft block, e.g. "Car, 8:10–8:38 AM".
+
 ## Ideas wired for later
 
 - Suggest starting an Exercise timer when a `location.arrived` event for the

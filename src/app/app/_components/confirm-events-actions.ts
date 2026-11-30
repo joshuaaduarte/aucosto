@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withViewer } from "@/lib/server-action";
 import { confirmCalendarEvent, skipCalendarEvent } from "@/lib/event-confirmations";
+import { isVisitId } from "@/lib/location-visits";
+import { confirmVisit, skipVisit } from "@/lib/visit-confirmations";
 
 const Ids = z.array(z.string().min(1).max(200)).min(1).max(30);
 
@@ -24,7 +26,8 @@ export async function confirmEventsAction(
     let failed = 0;
     for (const id of parsed.data) {
       try {
-        await confirmCalendarEvent(userId, id);
+        if (isVisitId(id)) await confirmVisit(userId, id);
+        else await confirmCalendarEvent(userId, id);
         logged += 1;
       } catch (error) {
         failed += 1;
@@ -40,7 +43,8 @@ export async function skipEventAction(id: string): Promise<{ ok: true } | { ok: 
   const parsed = z.string().min(1).max(200).safeParse(id);
   if (!parsed.success) return { ok: false, error: "Unknown event." };
   return withViewer(async (userId) => {
-    await skipCalendarEvent(userId, parsed.data);
+    if (isVisitId(parsed.data)) await skipVisit(userId, parsed.data);
+    else await skipCalendarEvent(userId, parsed.data);
     revalidate();
     return { ok: true as const };
   }, "Could not skip that event.");

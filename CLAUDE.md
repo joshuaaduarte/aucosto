@@ -40,7 +40,7 @@ One row per tool. Every tool follows the same shape: schema → service → page
 | events (activity log) | `events.prisma` (Event) | `events.ts` (`recordEvent`) | — | `activity.tsx` | `event-types.ts` (label map) |
 | push (notifications) | `push.prisma` (PushSubscription) | `push.ts` (subscriptions + `web-push` sends) | `settings/notifications-panel.tsx` + `/api/push` + `/api/cron/nudges` (vercel.json crons, CRON_SECRET) + `public/sw.js` (push-only SW, **no caching**) | — | — |
 | whoop (integration) | `whoop.prisma` (WhoopConnection, tokens encrypted via `secrets.ts`) | `whoop.ts` (connect/status/`getWhoopMorningPrefill`) | `settings/whoop-panel.tsx` + `/api/whoop/{connect,callback,disconnect}` | — (feeds the hub morning card) | `whoop.ts` (OAuth + v2 API client), `whoop-morning.ts` (pure sleep→prefill mapping, tested) |
-| location (signals) | `location.prisma` (LocationEvent) | `location.ts` (record + `getCurrentPlace`) | `/api/location/ingest` (bearer `LOCATION_WEBHOOK_SECRET`, iOS Shortcuts — `docs/location-signals.md`) + hub header 📍 line | — | `location.ts` (pure current-place derivation, tested) |
+| location (signals) | `location.prisma` (LocationEvent) | `location.ts` (record + `getCurrentPlace` + signals in a window) | `/api/location/ingest` (bearer `LOCATION_WEBHOOK_SECRET`, iOS Shortcuts — `docs/location-signals.md`) + hub header 📍 line | — | `location.ts` (pure current-place derivation, tested), `location-visits.ts` (arrive/leave → visits offered as one-tap time entries in the "Did these happen?" card via `visit-confirmations.ts`, tested) |
 
 Cross-cutting pure helpers: `wall-clock.ts` (browser-side date/time → ISO conversion for forms — **mandatory** for any date+start+end form, see lessons #10).
 
