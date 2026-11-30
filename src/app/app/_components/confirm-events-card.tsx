@@ -1,10 +1,11 @@
 "use client";
 
-// "Did this happen?" — ended calendar events waiting to become time entries.
+// "Did this happen?" — ended calendar events and place visits waiting to
+// become time entries.
 // One tap logs an event with its own times (linked to the event), "Skip"
 // remembers it didn't happen. Shown on the hub and the Time page.
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { confirmEventsAction, skipEventAction } from "./confirm-events-actions";
 
@@ -15,6 +16,8 @@ export type ConfirmRow = {
   when: string;
   minutes: number;
   linked: boolean;
+  /** Drafted from arrive/leave signals at a place, not from the calendar. */
+  fromPlace?: boolean;
 };
 
 function formatMinutes(minutes: number) {
@@ -28,7 +31,8 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
   const router = useRouter();
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [note, setNote] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  // No transition around the refresh: on the hub it never settles, which
+  // left every other button disabled after the first tap.
 
   const visible = rows.filter((row) => !hidden.has(row.id));
   if (visible.length === 0 && !note) return null;
@@ -39,27 +43,27 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
   const log = (ids: string[]) => {
     hide(ids);
     setNote(null);
-    startTransition(async () => {
-      const result = await confirmEventsAction(ids);
-      if (!result.ok) {
-        setNote(result.error);
-      } else {
-        setNote(
-          result.failed > 0
-            ? `Logged ${result.logged}; ${result.failed} couldn't be logged.`
-            : `Logged ${result.logged} as time.`,
-        );
-      }
-      router.refresh();
-    });
+    confirmEventsAction(ids)
+      .then((result) => {
+        if (!result.ok) {
+          setNote(result.error);
+        } else {
+          setNote(
+            result.failed > 0
+              ? `Logged ${result.logged}; ${result.failed} couldn't be logged.`
+              : `Logged ${result.logged} as time.`,
+          );
+        }
+        router.refresh();
+      })
+      .catch(() => setNote("Could not log that."));
   };
 
   const skip = (id: string) => {
     hide([id]);
-    startTransition(async () => {
-      await skipEventAction(id);
-      router.refresh();
-    });
+    skipEventAction(id)
+      .then(() => router.refresh())
+      .catch(() => setNote("Could not skip that."));
   };
 
   return (
@@ -81,7 +85,6 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
           <button
             type="button"
             className="btn-ghost text-[0.8125rem]"
-            disabled={pending}
             onClick={() => log(visible.map((row) => row.id))}
           >
             Log all {visible.length}
@@ -100,22 +103,21 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
                 <p className="text-[0.75rem] tabular" style={{ color: "var(--text-faint)" }}>
                   {row.when} · {formatMinutes(row.minutes)}
                   {row.linked ? " · linked calendar" : ""}
+                  {row.fromPlace ? " · from your location" : ""}
                 </p>
               </div>
               <div className="flex shrink-0 gap-1.5">
                 <button
                   type="button"
                   className="btn-ink h-8 px-3 text-[0.75rem]"
-                  disabled={pending}
-                  onClick={() => log([row.id])}
+                        onClick={() => log([row.id])}
                 >
                   Log it
                 </button>
                 <button
                   type="button"
                   className="btn-ghost h-8 px-2.5 text-[0.75rem]"
-                  disabled={pending}
-                  onClick={() => skip(row.id)}
+                        onClick={() => skip(row.id)}
                   aria-label={`${row.title} didn't happen`}
                 >
                   Skip

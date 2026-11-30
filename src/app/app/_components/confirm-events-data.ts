@@ -1,20 +1,54 @@
 import "server-only";
 import { formatConfirmWhen } from "@/lib/confirm-events";
 import { loadPendingConfirmations } from "@/lib/event-confirmations";
+import { loadPendingVisits } from "@/lib/visit-confirmations";
 import type { ConfirmRow } from "./confirm-events-card";
 
-/** Rows for the "Did these happen?" card. Never throws. */
+/**
+ * Rows for the "Did these happen?" card: ended calendar events and place
+ * visits. Never throws.
+ */
 export async function loadConfirmRows(
   userId: string,
   now: Date,
   limit = 6,
 ): Promise<ConfirmRow[]> {
-  const pending = await loadPendingConfirmations(userId, now, { limit });
-  return pending.map((row) => ({
-    id: row.id,
-    title: row.title,
-    when: formatConfirmWhen(row, now),
-    minutes: row.minutes,
-    linked: row.sourceTool === "feed",
-  }));
+  const [pending, visits] = await Promise.all([
+    loadPendingConfirmations(userId, now, { limit }),
+    loadPendingVisits(userId, now, { limit }),
+  ]);
+  const rows = [
+    ...pending.map((row) => ({
+      id: row.id,
+      title: row.title,
+      when: formatConfirmWhen(row, now),
+      minutes: row.minutes,
+      linked: row.sourceTool === "feed",
+      endsAt: row.endsAt.getTime(),
+    })),
+    // A place visit that overlaps a calendar event is the same block of time:
+    // the event wins, since it carries a better title.
+    ...visits
+      .filter(
+        (visit) =>
+          !pending.some(
+            (event) => event.startsAt < visit.endsAt && event.endsAt > visit.startsAt,
+          ),
+      )
+      .map((visit) => ({
+        id: visit.id,
+        title: visit.place,
+        when: formatConfirmWhen(visit, now),
+        minutes: visit.minutes,
+        linked: false,
+        fromPlace: true,
+        endsAt: visit.endsAt.getTime(),
+      })),
+  ];
+  rows.sort((a, b) => b.endsAt - a.endsAt);
+  return rows.slice(0, limit).map((row) => {
+    const { endsAt, ...rest } = row;
+    void endsAt;
+    return rest;
+  });
 }

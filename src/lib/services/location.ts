@@ -70,3 +70,27 @@ export async function getCurrentPlace(
     return null;
   }
 }
+
+/** Arrive/leave signals in a window, oldest first (no coordinates). Never throws. */
+export async function listLocationSignalsBetween(
+  userId: string,
+  range: { from: Date; to: Date },
+): Promise<Array<{ place: string; kind: LocationKind; occurredAt: Date }>> {
+  requireCan(userId, "location", "read");
+  try {
+    const events = await prisma.locationEvent.findMany({
+      where: { userId, occurredAt: { gte: range.from, lte: range.to } },
+      orderBy: { occurredAt: "asc" },
+      take: 500,
+      select: { place: true, kind: true, occurredAt: true },
+    });
+    return events.map((event) => ({
+      place: event.place,
+      kind: event.kind as LocationKind,
+      occurredAt: event.occurredAt,
+    }));
+  } catch (error) {
+    console.error("[location] listLocationSignalsBetween failed", error);
+    return [];
+  }
+}
