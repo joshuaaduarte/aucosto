@@ -1,0 +1,43 @@
+// What the hub's "Added for you today" list can take back, and how it words
+// each row. Pure: the list reads agent actions from the audit log and this
+// decides, per action, whether a one-tap undo exists.
+
+export type AgentUndoKind = "task" | "calendar" | "time" | "habit" | "home_items";
+
+/**
+ * Only actions that created exactly one new thing (or one batch of list
+ * items) can be undone by removing it. Edits, completions, timers and
+ * reflections changed something that already existed, so they are shown
+ * without an undo.
+ */
+const UNDO_BY_ACTION: Record<string, AgentUndoKind> = {
+  create_task: "task",
+  create_calendar_block: "calendar",
+  log_time_entry: "time",
+  log_habit: "habit",
+  add_home_list_items: "home_items",
+};
+
+export function agentUndoKind(audit: {
+  action: string;
+  status: string;
+  resultRecordId: string | null;
+}): AgentUndoKind | null {
+  if (audit.status !== "executed" || !audit.resultRecordId) return null;
+  return UNDO_BY_ACTION[audit.action] ?? null;
+}
+
+/** Who wrote it, in words a person would use. */
+export function agentActorLabel(actor: string): string {
+  const key = actor.trim().toLowerCase();
+  if (!key || key === "assistant" || key === "mcp" || key === "agent") return "An agent";
+  if (key.includes("claude")) return "Claude";
+  return actor.trim().slice(0, 24);
+}
+
+/** First line of an action's summary, trimmed for a single list row. */
+export function agentRowText(summary: string, action: string): string {
+  const first = summary.split("\n")[0]?.trim() ?? "";
+  if (first) return first.length > 110 ? `${first.slice(0, 109)}…` : first;
+  return action.replace(/_/g, " ");
+}

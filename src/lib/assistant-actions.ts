@@ -144,6 +144,28 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description: "Delete a project and optionally its tasks (confirmation required)",
   },
+  add_home_list_items: {
+    action: "add_home_list_items",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Add one or more items to a shared Home list (e.g. shopping). Input: items (comma separated), listName (optional when there is one list)",
+  },
+  log_wake_time: {
+    action: "log_wake_time",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Log today's wake time (wakeTime HH:MM, 24-hour). Calling again corrects it",
+  },
+  log_sleep: {
+    action: "log_sleep",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Log a finished night of sleep: bedDate + bedTime, wakeDate + wakeTime (local)",
+  },
   finance_write: {
     action: "finance_write",
     risk: "high",

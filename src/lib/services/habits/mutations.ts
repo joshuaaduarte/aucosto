@@ -295,6 +295,37 @@ export async function startTimerForHabit(userId: string, habitId: string) {
  * Remove today's entries for a habit — the undo path for accidental or
  * wrong logs. Clears the whole day so the user can re-log cleanly.
  */
+/**
+ * Take back one agent-written check-in: removes the newest entry for a habit
+ * created in a short window ending when the agent's action was recorded.
+ * Anything logged by hand, or by a later action, is left alone.
+ */
+export async function removeLatestHabitEntryCreatedBetween(
+  userId: string,
+  habitId: string,
+  from: Date,
+  to: Date,
+): Promise<number> {
+  requireCan(userId, "habit", "write");
+  const entry = await prisma.habitEntry.findFirst({
+    where: { userId, habitId, createdAt: { gte: from, lte: to } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  if (!entry) return 0;
+  const { count } = await prisma.habitEntry.deleteMany({ where: { id: entry.id, userId } });
+  if (count > 0) {
+    await recordEvent({
+      userId,
+      tool: "habit",
+      type: "habit.unlogged",
+      refId: habitId,
+      meta: { entriesRemoved: count },
+    });
+  }
+  return count;
+}
+
 export async function removeTodayHabitEntries(
   userId: string,
   habitId: string,

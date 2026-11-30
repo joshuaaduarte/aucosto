@@ -372,7 +372,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`
 - `medium`: `complete_task`, `create_calendar_block`, `delete_calendar_event`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -460,6 +460,28 @@ POST /api/assistant/actions/execute
   "source": { "actor": "openclaw" }
 }
 ```
+
+### Home lists, wake time, sleep, past-day habits (low risk)
+
+```json
+{ "action": "add_home_list_items", "input": { "items": "coffee, oat milk", "listName": "Shopping" } }
+{ "action": "log_wake_time", "input": { "wakeTime": "06:40" } }
+{ "action": "log_sleep", "input": { "bedDate": "2026-11-29", "bedTime": "22:30", "wakeDate": "2026-11-30", "wakeTime": "06:15" } }
+{ "action": "log_habit", "input": { "habitName": "Run", "date": "2026-11-29" } }
+```
+
+- `add_home_list_items` writes to the household's shared lists. `listName` is
+  optional when there is exactly one list; a wrong name returns the valid names.
+- `log_habit.date` logs for a past local day (never the future). Omit for today.
+- All times are app-local, 24-hour.
+
+### Undo from the hub
+
+Everything an agent executes today shows on the hub under "Added for you
+today". Rows for `create_task`, `create_calendar_block`, `log_time_entry`,
+`log_habit` and `add_home_list_items` carry a one-tap Undo that removes what
+was created and sets the audit row's status to `undone`. Set `source.actor`
+(e.g. `"claude"`) so the row says who filed it.
 
 ### Stop timer (medium risk — preview first, then confirm)
 ```

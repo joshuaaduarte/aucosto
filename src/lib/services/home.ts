@@ -150,6 +150,31 @@ export async function deleteHomeListItem(userId: string, itemId: string): Promis
   await prisma.homeListItem.deleteMany({ where: { id: itemId, userId } });
 }
 
+/**
+ * Take back a batch of items an agent just added: removes the still-unchecked
+ * items with those titles that were created on the list since `since`. Items
+ * that were already on the list before are left alone.
+ */
+export async function removeHomeListItemsAddedSince(
+  userId: string,
+  listId: string,
+  titles: string[],
+  since: Date,
+): Promise<number> {
+  requireCan(userId, "home", "write");
+  if (titles.length === 0) return 0;
+  const { count } = await prisma.homeListItem.deleteMany({
+    where: {
+      userId,
+      listId,
+      checkedAt: null,
+      createdAt: { gte: since },
+      title: { in: titles, mode: "insensitive" },
+    },
+  });
+  return count;
+}
+
 /** Clear checked items off a list (after a shopping trip). */
 export async function clearCheckedHomeListItems(userId: string, listId: string): Promise<number> {
   requireCan(userId, "home", "write");
