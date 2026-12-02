@@ -160,6 +160,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Lock a day's plan (date YYYY-MM-DD, default today) — the morning \"go\". After this, moving or deleting a block that day keeps its original times for planned vs actual. Blocks also lock on their own once they start",
   },
+  draft_day_from_template: {
+    action: "draft_day_from_template",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Draft a day (date YYYY-MM-DD, default tomorrow) from the usual day: blocks planned on at least 4 of the last 6 matching days (workday or weekend), at their usual time, sized by how long they really take. Adds tentative blocks; skips any already on that day. Preview shows the blocks first",
+  },
   log_wake_time: {
     action: "log_wake_time",
     risk: "low",

@@ -2,7 +2,7 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
-import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeLockDayPlan, executeUpdateCalendarEvent, previewCreateCalendarBlock, previewDeleteCalendarEvent, previewLockDayPlan, previewUpdateCalendarEvent } from "./calendar";
+import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeDraftDayFromTemplate, executeLockDayPlan, executeUpdateCalendarEvent, previewCreateCalendarBlock, previewDeleteCalendarEvent, previewDraftDayFromTemplate, previewLockDayPlan, previewUpdateCalendarEvent } from "./calendar";
 import { executeCreateHabit, executeLogHabit, previewCreateHabit, previewLogHabit } from "./habits";
 import {
   executeSuggestPurchase,
@@ -37,6 +37,7 @@ const PREVIEWS: Record<
   update_calendar_event: previewUpdateCalendarEvent,
   delete_calendar_event: previewDeleteCalendarEvent,
   lock_day_plan: previewLockDayPlan,
+  draft_day_from_template: previewDraftDayFromTemplate,
   start_timer: previewStartTimer,
   stop_timer: previewStopTimer,
   swap_timer: previewSwapTimer,
@@ -81,6 +82,7 @@ const EXECUTES: Record<
   update_calendar_event: executeUpdateCalendarEvent,
   delete_calendar_event: executeDeleteCalendarEvent,
   lock_day_plan: executeLockDayPlan,
+  draft_day_from_template: executeDraftDayFromTemplate,
   start_timer: executeStartTimer,
   stop_timer: executeStopTimer,
   swap_timer: executeSwapTimer,

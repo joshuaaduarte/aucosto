@@ -3,7 +3,9 @@
 
 import "server-only";
 import { createCalendarItem, getCalendarItem, updateCalendarItem, deleteCalendarItem, lockDayPlan } from "@/lib/services/calendar";
-import { CreateCalendarBlockInput, DeleteCalendarEventInput, LockDayPlanInput, UpdateCalendarEventInput } from "./schemas";
+import { draftLengthLabel, templateLearningLine } from "@/lib/day-template";
+import { draftDayFromTemplate, getDayDraft } from "@/lib/services/day-draft";
+import { CreateCalendarBlockInput, DeleteCalendarEventInput, DraftDayFromTemplateInput, LockDayPlanInput, UpdateCalendarEventInput } from "./schemas";
 import { err, err2, idNotFound, localDatePart, localTimePart, parseLocalDateTimeStrict, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
@@ -234,5 +236,53 @@ export async function executeLockDayPlan(
     recordId: key,
     recordType: "DayPlanLock",
     summary: `Locked the plan for ${key}`,
+  };
+}
+
+function tomorrowDatePart(now: Date): string {
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return localDatePart(tomorrow);
+}
+
+export async function previewDraftDayFromTemplate(
+  userId: string,
+  raw: unknown,
+): Promise<PreviewResult> {
+  const parsed = DraftDayFromTemplateInput.safeParse(raw ?? {});
+  if (!parsed.success) return zodErr(parsed.error);
+  const date = parsed.data.date ?? tomorrowDatePart(new Date());
+  const day = parseLocalDateTimeStrict(date, "12:00");
+  if (!day.ok) return err(`Invalid date: ${day.error}`);
+  const draft = await getDayDraft(userId, day.date);
+  const learning = templateLearningLine(draft.template);
+  if (draft.blocks.length === 0) {
+    return err(
+      learning ??
+        `Every usual block is already on ${date}. Nothing to draft.`,
+    );
+  }
+  const lines = draft.blocks.map(
+    (block) =>
+      `${localTimePart(block.startsAt)}–${localTimePart(block.endsAt)} ${block.title} (${draftLengthLabel(block)}${block.shifted ? ", pushed later" : ""})`,
+  );
+  return {
+    ok: true,
+    previewText: `Draft ${draft.blocks.length} usual blocks on ${date} as tentative:\n${lines.join("\n")}`,
+    normalizedInput: { date, dayIso: day.date.toISOString() },
+    warnings: [],
+  };
+}
+
+export async function executeDraftDayFromTemplate(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  const result = await draftDayFromTemplate(userId, new Date(String(n.dayIso)));
+  return {
+    ok: true,
+    recordId: result.day,
+    recordType: "DayDraft",
+    summary: `Drafted ${result.created.length} blocks on ${result.day} from your usual day`,
   };
 }

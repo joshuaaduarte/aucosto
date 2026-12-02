@@ -280,6 +280,13 @@ export const LockDayPlanInput = z.object({
     .optional(),
 });
 
+export const DraftDayFromTemplateInput = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD")
+    .optional(),
+});
+
 export const DeleteTimeEntryInput = z.object({
   entryId: z.string().min(1),
 });
@@ -393,6 +400,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   add_home_list_items: AddHomeListItemsInput,
   log_wake_time: LogWakeTimeInput,
   lock_day_plan: LockDayPlanInput,
+  draft_day_from_template: DraftDayFromTemplateInput,
   log_sleep: LogSleepInput,
   suggest_purchase: SuggestPurchaseInput,
   suggest_purchases: SuggestPurchasesInput,

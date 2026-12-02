@@ -1,0 +1,129 @@
+// "Draft tomorrow": your usual day (src/lib/day-template.ts) laid onto a day
+// as tentative calendar blocks, sized by learned durations. Composes the
+// calendar, durations and events services only — no prisma here.
+
+import "server-only";
+import { requireCan } from "@/lib/auth/can";
+import {
+  draftFromTemplate,
+  learnDayTemplate,
+  type DayTemplate,
+  type DraftBlock,
+  type TemplateSample,
+} from "@/lib/day-template";
+import { durationKey } from "@/lib/learned-durations";
+import { isPlannableBlock, localDayKey, plannedWindow } from "@/lib/plan-baseline";
+import {
+  createCalendarItem,
+  listCalendarItems,
+  listPlanBaselines,
+} from "@/lib/services/calendar";
+import { recordEvent } from "@/lib/services/events";
+import { getLearnedDurations } from "@/lib/services/time-durations";
+
+export const DAY_DRAFTED_EVENT = "calendar.day_drafted";
+
+/** Enough history to cover 6 workdays or 6 weekend days. */
+const HISTORY_DAYS = 6 * 7 + 7;
+
+function startOfLocalDay(date: Date, offsetDays = 0): Date {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() + offsetDays);
+  return day;
+}
+
+export type DayDraft = {
+  day: string;
+  template: DayTemplate;
+  /** Blocks that would be added (already-planned ones are left out). */
+  blocks: DraftBlock[];
+};
+
+/**
+ * What drafting `target`'s day would add. Blocks whose usual start has
+ * already passed are left out. Cosmetic read: empty on failure.
+ */
+export async function getDayDraft(
+  userId: string,
+  target: Date,
+  now: Date = new Date(),
+): Promise<DayDraft> {
+  requireCan(userId, "calendar", "read");
+  const day = startOfLocalDay(target);
+  const empty: DayDraft = {
+    day: localDayKey(day),
+    template: { dayType: "workday", daysSeen: 0, blocks: [] },
+    blocks: [],
+  };
+  try {
+    const from = startOfLocalDay(day, -HISTORY_DAYS);
+    const [past, existing, stats] = await Promise.all([
+      listCalendarItems(userId, { from, to: day }),
+      listCalendarItems(userId, { from: day, to: startOfLocalDay(day, 1) }),
+      getLearnedDurations(userId),
+    ]);
+    const plannable = past.filter((item) => item.status !== "cancelled" && isPlannableBlock(item));
+    const baselines = await listPlanBaselines(
+      userId,
+      plannable.map((item) => item.id),
+    );
+    const samples: TemplateSample[] = plannable.map((item) => {
+      const planned = plannedWindow(item, baselines.byId.get(item.id));
+      return {
+        key: durationKey(item.title),
+        title: item.title,
+        startsAt: planned.startsAt,
+        endsAt: planned.endsAt,
+      };
+    });
+    const template = learnDayTemplate(samples, day);
+    const blocks = draftFromTemplate({
+      template,
+      target: day,
+      existing: existing
+        .filter((item) => item.status !== "cancelled" && isPlannableBlock(item))
+        .map((item) => ({ key: durationKey(item.title) })),
+      stats,
+      notBefore: now,
+    });
+    return { day: localDayKey(day), template, blocks };
+  } catch (error) {
+    console.error("[day-draft] load failed", error);
+    return empty;
+  }
+}
+
+/**
+ * Add the draft to the calendar as tentative blocks. Idempotent in practice:
+ * blocks already on the day are skipped, so running it twice adds nothing.
+ */
+export async function draftDayFromTemplate(
+  userId: string,
+  target: Date,
+): Promise<{ day: string; created: Array<{ id: string; title: string; startsAt: Date; endsAt: Date }> }> {
+  requireCan(userId, "calendar", "write");
+  const draft = await getDayDraft(userId, target);
+  const created: Array<{ id: string; title: string; startsAt: Date; endsAt: Date }> = [];
+  for (const block of draft.blocks) {
+    const item = await createCalendarItem(userId, {
+      title: block.title,
+      startsAt: block.startsAt,
+      endsAt: block.endsAt,
+      kind: "block",
+      status: "tentative",
+      notes: "Drafted from your usual day. Move or delete it freely.",
+    });
+    created.push({ id: item.id, title: item.title, startsAt: item.startsAt, endsAt: item.endsAt });
+  }
+  if (created.length > 0) {
+    await recordEvent({
+      userId,
+      tool: "calendar",
+      type: DAY_DRAFTED_EVENT,
+      refId: draft.day,
+      meta: { day: draft.day, blocks: created.length, ids: created.map((item) => item.id) },
+    });
+  }
+  return { day: draft.day, created };
+}

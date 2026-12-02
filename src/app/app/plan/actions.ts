@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { slotWindow, startOfDay } from "@/lib/day-plan";
 import { confirmPlan, savePlan } from "@/lib/services/day-plan";
+import { draftDayFromTemplate } from "@/lib/services/day-draft";
 import { startEntry } from "@/lib/services/time";
 import { withViewer } from "@/lib/server-action";
 
@@ -83,4 +84,15 @@ export async function startPlannedBlockAction(formData: FormData) {
     revalidatePath("/app/time");
     return { ok: true as const };
   }, "Could not start the timer.");
+}
+
+/** "Add my usual day": the learned template as tentative calendar blocks. */
+export async function draftUsualDayAction(target: "today" | "tomorrow") {
+  const parsed = targetSchema.safeParse(target);
+  if (!parsed.success) return { ok: false as const, error: "Unknown day." };
+  return withViewer(async (userId) => {
+    const result = await draftDayFromTemplate(userId, resolveDay(parsed.data));
+    revalidatePlanPaths();
+    return { ok: true as const, added: result.created.length };
+  }, "Could not draft the day.");
 }

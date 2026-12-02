@@ -2,12 +2,18 @@
 
 // "Did this happen?" — ended calendar events and place visits waiting to
 // become time entries.
-// One tap logs an event with its own times (linked to the event), "Skip"
-// remembers it didn't happen. Shown on the hub and the Time page.
+// One tap logs an event with its own times (linked to the event), "Different
+// times" logs what really happened (and counts toward learned durations),
+// "Skip" remembers it didn't happen. Shown on the hub and the Time page.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { confirmEventsAction, skipEventAction } from "./confirm-events-actions";
+import { wallClockWindow } from "@/lib/wall-clock";
+import {
+  confirmEventAtTimesAction,
+  confirmEventsAction,
+  skipEventAction,
+} from "./confirm-events-actions";
 
 export type ConfirmRow = {
   id: string;
@@ -18,7 +24,97 @@ export type ConfirmRow = {
   linked: boolean;
   /** Drafted from arrive/leave signals at a place, not from the calendar. */
   fromPlace?: boolean;
+  /** The event's own window, for "Different times" (calendar rows only). */
+  startsAtIso?: string;
+  endsAtIso?: string;
 };
+
+const pad = (value: number) => String(value).padStart(2, "0");
+/** Browser-local "YYYY-MM-DD" and "HH:mm" for an ISO time. */
+function localParts(iso: string) {
+  const date = new Date(iso);
+  return {
+    date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+  };
+}
+
+function DifferentTimes({
+  row,
+  onDone,
+  onCancel,
+}: {
+  row: ConfirmRow & { startsAtIso: string; endsAtIso: string };
+  onDone: (error: string | null) => void;
+  onCancel: () => void;
+}) {
+  const start = localParts(row.startsAtIso);
+  const [from, setFrom] = useState(start.time);
+  const [to, setTo] = useState(localParts(row.endsAtIso).time);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = () => {
+    const window = wallClockWindow(start.date, from, to);
+    if (!window) {
+      setError("Add a start and an end.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    confirmEventAtTimesAction({
+      id: row.id,
+      startedAtIso: window.startsAt.toISOString(),
+      endedAtIso: window.endsAt.toISOString(),
+    })
+      .then((result) => {
+        if (!result.ok) {
+          setError(result.error);
+          setSaving(false);
+        } else {
+          onDone(null);
+        }
+      })
+      .catch(() => {
+        setError("Could not log those times.");
+        setSaving(false);
+      });
+  };
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <label className="flex items-center gap-1.5 text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+        From
+        <input
+          type="time"
+          className="field h-8 w-[7.5rem] px-2 text-[0.8125rem]"
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+        />
+      </label>
+      <label className="flex items-center gap-1.5 text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+        to
+        <input
+          type="time"
+          className="field h-8 w-[7.5rem] px-2 text-[0.8125rem]"
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+        />
+      </label>
+      <button type="button" className="btn-ink h-8 px-3 text-[0.75rem]" disabled={saving} onClick={save}>
+        {saving ? "Logging…" : "Log these times"}
+      </button>
+      <button type="button" className="btn-ghost h-8 px-2.5 text-[0.75rem]" onClick={onCancel}>
+        Cancel
+      </button>
+      {error ? (
+        <p className="w-full text-[0.75rem]" role="alert" style={{ color: "var(--attention)" }}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 function formatMinutes(minutes: number) {
   if (minutes < 60) return `${minutes}m`;
@@ -31,6 +127,7 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
   const router = useRouter();
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [note, setNote] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   // No transition around the refresh: on the hub it never settles, which
   // left every other button disabled after the first tap.
 
@@ -95,34 +192,59 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
       {visible.length > 0 ? (
         <ul className="mt-3 divide-y" style={{ borderColor: "var(--border-faint)" }}>
           {visible.map((row) => (
-            <li key={row.id} className="flex items-center justify-between gap-3 py-2">
-              <div className="min-w-0">
-                <p className="truncate text-[0.875rem]" style={{ color: "var(--text)" }}>
-                  {row.title}
-                </p>
-                <p className="text-[0.75rem] tabular" style={{ color: "var(--text-faint)" }}>
-                  {row.when} · {formatMinutes(row.minutes)}
-                  {row.linked ? " · linked calendar" : ""}
-                  {row.fromPlace ? " · from your location" : ""}
-                </p>
+            <li key={row.id} className="py-2">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate text-[0.875rem]" style={{ color: "var(--text)" }}>
+                    {row.title}
+                  </p>
+                  <p className="text-[0.75rem] tabular" style={{ color: "var(--text-faint)" }}>
+                    {row.when} · {formatMinutes(row.minutes)}
+                    {row.linked ? " · linked calendar" : ""}
+                    {row.fromPlace ? " · from your location" : ""}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1.5">
+                  <button
+                    type="button"
+                    className="btn-ink h-8 px-3 text-[0.75rem]"
+                    onClick={() => log([row.id])}
+                  >
+                    Log it
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost h-8 px-2.5 text-[0.75rem]"
+                    onClick={() => skip(row.id)}
+                    aria-label={`${row.title} didn't happen`}
+                  >
+                    Skip
+                  </button>
+                </div>
               </div>
-              <div className="flex shrink-0 gap-1.5">
-                <button
-                  type="button"
-                  className="btn-ink h-8 px-3 text-[0.75rem]"
-                        onClick={() => log([row.id])}
-                >
-                  Log it
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost h-8 px-2.5 text-[0.75rem]"
-                        onClick={() => skip(row.id)}
-                  aria-label={`${row.title} didn't happen`}
-                >
-                  Skip
-                </button>
-              </div>
+              {row.startsAtIso && row.endsAtIso ? (
+                editing === row.id ? (
+                  <DifferentTimes
+                    row={{ ...row, startsAtIso: row.startsAtIso, endsAtIso: row.endsAtIso }}
+                    onCancel={() => setEditing(null)}
+                    onDone={() => {
+                      setEditing(null);
+                      hide([row.id]);
+                      setNote(`Logged ${row.title} with your times.`);
+                      router.refresh();
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="mt-1 text-[0.75rem] underline-offset-2 hover:underline"
+                    style={{ color: "var(--text-muted)" }}
+                    onClick={() => setEditing(row.id)}
+                  >
+                    Different times?
+                  </button>
+                )
+              ) : null}
             </li>
           ))}
         </ul>
