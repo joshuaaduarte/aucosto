@@ -75,6 +75,21 @@ export async function findLatestEvent(
   });
 }
 
+/** Every event of one type about any of these refIds (oldest first). */
+export async function listEventsForRefs(
+  userId: string,
+  type: string,
+  refIds: string[],
+): Promise<Event[]> {
+  requireCan(userId, "events", "read");
+  if (refIds.length === 0) return [];
+  return prisma.event.findMany({
+    where: { userId, type, refId: { in: refIds } },
+    orderBy: { at: "asc" },
+    take: 2000,
+  });
+}
+
 /** Recent events across several types (household activity feed). */
 export async function listEventsByTool(
   userId: string,

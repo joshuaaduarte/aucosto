@@ -13,6 +13,7 @@ import { listHabits, type HabitSummary } from "@/lib/services/habits";
 import { listBoardProjects, type BoardProjectCard } from "@/lib/services/projects";
 import {
   listCalendarItems,
+  listPlanBaselines,
   backingCalendarItemId,
   type CalendarOccurrence,
 } from "@/lib/services/calendar";
@@ -29,6 +30,13 @@ import {
   type DailyReflectionRecord,
 } from "@/lib/services/reflect";
 import { dayKey } from "@/lib/reflect";
+import { plannedWindow } from "@/lib/plan-baseline";
+import {
+  DURATION_MINIMUMS,
+  findDurationStat,
+  type DurationStat,
+} from "@/lib/learned-durations";
+import { getLearnedDurations } from "@/lib/services/time-durations";
 
 // ── Query schemas ───────────────────────────────────────────────────────────
 
@@ -320,9 +328,22 @@ export interface PlannedVsActualActualEntry {
 export interface PlannedVsActualBlock {
   eventId: string;
   title: string;
+  /**
+   * The plan as it was: once a block locks (it started, or the day was locked
+   * with lock_day_plan), moving it later doesn't change these.
+   */
   plannedStart: string;
   plannedEnd: string;
   plannedMinutes: number;
+  /** Where the block sits now, when it was moved after it locked. */
+  movedTo: { start: string; end: string } | null;
+  /** The block was deleted after it locked (kept so the plan stays honest). */
+  removed: boolean;
+  /**
+   * How long blocks with this name really take (median of real sessions), or
+   * null while still learning (fewer than 5 real sessions).
+   */
+  usualMinutes: number | null;
   actualEntries: PlannedVsActualActualEntry[];
   /** Sum of linked *completed* entry durations (running entries are listed but excluded). */
   actualMinutes: number;
@@ -356,10 +377,21 @@ export async function fetchAssistantPlannedVsActual(
   const dayParam = query.date ?? localDatePartFor(new Date());
   const [y, m, d] = dayParam.split("-").map(Number);
   const { from, to } = localDayBounds(new Date(y!, m! - 1, d!));
-  const blocks = await listCalendarItems(userId, { from, to });
+  const blocks = (await listCalendarItems(userId, { from, to })).filter(
+    (block) => block.status !== "cancelled",
+  );
+  const baselines = await listPlanBaselines(
+    userId,
+    blocks.map((block) => block.id),
+    { from, to },
+  );
 
   const backingIds = [...new Set(blocks.map((b) => backingCalendarItemId(b.id)))];
-  const linked = await listEntriesForCalendarEvents(userId, backingIds);
+  const [linked, durations] = await Promise.all([
+    listEntriesForCalendarEvents(userId, backingIds),
+    getLearnedDurations(userId),
+  ]);
+  const usualFor = (title: string) => findDurationStat(durations, title)?.usualMinutes ?? null;
   const byEvent = new Map<string, typeof linked>();
   for (const row of linked) {
     const key = row.calendarEventId ?? "";
@@ -387,27 +419,52 @@ export async function fetchAssistantPlannedVsActual(
           : sum,
       0,
     );
+    const planned = plannedWindow(block, baselines.byId.get(block.id));
     const plannedMinutes = roundMinutes(
-      block.endsAt.getTime() - block.startsAt.getTime(),
+      planned.endsAt.getTime() - planned.startsAt.getTime(),
     );
     const first = entries[0];
     const startDriftMinutes = first
       ? roundMinutes(
-          new Date(first.actualStart).getTime() - block.startsAt.getTime(),
+          new Date(first.actualStart).getTime() - planned.startsAt.getTime(),
         )
       : null;
     return {
       eventId: block.id,
       title: block.title,
-      plannedStart: block.startsAt.toISOString(),
-      plannedEnd: block.endsAt.toISOString(),
+      plannedStart: planned.startsAt.toISOString(),
+      plannedEnd: planned.endsAt.toISOString(),
       plannedMinutes,
+      movedTo: planned.moved
+        ? { start: block.startsAt.toISOString(), end: block.endsAt.toISOString() }
+        : null,
+      removed: false,
+      usualMinutes: usualFor(block.title),
       actualEntries: entries,
       actualMinutes,
       deltaMinutes: actualMinutes - plannedMinutes,
       startDriftMinutes,
     };
   });
+
+  for (const gone of baselines.removed) {
+    const plannedMinutes = roundMinutes(gone.endsAt.getTime() - gone.startsAt.getTime());
+    out.push({
+      eventId: gone.itemId,
+      title: gone.title,
+      plannedStart: gone.startsAt.toISOString(),
+      plannedEnd: gone.endsAt.toISOString(),
+      plannedMinutes,
+      movedTo: null,
+      removed: true,
+      usualMinutes: usualFor(gone.title),
+      actualEntries: [],
+      actualMinutes: 0,
+      deltaMinutes: -plannedMinutes,
+      startDriftMinutes: null,
+    });
+  }
+  out.sort((a, b) => a.plannedStart.localeCompare(b.plannedStart));
 
   return { date: dayParam, blocks: out, count: out.length };
 }
@@ -522,4 +579,28 @@ export async function fetchAssistantReflections(
     toKey: query.to,
   });
   return { items: records.map(serializeReflection), count: records.length };
+}
+
+// ── Learned durations ───────────────────────────────────────────────────────
+
+export interface AssistantDurations {
+  /** Real sessions needed before each number takes effect. */
+  minimums: typeof DURATION_MINIMUMS;
+  rules: string[];
+  durations: Array<Omit<DurationStat, "lastAt"> & { lastAt: string }>;
+}
+
+/** How long things really take, per block name (newest first). */
+export async function fetchAssistantDurations(userId: string): Promise<AssistantDurations> {
+  const stats = await getLearnedDurations(userId, new Date(), { fresh: true });
+  return {
+    minimums: DURATION_MINIMUMS,
+    rules: [
+      "Blocks share a history when their names match after dropping anything in parentheses, anything after a colon, and a trailing 'work'/'session'/'block'/'time' (so 'Dash work (evening)' and 'Dash: PR reviews' are both 'dash').",
+      "usualMinutes (median) appears after 5 real sessions; plan with it instead of a guess. safeMinutes (80th percentile) appears after 10; use it before fixed commitments.",
+      "A running timer is questioned at planned length + 15 min, or at 1.25x usualMinutes once historyAlertReady (8 sessions), whichever is first.",
+      "Not counted: entries with '(est.)' in notes, one-tap 'happened as planned' confirmations, sessions under 5 min, over 3x the plan (or 8h unplanned), older than 90 days.",
+    ],
+    durations: stats.map((stat) => ({ ...stat, lastAt: stat.lastAt.toISOString() })),
+  };
 }

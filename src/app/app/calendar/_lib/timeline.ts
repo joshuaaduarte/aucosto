@@ -199,7 +199,12 @@ function layoutLane<T>(
 type PlannedInput = Pick<
   CalendarItem,
   "id" | "title" | "startsAt" | "endsAt" | "allDay" | "status" | "kind"
-> & { sourceTool?: string | null; categoryId?: string | null };
+> & {
+  sourceTool?: string | null;
+  categoryId?: string | null;
+  /** "Planned 9:00–10:00 AM" when the block moved after its plan locked. */
+  plannedNote?: string | null;
+};
 
 type ActualInput = Pick<
   TimeEntry,
@@ -317,7 +322,9 @@ export function buildDayTimeline(
   ).map(({ data: item, ...placement }) => ({
     id: item.id,
     title: item.title,
-    detail: `${formatShort(item.startsAt)}–${formatShort(item.endsAt)}`,
+    detail: item.plannedNote
+      ? `${formatShort(item.startsAt)}–${formatShort(item.endsAt)} · ${item.plannedNote}`
+      : `${formatShort(item.startsAt)}–${formatShort(item.endsAt)}`,
     // An explicit category wins: tint the block to its TimeCategory color.
     // Otherwise fall back to the source-tool color language used app-wide:
     // task-sourced blocks "do", habit blocks "habit", native blocks "calendar".

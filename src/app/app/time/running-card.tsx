@@ -31,6 +31,7 @@ export function RunningCard({
   habit,
   switchPanel,
   recentLabels = [],
+  planCheck = null,
 }: {
   entryId: string;
   label: string;
@@ -39,6 +40,8 @@ export function RunningCard({
   notes?: string | null;
   switchPanel?: React.ReactNode;
   recentLabels?: string[];
+  /** When to ask "still on this?" — from the linked block's plan or history. */
+  planCheck?: { checkAtIso: string; line: string } | null;
   doItem?: {
     id: string;
     title: string;
@@ -142,6 +145,25 @@ export function RunningCard({
             >
               {formatDuration(now - startedAt)}
             </p>
+            {planCheck && planCheck.line ? (
+              now >= new Date(planCheck.checkAtIso).getTime() ? (
+                <p
+                  className="mt-2 text-[0.8125rem] font-medium"
+                  style={{ color: "var(--attention)" }}
+                >
+                  Running long. {planCheck.line} Still on it?
+                </p>
+              ) : (
+                <p className="mt-2 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                  {planCheck.line} Check-in at{" "}
+                  {new Date(planCheck.checkAtIso).toLocaleTimeString([], {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                  .
+                </p>
+              )
+            ) : null}
             {doItem ? (
               <p
                 className="mt-2 text-[0.8125rem]"

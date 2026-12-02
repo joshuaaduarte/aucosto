@@ -273,6 +273,13 @@ export const DeleteCalendarEventInput = z.object({
   eventId: z.string().min(1),
 });
 
+export const LockDayPlanInput = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD")
+    .optional(),
+});
+
 export const DeleteTimeEntryInput = z.object({
   entryId: z.string().min(1),
 });
@@ -385,6 +392,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   log_habit: LogHabitInput,
   add_home_list_items: AddHomeListItemsInput,
   log_wake_time: LogWakeTimeInput,
+  lock_day_plan: LockDayPlanInput,
   log_sleep: LogSleepInput,
   suggest_purchase: SuggestPurchaseInput,
   suggest_purchases: SuggestPurchasesInput,

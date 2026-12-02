@@ -43,6 +43,7 @@ import {
   habitsQuerySchema,
   peopleTimeQuerySchema,
   plannedVsActualQuerySchema,
+  fetchAssistantDurations,
   reflectionsQuerySchema,
   tasksQuerySchema,
 } from "@/lib/assistant-lists";
@@ -214,8 +215,14 @@ export function buildToolCatalog(): McpToolDef[] {
     {
       name: "assistant_list_planned_vs_actual",
       description:
-        "Planned vs actual for one calendar day (defaults to today): each block with its planned window, linked time entries, duration delta, and start-time drift. Answers 'did I do what I planned?'",
+        "Planned vs actual for one calendar day (defaults to today): each block with its planned window (the original, if it moved after the plan locked), linked time entries, duration delta, start-time drift, and the block's usual length once learned. Answers 'did I do what I planned?'",
       inputSchema: toJsonSchema(plannedVsActualToolInput),
+    },
+    {
+      name: "assistant_list_durations",
+      description:
+        "How long things really take: per block name, the median of real sessions (after 5), the 80th-percentile safe estimate (after 10), planned length and how far over/under plan it runs. Use it to size blocks when planning. Includes the data minimums and the counting rules.",
+      inputSchema: toJsonSchema(z.object({})),
     },
     {
       name: "assistant_list_reflections",
@@ -396,6 +403,9 @@ async function callTool(
       });
       if (!parsed.success) return toolError(`Invalid arguments: ${parsed.error.message}`);
       return { content: toolText(await fetchAssistantPlannedVsActual(userId, parsed.data)) };
+    }
+    case "assistant_list_durations": {
+      return { content: toolText(await fetchAssistantDurations(userId)) };
     }
     case "assistant_list_reflections": {
       const parsed = reflectionsQuerySchema.safeParse({

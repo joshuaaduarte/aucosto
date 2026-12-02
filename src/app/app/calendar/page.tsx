@@ -9,6 +9,7 @@ import { listHabits, listSuggestedHabits } from "@/lib/services/habits";
 import {
   getCalendarItemCategoryIds,
   listCalendarItems,
+  listPlanBaselines,
 } from "@/lib/services/calendar";
 import { listTimeCategories } from "@/lib/services/time-categories";
 import {
@@ -39,6 +40,7 @@ import {
   startOfDay,
 } from "./_lib/derive";
 import { buildDayTimeline, dayWindowHours } from "./_lib/timeline";
+import { formatPlannedWindow, plannedWindow } from "@/lib/plan-baseline";
 import { CalendarHeader } from "./_components/calendar-header";
 import {
   CalendarTimeline,
@@ -147,10 +149,16 @@ export default async function CalendarPage({
   // picker options (visible only) and an id→color map over ALL categories so a
   // block tagged with a since-hidden category still tints correctly.
   const feedNames = await calendarFeedNames(userId);
-  const categoryIdByItem = await getCalendarItemCategoryIds(
-    userId,
-    timelineItems.map((item) => item.id),
-  );
+  const [categoryIdByItem, planBaselines] = await Promise.all([
+    getCalendarItemCategoryIds(
+      userId,
+      timelineItems.map((item) => item.id),
+    ),
+    listPlanBaselines(
+      userId,
+      timelineItems.map((item) => item.id),
+    ),
+  ]);
   const pickableCategories = categoryRecords
     .filter((category) => !category.isHidden)
     .map((category) => ({
@@ -164,10 +172,14 @@ export default async function CalendarPage({
     categoryColorById[category.id] = category.color;
   }
   // Attach each block's categoryId so buildDayTimeline can resolve its tint.
-  const timelineItemsForRender = timelineItems.map((item) => ({
-    ...item,
-    categoryId: categoryIdByItem.get(item.id) ?? null,
-  }));
+  const timelineItemsForRender = timelineItems.map((item) => {
+    const planned = plannedWindow(item, planBaselines.byId.get(item.id));
+    return {
+      ...item,
+      categoryId: categoryIdByItem.get(item.id) ?? null,
+      plannedNote: planned.moved ? formatPlannedWindow(planned) : null,
+    };
+  });
 
   const todayItems = weekItems.filter(
     (item) => item.startsAt < todayEnd && item.endsAt > todayStart,

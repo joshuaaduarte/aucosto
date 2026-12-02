@@ -32,6 +32,7 @@ import { resolveFinanceScopeUserId } from "@/lib/household";
 import { LOG_NUDGE, shouldNudgeToLog, thirtyDaysBefore } from "@/lib/finance-entries";
 import { listHomeTasks } from "@/lib/services/home";
 import { syncAllStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
+import { runTimerChecks } from "@/lib/timer-overrun";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,12 @@ export async function GET(request: Request) {
   // Every cron line also refreshes linked calendar feeds (hourly staleness),
   // so events stay current on days the app isn't opened.
   const feedsSynced = await syncAllStaleCalendarFeeds(now);
+  // Backstop for the "running long" push when no frequent scheduler runs
+  // /api/cron/timer-check. Idempotent: each timer is pushed about once.
+  const timerChecks = await runTimerChecks(now).catch((error) => {
+    console.error("[cron/nudges] timer checks failed", error);
+    return null;
+  });
   const forced = new URL(request.url).searchParams.get("slot");
   const slot: NudgeSlot | null =
     forced && (NUDGE_SLOTS as readonly string[]).includes(forced)
@@ -52,7 +59,7 @@ export async function GET(request: Request) {
       : slotDueAt(now.getHours());
   if (!slot) {
     // The other DST state's cron line — its twin sends this slot.
-    return NextResponse.json({ ok: true, slot: null, hour: now.getHours(), feedsSynced });
+    return NextResponse.json({ ok: true, slot: null, hour: now.getHours(), feedsSynced, timerChecks });
   }
 
   const subscribed = await listSubscribedUserIds();
@@ -98,7 +105,7 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, slot, users: userIds.length, sent, skipped });
+  return NextResponse.json({ ok: true, slot, users: userIds.length, sent, skipped, timerChecks });
 }
 
 /** Morning "Home today": due chores/maintenance + non-autopay bills due within 3 days. */

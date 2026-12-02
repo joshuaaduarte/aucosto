@@ -33,7 +33,13 @@ export type SignalFacts = {
       // new Date().getHours(). This is correct only because
       // src/instrumentation.ts pins process.env.TZ to America/Los_Angeles
       // before any request is handled.
-      runningTimer: { title: string; elapsedMinutes?: number; category?: string | null } | null;
+      runningTimer: {
+        title: string;
+        elapsedMinutes?: number;
+        category?: string | null;
+        /** Past its planned/learned check time (src/lib/learned-durations.ts). */
+        overdue?: boolean;
+      } | null;
       totalTrackedMinutes: number;
     };
     tasks: {
@@ -204,7 +210,9 @@ export function computeSignals(facts: SignalFacts, nowMinutes: number): Signals 
   const elapsedMinutes = facts.today.time.runningTimer?.elapsedMinutes ?? 0;
   const runningCategory = facts.today.time.runningTimer?.category ?? null;
   const possiblyStaleTimer =
-    hasRunningTimer && elapsedMinutes >= getStaleThreshold(runningCategory);
+    hasRunningTimer &&
+    (facts.today.time.runningTimer?.overdue === true ||
+      elapsedMinutes >= getStaleThreshold(runningCategory));
   const longRunningTimer =
     possiblyStaleTimer || (hasRunningTimer && elapsedMinutes >= LONG_THRESHOLD);
 

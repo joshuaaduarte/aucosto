@@ -22,9 +22,10 @@ import {
 import { PipLaunchButton } from "../time/pip-launch-button";
 import type { PipState } from "./pip-data";
 
-/** After this long a running timer is more likely forgotten than focused. */
-const STILL_ON_MS = 4 * 60 * 60 * 1000;
-const STILL_ON_SNOOZE_MS = 2 * 60 * 60 * 1000;
+/** "Keep going" asks again after this long (planned/learned checks)… */
+const PLAN_SNOOZE_MS = 30 * 60 * 1000;
+/** …or this long, for the 4-hour forgotten-timer fallback. */
+const FALLBACK_SNOOZE_MS = 2 * 60 * 60 * 1000;
 
 export function TimerBarClient({
   entryId,
@@ -33,6 +34,7 @@ export function TimerBarClient({
   startedAtIso,
   initialNotes,
   pipState,
+  check,
 }: {
   entryId: string;
   entryLabel: string;
@@ -40,6 +42,11 @@ export function TimerBarClient({
   startedAtIso: string;
   initialNotes: string | null;
   pipState: PipState;
+  /**
+   * When to ask "Still on …?": planned length + 15 min, a quarter past the
+   * usual length once there's history, else 4 hours (src/lib/learned-durations.ts).
+   */
+  check: { checkAtIso: string; line: string; reason: "plan" | "history" | "fallback" };
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -48,9 +55,10 @@ export function TimerBarClient({
   const [now, setNow] = useState(() => Date.now());
 
   const [noteOpen, setNoteOpen] = useState(false);
-  // Forgotten-timer guard: past STILL_ON_MS the bar asks "Still on …?".
-  // "Keep going" snoozes it for another 2 hours of elapsed time.
-  const [stillOnSnoozeMs, setStillOnSnoozeMs] = useState(STILL_ON_MS);
+  // Running-long guard: past the check time the bar asks "Still on …?".
+  // "Keep going" snoozes it (30 minutes, or 2 hours for the 4-hour fallback).
+  const [askAtMs, setAskAtMs] = useState(() => new Date(check.checkAtIso).getTime());
+  const snoozeMs = check.reason === "fallback" ? FALLBACK_SNOOZE_MS : PLAN_SNOOZE_MS;
   const [stopAtOpen, setStopAtOpen] = useState(false);
   const [notes, setNotes] = useState(initialNotes ?? "");
   // notesRef mirrors the latest text so the document-level outside-click
@@ -109,7 +117,7 @@ export function TimerBarClient({
 
   const hasNote = notes.trim().length > 0;
   const elapsedMs = now - startedAt;
-  const askStillOn = elapsedMs >= stillOnSnoozeMs && !stopAtOpen;
+  const askStillOn = now >= askAtMs && !stopAtOpen;
 
   return (
     <>
@@ -139,12 +147,13 @@ export function TimerBarClient({
           >
             <p className="min-w-0 text-[0.8125rem]" style={{ color: "var(--text)" }}>
               Still on <strong>{entryLabel}</strong>? It&apos;s been {formatDuration(elapsedMs)}.
+              {check.line ? ` ${check.line}` : ""}
             </p>
             <div className="flex shrink-0 gap-1.5">
               <button
                 type="button"
                 className="btn-ghost h-8 px-2.5 text-[0.75rem]"
-                onClick={() => setStillOnSnoozeMs(elapsedMs + STILL_ON_SNOOZE_MS)}
+                onClick={() => setAskAtMs(now + snoozeMs)}
               >
                 Keep going
               </button>

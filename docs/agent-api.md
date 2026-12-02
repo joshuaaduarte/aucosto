@@ -22,16 +22,19 @@ This doc covers deploying and using it. For the action protocol itself, see
      totals; defaults to the last 7 days; max 90-day range.
    - `GET /api/assistant/planned-vs-actual?date=<YYYY-MM-DD>` — planned vs
      actual time for one calendar day; defaults to today.
+   - `GET /api/assistant/durations` — how long things really take per block
+     name, with the data minimums (5 sessions for a usual length).
    - `GET /api/assistant/reflections?from=<YYYY-MM-DD>&to=<YYYY-MM-DD>` —
      daily mood/reflection series (one row per day with a reflection);
      defaults to the last 30 days; max 90-day range.
 3. **MCP server** at `POST /api/assistant/mcp` (same auth) — stateless
-   Streamable HTTP (JSON-RPC 2.0, no SSE). Twelve tools: `assistant_snapshot`,
+   Streamable HTTP (JSON-RPC 2.0, no SSE). Thirteen tools: `assistant_snapshot`,
    `assistant_capabilities`, `assistant_preview_action`,
    `assistant_execute_action`, `assistant_list_tasks`,
    `assistant_list_habits`, `assistant_list_projects`,
    `assistant_list_calendar`, `assistant_list_people_time`,
-   `assistant_list_planned_vs_actual`, `assistant_list_reflections`,
+   `assistant_list_planned_vs_actual`, `assistant_list_durations`,
+   `assistant_list_reflections`,
    `assistant_action_history`. Tool input
    contracts reuse the executor's zod schemas; preview/execute go through the
    same risk gating and audit trail as the REST routes.
