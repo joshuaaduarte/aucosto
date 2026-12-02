@@ -2,7 +2,23 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
-import { recordEvent } from "@/lib/services/events";
+import {
+  findLatestEvent,
+  listEventsForRefs,
+  listEventsOfTypeSince,
+  recordEvent,
+} from "@/lib/services/events";
+import {
+  DAY_LOCKED_EVENT,
+  PLAN_BASELINE_EVENT,
+  baselineMeta,
+  collapseBaselines,
+  isPlanLocked,
+  isPlannableBlock,
+  localDayKey,
+  windowChanged,
+  type PlanBaseline,
+} from "@/lib/plan-baseline";
 import type { CalendarItem } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
 import {
@@ -283,6 +299,101 @@ export async function createCalendarItem(
   return item;
 }
 
+/**
+ * Keep a locked block's original window before it moves or is deleted (see
+ * src/lib/plan-baseline.ts). Best effort: a failure here is logged and never
+ * blocks the edit itself.
+ */
+async function keepOriginalPlan(
+  userId: string,
+  item: {
+    id: string;
+    title: string;
+    startsAt: Date;
+    endsAt: Date;
+    allDay: boolean;
+    sourceTool: string | null;
+  },
+  removed = false,
+): Promise<void> {
+  try {
+    if (!isPlannableBlock(item)) return;
+    const prior = await findLatestEvent(userId, PLAN_BASELINE_EVENT, item.id);
+    // The original is kept once; only a later removal adds to it.
+    if (prior && !removed) return;
+    if (!prior) {
+      const dayLocked = Boolean(
+        await findLatestEvent(userId, DAY_LOCKED_EVENT, localDayKey(item.startsAt)),
+      );
+      if (!isPlanLocked({ startsAt: item.startsAt, now: new Date(), dayLocked })) return;
+    }
+    await recordEvent({
+      userId,
+      tool: "calendar",
+      type: PLAN_BASELINE_EVENT,
+      refId: item.id,
+      meta: baselineMeta(item, removed),
+    });
+  } catch (error) {
+    console.error("[calendar] keeping the original plan failed", error);
+  }
+}
+
+/**
+ * Kept originals for blocks that moved after they locked, keyed by block id,
+ * plus locked blocks on this day that were deleted since. Cosmetic read:
+ * returns empty on failure.
+ */
+export async function listPlanBaselines(
+  userId: string,
+  itemIds: string[],
+  range?: CalendarRange,
+): Promise<{ byId: Map<string, PlanBaseline>; removed: PlanBaseline[] }> {
+  requireCan(userId, "calendar", "read");
+  try {
+    const [forItems, recent] = await Promise.all([
+      listEventsForRefs(userId, PLAN_BASELINE_EVENT, itemIds),
+      range
+        ? listEventsOfTypeSince(
+            userId,
+            PLAN_BASELINE_EVENT,
+            new Date(range.from.getTime() - 24 * 60 * 60 * 1000),
+            { limit: 500 },
+          )
+        : Promise.resolve([]),
+    ]);
+    const byId = collapseBaselines(forItems);
+    const present = new Set(itemIds);
+    const removed = range
+      ? [...collapseBaselines(recent).values()].filter(
+          (baseline) =>
+            baseline.removed &&
+            !present.has(baseline.itemId) &&
+            baseline.startsAt >= range.from &&
+            baseline.startsAt < range.to,
+        )
+      : [];
+    return { byId, removed };
+  } catch (error) {
+    console.error("[calendar] listPlanBaselines failed", error);
+    return { byId: new Map(), removed: [] };
+  }
+}
+
+/**
+ * Lock a day's plan (the morning "go"): from now on, moving any block on that
+ * day keeps its original window for planned vs actual.
+ */
+export async function lockDayPlan(userId: string, day: Date): Promise<string> {
+  requireCan(userId, "calendar", "write");
+  const key = localDayKey(day);
+  const existing = await findLatestEvent(userId, DAY_LOCKED_EVENT, key);
+  if (!existing) {
+    await recordEvent({ userId, tool: "calendar", type: DAY_LOCKED_EVENT, refId: key });
+  }
+  return key;
+}
+
 export async function updateCalendarItem(
   userId: string,
   id: string,
@@ -321,6 +432,19 @@ export async function updateCalendarItem(
           recurrenceOriginalStart: virtual.originalStart,
         },
       });
+      const original = {
+        startsAt: virtual.originalStart,
+        endsAt: new Date(virtual.originalStart.getTime() + durationMs),
+      };
+      if (windowChanged(original, { startsAt, endsAt })) {
+        await keepOriginalPlan(userId, {
+          id: exception.id,
+          title: parent.title,
+          ...original,
+          allDay: parent.allDay,
+          sourceTool: parent.sourceTool,
+        });
+      }
       return prisma.calendarItem.findUnique({ where: { id: exception.id } });
     });
   }
@@ -354,6 +478,9 @@ export async function updateCalendarItem(
   const startsAt = input.startsAt ?? existing.startsAt;
   const endsAt = input.endsAt ?? existing.endsAt;
   validateWindow(startsAt, endsAt);
+  if (windowChanged(existing, { startsAt, endsAt })) {
+    await keepOriginalPlan(userId, existing);
+  }
 
   let item: CalendarItem;
   try {
@@ -437,10 +564,23 @@ export async function deleteCalendarItem(userId: string, id: string): Promise<vo
     return;
   }
   const target = await prisma.calendarItem
-    .findFirst({ where: { id, userId }, select: { sourceTool: true } })
+    .findFirst({
+      where: { id, userId },
+      select: {
+        id: true,
+        title: true,
+        startsAt: true,
+        endsAt: true,
+        allDay: true,
+        sourceTool: true,
+      },
+    })
     .catch(() => null);
   if (target?.sourceTool === "feed") {
     throw new Error(FEED_READ_ONLY_MESSAGE);
+  }
+  if (target) {
+    await keepOriginalPlan(userId, target, true);
   }
   let count = 0;
   try {

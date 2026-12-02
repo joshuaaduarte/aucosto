@@ -7,6 +7,7 @@
 const EVENT_LABELS: Record<string, string> = {
   // time
   "time.started": "started a timer",
+  "time.overrun_notified": "was asked about a timer running long",
   "time.stopped": "stopped a timer",
   "time.deleted": "deleted a time entry",
   "time.logged": "backfilled a time entry",
@@ -94,6 +95,8 @@ const EVENT_LABELS: Record<string, string> = {
   "calendar.created": "added a calendar block",
   "calendar.updated": "updated a calendar block",
   "calendar.deleted": "deleted a calendar block",
+  "calendar.plan_baseline": "kept the original plan for a moved block",
+  "calendar.day_locked": "locked the day's plan",
   "calendar.completed": "completed a calendar block",
   "calendar.feed_added": "linked a calendar feed",
   "calendar.feed_removed": "removed a calendar feed",

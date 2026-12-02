@@ -372,7 +372,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `complete_task`, `create_calendar_block`, `delete_calendar_event`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -466,6 +466,7 @@ POST /api/assistant/actions/execute
 ```json
 { "action": "add_home_list_items", "input": { "items": "coffee, oat milk", "listName": "Shopping" } }
 { "action": "log_wake_time", "input": { "wakeTime": "06:40" } }
+{ "action": "lock_day_plan", "input": { "date": "2026-12-03" } }
 { "action": "log_sleep", "input": { "bedDate": "2026-11-29", "bedTime": "22:30", "wakeDate": "2026-11-30", "wakeTime": "06:15" } }
 { "action": "log_habit", "input": { "habitName": "Run", "date": "2026-11-29" } }
 ```
@@ -752,6 +753,32 @@ planned window, linked time entries (id, title, actual start/end), and deltas:
 
 Blocks with no linked entries still appear (empty `actualEntries`) so gaps are
 visible. Also available as the `assistant_list_planned_vs_actual` MCP tool.
+
+**The plan is kept.** A block locks once its start time passes, or when the day
+is locked with `lock_day_plan` (the morning "go"; confirming the hub's plan
+card does it too). Moving or deleting a locked block after that records its
+original window as a `calendar.plan_baseline` event, and this endpoint reports
+the original: `plannedStart`/`plannedEnd`/`plannedMinutes` are the plan as it
+was, `movedTo` is where the block sits now (null when it never moved), and
+blocks deleted after locking still appear with `removed: true`. Never move
+blocks to match what happened — log time entries linked to them instead.
+`usualMinutes` is how long blocks with this name really take (null while
+learning). Guessed entries should carry `(est.)` in their notes so they don't
+count as measurements.
+
+### Learned durations
+
+```http
+GET /api/assistant/durations
+```
+Per block name: `measured` real sessions, `status` (`learning`/`ready`),
+`usualMinutes` (median, after 5 sessions), `safeMinutes` (80th percentile,
+after 10), `plannedMinutes`, `overPlanPct`, and `historyAlertReady` (8
+sessions). The response includes the minimums and the counting rules. Also
+the `assistant_list_durations` MCP tool. The snapshot's
+`facts.today.time.runningTimer` carries the same timer rule: `checkAt`,
+`checkReason` (`plan`/`history`/`fallback`), `plannedMinutes`, `usualMinutes`
+and `overdue`.
 
 ```json
 {

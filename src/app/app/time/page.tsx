@@ -54,6 +54,9 @@ import { StartForm } from "./start-form";
 import { PipLaunchButton } from "./pip-launch-button";
 import { loadPipState } from "../_components/pip-data";
 import { CapturedTodaySection } from "./captured-today";
+import { DurationsSection, pickDurationRows } from "./durations-section";
+import { getLearnedDurations, getRunningTimerCheck } from "@/lib/services/time-durations";
+import { timerCheckLine } from "@/lib/learned-durations";
 
 export const dynamic = "force-dynamic";
 
@@ -252,6 +255,11 @@ export default async function TimePage() {
       getTodayMorning(userId),
       listTimeCategories(userId, { includeHidden: true }),
     ]);
+  const durationStats = await getLearnedDurations(userId, now, { fresh: true });
+  const durationRows = pickDurationRows(durationStats, now);
+  const runningCheck = running
+    ? await getRunningTimerCheck(userId, running, now, durationStats)
+    : null;
   const eightWeekEntries = await listEntriesBetween(userId, {
     from: eightWeeksAgo,
     to: tomorrow,
@@ -701,6 +709,14 @@ export default async function TimePage() {
             notes={running.notes}
             switchPanel={quickStart}
             recentLabels={runningRecentLabels}
+            planCheck={
+              runningCheck && runningCheck.reason !== "fallback"
+                ? {
+                    checkAtIso: runningCheck.checkAt.toISOString(),
+                    line: timerCheckLine(runningCheck),
+                  }
+                : null
+            }
             doItem={
               running.doItem
                 ? {
@@ -794,6 +810,13 @@ export default async function TimePage() {
               </>
             ) : null}
           </p>
+        </section>
+      ) : null}
+
+      {/* Learned durations */}
+      {durationRows.length > 0 ? (
+        <section className="fade-in-delay-3">
+          <DurationsSection rows={durationRows} />
         </section>
       ) : null}
 

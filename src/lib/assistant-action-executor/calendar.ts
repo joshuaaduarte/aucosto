@@ -2,8 +2,8 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
-import { createCalendarItem, getCalendarItem, updateCalendarItem, deleteCalendarItem } from "@/lib/services/calendar";
-import { CreateCalendarBlockInput, DeleteCalendarEventInput, UpdateCalendarEventInput } from "./schemas";
+import { createCalendarItem, getCalendarItem, updateCalendarItem, deleteCalendarItem, lockDayPlan } from "@/lib/services/calendar";
+import { CreateCalendarBlockInput, DeleteCalendarEventInput, LockDayPlanInput, UpdateCalendarEventInput } from "./schemas";
 import { err, err2, idNotFound, localDatePart, localTimePart, parseLocalDateTimeStrict, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
@@ -206,3 +206,33 @@ export async function executeDeleteCalendarEvent(
 }
 
 // ── Person resolver ───────────────────────────────────────────────────────
+
+export async function previewLockDayPlan(
+  _userId: string,
+  raw: unknown,
+): Promise<PreviewResult> {
+  const parsed = LockDayPlanInput.safeParse(raw ?? {});
+  if (!parsed.success) return zodErr(parsed.error);
+  const date = parsed.data.date ?? localDatePart(new Date());
+  const day = parseLocalDateTimeStrict(date, "12:00");
+  if (!day.ok) return err(`Invalid date: ${day.error}`);
+  return {
+    ok: true,
+    previewText: `Lock the plan for ${date}: moved blocks keep their original times`,
+    normalizedInput: { date, dayIso: day.date.toISOString() },
+    warnings: [],
+  };
+}
+
+export async function executeLockDayPlan(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  const key = await lockDayPlan(userId, new Date(String(n.dayIso)));
+  return {
+    ok: true,
+    recordId: key,
+    recordType: "DayPlanLock",
+    summary: `Locked the plan for ${key}`,
+  };
+}

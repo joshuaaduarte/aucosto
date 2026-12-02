@@ -44,6 +44,7 @@ import {
 import { getReflection } from "@/lib/services/reflect";
 import { getUserProfile } from "@/lib/services/user";
 import { getTodayWakeStatus } from "@/lib/services/rhythms";
+import { getRunningTimerCheck } from "@/lib/services/time-durations";
 import {
   getRunningEntry,
   listCompletedSince,
@@ -94,6 +95,16 @@ export type AssistantSnapshot = {
           category: string | null;
           startedAt: string;
           elapsedMinutes: number;
+          /**
+           * When to ask "still on this?": planned length + 15 min, or a
+           * quarter past the usual length once there are 8+ real sessions,
+           * else 4 hours. `overdue` = past it now.
+           */
+          checkAt: string | null;
+          checkReason: "plan" | "history" | "fallback" | null;
+          plannedMinutes: number | null;
+          usualMinutes: number | null;
+          overdue: boolean;
         } | null;
         entries: {
           title: string;
@@ -346,12 +357,22 @@ export async function buildAssistantSnapshot(
     : null;
 
   // ── today.time ──────────────────────────────────────────────────────────
+  const runningCheck = runningEntry
+    ? await section("time.runningCheck", null, () =>
+        getRunningTimerCheck(userId, runningEntry, now),
+      )
+    : null;
   const runningTimer = runningEntry
     ? {
         title: runningEntry.label,
         category: runningEntry.category,
         startedAt: runningEntry.startedAt.toISOString(),
         elapsedMinutes: minutesBetween(runningEntry.startedAt, now),
+        checkAt: runningCheck ? runningCheck.checkAt.toISOString() : null,
+        checkReason: runningCheck?.reason ?? null,
+        plannedMinutes: runningCheck?.plannedMinutes ?? null,
+        usualMinutes: runningCheck?.usualMinutes ?? null,
+        overdue: runningCheck?.overdue ?? false,
       }
     : null;
 

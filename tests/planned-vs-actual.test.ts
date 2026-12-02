@@ -3,12 +3,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const listCalendarItems = vi.fn();
 const backingCalendarItemId = vi.fn((id: string) => id.split("::")[0]);
 const listEntriesForCalendarEvents = vi.fn();
+const listPlanBaselines = vi.fn();
+const getLearnedDurations = vi.fn();
 
 function mockServices() {
   vi.doMock("@/lib/services/calendar", () => ({
     listCalendarItems,
     backingCalendarItemId,
+    listPlanBaselines,
   }));
+  vi.doMock("@/lib/services/time-durations", () => ({ getLearnedDurations }));
   vi.doMock("@/lib/services/time-calendar", () => ({
     listEntriesForCalendarEvents,
     localDayBounds: (_day: Date) => ({
@@ -44,6 +48,8 @@ const entry = (
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
+  listPlanBaselines.mockResolvedValue({ byId: new Map(), removed: [] });
+  getLearnedDurations.mockResolvedValue([]);
   mockServices();
 });
 
@@ -145,5 +151,48 @@ describe("fetchAssistantPlannedVsActual", () => {
     const { plannedVsActualQuerySchema } = await import("@/lib/assistant-lists");
     expect(plannedVsActualQuerySchema.safeParse({ date: "15-10-2026" }).success).toBe(false);
     expect(plannedVsActualQuerySchema.safeParse({ date: "2026-10-15" }).success).toBe(true);
+  });
+  it("keeps the original plan for a block moved after it locked, and lists removed ones", async () => {
+    listCalendarItems.mockResolvedValue([
+      block("b1", "Specs", "2026-10-15T16:20:00.000Z", "2026-10-15T17:20:00.000Z"),
+    ]);
+    listPlanBaselines.mockResolvedValue({
+      byId: new Map([
+        [
+          "b1",
+          {
+            itemId: "b1",
+            title: "Specs",
+            startsAt: new Date("2026-10-15T16:00:00.000Z"),
+            endsAt: new Date("2026-10-15T17:00:00.000Z"),
+            removed: false,
+          },
+        ],
+      ]),
+      removed: [
+        {
+          itemId: "b9",
+          title: "FAT Jira",
+          startsAt: new Date("2026-10-15T20:30:00.000Z"),
+          endsAt: new Date("2026-10-15T22:00:00.000Z"),
+          removed: true,
+        },
+      ],
+    });
+    listEntriesForCalendarEvents.mockResolvedValue([
+      entry("e1", "Specs", "b1", "2026-10-15T16:20:00.000Z", "2026-10-15T17:20:00.000Z"),
+    ]);
+    const { fetchAssistantPlannedVsActual } = await import("@/lib/assistant-lists");
+    const result = await fetchAssistantPlannedVsActual("user-1", { date: "2026-10-15" });
+
+    const specs = result.blocks[0]!;
+    expect(specs.plannedStart).toBe("2026-10-15T16:00:00.000Z");
+    expect(specs.startDriftMinutes).toBe(20);
+    expect(specs.movedTo).toEqual({
+      start: "2026-10-15T16:20:00.000Z",
+      end: "2026-10-15T17:20:00.000Z",
+    });
+    const fat = result.blocks[1]!;
+    expect(fat).toMatchObject({ eventId: "b9", removed: true, plannedMinutes: 90, deltaMinutes: -90 });
   });
 });

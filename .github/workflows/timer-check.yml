@@ -1,0 +1,36 @@
+# Asks Aucosto every 10 minutes whether a running timer has run long, so the
+# "Still on …?" push arrives near the moment it's due. Vercel's Hobby plan
+# only runs crons once a day, and this repo is public, so GitHub Actions
+# minutes are free. GitHub runs schedules on a best-effort basis (a few
+# minutes late is normal).
+#
+# Setup: add a repository secret named CRON_SECRET with the same value as the
+# CRON_SECRET environment variable in Vercel. Until then every run skips.
+
+name: timer-check
+
+on:
+  schedule:
+    # Roughly 5 AM to midnight Pacific (UTC 12:00–07:59).
+    - cron: "*/10 0-7,12-23 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check running timers
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: https://aucosto.com
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET repository secret is not set; skipping."
+            exit 0
+          fi
+          curl -fsS --max-time 60 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$APP_URL/api/cron/timer-check"

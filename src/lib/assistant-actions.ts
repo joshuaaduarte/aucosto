@@ -152,6 +152,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Add one or more items to a shared Home list (e.g. shopping). Input: items (comma separated), listName (optional when there is one list)",
   },
+  lock_day_plan: {
+    action: "lock_day_plan",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Lock a day's plan (date YYYY-MM-DD, default today) — the morning \"go\". After this, moving or deleting a block that day keeps its original times for planned vs actual. Blocks also lock on their own once they start",
+  },
   log_wake_time: {
     action: "log_wake_time",
     risk: "low",

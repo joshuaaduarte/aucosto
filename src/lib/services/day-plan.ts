@@ -14,6 +14,7 @@ import {
   createCalendarItem,
   deleteCalendarItem,
   listCalendarItems,
+  lockDayPlan,
   updateCalendarItem,
   type CalendarOccurrence,
 } from "@/lib/services/calendar";
@@ -122,6 +123,9 @@ export async function confirmPlan(
       meta: { day: startOfDay(day).toISOString(), blocks: confirmed },
     });
   }
+  // Confirming is the morning "go": from here on, moving a block keeps its
+  // original window for planned vs actual.
+  await lockDayPlan(userId, day);
   return confirmed;
 }
 
