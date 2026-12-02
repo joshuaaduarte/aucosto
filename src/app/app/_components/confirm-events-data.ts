@@ -24,6 +24,8 @@ export async function loadConfirmRows(
       when: formatConfirmWhen(row, now),
       minutes: row.minutes,
       linked: row.sourceTool === "feed",
+      startsAtIso: row.startsAt.toISOString(),
+      endsAtIso: row.endsAt.toISOString(),
       endsAt: row.endsAt.getTime(),
     })),
     // A place visit that overlaps a calendar event is the same block of time:

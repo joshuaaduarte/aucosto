@@ -4,11 +4,15 @@ import {
   resolvePlanMode,
   startOfDay,
 } from "@/lib/day-plan";
+import { draftLengthLabel, templateLearningLine } from "@/lib/day-template";
+import { localDayKey } from "@/lib/plan-baseline";
+import { getDayDraft } from "@/lib/services/day-draft";
 import { listPlannedBlocks } from "@/lib/services/day-plan";
 import { getRunningEntry } from "@/lib/services/time";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { ConfirmList, type ConfirmBlock } from "./confirm-list";
 import { PlanForm } from "./plan-form";
+import { UsualDay, type UsualDayRow } from "./usual-day";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +50,13 @@ export default async function PlanPage() {
     }));
 
   const targetDay = startOfDay(now, mode.dayOffset);
+  const draft = mode.kind === "plan" ? await getDayDraft(userId, targetDay) : null;
+  const usualRows: UsualDayRow[] = (draft?.blocks ?? []).map((block) => ({
+    title: block.title,
+    window: `${timeLabel(block.startsAt)}–${timeLabel(block.endsAt)}`,
+    length: draftLengthLabel(block),
+    shifted: block.shifted,
+  }));
   const dayName =
     mode.dayOffset === 0
       ? "today"
@@ -96,6 +107,16 @@ export default async function PlanPage() {
           runningLabel={running?.label ?? null}
         />
       ) : (
+        <>
+        {draft && (usualRows.length > 0 || draft.template.daysSeen > 0) ? (
+          <UsualDay
+            target={mode.dayOffset === 0 ? "today" : "tomorrow"}
+            heading={`Your usual ${targetDay.toLocaleDateString("en-US", { weekday: "long" })}`}
+            rows={usualRows}
+            learning={templateLearningLine(draft.template)}
+            calendarHref={`/app/calendar?view=1d&day=${localDayKey(targetDay)}`}
+          />
+        ) : null}
         <PlanForm
           target={mode.dayOffset === 0 ? "today" : "tomorrow"}
           slots={defaultSlotsForDay({ now, dayOffset: mode.dayOffset })}
@@ -113,6 +134,7 @@ export default async function PlanPage() {
               ),
             }))}
         />
+        </>
       )}
 
       <div className="pt-2">

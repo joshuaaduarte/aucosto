@@ -176,3 +176,34 @@ export function formatConfirmWhen(row: { startsAt: Date; endsAt: Date }, now: Da
         : row.startsAt.toLocaleDateString("en-US", { weekday: "short" });
   return `${time(row.startsAt)}–${time(row.endsAt)} · ${day}`;
 }
+
+/** Longest session the "Different times" option accepts. */
+export const MAX_CONFIRM_MINUTES = 16 * 60;
+
+/**
+ * Check times typed into "Different times" for an ended event. Returns the
+ * window to log and whether it differs from the plan (an adjusted
+ * confirmation is a real measurement; a one-tap "as planned" is not), or an
+ * error to show.
+ */
+export function confirmWindow(
+  event: { startsAt: Date; endsAt: Date },
+  times: { startedAt: Date; endedAt: Date } | null | undefined,
+  now: Date,
+): { ok: true; startedAt: Date; endedAt: Date; adjusted: boolean } | { ok: false; error: string } {
+  if (!times) return { ok: true, startedAt: event.startsAt, endedAt: event.endsAt, adjusted: false };
+  const { startedAt, endedAt } = times;
+  if (Number.isNaN(startedAt.getTime()) || Number.isNaN(endedAt.getTime())) {
+    return { ok: false, error: "Those times don't look right." };
+  }
+  if (endedAt <= startedAt) return { ok: false, error: "The end has to be after the start." };
+  if (endedAt.getTime() > now.getTime() + 60_000) {
+    return { ok: false, error: "The end can't be in the future." };
+  }
+  if (endedAt.getTime() - startedAt.getTime() > MAX_CONFIRM_MINUTES * 60_000) {
+    return { ok: false, error: "That's longer than 16 hours." };
+  }
+  const sameMinute = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) < 60_000;
+  const adjusted = !(sameMinute(startedAt, event.startsAt) && sameMinute(endedAt, event.endsAt));
+  return { ok: true, startedAt, endedAt, adjusted };
+}

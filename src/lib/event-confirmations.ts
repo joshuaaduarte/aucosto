@@ -5,6 +5,7 @@
 
 import "server-only";
 import {
+  confirmWindow,
   pendingConfirmations,
   type PendingConfirmation,
 } from "@/lib/confirm-events";
@@ -70,20 +71,25 @@ export async function loadPendingConfirmations(
 
 /**
  * Log one ended event as a time entry linked to it. Times default to the
- * event's own; the label is its title and the category comes from the
+ * event's own ("happened as planned"); `times` logs what really happened
+ * instead and marks the confirmation adjusted, so it counts toward learned
+ * durations. The label is its title and the category comes from the
  * calendar block's category when it has one.
  */
 export async function confirmCalendarEvent(
   userId: string,
   occurrenceId: string,
   now: Date = new Date(),
-): Promise<{ entryId: string; title: string }> {
+  times?: { startedAt: Date; endedAt: Date },
+): Promise<{ entryId: string; title: string; adjusted: boolean }> {
   const since = new Date(now);
   since.setDate(since.getDate() - 7);
   const occurrences = await listCalendarItems(userId, { from: since, to: now });
   const event = occurrences.find((item) => item.id === occurrenceId);
   if (!event) throw new Error("That event isn't on your calendar any more.");
   if (event.endsAt > now) throw new Error("That event hasn't ended yet.");
+  const window = confirmWindow(event, times, now);
+  if (!window.ok) throw new Error(window.error);
 
   const [categoryIds, categories] = await Promise.all([
     getCalendarItemCategoryIds(userId, [event.id]),
@@ -99,8 +105,8 @@ export async function confirmCalendarEvent(
     category,
     doItemId: event.sourceTool === "do" ? event.sourceRefId : null,
     habitId: event.sourceTool === "habit" ? event.sourceRefId : null,
-    startedAt: event.startsAt,
-    endedAt: event.endsAt,
+    startedAt: window.startedAt,
+    endedAt: window.endedAt,
   });
   await setEntryCalendarLink(userId, entry.id, event.id);
   await recordEvent({
@@ -108,9 +114,11 @@ export async function confirmCalendarEvent(
     tool: "calendar",
     type: CONFIRM_LOGGED_EVENT,
     refId: event.id,
-    meta: { title: event.title, entryId: entry.id },
+    meta: window.adjusted
+      ? { title: event.title, entryId: entry.id, adjusted: true }
+      : { title: event.title, entryId: entry.id },
   });
-  return { entryId: entry.id, title: event.title };
+  return { entryId: entry.id, title: event.title, adjusted: window.adjusted };
 }
 
 /** "Didn't happen" — remembered so the prompt doesn't come back. */

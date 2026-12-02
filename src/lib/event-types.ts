@@ -97,6 +97,7 @@ const EVENT_LABELS: Record<string, string> = {
   "calendar.deleted": "deleted a calendar block",
   "calendar.plan_baseline": "kept the original plan for a moved block",
   "calendar.day_locked": "locked the day's plan",
+  "calendar.day_drafted": "drafted a day from your usual blocks",
   "calendar.completed": "completed a calendar block",
   "calendar.feed_added": "linked a calendar feed",
   "calendar.feed_removed": "removed a calendar feed",

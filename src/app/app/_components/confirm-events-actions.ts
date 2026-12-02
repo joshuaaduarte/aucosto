@@ -49,3 +49,25 @@ export async function skipEventAction(id: string): Promise<{ ok: true } | { ok: 
     return { ok: true as const };
   }, "Could not skip that event.");
 }
+
+const Times = z.object({
+  id: z.string().min(1).max(200),
+  startedAtIso: z.string().datetime({ offset: true }),
+  endedAtIso: z.string().datetime({ offset: true }),
+});
+
+/** "Different times": log one ended event with the times it really took. */
+export async function confirmEventAtTimesAction(
+  input: z.input<typeof Times>,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = Times.safeParse(input);
+  if (!parsed.success || isVisitId(parsed.data.id)) return { ok: false, error: "Those times don't look right." };
+  return withViewer(async (userId) => {
+    await confirmCalendarEvent(userId, parsed.data.id, new Date(), {
+      startedAt: new Date(parsed.data.startedAtIso),
+      endedAt: new Date(parsed.data.endedAtIso),
+    });
+    revalidate();
+    return { ok: true as const };
+  }, "Could not log those times.");
+}

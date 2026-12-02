@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCheckInNudge,
+  confirmWindow,
   pendingConfirmations,
   untrackedMinutes,
   type ConfirmableEvent,
@@ -97,5 +98,60 @@ describe("buildCheckInNudge", () => {
       buildCheckInNudge({ pending: 1, untracked: 0, sinceLabel: "9:00 AM", longTimer: { label: "Arlo", hours: 6 } })
         ?.title,
     ).toBe("Still on Arlo? ⏱️");
+  });
+});
+
+describe("confirmWindow", () => {
+  const event = {
+    startsAt: new Date("2026-12-02T17:00:00Z"),
+    endsAt: new Date("2026-12-02T18:00:00Z"),
+  };
+  const now = new Date("2026-12-02T20:00:00Z");
+
+  it("logs the planned times when none are given", () => {
+    expect(confirmWindow(event, undefined, now)).toEqual({
+      ok: true,
+      startedAt: event.startsAt,
+      endedAt: event.endsAt,
+      adjusted: false,
+    });
+  });
+
+  it("marks typed times that differ as adjusted", () => {
+    const result = confirmWindow(
+      event,
+      { startedAt: event.startsAt, endedAt: new Date("2026-12-02T18:25:00Z") },
+      now,
+    );
+    expect(result).toMatchObject({ ok: true, adjusted: true });
+  });
+
+  it("treats the same times (to the minute) as not adjusted", () => {
+    const result = confirmWindow(
+      event,
+      { startedAt: new Date(event.startsAt.getTime() + 20_000), endedAt: event.endsAt },
+      now,
+    );
+    expect(result).toMatchObject({ ok: true, adjusted: false });
+  });
+
+  it("rejects backwards, future and overlong windows", () => {
+    expect(
+      confirmWindow(event, { startedAt: event.endsAt, endedAt: event.startsAt }, now),
+    ).toMatchObject({ ok: false });
+    expect(
+      confirmWindow(
+        event,
+        { startedAt: event.startsAt, endedAt: new Date("2026-12-02T21:00:00Z") },
+        now,
+      ),
+    ).toMatchObject({ ok: false, error: "The end can't be in the future." });
+    expect(
+      confirmWindow(
+        event,
+        { startedAt: new Date("2026-12-01T01:00:00Z"), endedAt: event.endsAt },
+        now,
+      ),
+    ).toMatchObject({ ok: false });
   });
 });

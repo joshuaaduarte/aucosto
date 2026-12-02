@@ -50,7 +50,10 @@ async function loadSessions(userId: string, now: Date): Promise<DurationSession[
   const confirmedEntryIds = new Set<string>();
   for (const event of confirmations) {
     const meta = event.meta as Record<string, unknown> | null;
-    if (meta && typeof meta.entryId === "string") confirmedEntryIds.add(meta.entryId);
+    // "Different times" confirmations were typed in, so they're real.
+    if (meta && typeof meta.entryId === "string" && meta.adjusted !== true) {
+      confirmedEntryIds.add(meta.entryId);
+    }
   }
 
   // Block occurrences by (backing id, local day): recurring blocks share one

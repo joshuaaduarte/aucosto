@@ -373,7 +373,7 @@ through the same risk gating and audit trail as the REST routes. See
 
 Current risk assignments:
 - `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
-- `medium`: `complete_task`, `create_calendar_block`, `delete_calendar_event`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
+- `medium`: `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
 ---
@@ -467,10 +467,17 @@ POST /api/assistant/actions/execute
 { "action": "add_home_list_items", "input": { "items": "coffee, oat milk", "listName": "Shopping" } }
 { "action": "log_wake_time", "input": { "wakeTime": "06:40" } }
 { "action": "lock_day_plan", "input": { "date": "2026-12-03" } }
+{ "action": "draft_day_from_template", "input": { "date": "2026-12-04" } }
 { "action": "log_sleep", "input": { "bedDate": "2026-11-29", "bedTime": "22:30", "wakeDate": "2026-11-30", "wakeTime": "06:15" } }
 { "action": "log_habit", "input": { "habitName": "Run", "date": "2026-11-29" } }
 ```
 
+- `draft_day_from_template` (medium risk, needs `confirmed: true`) adds the
+  usual day as tentative blocks: every block planned on at least 4 of the last
+  6 matching days (workday or weekend), at its usual start, sized by learned
+  durations (a block starts when the one before it usually ends). Blocks
+  already on that day are skipped, so it's safe to run twice. Preview lists
+  the blocks; with too little history it returns a "still learning" error.
 - `add_home_list_items` writes to the household's shared lists. `listName` is
   optional when there is exactly one list; a wrong name returns the valid names.
 - `log_habit.date` logs for a past local day (never the future). Omit for today.
