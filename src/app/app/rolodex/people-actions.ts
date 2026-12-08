@@ -1,0 +1,230 @@
+"use server";
+
+// Keep-in-touch cadences, gift lists and the "Met someone" quick card.
+// Every action resolves the viewer, validates with zod and delegates to the
+// rolodex services.
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getViewerContext, resolveActiveUserId } from "@/lib/viewer-context";
+import {
+  addInteraction,
+  createPerson,
+  findPersonByName,
+  getPerson,
+} from "@/lib/services/rolodex";
+import { setKeepInTouch } from "@/lib/services/rolodex-reminders";
+import {
+  addGift,
+  getGift,
+  removeGift,
+  setOccasionBudget,
+  updateGift,
+} from "@/lib/services/rolodex-gifts";
+import { suggestPurchase } from "@/lib/services/finance";
+import { KEEP_IN_TOUCH_MAX_DAYS } from "@/lib/rolodex-reminders";
+import { parsePriceCents } from "@/lib/rolodex-gifts";
+import { localDateKey } from "@/lib/finance-suggestions";
+
+type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+function revalidatePeople(personId?: string) {
+  revalidatePath("/app");
+  revalidatePath("/app/rolodex");
+  revalidatePath("/app/rolodex/gifts");
+  if (personId) revalidatePath(`/app/rolodex/${personId}`);
+}
+
+function message(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+// ── Keep in touch ─────────────────────────────────────────────────────────
+
+const cadenceSchema = z.object({
+  personId: z.string().min(1),
+  days: z.number().int().min(1).max(KEEP_IN_TOUCH_MAX_DAYS).nullable(),
+});
+
+export async function setKeepInTouchAction(personId: string, days: number | null): Promise<Result> {
+  const parsed = cadenceSchema.safeParse({ personId, days });
+  if (!parsed.success) return { ok: false, error: "Pick how often." };
+  try {
+    const userId = await resolveActiveUserId();
+    const person = await getPerson(userId, parsed.data.personId);
+    if (!person) return { ok: false, error: "That person isn't in your Rolodex." };
+    await setKeepInTouch(userId, person.id, parsed.data.days, person.displayName);
+    revalidatePeople(person.id);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not save that.") };
+  }
+}
+
+// ── Met someone ───────────────────────────────────────────────────────────
+
+const metSchema = z.object({
+  name: z.string().trim().min(1, "Add their name.").max(200),
+  organization: z.string().trim().max(200).optional(),
+  role: z.string().trim().max(200).optional(),
+  relationshipType: z.enum(["coworker", "friend", "family", "acquaintance", "other"]).optional(),
+  detail: z.string().trim().max(2000).optional(),
+  followUpDays: z.number().int().min(1).max(90).nullable().optional(),
+});
+
+export type MetSomeoneInput = z.input<typeof metSchema>;
+
+/**
+ * Someone new: adds them (or finds them, when the name is already in the
+ * Rolodex) and logs "Met <name>" with the detail you want to remember.
+ */
+export async function metSomeoneAction(
+  input: MetSomeoneInput,
+): Promise<Result<{ personId: string; existed: boolean; name: string }>> {
+  const parsed = metSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const data = parsed.data;
+  try {
+    const userId = await resolveActiveUserId();
+    const lower = data.name.toLowerCase();
+    const existing = (await findPersonByName(userId, data.name)).find(
+      (person) => person.displayName.toLowerCase() === lower,
+    );
+    const [firstName, ...rest] = data.name.split(/\s+/);
+    const personId =
+      existing?.id ??
+      (await createPerson(userId, {
+        displayName: data.name,
+        firstName: firstName || null,
+        lastName: rest.join(" ") || null,
+        organization: data.organization || null,
+        role: data.role || null,
+        relationshipType: data.relationshipType ?? (data.organization ? "coworker" : "acquaintance"),
+        contactKind: "person",
+      }));
+    const where = [data.role, data.organization].filter(Boolean).join(", ");
+    let followUpDate: string | null = null;
+    if (data.followUpDays) {
+      const due = new Date();
+      due.setDate(due.getDate() + data.followUpDays);
+      followUpDate = localDateKey(due);
+    }
+    await addInteraction(userId, personId, {
+      title: where ? `Met ${data.name} (${where})` : `Met ${data.name}`,
+      body: data.detail || null,
+      followUpNeeded: !!followUpDate,
+      followUpDate,
+    });
+    revalidatePeople(personId);
+    return { ok: true, personId, existed: !!existing, name: existing?.displayName ?? data.name };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not save that.") };
+  }
+}
+
+// ── Gift lists ────────────────────────────────────────────────────────────
+
+const addGiftSchema = z.object({
+  occasion: z.string().trim().min(1, "Name the occasion.").max(80),
+  personId: z.string().min(1, "Pick who it's for."),
+  idea: z.string().trim().min(1, "Say what the gift is.").max(200),
+  price: z.string().trim().max(20).optional(),
+});
+
+export async function addGiftAction(input: z.input<typeof addGiftSchema>): Promise<Result<{ giftId: string }>> {
+  const parsed = addGiftSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const priceCents = parsePriceCents(parsed.data.price);
+  if (parsed.data.price && priceCents === null) return { ok: false, error: "Enter a price like 25 or 19.99." };
+  try {
+    const userId = await resolveActiveUserId();
+    const person = await getPerson(userId, parsed.data.personId);
+    if (!person) return { ok: false, error: "That person isn't in your Rolodex." };
+    const giftId = await addGift(userId, {
+      occasion: parsed.data.occasion,
+      personId: person.id,
+      personName: person.displayName,
+      idea: parsed.data.idea,
+      priceCents,
+    });
+    revalidatePeople(person.id);
+    return { ok: true, giftId };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not add that gift.") };
+  }
+}
+
+/**
+ * Mark a gift bought. With a price and `toMoney`, it also goes to Money →
+ * Needs you as a suggested purchase, so it's counted once someone approves it.
+ */
+export async function markGiftBoughtAction(
+  giftId: string,
+  options: { price?: string; toMoney?: boolean } = {},
+): Promise<Result<{ suggested: boolean }>> {
+  const priceCents = options.price ? parsePriceCents(options.price) : undefined;
+  if (options.price && priceCents === null) return { ok: false, error: "Enter a price like 25 or 19.99." };
+  try {
+    const context = await getViewerContext();
+    if (!context) return { ok: false, error: "Not signed in." };
+    const userId = context.effectiveUserId;
+    const gift = await getGift(userId, giftId);
+    if (!gift) return { ok: false, error: "That gift isn't on a list any more." };
+    const updated = await updateGift(userId, giftId, {
+      status: "bought",
+      ...(priceCents !== undefined ? { priceCents } : {}),
+    });
+    let suggested = false;
+    if (options.toMoney && updated.priceCents && context.financeVisible && !context.accessRemoved) {
+      await suggestPurchase(context.financeUserId, {
+        amountCents: updated.priceCents,
+        description: `Gift: ${updated.idea}`,
+        category: "Gifts",
+        dateKey: localDateKey(new Date()),
+        source: "gift-list",
+      });
+      suggested = true;
+      revalidatePath("/app/finance");
+    }
+    revalidatePeople(gift.personId);
+    return { ok: true, suggested };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not update that gift.") };
+  }
+}
+
+export async function unmarkGiftBoughtAction(giftId: string): Promise<Result> {
+  try {
+    const userId = await resolveActiveUserId();
+    const gift = await updateGift(userId, giftId, { status: "idea" });
+    revalidatePeople(gift.personId);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not update that gift.") };
+  }
+}
+
+export async function removeGiftAction(giftId: string): Promise<Result> {
+  try {
+    const userId = await resolveActiveUserId();
+    await removeGift(userId, giftId);
+    revalidatePeople();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not remove that gift.") };
+  }
+}
+
+export async function setOccasionBudgetAction(occasion: string, budget: string): Promise<Result> {
+  const trimmed = budget.trim();
+  const cents = trimmed ? parsePriceCents(trimmed) : null;
+  if (trimmed && cents === null) return { ok: false, error: "Enter a budget like 300." };
+  try {
+    const userId = await resolveActiveUserId();
+    await setOccasionBudget(userId, occasion, cents);
+    revalidatePeople();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not save the budget.") };
+  }
+}

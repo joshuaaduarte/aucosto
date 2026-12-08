@@ -31,7 +31,7 @@ function windowStart(now: Date) {
 /** Record a suggestion. Writes no transaction. Returns the suggestion id. */
 export async function suggestPurchase(
   userId: string,
-  input: { amountCents: number; description: string; category?: string | null; dateKey: string },
+  input: { amountCents: number; description: string; category?: string | null; dateKey: string; source?: "gift-list" },
 ): Promise<string> {
   requireCan(userId, "finance", "write");
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
@@ -48,6 +48,7 @@ export async function suggestPurchase(
       description: input.description.trim().replace(/\s+/g, " ").slice(0, 120) || "Spending",
       category: normalizeCategory(input.category),
       dateKey: input.dateKey,
+      ...(input.source ? { source: input.source } : {}),
     },
   });
   return id;
