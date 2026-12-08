@@ -100,3 +100,22 @@ export function ProjectsProgressSection({
     </section>
   );
 }
+
+// Hub card shown only in a season's last days (or once it has ended): one
+// tap to the wrap-up screen. Sits beside the weekly review card, outside "More".
+export function SeasonWrapCard({ season }: { season: { name: string; timing: string; wrapDue: boolean } | null }) {
+  if (!season?.wrapDue) return null;
+  return (
+    <Link
+      href="/app/projects/season"
+      className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 hover:underline"
+      style={{ background: "var(--accent-tint)", color: "var(--text)" }}
+    >
+      <span className="text-[0.875rem]">
+        <span className="font-semibold">{season.name}</span>
+        <span style={{ color: "var(--text-muted)" }}> · {season.timing}. Wrap up the season and pick the next three.</span>
+      </span>
+      <span aria-hidden className="text-[0.875rem] font-medium">→</span>
+    </Link>
+  );
+}

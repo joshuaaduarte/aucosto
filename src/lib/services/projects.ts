@@ -11,7 +11,8 @@ import {
   listDoTasksByProject,
   listDoTasksForProject,
 } from "@/lib/services/do";
-import { recordEvent } from "@/lib/services/events";
+import { findLatestEvent, recordEvent } from "@/lib/services/events";
+import { SEASON_EVENT, parseSeason, validateSeason, type Season } from "@/lib/project-season";
 import { listHabits } from "@/lib/services/habits";
 import {
   computeMomentum,
@@ -1623,5 +1624,50 @@ export async function listProjectPickerOptions(userId: string): Promise<ProjectP
       console.error("[projects] listProjectPickerOptions failed", error);
     }
     return [];
+  }
+}
+
+// ── Seasons (event log only; see src/lib/project-season.ts) ────────────────
+
+/** The latest season set, or null. Cosmetic read: null on failure. */
+export async function getSeason(userId: string): Promise<Season | null> {
+  requireCan(userId, "projects", "read");
+  try {
+    const event = await findLatestEvent(userId, SEASON_EVENT);
+    return event ? parseSeason(event.meta) : null;
+  } catch (error) {
+    console.error("[projects] getSeason failed", error);
+    return null;
+  }
+}
+
+export async function setSeason(userId: string, input: Season): Promise<Season> {
+  requireCan(userId, "projects", "write");
+  const error = validateSeason(input);
+  if (error) throw new Error(error);
+  const season = { name: input.name.trim(), start: input.start, end: input.end };
+  await recordEvent({ userId, tool: "projects", type: SEASON_EVENT, refId: season.start, meta: season });
+  return season;
+}
+
+/** Minutes linked to each project since a moment (time this season). */
+export async function getProjectMinutesSince(
+  userId: string,
+  since: Date,
+): Promise<Map<string, number>> {
+  requireCan(userId, "projects", "read");
+  try {
+    const rows = await prisma.$queryRaw<Array<{ projectId: string; minutes: number }>>(Prisma.sql`
+      SELECT "projectId",
+        COALESCE(ROUND(SUM(EXTRACT(EPOCH FROM ("endedAt" - "startedAt")) / 60)), 0)::int AS "minutes"
+      FROM "TimeEntry"
+      WHERE "userId" = ${userId} AND "projectId" IS NOT NULL
+        AND "endedAt" IS NOT NULL AND "startedAt" >= ${since}
+      GROUP BY "projectId"
+    `);
+    return new Map(rows.map((row) => [row.projectId, row.minutes]));
+  } catch (error) {
+    console.error("[projects] getProjectMinutesSince failed", error);
+    return new Map();
   }
 }

@@ -372,7 +372,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -745,6 +745,10 @@ with a project attached, so every time path links one:
   `since` YYYY-MM-DD, default 90 days ago) backfills: every entry under that
   category with no project yet is linked. The preview shows the count and
   minutes; entries already on another project are left alone.
+- `set_season` (`name`, `start`, `end` as YYYY-MM-DD, low risk) sets the
+  projects season, the stretch the three Now projects are chosen for. The
+  latest one wins; the board and hub show it, and the wrap-up screen
+  (`/app/projects/season`) opens in its last three days.
 
 A project's next step (`nextAction` in lists and the snapshot) is its stored
 step unless that names a Do List task already done; otherwise the first open

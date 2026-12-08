@@ -392,6 +392,13 @@ export const LinkTimeToProjectInput = z
   })
   .refine((v) => v.projectName || v.projectId, projectRefRefine);
 
+export const SetSeasonInput = z.object({
+  /** e.g. "Before Skydio". The latest season set wins. */
+  name: z.string({ error: "name is required" }).min(1).max(60),
+  start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "start must be YYYY-MM-DD"),
+  end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "end must be YYYY-MM-DD"),
+});
+
 export const CreateRolodexPersonInput = z.object({
   displayName: z.string().min(1).max(200),
   firstName: z.string().max(100).optional(),
@@ -478,6 +485,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   add_project_blocker: AddProjectBlockerInput,
   set_project_next_action: SetProjectNextActionInput,
   link_time_to_project: LinkTimeToProjectInput,
+  set_season: SetSeasonInput,
   create_rolodex_person: CreateRolodexPersonInput,
   update_rolodex_person: UpdateRolodexPersonInput,
   add_rolodex_interaction: AddRolodexInteractionInput,

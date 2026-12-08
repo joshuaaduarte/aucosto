@@ -4,7 +4,8 @@ import { listCalendarItems, listUpcomingCalendarItems } from "@/lib/services/cal
 import { listDoItems, listSuggestedDoItems } from "@/lib/services/do";
 import { listAccounts, listTransactions } from "@/lib/services/finance";
 import { listHabits, listSuggestedHabits } from "@/lib/services/habits";
-import { listBoardProjects, listProjects } from "@/lib/services/projects";
+import { getSeason, listBoardProjects, listProjects } from "@/lib/services/projects";
+import { seasonStatus } from "@/lib/project-season";
 import {
   getActiveRhythm,
   getTodayWakeStatus,
@@ -45,7 +46,7 @@ import { HubHeader } from "./_components/hub-header";
 import { RhythmHubCard } from "./_components/rhythm-hub-card";
 import { SleepStatusCard } from "./_components/sleep-status-card";
 import { ReflectionPromptCard } from "./_components/reflection-prompt-card";
-import { ProjectsProgressSection } from "./_components/projects-progress-section";
+import { ProjectsProgressSection, SeasonWrapCard } from "./_components/projects-progress-section";
 import { QuickActionsSection } from "./_components/quick-actions-section";
 import { InsightOfTheDayCard } from "./_components/insight-of-the-day";
 import { ReflectSection } from "./_components/reflect-section";
@@ -171,6 +172,8 @@ export default async function HubPage() {
   const now = new Date();
   // Projects in Now for the hub module (the board's view: next step, hours).
   const boardProjects = userId ? await listBoardProjects(userId) : [];
+  const projectSeason = userId && context?.role !== "partner" ? await getSeason(userId) : null;
+  const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const confirmRows =
     userId && context?.role !== "partner" ? await loadConfirmRows(userId, now) : [];
   const agentAddedRows =
@@ -538,6 +541,13 @@ export default async function HubPage() {
       ) : null}
 
       <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} />
+      <SeasonWrapCard
+        season={
+          projectSeasonStatus
+            ? { name: projectSeasonStatus.season.name, timing: projectSeasonStatus.timing, wrapDue: projectSeasonStatus.wrapDue }
+            : null
+        }
+      />
 
       {confirmRows.length > 0 ? <ConfirmEventsCard rows={confirmRows} /> : null}
 

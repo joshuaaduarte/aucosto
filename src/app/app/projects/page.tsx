@@ -6,7 +6,10 @@ import {
   formatLastWorkedShort,
   lookAgainLabel,
 } from "@/lib/projects";
+import Link from "next/link";
+import { seasonStatus } from "@/lib/project-season";
 import {
+  getSeason,
   getWeekAllocation,
   listAreas,
   listBoardProjects,
@@ -31,12 +34,14 @@ export default async function ProjectsPage() {
   const userId = await resolveActiveUserId();
   const now = new Date();
 
-  const [cards, areas, allocation, workNames] = await Promise.all([
+  const [cards, areas, allocation, workNames, season] = await Promise.all([
     listBoardProjects(userId),
     listAreas(userId),
     getWeekAllocation(userId),
     getWorkspaceNamesByProjectId(userId),
+    getSeason(userId),
   ]);
+  const season_ = season ? seasonStatus(season, now) : null;
 
   const views: ProjectCardView[] = cards.map((card, index) => ({
     id: card.id,
@@ -83,7 +88,27 @@ export default async function ProjectsPage() {
         >
           Projects
         </h1>
-        <PageAddButton target="project" label="New project" />
+        <div className="flex items-center gap-2">
+          <Link
+            href="/app/projects/season"
+            className="whitespace-nowrap rounded-full px-3 py-1 text-[0.75rem] font-medium hover:underline"
+            style={{
+              background: season_?.wrapDue ? "var(--accent-tint)" : "var(--bg-elevated)",
+              color: season_?.wrapDue ? "var(--accent-strong)" : "var(--text-muted)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            {season_ ? (
+              <>
+                <span className="hidden sm:inline">{season_.season.name} · </span>
+                {season_.timing}
+              </>
+            ) : (
+              "Set a season"
+            )}
+          </Link>
+          <PageAddButton target="project" label="New project" />
+        </div>
       </header>
 
       <div className="fade-in-delay-1">

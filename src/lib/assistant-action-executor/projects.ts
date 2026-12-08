@@ -2,10 +2,11 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
+import { seasonStatus, validateSeason } from "@/lib/project-season";
 import { boardStatusMeta, isNowStatus, normalizeBoardStatus, nowSlotError } from "@/lib/projects";
-import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject } from "@/lib/services/projects";
+import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject, setSeason } from "@/lib/services/projects";
 import { updateProjectPlan, addProjectQuestion, addProjectBlocker, getProjectPlan } from "@/lib/services/project-planning";
-import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
+import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
 import { err, err2, errAmbiguous, fmtMinutes, resolveProjectRef, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
@@ -475,5 +476,34 @@ export async function executeLinkTimeToProject(
     recordId: String(n.projectId),
     recordType: "Project",
     summary: `Linked ${linked} ${linked === 1 ? "entry" : "entries"} to "${String(n.projectName)}"`,
+  };
+}
+
+export async function previewSetSeason(_userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = SetSeasonInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const season = { name: parsed.data.name.trim(), start: parsed.data.start, end: parsed.data.end };
+  const invalid = validateSeason(season);
+  if (invalid) return err(invalid);
+  const status = seasonStatus(season, new Date());
+  return {
+    ok: true,
+    previewText: `Set the season to ${status.label} (${status.timing.toLowerCase()})`,
+    normalizedInput: season,
+    warnings: [],
+  };
+}
+
+export async function executeSetSeason(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  const saved = await setSeason(userId, {
+    name: String(n.name),
+    start: String(n.start),
+    end: String(n.end),
+  });
+  return {
+    ok: true,
+    recordId: null,
+    recordType: "Season",
+    summary: `Season set: ${saved.name} (${saved.start} to ${saved.end})`,
   };
 }
