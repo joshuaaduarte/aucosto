@@ -57,21 +57,24 @@ export function NativeBridge() {
       if (running || document.visibilityState !== "visible") return;
       running = true;
       try {
+        // Drives and walks first, and on their own: this only needs the
+        // signed-in web view, so a failed link, calendar sync or widget
+        // refresh must not keep the Motion & Fitness sheet from showing.
+        // An older app build without the motion methods rejects here.
+        const { syncPhoneCalendars, syncPhoneMotion } = await import("@/lib/native/bridge");
+        const newTrips = await syncPhoneMotion().catch((error) => {
+          console.warn("[native] motion", error);
+          return null;
+        });
+        if ((newTrips ?? 0) > 0) router.refresh();
         const bridge = await ensureLinked();
         if (!bridge) return;
         ready.current = true;
         lastRefresh.current = Date.now();
         await bridge.refresh();
-        const { syncPhoneCalendars, syncPhoneMotion } = await import("@/lib/native/bridge");
         const outcome = await syncPhoneCalendars();
         const read = outcome?.read;
-        // Drives and walks: an older app build without the motion methods
-        // rejects here, which only skips this step.
-        const newTrips = await syncPhoneMotion().catch((error) => {
-          console.warn("[native] motion", error);
-          return null;
-        });
-        if ((read && read.created + read.updated + read.removed > 0) || (newTrips ?? 0) > 0) router.refresh();
+        if (read && read.created + read.updated + read.removed > 0) router.refresh();
       } catch (error) {
         console.warn("[native] bridge", error);
       } finally {
