@@ -21,10 +21,14 @@ type NativeWindow = Window & { Capacitor?: { isNativePlatform?: () => boolean } 
 const ASKED_PUSH_KEY = "aucosto.native.askedPush";
 const REFRESH_MIN_MS = 5_000;
 
-async function ensureLinked() {
+// Resolves to whether the app's bridge is there, never to the bridge itself:
+// Capacitor's plugin object answers every property, "then" included, so a
+// promise that resolves to it never settles and everything after the await
+// silently never runs.
+async function ensureLinked(): Promise<boolean> {
   const { getBridge } = await import("@/lib/native/bridge");
   const bridge = getBridge();
-  if (!bridge) return null;
+  if (!bridge) return false;
   const status = await bridge.status();
   if (!status.linked) {
     const response = await fetch("/api/device/link", {
@@ -41,7 +45,7 @@ async function ensureLinked() {
     localStorage.setItem(ASKED_PUSH_KEY, "1");
     await bridge.requestNotifications();
   }
-  return bridge;
+  return true;
 }
 
 export function NativeBridge() {
@@ -61,13 +65,14 @@ export function NativeBridge() {
         // signed-in web view, so a failed link, calendar sync or widget
         // refresh must not keep the Motion & Fitness sheet from showing.
         // An older app build without the motion methods rejects here.
-        const { syncPhoneCalendars, syncPhoneMotion } = await import("@/lib/native/bridge");
+        const { getBridge, syncPhoneCalendars, syncPhoneMotion } = await import("@/lib/native/bridge");
         const newTrips = await syncPhoneMotion().catch((error) => {
           console.warn("[native] motion", error);
           return null;
         });
         if ((newTrips ?? 0) > 0) router.refresh();
-        const bridge = await ensureLinked();
+        if (!(await ensureLinked())) return;
+        const bridge = getBridge();
         if (!bridge) return;
         ready.current = true;
         lastRefresh.current = Date.now();
