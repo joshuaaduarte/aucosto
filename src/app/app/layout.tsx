@@ -14,6 +14,7 @@ import { KeyboardInsetProbe } from "./_components/keyboard-inset-probe";
 import { QuickCaptureHost } from "./_components/quick-capture";
 import { NativeHealthSync } from "./_components/native-health-sync";
 import { NativeBridge } from "./_components/native-bridge";
+import { LiveRefresh } from "./_components/live-refresh";
 
 export default async function AppLayout({
   children,
@@ -104,6 +105,7 @@ export default async function AppLayout({
           <QuickCaptureHost financeVisible={navProps.showFinance} isPartner={isPartner} />
           {isPartner ? null : <NativeHealthSync />}
           <NativeBridge />
+          <LiveRefresh />
         </>
       ) : null}
       {isPartner ? null : <CommandPalette />}
