@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
   BridgeStatus,
+  MotionStatus,
   PhoneCalendarInfo,
   PhoneCalendarSettings,
 } from "@/lib/native/bridge";
@@ -74,6 +75,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     create: number;
     update: number;
   } | null>(null);
+  const [motion, setMotion] = useState<MotionStatus | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -93,6 +95,13 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     const { getBridge, loadCalendarSettings } = await bridgeModule();
     const bridge = getBridge();
     if (!bridge) return;
+    // An older build has no motion methods: the row just stays hidden.
+    setMotion(
+      await bridge
+        .motionStatus()
+        .then((result) => result.status)
+        .catch(() => null),
+    );
     try {
       const next = await bridge.status();
       setStatus(next);
@@ -227,6 +236,23 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
       return counts.create + counts.update === 0
         ? `All ${contacts.length} contacts are already in your Rolodex.`
         : `${counts.create} new people and ${counts.update} with new details (emails, phones, birthdays). Nothing is overwritten.`;
+    });
+
+  const checkMotion = () =>
+    step(async () => {
+      const { getBridge, syncPhoneMotion } = await bridgeModule();
+      const bridge = getBridge();
+      if (!bridge) return null;
+      const found = await syncPhoneMotion(true);
+      const { status: after } = await bridge.motionStatus();
+      if (after === "denied")
+        return "Turn on Motion & Fitness in iPhone Settings → Aucosto, then check again.";
+      if (after === "unavailable")
+        return "This phone doesn't keep motion history.";
+      router.refresh();
+      return found
+        ? `Found ${found} new ${found === 1 ? "trip" : "trips"}. Look at Today.`
+        : "Checked. Nothing new since the last look.";
     });
 
   const importContacts = () =>
@@ -438,6 +464,27 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
                   </button>
                 )}
               </Row>
+              {motion && motion !== "unavailable" ? (
+                <Row
+                  title="Drives and walks"
+                  detail={
+                    motion === "authorized"
+                      ? "On. Aucosto reads when you drove or walked each time you open it, closes a timer you forgot and logs the drive. Undo is on Today."
+                      : motion === "denied"
+                        ? "Off. Turn on Motion & Fitness in iPhone Settings → Aucosto."
+                        : "Let Aucosto read when you drove or walked, so it can close a timer you forgot and log the drive. No location is read."
+                  }
+                >
+                  <button
+                    type="button"
+                    className={motion === "authorized" ? "btn-ghost" : "btn-ink"}
+                    disabled={busy}
+                    onClick={checkMotion}
+                  >
+                    {motion === "authorized" ? "Check now" : "Allow"}
+                  </button>
+                </Row>
+              ) : null}
             </>
           )}
           {status.pendingTaps > 0 ? (
