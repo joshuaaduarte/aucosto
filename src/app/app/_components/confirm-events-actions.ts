@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withViewer } from "@/lib/server-action";
 import { confirmCalendarEvent, skipCalendarEvent } from "@/lib/event-confirmations";
+import { confirmHealthBlock, skipHealthBlock } from "@/lib/health-confirmations";
+import { isHealthBlockId } from "@/lib/health-sync";
 import { isVisitId } from "@/lib/location-visits";
 import { confirmVisit, skipVisit } from "@/lib/visit-confirmations";
 
@@ -27,6 +29,7 @@ export async function confirmEventsAction(
     for (const id of parsed.data) {
       try {
         if (isVisitId(id)) await confirmVisit(userId, id);
+        else if (isHealthBlockId(id)) await confirmHealthBlock(userId, id);
         else await confirmCalendarEvent(userId, id);
         logged += 1;
       } catch (error) {
@@ -44,6 +47,7 @@ export async function skipEventAction(id: string): Promise<{ ok: true } | { ok: 
   if (!parsed.success) return { ok: false, error: "Unknown event." };
   return withViewer(async (userId) => {
     if (isVisitId(parsed.data)) await skipVisit(userId, parsed.data);
+    else if (isHealthBlockId(parsed.data)) await skipHealthBlock(userId, parsed.data);
     else await skipCalendarEvent(userId, parsed.data);
     revalidate();
     return { ok: true as const };
@@ -61,7 +65,7 @@ export async function confirmEventAtTimesAction(
   input: z.input<typeof Times>,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const parsed = Times.safeParse(input);
-  if (!parsed.success || isVisitId(parsed.data.id)) return { ok: false, error: "Those times don't look right." };
+  if (!parsed.success || isVisitId(parsed.data.id) || isHealthBlockId(parsed.data.id)) return { ok: false, error: "Those times don't look right." };
   return withViewer(async (userId) => {
     await confirmCalendarEvent(userId, parsed.data.id, new Date(), {
       startedAt: new Date(parsed.data.startedAtIso),

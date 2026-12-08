@@ -12,6 +12,7 @@ import { MobileTabBar } from "./_components/mobile-tab-bar";
 import { RunningTimerBar } from "./_components/running-timer-bar";
 import { KeyboardInsetProbe } from "./_components/keyboard-inset-probe";
 import { QuickCaptureHost } from "./_components/quick-capture";
+import { NativeHealthSync } from "./_components/native-health-sync";
 
 export default async function AppLayout({
   children,
@@ -98,7 +99,10 @@ export default async function AppLayout({
       ) : null}
 
       {context ? (
-        <QuickCaptureHost financeVisible={navProps.showFinance} isPartner={isPartner} />
+        <>
+          <QuickCaptureHost financeVisible={navProps.showFinance} isPartner={isPartner} />
+          {isPartner ? null : <NativeHealthSync />}
+        </>
       ) : null}
       {isPartner ? null : <CommandPalette />}
     </div>

@@ -173,6 +173,11 @@ const EVENT_LABELS: Record<string, string> = {
   "location.visit_logged": "logged time at a place",
   "location.visit_skipped": "skipped a place visit",
 
+  // Apple Health (iPhone app)
+  "health.synced": "synced Apple Health",
+  "health.block_logged": "logged a workout from Apple Health",
+  "health.block_skipped": "skipped an Apple Health session",
+
   // work
   "work.area_created": "added a work area",
   "work.area_updated": "updated a work area",

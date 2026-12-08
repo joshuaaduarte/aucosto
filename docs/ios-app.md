@@ -17,13 +17,37 @@ days, when a TestFlight build expires.
 
 ## Behaviour inside the app
 
-- Links to other sites open in Safari (Capacitor's default for hosts outside
-  `server.url`).
+- Links to other sites open in Safari. Capacitor (iOS) treats any URL that
+  doesn't start with `server.url` as external, so `server.url` is the bare
+  origin `https://aucosto.com/` and `appStartPath: "app"` opens the hub. Never
+  put a path in `server.url`: the redirect to `/login` would leave the app and
+  show the offline page.
 - Google sign-in is hidden on `/login` and `/join/*`: Google blocks sign-in in
   app web views. Use email + password (Settings → Password sets one).
 - Web push (`public/sw.js`) does not work inside the app; native push (APNs)
   comes in a later PR.
 - No connection → `native-shell/offline.html` with a "Try again" button.
+
+## Apple Health (in the app)
+
+`src/app/app/_components/native-health-sync.tsx` (mounted in the app layout,
+inert in browsers) uses `@capgo/capacitor-health` to read the last 2 days of
+sleep, workouts, mindful sessions, steps and exercise minutes, on open and when
+the app returns to the front (at most every 20 min). It posts them to
+`/api/apple-health/app` with the signed-in session, so each person's data lands
+on their own account (partners get 403). Rules in `src/lib/health-sync.ts`
+(tested), writes in `src/lib/health-confirmations.ts`:
+
+- Health-linked habits fill in (same `applyHealthDay` as the Shortcut).
+- The night's sleep (asleep stages merged, 3h+) becomes a sleep session unless
+  one already overlaps it.
+- Workouts (10+ min) and meditation (5+ min) are recorded in one
+  `health.synced` event and offered in "Did these happen?" ("· from Apple
+  Health"); confirming logs a time entry. Nothing is logged as time without a
+  tap.
+
+Read-only: the app never writes to Health. No background sync yet: it runs
+when the app is opened, so the Shortcut can stay as a nightly backup.
 
 ## Build and ship (on the Mac)
 
