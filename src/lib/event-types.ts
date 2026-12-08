@@ -8,6 +8,7 @@ const EVENT_LABELS: Record<string, string> = {
   // time
   "time.started": "started a timer",
   "time.overrun_notified": "was asked about a timer running long",
+  "time.overrun_snoozed": "kept a long timer going for a bit",
   "time.stopped": "stopped a timer",
   "time.deleted": "deleted a time entry",
   "time.logged": "backfilled a time entry",
@@ -156,6 +157,8 @@ const EVENT_LABELS: Record<string, string> = {
 
   // push notifications
   "push.subscribed": "enabled notifications on a device",
+  "push.device_linked": "linked the iPhone app",
+  "push.device_unlinked": "signed out the iPhone app",
   "push.unsubscribed": "disabled notifications on a device",
 
   // whoop

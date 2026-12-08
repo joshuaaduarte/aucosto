@@ -7,7 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		08FA96C61D436BADC70E2BC1 /* LiveActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F34E6CEAF3C051904F5F9300 /* LiveActivityController.swift */; };
+		0BA28BC9815B8CCB56208CBE /* TimerLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C74370A0E8EB9BF83130651 /* TimerLiveActivity.swift */; };
+		151B9CCE2D0C7B3D4C44C1F7 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17F4614FEC2312A4C56277D5 /* DeviceStore.swift */; };
+		25199A2CC915B03D55BFD3B1 /* AucostoWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9133A06D3621FA8F65DEFC63 /* AucostoWidgetsBundle.swift */; };
+		25B826C2D1218C10C22B1EB1 /* TodayModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC297FAE10354E5F7FE1A0C /* TodayModels.swift */; };
+		2DE4F1C96393E18D8FA1CACF /* HomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9B21C14EDA7955CF0079939 /* HomeWidget.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		387272B268F8039E33548216 /* PhoneContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CCA39B7EC5691C8594C2E22 /* PhoneContacts.swift */; };
+		3F1D44A286B1D45AE17AE74E /* TodayModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC297FAE10354E5F7FE1A0C /* TodayModels.swift */; };
+		4377C182FF57B5F964047B18 /* AucostoAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C472A5F67198C42025BB078 /* AucostoAPI.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -15,11 +24,75 @@
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		57FE8AA19F4AC82FD5880238 /* AucostoShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = E02E5962298D0870AF29238D /* AucostoShortcuts.swift */; };
+		6280C1FD810F3BBD055872DC /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17F4614FEC2312A4C56277D5 /* DeviceStore.swift */; };
+		68C23029A8EB00531D05EBA5 /* TimerActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A21F96AA59BA4136150A375 /* TimerActivity.swift */; };
+		68C2353E82EFF6E1C46D0991 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D056BD95ADD365DFD84B2056 /* ShareViewController.swift */; };
+		6B49FFA1CFFEA3BF4498D472 /* AucostoAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C472A5F67198C42025BB078 /* AucostoAPI.swift */; };
+		702E59603B30289A2B5F3006 /* TodayProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6919410CF2BF5DCE7A8A7FD9 /* TodayProvider.swift */; };
+		78406A7E3171E087F2151F93 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 01975FDEF311024D7B0A2199 /* Foundation.framework */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		AD519D6FD26D1562AF235930 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17F4614FEC2312A4C56277D5 /* DeviceStore.swift */; };
+		B32EE2C361C070E8F1A88E51 /* AucostoAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C472A5F67198C42025BB078 /* AucostoAPI.swift */; };
+		B669367D46536D353965E05A /* TimerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223015E581341245F37AE696 /* TimerWidget.swift */; };
+		B9EDCC34A7871C2AA3B6DDB2 /* AucostoShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A33DC6FD1143809346E475AA /* AucostoShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		BE762B4DB3607B954EB9A652 /* AppViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B12DC2AF5F3A0B70E00578 /* AppViewController.swift */; };
+		C6B9783C8EDB1461D3F95672 /* AucostoIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE7FDD4D04836E424BF1950C /* AucostoIntents.swift */; };
+		D43AF57519720CF7150A8A97 /* TodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C74B127052F0FDFF98E9FC1 /* TodayWidget.swift */; };
+		D4F0270E35C5E56758B8519A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 01975FDEF311024D7B0A2199 /* Foundation.framework */; };
+		DA1C861AEAAF74E54BB946CC /* TodayModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC297FAE10354E5F7FE1A0C /* TodayModels.swift */; };
+		DF41C689749C807297DB7B1B /* AucostoBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA9924DD21C5E03B38DA50AF /* AucostoBridgePlugin.swift */; };
+		E55C57E1DA74E4DA6EBEE802 /* AucostoIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE7FDD4D04836E424BF1950C /* AucostoIntents.swift */; };
+		F1D085B54300C08D6AB9793B /* AucostoWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 44BCA1180054BB34A091E319 /* AucostoWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F25B256ACB48129CE2917F8D /* PhoneCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F4183BD2FCF2D1377223AC9 /* PhoneCalendar.swift */; };
+		FC0447355E4C845B06E626A2 /* NotificationHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85DB96F8188E9A51CEE4033F /* NotificationHandler.swift */; };
+		FE321BC956CE376969C2A7C9 /* TimerActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A21F96AA59BA4136150A375 /* TimerActivity.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		72782C4EEC596E997B53FEA9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C00DE65495BDD52727185AE8;
+			remoteInfo = AucostoShare;
+		};
+		92BA86F39A7E338DABB7B1B8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 076ED828D0EBC25F65ABDF0A;
+			remoteInfo = AucostoWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A983E3D2BF5ABD0C75968F29 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F1D085B54300C08D6AB9793B /* AucostoWidgets.appex in Embed Foundation Extensions */,
+				B9EDCC34A7871C2AA3B6DDB2 /* AucostoShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		01975FDEF311024D7B0A2199 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		0C74370A0E8EB9BF83130651 /* TimerLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimerLiveActivity.swift; sourceTree = "<group>"; };
+		17F4614FEC2312A4C56277D5 /* DeviceStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceStore.swift; sourceTree = "<group>"; };
+		223015E581341245F37AE696 /* TimerWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimerWidget.swift; sourceTree = "<group>"; };
+		2C74B127052F0FDFF98E9FC1 /* TodayWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayWidget.swift; sourceTree = "<group>"; };
+		2CCA39B7EC5691C8594C2E22 /* PhoneContacts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneContacts.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
+		315136C8E7C123D317B81CD9 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		3C472A5F67198C42025BB078 /* AucostoAPI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AucostoAPI.swift; sourceTree = "<group>"; };
+		44BCA1180054BB34A091E319 /* AucostoWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AucostoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		45083F9BAFC8DBF39A7B7EBA /* AucostoShare.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = AucostoShare.entitlements; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -28,8 +101,24 @@
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		6919410CF2BF5DCE7A8A7FD9 /* TodayProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayProvider.swift; sourceTree = "<group>"; };
+		6A21F96AA59BA4136150A375 /* TimerActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimerActivity.swift; sourceTree = "<group>"; };
+		6BBEAC3FF3EE901F12A14C75 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		6D6FBE9EE72736C81885F89D /* AucostoWidgets.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = AucostoWidgets.entitlements; sourceTree = "<group>"; };
+		85DB96F8188E9A51CEE4033F /* NotificationHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationHandler.swift; sourceTree = "<group>"; };
+		8F4183BD2FCF2D1377223AC9 /* PhoneCalendar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneCalendar.swift; sourceTree = "<group>"; };
+		9133A06D3621FA8F65DEFC63 /* AucostoWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AucostoWidgetsBundle.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		A33DC6FD1143809346E475AA /* AucostoShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AucostoShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA9924DD21C5E03B38DA50AF /* AucostoBridgePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AucostoBridgePlugin.swift; sourceTree = "<group>"; };
+		C9B21C14EDA7955CF0079939 /* HomeWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeWidget.swift; sourceTree = "<group>"; };
+		CE7FDD4D04836E424BF1950C /* AucostoIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AucostoIntents.swift; sourceTree = "<group>"; };
+		D056BD95ADD365DFD84B2056 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		E02E5962298D0870AF29238D /* AucostoShortcuts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AucostoShortcuts.swift; sourceTree = "<group>"; };
+		E7B12DC2AF5F3A0B70E00578 /* AppViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppViewController.swift; sourceTree = "<group>"; };
+		ECC297FAE10354E5F7FE1A0C /* TodayModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayModels.swift; sourceTree = "<group>"; };
+		F34E6CEAF3C051904F5F9300 /* LiveActivityController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -41,15 +130,62 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		6E18DCAED39B0DDFA0B1A8ED /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				78406A7E3171E087F2151F93 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		96DA69A295621CCBAEA16C2E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D4F0270E35C5E56758B8519A /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		2BCED45E8A624ACA01C5CF9C /* AucostoWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				9133A06D3621FA8F65DEFC63 /* AucostoWidgetsBundle.swift */,
+				C9B21C14EDA7955CF0079939 /* HomeWidget.swift */,
+				0C74370A0E8EB9BF83130651 /* TimerLiveActivity.swift */,
+				223015E581341245F37AE696 /* TimerWidget.swift */,
+				6919410CF2BF5DCE7A8A7FD9 /* TodayProvider.swift */,
+				2C74B127052F0FDFF98E9FC1 /* TodayWidget.swift */,
+				315136C8E7C123D317B81CD9 /* Info.plist */,
+				6D6FBE9EE72736C81885F89D /* AucostoWidgets.entitlements */,
+			);
+			name = AucostoWidgets;
+			path = AucostoWidgets;
+			sourceTree = "<group>";
+		};
+		4BBAB31146BE4A9926658A6F /* AucostoShare */ = {
+			isa = PBXGroup;
+			children = (
+				D056BD95ADD365DFD84B2056 /* ShareViewController.swift */,
+				6BBEAC3FF3EE901F12A14C75 /* Info.plist */,
+				45083F9BAFC8DBF39A7B7EBA /* AucostoShare.entitlements */,
+			);
+			name = AucostoShare;
+			path = AucostoShare;
+			sourceTree = "<group>";
+		};
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
+				ED81598D59ACC2691DD0E2D0 /* Shared */,
+				55BA682C24C940656DDFEE85 /* Frameworks */,
+				2BCED45E8A624ACA01C5CF9C /* AucostoWidgets */,
+				4BBAB31146BE4A9926658A6F /* AucostoShare */,
 			);
 			sourceTree = "<group>";
 		};
@@ -57,6 +193,8 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				44BCA1180054BB34A091E319 /* AucostoWidgets.appex */,
+				A33DC6FD1143809346E475AA /* AucostoShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -73,13 +211,75 @@
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				8597C03E2E224C02C54A64B8 /* Native */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		55BA682C24C940656DDFEE85 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				D1F5C068CA08E4B25365A23D /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		8597C03E2E224C02C54A64B8 /* Native */ = {
+			isa = PBXGroup;
+			children = (
+				E7B12DC2AF5F3A0B70E00578 /* AppViewController.swift */,
+				AA9924DD21C5E03B38DA50AF /* AucostoBridgePlugin.swift */,
+				E02E5962298D0870AF29238D /* AucostoShortcuts.swift */,
+				F34E6CEAF3C051904F5F9300 /* LiveActivityController.swift */,
+				85DB96F8188E9A51CEE4033F /* NotificationHandler.swift */,
+				8F4183BD2FCF2D1377223AC9 /* PhoneCalendar.swift */,
+				2CCA39B7EC5691C8594C2E22 /* PhoneContacts.swift */,
+			);
+			name = Native;
+			path = Native;
+			sourceTree = "<group>";
+		};
+		D1F5C068CA08E4B25365A23D /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				01975FDEF311024D7B0A2199 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		ED81598D59ACC2691DD0E2D0 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				3C472A5F67198C42025BB078 /* AucostoAPI.swift */,
+				CE7FDD4D04836E424BF1950C /* AucostoIntents.swift */,
+				17F4614FEC2312A4C56277D5 /* DeviceStore.swift */,
+				6A21F96AA59BA4136150A375 /* TimerActivity.swift */,
+				ECC297FAE10354E5F7FE1A0C /* TodayModels.swift */,
+			);
+			name = Shared;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		076ED828D0EBC25F65ABDF0A /* AucostoWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 243F573DB6B3C09F17F9AAFD /* Build configuration list for PBXNativeTarget "AucostoWidgets" */;
+			buildPhases = (
+				88CD5286502A2D1054B48C0E /* Sources */,
+				96DA69A295621CCBAEA16C2E /* Frameworks */,
+				4CE4EA9F3CD6A48B448FACC7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AucostoWidgets;
+			productName = AucostoWidgets;
+			productReference = 44BCA1180054BB34A091E319 /* AucostoWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		504EC3031FED79650016851F /* App */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
@@ -87,10 +287,13 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				A983E3D2BF5ABD0C75968F29 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				9C05100C84ABBA2B1E533D22 /* PBXTargetDependency */,
+				B5F64C3D0F70EADA4ADD521B /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -99,6 +302,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		C00DE65495BDD52727185AE8 /* AucostoShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 87F5324FE3CD733C658D58E0 /* Build configuration list for PBXNativeTarget "AucostoShare" */;
+			buildPhases = (
+				A1FA6F3413EEA1A7772381BD /* Sources */,
+				6E18DCAED39B0DDFA0B1A8ED /* Frameworks */,
+				CC584625A254D34D819190DD /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AucostoShare;
+			productName = AucostoShare;
+			productReference = A33DC6FD1143809346E475AA /* AucostoShare.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -133,11 +353,20 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				076ED828D0EBC25F65ABDF0A /* AucostoWidgets */,
+				C00DE65495BDD52727185AE8 /* AucostoShare */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		4CE4EA9F3CD6A48B448FACC7 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3021FED79650016851F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -151,6 +380,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CC584625A254D34D819190DD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -160,10 +396,66 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				BE762B4DB3607B954EB9A652 /* AppViewController.swift in Sources */,
+				DF41C689749C807297DB7B1B /* AucostoBridgePlugin.swift in Sources */,
+				57FE8AA19F4AC82FD5880238 /* AucostoShortcuts.swift in Sources */,
+				08FA96C61D436BADC70E2BC1 /* LiveActivityController.swift in Sources */,
+				FC0447355E4C845B06E626A2 /* NotificationHandler.swift in Sources */,
+				F25B256ACB48129CE2917F8D /* PhoneCalendar.swift in Sources */,
+				387272B268F8039E33548216 /* PhoneContacts.swift in Sources */,
+				B32EE2C361C070E8F1A88E51 /* AucostoAPI.swift in Sources */,
+				E55C57E1DA74E4DA6EBEE802 /* AucostoIntents.swift in Sources */,
+				AD519D6FD26D1562AF235930 /* DeviceStore.swift in Sources */,
+				FE321BC956CE376969C2A7C9 /* TimerActivity.swift in Sources */,
+				25B826C2D1218C10C22B1EB1 /* TodayModels.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		88CD5286502A2D1054B48C0E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				25199A2CC915B03D55BFD3B1 /* AucostoWidgetsBundle.swift in Sources */,
+				2DE4F1C96393E18D8FA1CACF /* HomeWidget.swift in Sources */,
+				0BA28BC9815B8CCB56208CBE /* TimerLiveActivity.swift in Sources */,
+				B669367D46536D353965E05A /* TimerWidget.swift in Sources */,
+				702E59603B30289A2B5F3006 /* TodayProvider.swift in Sources */,
+				D43AF57519720CF7150A8A97 /* TodayWidget.swift in Sources */,
+				6B49FFA1CFFEA3BF4498D472 /* AucostoAPI.swift in Sources */,
+				C6B9783C8EDB1461D3F95672 /* AucostoIntents.swift in Sources */,
+				151B9CCE2D0C7B3D4C44C1F7 /* DeviceStore.swift in Sources */,
+				68C23029A8EB00531D05EBA5 /* TimerActivity.swift in Sources */,
+				DA1C861AEAAF74E54BB946CC /* TodayModels.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1FA6F3413EEA1A7772381BD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				68C2353E82EFF6E1C46D0991 /* ShareViewController.swift in Sources */,
+				6280C1FD810F3BBD055872DC /* DeviceStore.swift in Sources */,
+				3F1D44A286B1D45AE17AE74E /* TodayModels.swift in Sources */,
+				4377C182FF57B5F964047B18 /* AucostoAPI.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		9C05100C84ABBA2B1E533D22 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = AucostoWidgets;
+			target = 076ED828D0EBC25F65ABDF0A /* AucostoWidgets */;
+			targetProxy = 92BA86F39A7E338DABB7B1B8 /* PBXContainerItemProxy */;
+		};
+		B5F64C3D0F70EADA4ADD521B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = AucostoShare;
+			target = C00DE65495BDD52727185AE8 /* AucostoShare */;
+			targetProxy = 72782C4EEC596E997B53FEA9 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -185,6 +477,33 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		495A11020C9F1F9E55697EE2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = AucostoShare/AucostoShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AucostoShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aucosto.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION SHARE_EXTENSION";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 		504EC3141FED79650016851F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
@@ -234,7 +553,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -285,7 +604,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -303,7 +622,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -326,7 +645,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -340,9 +659,103 @@
 			};
 			name = Release;
 		};
+		9F77897301B67FE6D76FE526 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = AucostoShare/AucostoShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AucostoShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aucosto.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION SHARE_EXTENSION";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B60DA50B8E0826CA4B8DDE8A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = "";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = AucostoWidgets/AucostoWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AucostoWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aucosto.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		ED18E1823ADFDE05857B767D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = "";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = AucostoWidgets/AucostoWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = AucostoWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aucosto.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		243F573DB6B3C09F17F9AAFD /* Build configuration list for PBXNativeTarget "AucostoWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B60DA50B8E0826CA4B8DDE8A /* Release */,
+				ED18E1823ADFDE05857B767D /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -357,6 +770,15 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		87F5324FE3CD733C658D58E0 /* Build configuration list for PBXNativeTarget "AucostoShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9F77897301B67FE6D76FE526 /* Release */,
+				495A11020C9F1F9E55697EE2 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

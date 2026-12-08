@@ -22,6 +22,29 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>AucostoKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.aucosto.shared</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.aucosto.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>aucosto</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Aucosto shows the events from your phone's calendars on your day, and keeps your Aucosto plan in a calendar called "Aucosto". It never changes your other calendars.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Aucosto reads names, birthdays and companies once, when you ask, to fill in your people list. Nothing is changed in Contacts.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

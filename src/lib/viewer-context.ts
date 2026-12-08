@@ -93,6 +93,42 @@ export async function getViewerContext(): Promise<ViewerContext | null> {
   };
 }
 
+/**
+ * Viewer context for a known user id with no cookies: the iPhone app's
+ * widgets, Live Activity buttons and Share sheet (signed device tokens, see
+ * src/lib/device-auth.ts). Never demo mode; finance scope is the household
+ * default.
+ */
+export async function getViewerContextForUser(userId: string): Promise<ViewerContext | null> {
+  const owner = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, email: true, timezone: true, financeVisible: true },
+  });
+  if (!owner) return null;
+  const membership = await getHouseholdMembership(owner.id);
+  const role: HouseholdRole = membership?.role ?? "owner";
+  const accessRemoved = role === "partner" && membership?.removed === true;
+  const householdUserId = membership && !membership.removed ? membership.dataUserId : null;
+  const financeScope: FinanceScope = householdUserId ? parseFinanceScope(undefined) : "personal";
+  return {
+    ownerUserId: owner.id,
+    effectiveUserId: owner.id,
+    role,
+    householdId: membership && !membership.removed ? membership.householdId : null,
+    householdName: membership && !membership.removed ? membership.householdName : null,
+    householdUserId,
+    accessRemoved,
+    financeUserId: financeScope === "household" && householdUserId ? householdUserId : owner.id,
+    financeScope,
+    homeUserId: householdUserId ?? owner.id,
+    displayName: owner.name ?? owner.email,
+    timezone: owner.timezone,
+    financeVisible: owner.financeVisible,
+    isDemoMode: false,
+    hasDemoWorkspace: false,
+  };
+}
+
 export async function requireViewerContext(): Promise<ViewerContext> {
   const context = await getViewerContext();
   if (!context) {

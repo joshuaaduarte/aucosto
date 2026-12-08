@@ -1,0 +1,213 @@
+// The web view's way into the native app (JS: registerPlugin("AucostoBridge"),
+// see src/app/app/_components/native-bridge.tsx). Registered in
+// AppViewController because it lives in the app, not in an npm package.
+//
+//   status                -> linked? push? Live Activities? calendar/contacts access
+//   link {token, deviceId, role} / unlink
+//   requestNotifications  -> asks once, then registers for push
+//   refresh               -> fetch today, redraw widgets + lock-screen timer
+//   calendar*             -> phone calendars (PhoneCalendar.swift)
+//   contacts*             -> phone contacts (PhoneContacts.swift)
+//   todayCache / pending  -> for the offline screen
+
+import ActivityKit
+import Capacitor
+import Foundation
+import UserNotifications
+
+@objc(AucostoBridgePlugin)
+public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "AucostoBridgePlugin"
+    public let jsName = "AucostoBridge"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "link", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "unlink", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestNotifications", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "refresh", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "calendarStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestCalendarAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "listCalendars", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readEvents", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "writePlan", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestContactsAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readContacts", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "todayCache", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pending", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "queueTimer", returnType: CAPPluginReturnPromise),
+    ]
+
+    private let iso = ISO8601DateFormatter()
+
+    @objc func status(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let push: String
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral: push = "granted"
+            case .denied: push = "denied"
+            default: push = "notDetermined"
+            }
+            call.resolve([
+                "linked": DeviceStore.isLinked,
+                "deviceId": DeviceStore.deviceId ?? NSNull(),
+                "push": push,
+                "liveActivities": ActivityAuthorizationInfo().areActivitiesEnabled,
+                "calendar": PhoneCalendar.shared.status,
+                "contacts": PhoneContacts.shared.status,
+                "pendingTaps": DeviceStore.loadQueue().count,
+                "appGroup": UserDefaults(suiteName: AucostoConfig.appGroup) != nil,
+            ])
+        }
+    }
+
+    @objc func link(_ call: CAPPluginCall) {
+        guard let token = call.getString("token"), let deviceId = call.getString("deviceId") else {
+            call.reject("token and deviceId are required")
+            return
+        }
+        DeviceStore.saveToken(token)
+        DeviceStore.deviceId = deviceId
+        DeviceStore.role = call.getString("role") ?? "owner"
+        Task { @MainActor in
+            // Push tokens collected before linking go up now.
+            if let apns = DeviceStore.apnsToken {
+                await AucostoAPI.register(["apnsToken": apns])
+            }
+            LiveActivityController.shared.start()
+            if let today = try? await AucostoAPI.fetchToday() {
+                await TimerSurfaces.apply(today)
+            }
+            call.resolve(["linked": DeviceStore.isLinked])
+        }
+    }
+
+    @objc func unlink(_ call: CAPPluginCall) {
+        DeviceStore.clearToken()
+        AucostoAPI.reloadWidgets()
+        call.resolve()
+    }
+
+    @objc func requestNotifications(_ call: CAPPluginCall) {
+        NotificationHandler.shared.requestPermission { granted in
+            call.resolve(["granted": granted])
+        }
+    }
+
+    @objc func refresh(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            do {
+                let today = try await AucostoAPI.fetchToday()
+                await TimerSurfaces.apply(today)
+                call.resolve(["ok": true])
+            } catch {
+                call.resolve(["ok": false, "error": error.localizedDescription])
+            }
+        }
+    }
+
+    // MARK: Calendar
+
+    @objc func calendarStatus(_ call: CAPPluginCall) {
+        call.resolve(["status": PhoneCalendar.shared.status])
+    }
+
+    @objc func requestCalendarAccess(_ call: CAPPluginCall) {
+        Task {
+            let granted = await PhoneCalendar.shared.requestAccess()
+            call.resolve(["granted": granted, "status": PhoneCalendar.shared.status])
+        }
+    }
+
+    @objc func listCalendars(_ call: CAPPluginCall) {
+        guard PhoneCalendar.shared.status == "fullAccess" else {
+            call.resolve(["calendars": []])
+            return
+        }
+        call.resolve(["calendars": PhoneCalendar.shared.calendars()])
+    }
+
+    @objc func readEvents(_ call: CAPPluginCall) {
+        guard PhoneCalendar.shared.status == "fullAccess" else {
+            call.resolve(["events": []])
+            return
+        }
+        guard let fromText = call.getString("from"), let from = iso.date(from: fromText),
+              let toText = call.getString("to"), let to = iso.date(from: toText) else {
+            call.reject("from and to (ISO dates) are required")
+            return
+        }
+        let ids = call.getArray("calendarIds", String.self)
+        call.resolve(["events": PhoneCalendar.shared.events(from: from, to: to, calendarIds: ids)])
+    }
+
+    @objc func writePlan(_ call: CAPPluginCall) {
+        guard PhoneCalendar.shared.status == "fullAccess" else {
+            call.resolve(["written": 0, "skipped": "no calendar access"])
+            return
+        }
+        guard let fromText = call.getString("from"), let from = iso.date(from: fromText),
+              let toText = call.getString("to"), let to = iso.date(from: toText) else {
+            call.reject("from and to (ISO dates) are required")
+            return
+        }
+        let blocks = (call.getArray("blocks") ?? []).compactMap { $0 as? [String: Any] }
+        do {
+            let written = try PhoneCalendar.shared.writePlan(blocks: blocks, from: from, to: to)
+            call.resolve(["written": written])
+        } catch {
+            call.reject("Couldn't write the Aucosto calendar: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Contacts
+
+    @objc func requestContactsAccess(_ call: CAPPluginCall) {
+        Task {
+            let granted = await PhoneContacts.shared.requestAccess()
+            call.resolve(["granted": granted, "status": PhoneContacts.shared.status])
+        }
+    }
+
+    @objc func readContacts(_ call: CAPPluginCall) {
+        let status = PhoneContacts.shared.status
+        guard status == "authorized" || status == "limited" else {
+            call.resolve(["contacts": []])
+            return
+        }
+        do {
+            call.resolve(["contacts": try PhoneContacts.shared.readAll()])
+        } catch {
+            call.reject("Couldn't read contacts: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Offline screen
+
+    @objc func todayCache(_ call: CAPPluginCall) {
+        guard let today = DeviceStore.loadToday(),
+              let data = try? JSONEncoder().encode(today),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            call.resolve(["today": NSNull()])
+            return
+        }
+        call.resolve(["today": json])
+    }
+
+    @objc func pending(_ call: CAPPluginCall) {
+        call.resolve(["taps": DeviceStore.loadQueue().map { ["label": $0.label, "at": iso.string(from: $0.queuedAt)] }])
+    }
+
+    /// The offline screen's Stop / Start buttons: queued if there's no signal.
+    @objc func queueTimer(_ call: CAPPluginCall) {
+        let action = call.getString("action") ?? "toggle"
+        Task { @MainActor in
+            do {
+                let response = try await AucostoAPI.timer(action)
+                await TimerSurfaces.apply(response.today)
+                call.resolve(["ok": response.ok, "message": response.text])
+            } catch {
+                call.resolve(["ok": false, "queued": true, "message": error.localizedDescription])
+            }
+        }
+    }
+}
