@@ -6,7 +6,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import type { HabitCadence, HabitDayPart, HabitGoalUnit } from "@/lib/habits";
-import { recordEvent } from "@/lib/services/events";
+import { findLatestEvent, recordEvent } from "@/lib/services/events";
 import { startEntry } from "@/lib/services/time";
 import { summarizeHabit } from "./derive";
 import { type HabitEntryMode } from "./shared";
@@ -133,8 +133,10 @@ export async function updateHabit(userId: string, id: string, input: Partial<Sav
 
 export async function archiveHabit(userId: string, id: string, archived: boolean) {
   requireCan(userId, "habit", "write");
+  const owned = await prisma.habit.findFirst({ where: { userId, id }, select: { id: true } });
+  if (!owned) throw new Error("Habit not found.");
   const habit = await prisma.habit.update({
-    where: { id },
+    where: { id: owned.id },
     data: { archivedAt: archived ? new Date() : null },
     include: {
       entries: true,
@@ -151,6 +153,103 @@ export async function archiveHabit(userId: string, id: string, archived: boolean
     meta: { title: habit.title },
   });
   return summarizeHabit(habit, new Date());
+}
+
+/** What a merge moved, kept on the `habit.merged` event so it can be undone. */
+export type HabitMergeMoved = {
+  entryIds: string[];
+  doItemIds: string[];
+  timeEntryIds: string[];
+};
+
+/**
+ * Fold one habit into another: its check-ins, linked tasks and timed entries
+ * move to the kept habit, then the merged-away habit is archived (never
+ * deleted, so the merge can be undone with `unmergeHabit`).
+ */
+export async function mergeHabits(userId: string, fromId: string, intoId: string) {
+  requireCan(userId, "habit", "write");
+  if (fromId === intoId) throw new Error("Pick two different habits to merge.");
+  const [from, into] = await Promise.all([
+    prisma.habit.findFirst({ where: { userId, id: fromId }, select: { id: true, title: true } }),
+    prisma.habit.findFirst({
+      where: { userId, id: intoId },
+      select: { id: true, title: true, archivedAt: true },
+    }),
+  ]);
+  if (!from || !into) throw new Error("Habit not found.");
+  if (into.archivedAt) throw new Error(`"${into.title}" is archived; reopen it before merging into it.`);
+
+  const moved = await prisma.$transaction(async (tx) => {
+    const [entries, doItems, timeEntries] = await Promise.all([
+      tx.habitEntry.findMany({ where: { userId, habitId: from.id }, select: { id: true } }),
+      tx.doItem.findMany({ where: { userId, habitId: from.id }, select: { id: true } }),
+      tx.timeEntry.findMany({ where: { userId, habitId: from.id }, select: { id: true } }),
+    ]);
+    const result: HabitMergeMoved = {
+      entryIds: entries.map((r) => r.id),
+      doItemIds: doItems.map((r) => r.id),
+      timeEntryIds: timeEntries.map((r) => r.id),
+    };
+    await tx.habitEntry.updateMany({ where: { userId, id: { in: result.entryIds } }, data: { habitId: into.id } });
+    await tx.doItem.updateMany({ where: { userId, id: { in: result.doItemIds } }, data: { habitId: into.id } });
+    await tx.timeEntry.updateMany({ where: { userId, id: { in: result.timeEntryIds } }, data: { habitId: into.id } });
+    await tx.habit.update({ where: { id: from.id }, data: { archivedAt: new Date() } });
+    return result;
+  });
+
+  await recordEvent({
+    userId,
+    tool: "habit",
+    type: "habit.merged",
+    refId: from.id,
+    meta: { title: from.title, intoId: into.id, intoTitle: into.title, ...moved },
+  });
+
+  return {
+    from: { id: from.id, title: from.title },
+    into: { id: into.id, title: into.title },
+    moved: {
+      entries: moved.entryIds.length,
+      doItems: moved.doItemIds.length,
+      timeEntries: moved.timeEntryIds.length,
+    },
+  };
+}
+
+function idList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+/**
+ * Take back the latest merge of `fromId`: rows it moved go back (only those
+ * still on the kept habit) and the merged-away habit is reopened.
+ */
+export async function unmergeHabit(userId: string, fromId: string) {
+  requireCan(userId, "habit", "write");
+  const event = await findLatestEvent(userId, "habit.merged", fromId);
+  const from = await prisma.habit.findFirst({ where: { userId, id: fromId }, select: { id: true, title: true } });
+  if (!event || !from) throw new Error("Nothing to undo for this habit.");
+  const meta = (event.meta ?? {}) as Record<string, unknown>;
+  const intoId = typeof meta.intoId === "string" ? meta.intoId : null;
+  if (!intoId) throw new Error("Nothing to undo for this habit.");
+
+  await prisma.$transaction(async (tx) => {
+    const where = (ids: string[]) => ({ userId, habitId: intoId, id: { in: ids } });
+    await tx.habitEntry.updateMany({ where: where(idList(meta.entryIds)), data: { habitId: from.id } });
+    await tx.doItem.updateMany({ where: where(idList(meta.doItemIds)), data: { habitId: from.id } });
+    await tx.timeEntry.updateMany({ where: where(idList(meta.timeEntryIds)), data: { habitId: from.id } });
+    await tx.habit.update({ where: { id: from.id }, data: { archivedAt: null } });
+  });
+
+  await recordEvent({
+    userId,
+    tool: "habit",
+    type: "habit.unmerged",
+    refId: from.id,
+    meta: { title: from.title, intoId },
+  });
+  return from;
 }
 
 export async function deleteHabit(userId: string, id: string) {

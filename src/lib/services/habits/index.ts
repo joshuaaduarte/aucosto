@@ -10,10 +10,13 @@ export {
   deleteHabit,
   logHabitProgress,
   markHabitDoneFromTimer,
+  mergeHabits,
   removeLatestHabitEntryCreatedBetween,
   removeTodayHabitEntries,
   startTimerForHabit,
+  unmergeHabit,
   updateHabit,
+  type HabitMergeMoved,
   type SaveHabitInput,
 } from "./mutations";
 export type { HabitSummary, HabitTaskSummary } from "./derive";

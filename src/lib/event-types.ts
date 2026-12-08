@@ -122,6 +122,8 @@ const EVENT_LABELS: Record<string, string> = {
   "habit.unlogged": "undid today's habit log",
   "habit.archived": "archived a habit",
   "habit.reopened": "reopened a habit",
+  "habit.merged": "merged two habits",
+  "habit.unmerged": "undid a habit merge",
   "habit.timer_started": "started a timer from a habit",
 
   // projects

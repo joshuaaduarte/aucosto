@@ -2,13 +2,20 @@
 // each row. Pure: the list reads agent actions from the audit log and this
 // decides, per action, whether a one-tap undo exists.
 
-export type AgentUndoKind = "task" | "calendar" | "time" | "habit" | "home_items";
+export type AgentUndoKind =
+  | "task"
+  | "calendar"
+  | "time"
+  | "habit"
+  | "home_items"
+  | "habit_archive"
+  | "habit_merge";
 
 /**
  * Only actions that created exactly one new thing (or one batch of list
- * items) can be undone by removing it. Edits, completions, timers and
- * reflections changed something that already existed, so they are shown
- * without an undo.
+ * items) can be undone by removing it, plus habit archives and merges, which
+ * keep everything they touched and can be put back. Other edits,
+ * completions, timers and reflections are shown without an undo.
  */
 const UNDO_BY_ACTION: Record<string, AgentUndoKind> = {
   create_task: "task",
@@ -16,6 +23,8 @@ const UNDO_BY_ACTION: Record<string, AgentUndoKind> = {
   log_time_entry: "time",
   log_habit: "habit",
   add_home_list_items: "home_items",
+  archive_habit: "habit_archive",
+  merge_habits: "habit_merge",
 };
 
 export function agentUndoKind(audit: {

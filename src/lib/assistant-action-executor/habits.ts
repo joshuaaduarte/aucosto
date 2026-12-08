@@ -2,9 +2,24 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
-import { listHabits, logHabitProgress, createHabit } from "@/lib/services/habits";
-import { CreateHabitInput, LogHabitInput } from "./schemas";
-import { err, err2, parseLocalDateTimeStrict, requiredNameError, resolveHabitByName, zodErr } from "./shared";
+import {
+  archiveHabit,
+  createHabit,
+  listHabits,
+  logHabitProgress,
+  mergeHabits,
+  type HabitSummary,
+} from "@/lib/services/habits";
+import { ArchiveHabitInput, CreateHabitInput, LogHabitInput, MergeHabitsInput } from "./schemas";
+import {
+  classifyNameMatch,
+  err,
+  err2,
+  parseLocalDateTimeStrict,
+  requiredNameError,
+  resolveHabitByName,
+  zodErr,
+} from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
 export async function previewLogHabit(
@@ -130,5 +145,141 @@ export async function executeCreateHabit(
     recordId: habit.id,
     recordType: "Habit",
     summary: `Created habit "${habit.title}"`,
+  };
+}
+
+// ── Archive / merge ───────────────────────────────────────────────────────
+
+type HabitPick = { ok: true; habit: HabitSummary } | { ok: false; preview: PreviewResult };
+
+/**
+ * Find one habit by id or exact name among `habits`. Names follow the same
+ * strict rules as log_habit: a close or ambiguous match is an error with
+ * candidates, never a guess.
+ */
+function pickHabit(
+  habits: HabitSummary[],
+  ref: { name?: string; id?: string },
+  label: string,
+): HabitPick {
+  if (ref.id) {
+    const byId = habits.find((h) => h.id === ref.id);
+    if (!byId) return { ok: false, preview: err(`No ${label} with id "${ref.id}"`) };
+    return { ok: true, habit: byId };
+  }
+  const name = ref.name!.trim();
+  const match = classifyNameMatch(habits, name, (h) => [h.title]);
+  if (match.kind === "exact") return { ok: true, habit: match.match! };
+  return {
+    ok: false,
+    preview: requiredNameError(
+      { match, all: habits },
+      {
+        label,
+        input: name,
+        toCandidate: (h) => ({ id: h.id, name: h.title, bucket: h.bucket ?? "" }),
+        nameOf: (h) => h.title,
+        hint: "Pass the habit's id (from GET /api/assistant/habits?includeArchived=true) to be exact.",
+      },
+    ),
+  };
+}
+
+function entryCount(h: HabitSummary): number | null {
+  const entries = (h as { entries?: unknown }).entries;
+  return Array.isArray(entries) ? entries.length : null;
+}
+
+export async function previewArchiveHabit(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = ArchiveHabitInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { habitName, habitId, reopen } = parsed.data;
+
+  const all = await listHabits(userId, { includeArchived: true });
+  // Archive looks among active habits, reopen among archived ones, so the
+  // same name on an old archived copy never gets in the way.
+  const pool = all.filter((h) => (reopen ? h.archivedAt !== null : h.archivedAt === null));
+  const picked = pickHabit(pool, { name: habitName, id: habitId }, reopen ? "archived habit" : "habit");
+  if (!picked.ok) return picked.preview;
+  const habit = picked.habit;
+
+  return {
+    ok: true,
+    previewText: reopen
+      ? `Reopen habit "${habit.title}" (it shows on the hub and Habits again)`
+      : `Archive habit "${habit.title}"\nIts history is kept; it stops showing on the hub and Habits. Undo from the hub, or archive_habit with reopen: true.`,
+    normalizedInput: { habitId: habit.id, habitTitle: habit.title, reopen: Boolean(reopen) },
+    warnings: [],
+  };
+}
+
+export async function executeArchiveHabit(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  const reopen = n.reopen === true;
+  const habit = await archiveHabit(userId, String(n.habitId), !reopen);
+  return {
+    ok: true,
+    recordId: habit.id,
+    recordType: "Habit",
+    summary: reopen ? `Reopened habit "${habit.title}"` : `Archived habit "${habit.title}"`,
+  };
+}
+
+export async function previewMergeHabits(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = MergeHabitsInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const d = parsed.data;
+
+  const active = await listHabits(userId);
+  const into = pickHabit(active, { name: d.intoHabitName, id: d.intoHabitId }, "habit to keep");
+  if (!into.ok) return into.preview;
+  const from = pickHabit(active, { name: d.fromHabitName, id: d.fromHabitId }, "habit to merge away");
+  if (!from.ok) return from.preview;
+  if (from.habit.id === into.habit.id) {
+    return err(`"${from.habit.title}" is the same habit on both sides; pick two different habits`);
+  }
+
+  const warnings: string[] = [];
+  if (from.habit.cadence !== into.habit.cadence || from.habit.goalUnit !== into.habit.goalUnit) {
+    warnings.push(
+      `"${from.habit.title}" is ${from.habit.cadenceLabel} / ${from.habit.targetLabel} but "${into.habit.title}" is ${into.habit.cadenceLabel} / ${into.habit.targetLabel}; its check-ins will count toward the kept habit's goal`,
+    );
+  }
+  const count = entryCount(from.habit);
+  const lines = [
+    `Merge habit "${from.habit.title}" into "${into.habit.title}"`,
+    `Move ${count === null ? "all" : count} check-in${count === 1 ? "" : "s"}, linked tasks and timed entries to "${into.habit.title}", then archive "${from.habit.title}".`,
+    "Undo from the hub puts everything back.",
+  ];
+  return {
+    ok: true,
+    previewText: lines.join("\n"),
+    normalizedInput: {
+      fromHabitId: from.habit.id,
+      fromHabitTitle: from.habit.title,
+      intoHabitId: into.habit.id,
+      intoHabitTitle: into.habit.title,
+    },
+    warnings,
+  };
+}
+
+export async function executeMergeHabits(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  const result = await mergeHabits(userId, String(n.fromHabitId), String(n.intoHabitId));
+  const { entries, doItems, timeEntries } = result.moved;
+  const parts = [`${entries} check-in${entries === 1 ? "" : "s"}`];
+  if (doItems) parts.push(`${doItems} task${doItems === 1 ? "" : "s"}`);
+  if (timeEntries) parts.push(`${timeEntries} time entr${timeEntries === 1 ? "y" : "ies"}`);
+  return {
+    ok: true,
+    // The merged-away habit: undo reads its habit.merged event.
+    recordId: result.from.id,
+    recordType: "Habit",
+    summary: `Merged habit "${result.from.title}" into "${result.into.title}" (moved ${parts.join(", ")})`,
   };
 }
