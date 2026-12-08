@@ -246,8 +246,23 @@ export const UpdateProjectInput = z
     projectName: z.string().min(1).optional(),
     /** Explicit project id (wins over projectName when both are given). */
     projectId: z.string().min(1).optional(),
-    status: z.enum(["active", "paused", "done"]).optional(),
+    /**
+     * active / final_push = Now (max 3), ongoing = an area that never
+     * finishes, paused = parked, exploring = idea shelf, done.
+     */
+    status: z
+      .enum(["active", "final_push", "ongoing", "paused", "exploring", "done"], {
+        error: "status must be one of: active, final_push, ongoing, paused, exploring, done",
+      })
+      .optional(),
     notes: z.string().optional(),
+    /** Hours per week this season, in minutes. 0 clears it. */
+    timeBudgetMinutes: z.number().int().min(0).max(10080).optional(),
+    /** YYYY-MM-DD: the finish date for Now, the look-again date for parked. "" clears it. */
+    targetDate: z
+      .string()
+      .regex(/^(\d{4}-\d{2}-\d{2})?$/, "targetDate must be YYYY-MM-DD, or \"\" to clear it")
+      .optional(),
   })
   .refine((v) => v.projectName || v.projectId, {
     message: "Provide projectName or projectId to identify the project to update",
@@ -257,8 +272,8 @@ export const CreateProjectInput = z.object({
   name: z.string().min(1).max(200),
   intent: z.string().max(1000).optional(),
   status: z
-    .enum(["exploring", "active", "final_push", "paused", "done"], {
-      error: "status must be one of: exploring, active, final_push, paused, done",
+    .enum(["active", "final_push", "ongoing", "paused", "exploring", "done"], {
+      error: "status must be one of: active, final_push, ongoing, paused, exploring, done",
     })
     .optional(),
   energyType: z

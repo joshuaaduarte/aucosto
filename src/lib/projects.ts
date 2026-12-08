@@ -63,6 +63,12 @@ export function normalizeProjectStatus(
     case "done":
     case "archived":
       return status;
+    // Board statuses, as the older hub/Do surfaces read them.
+    case "exploring":
+      return "planned";
+    case "final_push":
+    case "ongoing":
+      return "active";
     default:
       return "active";
   }
@@ -85,29 +91,47 @@ export function projectProgress(doneCount: number, openCount: number): number {
 // side. Pure module — safe to import from client and server.
 // ---------------------------------------------------------------------------
 
+/**
+ * How Josh runs projects (see the projects plan): at most three in Now
+ * (active / final push), ongoing areas that never finish, parked projects
+ * with a date to look again (paused + targetDate), an idea shelf
+ * (exploring), and done.
+ */
 export const BOARD_STATUSES = [
-  "exploring",
   "active",
   "final_push",
+  "ongoing",
   "paused",
+  "exploring",
   "done",
 ] as const;
 
 export type BoardStatus = (typeof BOARD_STATUSES)[number];
+
+/** Projects that compete for the week. More than this and nothing moves. */
+export const NOW_LIMIT = 3;
+
+export function isNowStatus(status: string | null | undefined): boolean {
+  const normalized = normalizeBoardStatus(status);
+  return normalized === "active" || normalized === "final_push";
+}
 
 export type BoardStatusMeta = {
   value: BoardStatus;
   label: string;
   color: string;
   bg: string;
+  /** One line on what the status means, for pickers. */
+  hint: string;
 };
 
 const BOARD_STATUS_META: Record<BoardStatus, BoardStatusMeta> = {
-  exploring: { value: "exploring", label: "Exploring", color: "#8b5cf6", bg: "rgba(139, 92, 246, 0.14)" },
-  active: { value: "active", label: "Active", color: "#10b981", bg: "rgba(16, 185, 129, 0.14)" },
-  final_push: { value: "final_push", label: "Final Push", color: "#f97316", bg: "rgba(249, 115, 22, 0.16)" },
-  paused: { value: "paused", label: "Paused", color: "#9ca3af", bg: "rgba(156, 163, 175, 0.16)" },
-  done: { value: "done", label: "Done", color: "#3b82f6", bg: "rgba(59, 130, 246, 0.14)" },
+  active: { value: "active", label: "Now", color: "#10b981", bg: "rgba(16, 185, 129, 0.14)", hint: "Moving it this season (max 3)" },
+  final_push: { value: "final_push", label: "Final push", color: "#f97316", bg: "rgba(249, 115, 22, 0.16)", hint: "In Now, close to done" },
+  ongoing: { value: "ongoing", label: "Ongoing", color: "#0ea5e9", bg: "rgba(14, 165, 233, 0.14)", hint: "An area of life, never finishes" },
+  paused: { value: "paused", label: "Parked", color: "#9ca3af", bg: "rgba(156, 163, 175, 0.16)", hint: "Not this season; look again later" },
+  exploring: { value: "exploring", label: "Idea", color: "#8b5cf6", bg: "rgba(139, 92, 246, 0.14)", hint: "On the idea shelf, no pressure" },
+  done: { value: "done", label: "Done", color: "#3b82f6", bg: "rgba(59, 130, 246, 0.14)", hint: "Finished" },
 };
 
 export function normalizeBoardStatus(status: string | null | undefined): BoardStatus {
@@ -115,6 +139,7 @@ export function normalizeBoardStatus(status: string | null | undefined): BoardSt
     case "exploring":
     case "active":
     case "final_push":
+    case "ongoing":
     case "paused":
     case "done":
       return status;
@@ -132,6 +157,67 @@ export function normalizeBoardStatus(status: string | null | undefined): BoardSt
 
 export function boardStatusMeta(status: string | null | undefined): BoardStatusMeta {
   return BOARD_STATUS_META[normalizeBoardStatus(status)];
+}
+
+/**
+ * Would moving this project to `nextStatus` overfill Now? Only a move INTO
+ * Now is checked, so editing a project already in Now never blocks — even
+ * when Now is over the limit from before the limit existed.
+ */
+export function nowSlotError(input: {
+  currentStatus: string | null | undefined;
+  nextStatus: string | null | undefined;
+  otherNowCount: number;
+}): string | null {
+  if (!isNowStatus(input.nextStatus)) return null;
+  if (input.currentStatus !== undefined && input.currentStatus !== null && isNowStatus(input.currentStatus)) {
+    return null;
+  }
+  if (input.otherNowCount < NOW_LIMIT) return null;
+  return `Now already has ${input.otherNowCount} projects (the limit is ${NOW_LIMIT}). Park, finish or make one ongoing first.`;
+}
+
+export type BoardSectionKey = "now" | "ongoing" | "parked" | "shelf" | "done";
+
+export const BOARD_SECTIONS: Array<{ key: BoardSectionKey; title: string; empty: string }> = [
+  { key: "now", title: "Now", empty: "Nothing in Now. Pick up to three projects to move this season." },
+  { key: "ongoing", title: "Ongoing areas", empty: "Areas of life that never finish (health, family, home) live here." },
+  { key: "parked", title: "Parked", empty: "Projects you chose not to run this season." },
+  { key: "shelf", title: "Idea shelf", empty: "Half-formed ideas wait here until a Now slot opens." },
+  { key: "done", title: "Done", empty: "" },
+];
+
+export function boardSectionOf(status: string | null | undefined): BoardSectionKey {
+  switch (normalizeBoardStatus(status)) {
+    case "active":
+    case "final_push":
+      return "now";
+    case "ongoing":
+      return "ongoing";
+    case "paused":
+      return "parked";
+    case "exploring":
+      return "shelf";
+    case "done":
+      return "done";
+  }
+}
+
+/** Projects grouped by board section, each group in the input's order. */
+export function groupBoard<T extends { status: string }>(projects: T[]): Record<BoardSectionKey, T[]> {
+  const groups: Record<BoardSectionKey, T[]> = { now: [], ongoing: [], parked: [], shelf: [], done: [] };
+  for (const project of projects) groups[boardSectionOf(project.status)].push(project);
+  return groups;
+}
+
+/** "Look again Feb 22" / "Look again today" / "Time to look again" for a parked project's date. */
+export function lookAgainLabel(date: Date | null | undefined, now: Date): string | null {
+  if (!date) return null;
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOf(date) - startOf(now)) / 86_400_000);
+  if (days < 0) return "Time to look again";
+  if (days === 0) return "Look again today";
+  return `Look again ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
 }
 
 export const ENERGY_TYPES = [
@@ -222,8 +308,9 @@ export type MomentumInput = {
 
 export function computeMomentum(input: MomentumInput): Momentum {
   const status = normalizeBoardStatus(input.status);
-  // Finished or intentionally parked projects don't get a pulse.
-  if (status === "done" || status === "paused") return null;
+  // Only projects in Now get a pulse: finished, parked, ongoing areas and
+  // shelf ideas are not supposed to be moving, so they never read "stalled".
+  if (status !== "active" && status !== "final_push") return null;
 
   const { weekMinutes, twoWeekMinutes, daysUntilTarget, budgetUsedFraction } = input;
   const targetSoon = (days: number) =>

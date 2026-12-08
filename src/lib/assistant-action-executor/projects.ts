@@ -2,6 +2,7 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
+import { boardStatusMeta, isNowStatus, normalizeBoardStatus, nowSlotError } from "@/lib/projects";
 import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject } from "@/lib/services/projects";
 import { updateProjectPlan, addProjectQuestion, addProjectBlocker, getProjectPlan } from "@/lib/services/project-planning";
 import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
@@ -16,19 +17,35 @@ export async function previewUpdateProject(
   if (!parsed.success) {
     return zodErr(parsed.error);
   }
-  const { projectName, projectId, status, notes } = parsed.data;
+  const { projectName, projectId, status, notes, timeBudgetMinutes, targetDate } = parsed.data;
 
   const ref = await resolveProjectRef(userId, { projectName, projectId });
   if (!ref.ok) return errAmbiguous(ref.error, ref.candidates);
 
   const project = ref.project;
   const changes: string[] = [];
-  if (status) changes.push(`status → ${status}`);
+  if (status) changes.push(`status → ${boardStatusMeta(status).label} (${status})`);
   if (notes !== undefined) changes.push(`notes updated`);
+  if (timeBudgetMinutes !== undefined) {
+    changes.push(timeBudgetMinutes > 0 ? `budget → ${fmtMinutes(timeBudgetMinutes)}/week` : "budget cleared");
+  }
+  if (targetDate !== undefined) changes.push(targetDate ? `date → ${targetDate}` : "date cleared");
   if (changes.length === 0) {
     return err(
-      "No changes specified — pass at least one of: status, notes",
+      "No changes specified — pass at least one of: status, notes, timeBudgetMinutes, targetDate",
     );
+  }
+
+  // Now holds at most three projects: say so before the confirm, not after.
+  if (status) {
+    const board = await listBoardProjects(userId);
+    const current = board.find((p) => p.id === project.id);
+    const slotError = nowSlotError({
+      currentStatus: current?.status ?? null,
+      nextStatus: status,
+      otherNowCount: board.filter((p) => p.id !== project.id && isNowStatus(p.status)).length,
+    });
+    if (slotError) return err(slotError);
   }
 
   return {
@@ -39,6 +56,8 @@ export async function previewUpdateProject(
       projectName: project.name,
       status: status ?? null,
       notes: notes ?? null,
+      timeBudgetMinutes: timeBudgetMinutes ?? null,
+      targetDate: targetDate ?? null,
     },
     warnings: [],
   };
@@ -145,8 +164,14 @@ export async function executeUpdateProject(
   n: Record<string, unknown>,
 ): Promise<ExecuteResult> {
   const patch: Parameters<typeof updateProject>[2] = {};
-  if (n.status) patch.status = n.status as "active" | "paused" | "done";
+  if (n.status) patch.status = normalizeBoardStatus(String(n.status));
   if (n.notes !== undefined && n.notes !== null) patch.notes = String(n.notes);
+  if (typeof n.timeBudgetMinutes === "number") {
+    patch.timeBudgetMinutes = n.timeBudgetMinutes > 0 ? n.timeBudgetMinutes : null;
+  }
+  if (typeof n.targetDate === "string") {
+    patch.targetDate = n.targetDate ? new Date(`${n.targetDate}T12:00:00`) : null;
+  }
 
   const updated = await updateProject(userId, String(n.projectId), patch);
   if (!updated) return err2(`Project "${n.projectId}" not found`);

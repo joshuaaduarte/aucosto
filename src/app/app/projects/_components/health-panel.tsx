@@ -190,17 +190,18 @@ function HealthPanel({
       icon: "⏱",
       value: formatBudgetMinutes(health.totalMinutes),
       label: "total logged",
-      detail: health.timeBudgetMinutes
-        ? `${(health.totalMinutes / 60).toFixed(1)}h of ${Math.round(health.timeBudgetMinutes / 60)}h budget used (${health.budgetPct ?? 0}%)`
-        : "All time logged against this project.",
-      ring: health.timeBudgetMinutes ? health.budgetPct ?? 0 : null,
+      detail: "All time logged against this project.",
+      ring: null,
     },
     {
       key: "week",
       icon: "🗓",
       value: formatBudgetMinutes(health.weekMinutes),
       label: "this week",
-      detail: "Time logged in the last 7 days.",
+      detail: health.timeBudgetMinutes
+        ? `${(health.weekMinutes / 60).toFixed(1)}h of your ${(health.timeBudgetMinutes / 60).toFixed(1).replace(/\.0$/, "")}h weekly budget (${health.budgetPct ?? 0}%)`
+        : "Time logged this week.",
+      ring: health.timeBudgetMinutes ? health.budgetPct ?? 0 : null,
     },
   ];
 

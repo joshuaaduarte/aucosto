@@ -215,6 +215,9 @@ export function NewProjectSheet({ areas: initialAreas }: { areas: AreaView[] }) 
                     );
                   })}
                 </div>
+                <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                  {boardStatusMeta(status).hint}
+                </p>
               </div>
 
               {/* Energy type */}
@@ -250,7 +253,7 @@ export function NewProjectSheet({ areas: initialAreas }: { areas: AreaView[] }) 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label className="block text-[0.75rem] font-medium" style={{ color: "var(--text-muted)" }} htmlFor="np-budget">
-                      Time budget (hours)
+                      Hours per week
                     </label>
                     <input
                       id="np-budget"
@@ -265,7 +268,7 @@ export function NewProjectSheet({ areas: initialAreas }: { areas: AreaView[] }) 
                   </div>
                   <div className="space-y-1.5">
                     <label className="block text-[0.75rem] font-medium" style={{ color: "var(--text-muted)" }} htmlFor="np-target">
-                      Target date
+                      {status === "paused" ? "Look again on" : "Finish by"}
                     </label>
                     <input id="np-target" name="targetDate" type="date" className="field" />
                   </div>
@@ -277,7 +280,7 @@ export function NewProjectSheet({ areas: initialAreas }: { areas: AreaView[] }) 
                   style={{ color: "var(--text-muted)" }}
                   onClick={() => setAdvanced(true)}
                 >
-                  + Add time budget &amp; target date
+                  + Add hours per week &amp; date
                 </button>
               )}
 

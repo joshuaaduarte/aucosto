@@ -20,6 +20,8 @@ import {
   normalizeBoardStatus,
   normalizeEnergyType,
   normalizeProjectStatus,
+  isNowStatus,
+  nowSlotError,
   pickNextStep,
   type BoardStatus,
   type LinkedDoTaskRow,
@@ -76,11 +78,14 @@ export type ProjectSummary = Project & {
 
 export type SaveProjectInput = {
   name: string;
-  status?: ProjectStatus;
+  /** Legacy or board vocabulary; stored as a board status (see storedStatus). */
+  status?: ProjectStatus | BoardStatus;
   bucket?: string | null;
   summary?: string | null;
   nextMilestone?: string | null;
   targetDate?: Date | null;
+  /** Hours per week this season × 60. */
+  timeBudgetMinutes?: number | null;
   notes?: string | null;
 };
 
@@ -531,11 +536,12 @@ export async function createProject(
   const name = input.name.trim();
   if (!name) throw new Error("Project name is required.");
 
+  await assertNowSlot(userId, null, null, storedStatus(input.status));
   const project = await prisma.project.create({
     data: {
       userId,
       name,
-      status: normalizeProjectStatus(input.status),
+      status: storedStatus(input.status),
       bucket: cleanString(input.bucket),
       summary: cleanString(input.summary),
       nextMilestone: cleanString(input.nextMilestone),
@@ -584,17 +590,22 @@ export async function updateProject(
   requireCan(userId, "projects", "write");
   const existing = await prisma.project.findFirst({ where: { userId, id } });
   if (!existing) return null;
+  if (input.status !== undefined) {
+    await assertNowSlot(userId, id, existing.status, storedStatus(input.status));
+  }
 
   const project = await prisma.project.update({
     where: { id },
     data: {
       name: input.name === undefined ? undefined : input.name.trim(),
-      status: input.status === undefined ? undefined : normalizeProjectStatus(input.status),
+      status: input.status === undefined ? undefined : storedStatus(input.status),
       bucket: input.bucket === undefined ? undefined : cleanString(input.bucket),
       summary: input.summary === undefined ? undefined : cleanString(input.summary),
       nextMilestone:
         input.nextMilestone === undefined ? undefined : cleanString(input.nextMilestone),
       targetDate: input.targetDate === undefined ? undefined : input.targetDate,
+      timeBudgetMinutes:
+        input.timeBudgetMinutes === undefined ? undefined : input.timeBudgetMinutes,
       notes: input.notes === undefined ? undefined : cleanString(input.notes),
     },
     include: {
@@ -857,12 +868,40 @@ export type EntryProjectTag = {
 export type ProjectPickerOption = { id: string; name: string; color: string };
 
 const BOARD_STATUS_RANK: Record<BoardStatus, number> = {
-  active: 0,
-  exploring: 1,
-  final_push: 2,
+  final_push: 0,
+  active: 1,
+  ongoing: 2,
   paused: 3,
-  done: 4,
+  exploring: 4,
+  done: 5,
 };
+
+/** Refuse a move into Now when Now is full (see nowSlotError). */
+async function assertNowSlot(
+  userId: string,
+  projectId: string | null,
+  currentStatus: string | null,
+  nextStatus: string | null | undefined,
+): Promise<void> {
+  if (!isNowStatus(nextStatus)) return;
+  if (currentStatus !== null && isNowStatus(currentStatus)) return;
+  const rows = await prisma.$queryRaw<Array<{ count: number }>>(Prisma.sql`
+    SELECT COUNT(*)::int AS "count" FROM "Project"
+    WHERE "userId" = ${userId} AND "status" IN ('active', 'final_push')
+      AND (${projectId}::text IS NULL OR "id" <> ${projectId})
+  `);
+  const error = nowSlotError({
+    currentStatus,
+    nextStatus,
+    otherNowCount: rows[0]?.count ?? 0,
+  });
+  if (error) throw new Error(error);
+}
+
+/** What gets stored for a status from any caller: board vocabulary, plus "archived". */
+function storedStatus(status: string | null | undefined): string {
+  return status === "archived" ? "archived" : normalizeBoardStatus(status);
+}
 
 function startOfDayLocal(value: Date): Date {
   const next = new Date(value);
@@ -923,8 +962,11 @@ function buildCard(
     weekMinutes: time?.rolling7Minutes ?? 0,
     twoWeekMinutes: time?.rolling14Minutes ?? 0,
     daysUntilTarget: days,
+    // The budget is hours per week this season, so measure the last 7 days.
     budgetUsedFraction:
-      timeBudgetMinutes && timeBudgetMinutes > 0 ? totalMinutes / timeBudgetMinutes : null,
+      timeBudgetMinutes && timeBudgetMinutes > 0
+        ? (time?.rolling7Minutes ?? 0) / timeBudgetMinutes
+        : null,
   });
   return {
     id: row.id,
@@ -1099,6 +1141,7 @@ export async function createBoardProject(
   const id = randomUUID();
   const status = normalizeBoardStatus(input.status);
   const energyType = normalizeEnergyType(input.energyType);
+  await assertNowSlot(userId, null, null, status);
   try {
     await prisma.$executeRaw(Prisma.sql`
       INSERT INTO "Project" (
@@ -1129,6 +1172,9 @@ export async function updateBoardProject(
   if (!name) throw new Error("Project name is required.");
   const status = normalizeBoardStatus(input.status);
   const energyType = normalizeEnergyType(input.energyType);
+  const current = await prisma.project.findFirst({ where: { id, userId }, select: { status: true } });
+  if (!current) return;
+  await assertNowSlot(userId, id, current.status, status);
   try {
     const affected = await prisma.$executeRaw(Prisma.sql`
       UPDATE "Project" SET
@@ -1470,7 +1516,7 @@ export async function getBoardProject(
     const timeBudgetMinutes = project.timeBudgetMinutes;
     const budgetPct =
       timeBudgetMinutes && timeBudgetMinutes > 0
-        ? Math.round((project.totalMinutes / timeBudgetMinutes) * 100)
+        ? Math.round((project.weekMinutes / timeBudgetMinutes) * 100)
         : null;
 
     return {

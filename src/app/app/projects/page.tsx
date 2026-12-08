@@ -4,6 +4,7 @@ import {
   defaultProjectColor,
   formatBudgetMinutes,
   formatLastWorkedShort,
+  lookAgainLabel,
 } from "@/lib/projects";
 import {
   getWeekAllocation,
@@ -18,6 +19,13 @@ import type { ProjectCardView } from "./_components/project-card";
 import type { AllocationSegmentView } from "./_components/time-allocation-bar";
 
 export const dynamic = "force-dynamic";
+
+/** A parked project's targetDate is its "look again" date. */
+function lookAgainFields(status: string, targetDate: Date | null, now: Date) {
+  if (status !== "paused" || !targetDate) return { lookAgain: null, lookAgainDue: false };
+  const day = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+  return { lookAgain: lookAgainLabel(targetDate, now), lookAgainDue: day.getTime() <= now.getTime() };
+}
 
 export default async function ProjectsPage() {
   const userId = await resolveActiveUserId();
@@ -43,7 +51,7 @@ export default async function ProjectsPage() {
     openTaskCount: card.openTaskCount,
     status: card.status,
     statusLabel: boardStatusMeta(card.status).label,
-    dimmed: card.status === "paused" || card.status === "done",
+    dimmed: card.status === "done",
     intent: card.intent,
     areaId: card.area?.id ?? null,
     area: card.area,
@@ -51,6 +59,7 @@ export default async function ProjectsPage() {
     timeBudgetHours: card.timeBudgetMinutes ? String(card.timeBudgetMinutes / 60) : "",
     targetDateValue: card.targetDate ? card.targetDate.toLocaleDateString("en-CA") : "",
     workLabel: workNames.get(card.id) ?? null,
+    ...lookAgainFields(card.status, card.targetDate, now),
   }));
 
   const total = allocation.totalMinutes;

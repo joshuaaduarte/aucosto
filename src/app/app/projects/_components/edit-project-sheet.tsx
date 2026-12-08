@@ -239,6 +239,9 @@ export function EditProjectSheet({
                     );
                   })}
                 </div>
+                <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                  {boardStatusMeta(status).hint}
+                </p>
               </div>
 
               <div className="space-y-1.5">
@@ -271,13 +274,13 @@ export function EditProjectSheet({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label className="block text-[0.75rem] font-medium" style={{ color: "var(--text-muted)" }} htmlFor="ep-budget">
-                    Time budget (hours)
+                    Hours per week
                   </label>
                   <input id="ep-budget" name="timeBudgetHours" type="number" inputMode="decimal" min="0" step="0.5" defaultValue={project.timeBudgetHours} className="field" />
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-[0.75rem] font-medium" style={{ color: "var(--text-muted)" }} htmlFor="ep-target">
-                    Target date
+                    {status === "paused" ? "Look again on" : "Finish by"}
                   </label>
                   <input id="ep-target" name="targetDate" type="date" defaultValue={project.targetDateValue} className="field" />
                 </div>
