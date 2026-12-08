@@ -63,6 +63,7 @@ Other key entry points:
 - Token-authenticated routes (assistant bearer, location ingest, cron) share the constant-time `bearerMatches` in `src/lib/bearer.ts`.
 - Assistant surface: `src/app/app/assistant/page.tsx` (human-readable snapshot) + `/api/assistant/{snapshot,capabilities,actions/preview,actions/execute,actions/history}` route handlers — every route re-checks `auth()` itself (the proxy matcher excludes `/api`); audit trail lives in `src/lib/services/assistant-audit.ts`. The hub's "Added for you today" card (`_components/agent-added-*.ts(x)`, undo rules in `src/lib/assistant-undo.ts`) lists today's executed agent actions and can take back the ones that created something (audit status → `undone`).
 - @mention / @insight capture: `src/lib/mention-parser.ts` (pure) → `src/lib/mention-processor.ts` (orchestrator), called from time/calendar/reflect/do/projects actions; suggestions API at `src/app/api/rolodex/mention-suggestions/route.ts`.
+- iPhone app: `docs/ios-app.md` — Capacitor shell (`capacitor.config.ts`, `ios/`, `native-shell/`) that loads the live site; `src/lib/native-app.ts` detects it by user agent (Google sign-in is hidden there). Ordinary PRs reach it on deploy; native changes need an Xcode build.
 - PiP mini timer: `src/components/pip-timer-widget.tsx` (Document Picture-in-Picture, desktop Chrome only), launched from the timer bar.
 
 ## Stack (all bleeding-edge — verify, don't assume)
