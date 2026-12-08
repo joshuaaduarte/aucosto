@@ -8,6 +8,7 @@ export {
   countDoTasksByProject,
   getDoItemSummary,
   listDoItems,
+  listDoTasksByProject,
   listDoTasksForProject,
   listSuggestedDoItems,
 } from "./reads";

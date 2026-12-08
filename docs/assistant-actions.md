@@ -373,7 +373,7 @@ through the same risk gating and audit trail as the REST routes. See
 
 Current risk assignments:
 - `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
-- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
+- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
 ---
@@ -724,6 +724,33 @@ Log time entry "Tennis"
 Links live in the `TimeEntryPerson` join table (many-to-many: one entry can
 involve several people). Query them via `GET /api/assistant/people-time` or
 the `assistant_list_people_time` MCP tool.
+
+### Counting time toward projects (medium risk)
+
+A project's momentum, weekly hours and "last worked" read only time entries
+with a project attached, so every time path links one:
+
+- `start_timer`, `swap_timer`, `log_time_entry`, `log_time_entries` (per entry)
+  and `edit_time_entry` accept `projectName` (exact name; a miss warns and
+  saves without a project, never guesses).
+- With no `projectName`, the time service infers one: the linked task's
+  project, else a category that is exactly an open project's name
+  (`categoryName: "Dash"` → the Dash project). Done/archived projects never
+  pick up time by inference.
+- `create_calendar_block` accepts `projectName`: the block becomes a project
+  block (`sourceTool: "project"`, a home slot), and any entry linked to it —
+  by `calendarEventId`, `calendarTitle`, or a "Did these happen?" confirm —
+  counts toward that project.
+- `link_time_to_project` (`projectName`/`projectId`, `categoryName`, optional
+  `since` YYYY-MM-DD, default 90 days ago) backfills: every entry under that
+  category with no project yet is linked. The preview shows the count and
+  minutes; entries already on another project are left alone.
+
+A project's next step (`nextAction` in lists and the snapshot) is its stored
+step unless that names a Do List task already done; otherwise the first open
+linked Do List task (Today → Next → Later → Someday, waiting last).
+
+`stop_timer`'s `note` is saved on the stopped entry.
 
 ### Linking calendar blocks to time entries (medium risk)
 

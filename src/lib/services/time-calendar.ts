@@ -20,6 +20,7 @@
 //   assistant) rather than applied.
 
 import "server-only";
+import { blockProjectId } from "@/lib/project-link";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
@@ -80,20 +81,53 @@ export async function setEntryCalendarLink(
   requireCan(userId, "time", "write");
   const entry = await prisma.timeEntry.findFirst({
     where: { id: timeEntryId, userId },
-    select: { id: true },
+    select: { id: true, projectId: true },
   });
   if (!entry) throw new Error(`Time entry "${timeEntryId}" not found`);
   let backingId: string | null = null;
+  let projectFromBlock: string | null = null;
   if (calendarEventId) {
     const item = await getCalendarItem(userId, calendarEventId);
     if (!item) throw new Error(`Calendar event "${calendarEventId}" not found`);
     backingId = backingCalendarItemId(item.id);
+    if (!entry.projectId) projectFromBlock = await projectForBlock(userId, item);
   }
   await prisma.$executeRaw(Prisma.sql`
     UPDATE "TimeEntry"
     SET "calendarEventId" = ${backingId}
     WHERE "id" = ${timeEntryId} AND "userId" = ${userId}
   `);
+  // Time done in a project's block counts toward that project.
+  if (projectFromBlock) {
+    await prisma.timeEntry.update({
+      where: { id: timeEntryId },
+      data: { projectId: projectFromBlock },
+    });
+  }
+}
+
+/** A block's project: a project block, or a task block whose task has one. Never throws. */
+async function projectForBlock(
+  userId: string,
+  item: { sourceTool: string | null; sourceRefId: string | null },
+): Promise<string | null> {
+  try {
+    let taskProjectId: string | null = null;
+    if (item.sourceTool === "do" && item.sourceRefId) {
+      const task = await prisma.doItem.findFirst({
+        where: { id: item.sourceRefId, userId },
+        select: { projectId: true },
+      });
+      taskProjectId = task?.projectId ?? null;
+    }
+    const id = blockProjectId(item, taskProjectId);
+    if (!id) return null;
+    const owned = await prisma.project.findFirst({ where: { id, userId }, select: { id: true } });
+    return owned?.id ?? null;
+  } catch (error) {
+    console.error("[time-calendar] block project lookup failed", error);
+    return null;
+  }
 }
 
 // ── Day bounds (server-local, matching parseDateTimeLocal in the executor) ──

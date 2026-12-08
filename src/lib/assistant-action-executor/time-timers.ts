@@ -6,7 +6,7 @@ import { getRunningEntry, startEntry, stopRunning, updateEntry } from "@/lib/ser
 import { setEntryPeople } from "@/lib/services/time-people";
 import { setEntryCalendarLink, suggestCalendarLinkForStart, type CalendarLinkSuggestion } from "@/lib/services/time-calendar";
 import { StartTimerInput, StopTimerInput, SwapTimerInput } from "./schemas";
-import { coerceCalendarSuggestion, err, fmtClock, fmtMinutes, optionalNameWarning, resolveCalendarLinkInput, resolveCategoryName, resolveHabitByName, resolvePeopleByNames, zodErr } from "./shared";
+import { coerceCalendarSuggestion, err, fmtClock, fmtMinutes, optionalNameWarning, resolveCalendarLinkInput, resolveCategoryName, resolveHabitByName, resolveOptionalProject, resolvePeopleByNames, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
 export async function previewStartTimer(
@@ -17,7 +17,7 @@ export async function previewStartTimer(
   if (!parsed.success) {
     return zodErr(parsed.error);
   }
-  const { title, categoryName, habitName, personNames, calendarEventId, calendarTitle } = parsed.data;
+  const { title, categoryName, habitName, personNames, calendarEventId, calendarTitle, projectName } = parsed.data;
   const warnings: string[] = [];
   let habitId: string | null = null;
 
@@ -42,6 +42,14 @@ export async function previewStartTimer(
     category = resolved.category;
     warnings.push(...resolved.warnings);
   }
+
+  const project = await resolveOptionalProject(
+    userId,
+    projectName,
+    "Timer will start without a project link.",
+  );
+  warnings.push(...project.warnings);
+  const projectNote = project.projectLabel ? ` · ${project.projectLabel}` : "";
 
   let personIds: string[] = [];
   let peopleNote = "";
@@ -76,11 +84,12 @@ export async function previewStartTimer(
 
   return {
     ok: true,
-    previewText: `Start timer "${title}"${category ? ` [${category}]` : ""}${peopleNote}${calendarLink.linkedNote}${stopNote}`,
+    previewText: `Start timer "${title}"${category ? ` [${category}]` : ""}${projectNote}${peopleNote}${calendarLink.linkedNote}${stopNote}`,
     normalizedInput: {
       title,
       category,
       habitId,
+      projectId: project.projectId,
       personIds,
       calendarEventId: calendarLink.eventId,
       suggestedCalendarLink,
@@ -158,7 +167,7 @@ export async function previewSwapTimer(
   if (!parsed.success) {
     return zodErr(parsed.error);
   }
-  const { title, note, categoryName, habitName, personNames } = parsed.data;
+  const { title, note, categoryName, habitName, personNames, projectName } = parsed.data;
   const warnings: string[] = [];
   let habitId: string | null = null;
 
@@ -184,6 +193,14 @@ export async function previewSwapTimer(
     warnings.push(...resolved.warnings);
   }
 
+  const project = await resolveOptionalProject(
+    userId,
+    projectName,
+    "Timer will start without a project link.",
+  );
+  warnings.push(...project.warnings);
+  const projectNote = project.projectLabel ? ` · ${project.projectLabel}` : "";
+
   let personIds: string[] = [];
   let peopleNote = "";
   if (personNames) {
@@ -203,11 +220,12 @@ export async function previewSwapTimer(
     }
     return {
       ok: true,
-      previewText: `Start timer "${title}"${category ? ` [${category}]` : ""}${peopleNote}`,
+      previewText: `Start timer "${title}"${category ? ` [${category}]` : ""}${projectNote}${peopleNote}`,
       normalizedInput: {
         title,
         category,
         habitId,
+        projectId: project.projectId,
         personIds,
         note: null,
         stoppedEntryId: null,
@@ -221,7 +239,7 @@ export async function previewSwapTimer(
     (Date.now() - running.startedAt.getTime()) / 60000,
   );
   const lines = [
-    `Stop "${running.label}" (running ${fmtMinutes(elapsedMin)}) and start "${title}"${category ? ` [${category}]` : ""}${peopleNote}`,
+    `Stop "${running.label}" (running ${fmtMinutes(elapsedMin)}) and start "${title}"${category ? ` [${category}]` : ""}${projectNote}${peopleNote}`,
   ];
   if (note !== undefined && note.trim().length > 0) {
     lines.push(
@@ -236,6 +254,7 @@ export async function previewSwapTimer(
       title,
       category,
       habitId,
+      projectId: project.projectId,
       personIds,
       note: note ?? null,
       stoppedEntryId: running.id,
@@ -253,6 +272,7 @@ export async function executeStartTimer(
     label: String(n.title),
     category: n.category ? String(n.category) : null,
     habitId: n.habitId ? String(n.habitId) : null,
+    projectId: n.projectId ? String(n.projectId) : null,
   });
   if (Array.isArray(n.personIds) && n.personIds.length > 0) {
     await setEntryPeople(
@@ -278,7 +298,12 @@ export async function executeStopTimer(
   n: Record<string, unknown>,
 ): Promise<ExecuteResult> {
   const endedAt = n.endedAtIso ? new Date(String(n.endedAtIso)) : undefined;
+  const entryId = typeof n.entryId === "string" ? n.entryId : null;
   await stopRunning(userId, endedAt);
+  // The preview promised the note; save it on the entry that just stopped.
+  if (entryId && typeof n.note === "string" && n.note.trim().length > 0) {
+    await updateEntry(userId, entryId, { notes: n.note });
+  }
   return {
     ok: true,
     recordId: null,
@@ -311,6 +336,7 @@ export async function executeSwapTimer(
     label: String(n.title),
     category: n.category ? String(n.category) : null,
     habitId: n.habitId ? String(n.habitId) : null,
+    projectId: n.projectId ? String(n.projectId) : null,
     startedAt: now,
   });
   if (Array.isArray(n.personIds) && n.personIds.length > 0) {

@@ -2,9 +2,9 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
-import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact } from "@/lib/services/projects";
+import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject } from "@/lib/services/projects";
 import { updateProjectPlan, addProjectQuestion, addProjectBlocker, getProjectPlan } from "@/lib/services/project-planning";
-import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, SetProjectNextActionInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
+import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
 import { err, err2, errAmbiguous, fmtMinutes, resolveProjectRef, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
@@ -395,3 +395,60 @@ export async function executeSetProjectNextAction(
 }
 
 // ── Rolodex preview/execute handlers ─────────────────────────────────────
+
+function linkSinceDate(since: string | undefined): Date {
+  if (since) return new Date(`${since}T00:00:00`);
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - 90);
+  return d;
+}
+
+export async function previewLinkTimeToProject(
+  userId: string,
+  raw: unknown,
+): Promise<PreviewResult> {
+  const parsed = LinkTimeToProjectInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { projectName, projectId, categoryName, since } = parsed.data;
+  const ref = await resolveProjectRef(userId, { projectName, projectId });
+  if (!ref.ok) return errAmbiguous(ref.error, ref.candidates);
+  const sinceDate = linkSinceDate(since);
+  if (Number.isNaN(sinceDate.getTime())) return err(`Invalid since "${since}"`);
+  const found = await countUnlinkedCategoryTime(userId, categoryName.trim(), sinceDate);
+  const sinceLabel = sinceDate.toLocaleDateString("en-CA");
+  if (found.entries === 0) {
+    return err(
+      `No unlinked "${categoryName.trim()}" time since ${sinceLabel} — nothing to link to "${ref.project.name}".`,
+    );
+  }
+  return {
+    ok: true,
+    previewText: `Count ${found.entries} "${categoryName.trim()}" ${found.entries === 1 ? "entry" : "entries"} (${fmtMinutes(found.minutes)}) since ${sinceLabel} toward "${ref.project.name}"`,
+    normalizedInput: {
+      projectId: ref.project.id,
+      projectName: ref.project.name,
+      category: categoryName.trim(),
+      sinceIso: sinceDate.toISOString(),
+    },
+    warnings: [],
+  };
+}
+
+export async function executeLinkTimeToProject(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  const linked = await linkCategoryTimeToProject(
+    userId,
+    String(n.projectId),
+    String(n.category),
+    new Date(String(n.sinceIso)),
+  );
+  return {
+    ok: true,
+    recordId: String(n.projectId),
+    recordType: "Project",
+    summary: `Linked ${linked} ${linked === 1 ? "entry" : "entries"} to "${String(n.projectName)}"`,
+  };
+}

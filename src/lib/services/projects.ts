@@ -8,6 +8,7 @@ import { normalizeDoStatus } from "@/lib/do";
 import {
   countDoTasksByProject,
   deleteDoItemsByProject,
+  listDoTasksByProject,
   listDoTasksForProject,
 } from "@/lib/services/do";
 import { recordEvent } from "@/lib/services/events";
@@ -19,7 +20,9 @@ import {
   normalizeBoardStatus,
   normalizeEnergyType,
   normalizeProjectStatus,
+  pickNextStep,
   type BoardStatus,
+  type LinkedDoTaskRow,
   type EnergyType,
   type Momentum,
   type ProjectStatus,
@@ -904,7 +907,13 @@ const PROJECT_SELECT = Prisma.sql`
   p."areaId", a."name" AS "areaName", a."color" AS "areaColor"
 `;
 
-function buildCard(row: ProjectRowRaw, time: TimeAggRow | undefined, tasks: { open: number; done: number } | undefined, now: Date): BoardProjectCard {
+function buildCard(
+  row: ProjectRowRaw,
+  time: TimeAggRow | undefined,
+  tasks: { open: number; done: number } | undefined,
+  now: Date,
+  linked: LinkedDoTaskRow[] = [],
+): BoardProjectCard {
   const status = normalizeBoardStatus(row.status);
   const totalMinutes = time?.totalMinutes ?? 0;
   const timeBudgetMinutes = row.timeBudgetMinutes ?? null;
@@ -925,7 +934,7 @@ function buildCard(row: ProjectRowRaw, time: TimeAggRow | undefined, tasks: { op
     energyType: normalizeEnergyType(row.energyType),
     timeBudgetMinutes,
     targetDate: row.targetDate,
-    nextAction: row.nextAction,
+    nextAction: pickNextStep(row.nextAction, linked),
     area: row.areaId
       ? { id: row.areaId, name: row.areaName ?? "Area", color: row.areaColor ?? "#6366f1" }
       : null,
@@ -976,6 +985,16 @@ async function loadTaskCounts(userId: string): Promise<Map<string, { open: numbe
   return mergeTaskCounts(map, await loadLinkedDoCounts(userId));
 }
 
+/** Linked Do List tasks per project; a failure must not take the board down. */
+async function loadLinkedDoTasks(userId: string): Promise<Map<string, LinkedDoTaskRow[]>> {
+  try {
+    return await listDoTasksByProject(userId);
+  } catch (error) {
+    console.error("[projects] linked Do List tasks failed", error);
+    return new Map();
+  }
+}
+
 /** Linked Do List counts; an unexpected failure must not take the board down. */
 async function loadLinkedDoCounts(userId: string): Promise<Map<string, { open: number; done: number }>> {
   try {
@@ -990,7 +1009,7 @@ export async function listBoardProjects(userId: string): Promise<BoardProjectCar
   requireCan(userId, "projects", "read");
   const now = new Date();
   try {
-    const [projects, timeAgg, taskCounts] = await Promise.all([
+    const [projects, timeAgg, taskCounts, linkedTasks] = await Promise.all([
       prisma.$queryRaw<ProjectRowRaw[]>(Prisma.sql`
         SELECT ${PROJECT_SELECT}
         FROM "Project" p
@@ -1000,9 +1019,10 @@ export async function listBoardProjects(userId: string): Promise<BoardProjectCar
       `),
       loadTimeAggregates(userId, now),
       loadTaskCounts(userId),
+      loadLinkedDoTasks(userId),
     ]);
     const cards = projects.map((row) =>
-      buildCard(row, timeAgg.get(row.id), taskCounts.get(row.id), now),
+      buildCard(row, timeAgg.get(row.id), taskCounts.get(row.id), now, linkedTasks.get(row.id)),
     );
     cards.sort((a, b) => {
       const rank = BOARD_STATUS_RANK[a.status] - BOARD_STATUS_RANK[b.status];
@@ -1297,6 +1317,52 @@ export async function tagTimeEntry(
   await recordEvent({ userId, tool: "projects", type: "project.entry_tagged", refId: projectId ?? undefined, meta: { entryId } });
 }
 
+/** Time logged under a category with no project yet, since a date (for the link preview). */
+export async function countUnlinkedCategoryTime(
+  userId: string,
+  category: string,
+  since: Date,
+): Promise<{ entries: number; minutes: number }> {
+  requireCan(userId, "projects", "read");
+  const rows = await prisma.$queryRaw<Array<{ entries: number; minutes: number }>>(Prisma.sql`
+    SELECT COUNT(*)::int AS "entries",
+      COALESCE(ROUND(SUM(CASE WHEN "endedAt" IS NOT NULL THEN EXTRACT(EPOCH FROM ("endedAt" - "startedAt")) / 60 ELSE 0 END)), 0)::int AS "minutes"
+    FROM "TimeEntry"
+    WHERE "userId" = ${userId} AND "projectId" IS NULL
+      AND lower("category") = lower(${category}) AND "startedAt" >= ${since}
+  `);
+  return rows[0] ?? { entries: 0, minutes: 0 };
+}
+
+/**
+ * Count past time toward a project: every entry under `category` since
+ * `since` that has no project yet. Entries already on another project are
+ * left alone. Returns how many entries were linked.
+ */
+export async function linkCategoryTimeToProject(
+  userId: string,
+  projectId: string,
+  category: string,
+  since: Date,
+): Promise<number> {
+  requireCan(userId, "projects", "write");
+  const owned = await prisma.project.findFirst({ where: { id: projectId, userId }, select: { id: true } });
+  if (!owned) throw new Error("Project not found.");
+  const linked = await prisma.$executeRaw(Prisma.sql`
+    UPDATE "TimeEntry" SET "projectId" = ${projectId}
+    WHERE "userId" = ${userId} AND "projectId" IS NULL
+      AND lower("category") = lower(${category}) AND "startedAt" >= ${since}
+  `);
+  await recordEvent({
+    userId,
+    tool: "projects",
+    type: "project.time_linked",
+    refId: projectId,
+    meta: { category, since: since.toISOString(), entries: linked },
+  });
+  return linked;
+}
+
 export async function startTimerForProject(userId: string, projectId: string): Promise<void> {
   requireCan(userId, "projects", "write");
   try {
@@ -1338,11 +1404,12 @@ export async function getBoardProject(
     const row = rows[0];
     if (!row) return null;
 
-    const [timeAgg, taskCounts] = await Promise.all([
+    const [timeAgg, taskCounts, linkedTasks] = await Promise.all([
       loadTimeAggregates(userId, now),
       loadTaskCounts(userId),
+      loadLinkedDoTasks(userId),
     ]);
-    const project = buildCard(row, timeAgg.get(id), taskCounts.get(id), now);
+    const project = buildCard(row, timeAgg.get(id), taskCounts.get(id), now, linkedTasks.get(id));
 
     const [tasks, timeRows, lastDeep, habitAgg, calendarBlocksThisWeek] = await Promise.all([
       loadProjectTasks(userId, id),

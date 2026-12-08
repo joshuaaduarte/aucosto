@@ -30,6 +30,8 @@ export const UpdateTaskInput = z.object({
 });
 
 export const CreateCalendarBlockInput = z.object({
+  /** Makes this a project block (a home slot): time logged in it counts toward the project. */
+  projectName: z.string().min(1).max(200).optional(),
   title: z
     .string({ error: "title is required (1–200 characters)" })
     .min(1, "title cannot be empty")
@@ -47,6 +49,8 @@ export const CreateCalendarBlockInput = z.object({
 });
 
 export const StartTimerInput = z.object({
+  /** Counts the time toward this project (exact name). Omit to infer it from a category that names a project. */
+  projectName: z.string().min(1).max(200).optional(),
   title: z
     .string({ error: "title is required (1–200 characters)" })
     .min(1, "title cannot be empty")
@@ -67,6 +71,8 @@ export const StopTimerInput = z.object({
 });
 
 export const SwapTimerInput = z.object({
+  /** Counts the time toward this project (exact name). Omit to infer it from a category that names a project. */
+  projectName: z.string().min(1).max(200).optional(),
   title: z
     .string({ error: "title is required (1–200 characters)" })
     .min(1, "title cannot be empty")
@@ -78,6 +84,8 @@ export const SwapTimerInput = z.object({
 });
 
 export const EditTimeEntryInput = z.object({
+  /** Counts the time toward this project (exact name). Omit to infer it from a category that names a project. */
+  projectName: z.string().min(1).max(200).optional(),
   entryId: z
     .string({ error: "entryId is required — copy the id from the Time view" })
     .min(1, "entryId cannot be empty"),
@@ -89,6 +97,8 @@ export const EditTimeEntryInput = z.object({
 });
 
 export const LogTimeEntryInput = z.object({
+  /** Counts the time toward this project (exact name). Omit to infer it from a category that names a project. */
+  projectName: z.string().min(1).max(200).optional(),
   title: z
     .string({ error: "title is required (1–200 characters)" })
     .min(1, "title cannot be empty")
@@ -354,6 +364,19 @@ export const SetProjectNextActionInput = z
   .object({ ...projectRefFields, nextAction: z.string().min(1).max(500) })
   .refine((v) => v.projectName || v.projectId, projectRefRefine);
 
+export const LinkTimeToProjectInput = z
+  .object({
+    ...projectRefFields,
+    /** Time category whose unlinked entries should count toward the project (e.g. "Dash"). */
+    categoryName: z.string({ error: "categoryName is required" }).min(1).max(100),
+    /** Only entries on or after this day (YYYY-MM-DD). Defaults to 90 days ago. */
+    since: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "since must be YYYY-MM-DD (e.g. 2026-10-16)")
+      .optional(),
+  })
+  .refine((v) => v.projectName || v.projectId, projectRefRefine);
+
 export const CreateRolodexPersonInput = z.object({
   displayName: z.string().min(1).max(200),
   firstName: z.string().max(100).optional(),
@@ -439,6 +462,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   add_project_question: AddProjectQuestionInput,
   add_project_blocker: AddProjectBlockerInput,
   set_project_next_action: SetProjectNextActionInput,
+  link_time_to_project: LinkTimeToProjectInput,
   create_rolodex_person: CreateRolodexPersonInput,
   update_rolodex_person: UpdateRolodexPersonInput,
   add_rolodex_interaction: AddRolodexInteractionInput,

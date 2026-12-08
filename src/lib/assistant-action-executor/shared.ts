@@ -144,6 +144,30 @@ export async function resolveProjectRef(
   };
 }
 
+/**
+ * Optional project link for a timer, entry or block (warn-and-skip): an exact
+ * name links; anything else warns and saves without a project. Omitted =
+ * nothing to resolve (the time service may still infer one from the category).
+ */
+export async function resolveOptionalProject(
+  userId: string,
+  projectName: string | undefined,
+  skipNote: string,
+): Promise<{ projectId: string | null; projectLabel: string | null; warnings: string[] }> {
+  if (!projectName?.trim()) return { projectId: null, projectLabel: null, warnings: [] };
+  const resolved = await resolveProjectByName(userId, projectName.trim());
+  if (resolved.found) {
+    return { projectId: resolved.match.id, projectLabel: resolved.match.name, warnings: [] };
+  }
+  return {
+    projectId: null,
+    projectLabel: null,
+    warnings: [
+      `${projectResolutionError(projectName, resolved.candidates, resolved.suggestion, false)} ${skipNote}`,
+    ],
+  };
+}
+
 export async function resolveHabitByName(
   userId: string,
   name: string,

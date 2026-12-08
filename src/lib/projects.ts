@@ -422,3 +422,45 @@ export function mergeTaskCounts(
   }
   return merged;
 }
+
+// ---------------------------------------------------------------------------
+// A project's next step, from either list.
+//
+// Project.nextAction is synced from the board's own task list (or set by
+// hand). Most tasks now live in the Do List, so a project whose tasks are all
+// there showed no next step. The rule: keep the stored step unless it's empty
+// or names a Do List task that's already done; otherwise take the first open
+// linked Do List task — Today before Next before Later before Someday,
+// waiting tasks last, oldest first.
+// ---------------------------------------------------------------------------
+
+const NEXT_STEP_LANE_RANK: Record<string, number> = { today: 0, next: 1, later: 2, someday: 3 };
+
+export function pickNextStep(
+  stored: string | null | undefined,
+  linked: LinkedDoTaskRow[],
+): string | null {
+  const norm = (value: string) => value.trim().toLowerCase();
+  const storedClean = stored?.trim() || null;
+  if (storedClean) {
+    const doneTitles = new Set(
+      linked.filter((task) => task.status === "done").map((task) => norm(task.title)),
+    );
+    const openTitles = new Set(
+      linked.filter((task) => task.status !== "done").map((task) => norm(task.title)),
+    );
+    const key = norm(storedClean);
+    if (!doneTitles.has(key) || openTitles.has(key)) return storedClean;
+  }
+  const open = linked
+    .filter((task) => task.status !== "done")
+    .sort((a, b) => {
+      const waiting = Number(a.status === "waiting") - Number(b.status === "waiting");
+      if (waiting !== 0) return waiting;
+      const lane =
+        (NEXT_STEP_LANE_RANK[a.lane ?? ""] ?? 9) - (NEXT_STEP_LANE_RANK[b.lane ?? ""] ?? 9);
+      if (lane !== 0) return lane;
+      return a.createdAt.getTime() - b.createdAt.getTime();
+    });
+  return open[0]?.title ?? null;
+}

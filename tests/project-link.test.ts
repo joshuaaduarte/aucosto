@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import {
+  blockProjectId,
+  inferEntryProjectId,
+  projectForCategory,
+} from "@/lib/project-link";
+import { pickNextStep, type LinkedDoTaskRow } from "@/lib/projects";
+
+const projects = [
+  { id: "dash", name: "Dash", status: "active" },
+  { id: "move", name: "Move to a new apartment", status: "exploring" },
+  { id: "old", name: "Job Search", status: "done" },
+  { id: "arch", name: "Wallet", status: "archived" },
+];
+
+describe("projectForCategory", () => {
+  it("links a category that names an open project, any case", () => {
+    expect(projectForCategory("dash", projects)).toBe("dash");
+    expect(projectForCategory(" Dash ", projects)).toBe("dash");
+  });
+  it("never links to done or archived projects", () => {
+    expect(projectForCategory("Job Search", projects)).toBeNull();
+    expect(projectForCategory("wallet", projects)).toBeNull();
+  });
+  it("needs an exact name, and exactly one match", () => {
+    expect(projectForCategory("Move", projects)).toBeNull();
+    expect(projectForCategory(null, projects)).toBeNull();
+    expect(
+      projectForCategory("Dash", [...projects, { id: "dash2", name: "dash", status: "active" }]),
+    ).toBeNull();
+  });
+});
+
+describe("inferEntryProjectId", () => {
+  it("prefers explicit, then task, then block, then category", () => {
+    expect(inferEntryProjectId({ projectId: "x", taskProjectId: "t", category: "Dash" }, projects)).toBe("x");
+    expect(inferEntryProjectId({ taskProjectId: "t", blockProjectId: "b", category: "Dash" }, projects)).toBe("t");
+    expect(inferEntryProjectId({ blockProjectId: "b", category: "Dash" }, projects)).toBe("b");
+    expect(inferEntryProjectId({ category: "Dash" }, projects)).toBe("dash");
+    expect(inferEntryProjectId({ category: "eating" }, projects)).toBeNull();
+  });
+});
+
+describe("blockProjectId", () => {
+  it("reads project blocks and task blocks", () => {
+    expect(blockProjectId({ sourceTool: "project", sourceRefId: "dash" })).toBe("dash");
+    expect(blockProjectId({ sourceTool: "do", sourceRefId: "task1" }, "move")).toBe("move");
+    expect(blockProjectId({ sourceTool: "habit", sourceRefId: "h" })).toBeNull();
+    expect(blockProjectId(null)).toBeNull();
+  });
+});
+
+function task(title: string, lane: string, status = "ready", day = 1): LinkedDoTaskRow {
+  return { id: title, title, lane, status, createdAt: new Date(2026, 11, day) };
+}
+
+describe("pickNextStep", () => {
+  it("keeps a stored step that is still open or not a Do task", () => {
+    expect(pickNextStep("Call Troy", [task("Other", "next")])).toBe("Call Troy");
+    expect(pickNextStep("Call Troy", [task("Call Troy", "next")])).toBe("Call Troy");
+  });
+  it("falls back to the first open Do task when the stored one is done or empty", () => {
+    const linked = [
+      task("Call Troy", "today", "done"),
+      task("Later thing", "later", "ready", 1),
+      task("Next thing", "next", "ready", 3),
+      task("Waiting on Troy", "today", "waiting"),
+    ];
+    expect(pickNextStep("Call Troy", linked)).toBe("Next thing");
+    expect(pickNextStep(null, linked)).toBe("Next thing");
+    expect(pickNextStep("  ", [task("A", "someday")])).toBe("A");
+  });
+  it("is null with nothing open", () => {
+    expect(pickNextStep(null, [task("Done", "today", "done")])).toBeNull();
+  });
+});
