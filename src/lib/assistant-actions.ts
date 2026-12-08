@@ -116,6 +116,22 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description: "Create a new habit",
   },
+  archive_habit: {
+    action: "archive_habit",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Archive a habit (habitName or habitId); its history is kept and it stops showing. reopen: true brings an archived habit back. Undo from the hub",
+  },
+  merge_habits: {
+    action: "merge_habits",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Merge a duplicate habit into the one to keep (fromHabitName/fromHabitId → intoHabitName/intoHabitId): moves its check-ins, linked tasks and timed entries, then archives it. Undo from the hub puts everything back",
+  },
   add_reflection: {
     action: "add_reflection",
     risk: "low",

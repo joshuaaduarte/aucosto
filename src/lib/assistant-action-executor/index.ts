@@ -3,7 +3,16 @@
 
 import "server-only";
 import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeDraftDayFromTemplate, executeLockDayPlan, executeUpdateCalendarEvent, previewCreateCalendarBlock, previewDeleteCalendarEvent, previewDraftDayFromTemplate, previewLockDayPlan, previewUpdateCalendarEvent } from "./calendar";
-import { executeCreateHabit, executeLogHabit, previewCreateHabit, previewLogHabit } from "./habits";
+import {
+  executeArchiveHabit,
+  executeCreateHabit,
+  executeLogHabit,
+  executeMergeHabits,
+  previewArchiveHabit,
+  previewCreateHabit,
+  previewLogHabit,
+  previewMergeHabits,
+} from "./habits";
 import {
   executeSuggestPurchase,
   executeSuggestPurchases,
@@ -47,6 +56,8 @@ const PREVIEWS: Record<
   delete_time_entry: previewDeleteTimeEntry,
   log_habit: previewLogHabit,
   create_habit: previewCreateHabit,
+  archive_habit: previewArchiveHabit,
+  merge_habits: previewMergeHabits,
   add_reflection: previewAddReflection,
   update_project: previewUpdateProject,
   create_project: previewCreateProject,
@@ -92,6 +103,8 @@ const EXECUTES: Record<
   delete_time_entry: executeDeleteTimeEntry,
   log_habit: executeLogHabit,
   create_habit: executeCreateHabit,
+  archive_habit: executeArchiveHabit,
+  merge_habits: executeMergeHabits,
   add_reflection: executeAddReflection,
   update_project: executeUpdateProject,
   create_project: executeCreateProject,

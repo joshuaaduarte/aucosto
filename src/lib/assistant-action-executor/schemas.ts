@@ -187,6 +187,29 @@ export const LogSleepInput = z.object({
   wakeTime: z.string({ error: "wakeTime is required (HH:MM)" }).regex(HHMM, "wakeTime must be HH:MM from 00:00 to 23:59"),
 });
 
+export const ArchiveHabitInput = z
+  .object({
+    habitName: z.string().min(1, "habitName cannot be empty").max(200).optional(),
+    habitId: z.string().min(1, "habitId cannot be empty").max(100).optional(),
+    /** true brings an archived habit back instead. */
+    reopen: z.boolean().optional(),
+  })
+  .refine((v) => v.habitName || v.habitId, { message: "habitName or habitId is required" });
+
+export const MergeHabitsInput = z
+  .object({
+    fromHabitName: z.string().min(1, "fromHabitName cannot be empty").max(200).optional(),
+    fromHabitId: z.string().min(1, "fromHabitId cannot be empty").max(100).optional(),
+    intoHabitName: z.string().min(1, "intoHabitName cannot be empty").max(200).optional(),
+    intoHabitId: z.string().min(1, "intoHabitId cannot be empty").max(100).optional(),
+  })
+  .refine((v) => v.fromHabitName || v.fromHabitId, {
+    message: "fromHabitName or fromHabitId is required (the habit to merge away)",
+  })
+  .refine((v) => v.intoHabitName || v.intoHabitId, {
+    message: "intoHabitName or intoHabitId is required (the habit to keep)",
+  });
+
 export const CreateHabitInput = z.object({
   title: z
     .string({ error: "title is required (1–200 characters)" })
@@ -405,6 +428,8 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   suggest_purchase: SuggestPurchaseInput,
   suggest_purchases: SuggestPurchasesInput,
   create_habit: CreateHabitInput,
+  archive_habit: ArchiveHabitInput,
+  merge_habits: MergeHabitsInput,
   add_reflection: AddReflectionInput,
   update_project: UpdateProjectInput,
   create_project: CreateProjectInput,

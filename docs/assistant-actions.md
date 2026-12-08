@@ -373,7 +373,7 @@ through the same risk gating and audit trail as the REST routes. See
 
 Current risk assignments:
 - `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
-- `medium`: `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
+- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
 ---
@@ -461,6 +461,23 @@ POST /api/assistant/actions/execute
 }
 ```
 
+### Archive or merge habits (medium risk — preview, then confirm)
+```
+{ "action": "archive_habit", "input": { "habitName": "Floss" } }
+{ "action": "archive_habit", "input": { "habitName": "Floss", "reopen": true } }
+{ "action": "merge_habits", "input": { "fromHabitName": "Read", "intoHabitName": "📖 Read" } }
+```
+
+- Habits are named exactly (same rules as `log_habit`), or by id with
+  `habitId` / `fromHabitId` / `intoHabitId` from `GET /api/assistant/habits`.
+- `archive_habit` keeps the history and hides the habit; `reopen: true` brings
+  an archived one back (it looks only among archived habits).
+- `merge_habits` moves every check-in, linked task and timed entry from the
+  `from` habit to the `into` habit, then archives the `from` habit (never
+  deletes it). The moved ids are kept on the `habit.merged` event, so the
+  hub's Undo puts each row back and reopens the habit. The preview warns when
+  the two habits count differently (e.g. checks vs minutes).
+
 ### Home lists, wake time, sleep, past-day habits (low risk)
 
 ```json
@@ -520,7 +537,8 @@ payments, refunds or transfers.
 Everything an agent executes today shows on the hub under "Added for you
 today". Rows for `create_task`, `create_calendar_block`, `log_time_entry`,
 `log_habit` and `add_home_list_items` carry a one-tap Undo that removes what
-was created and sets the audit row's status to `undone`. Set `source.actor`
+was created (`archive_habit` and `merge_habits` rows also carry one, which
+puts the habit back) and sets the audit row's status to `undone`. Set `source.actor`
 (e.g. `"claude"`) so the row says who filed it.
 
 ### Stop timer (medium risk — preview first, then confirm)
