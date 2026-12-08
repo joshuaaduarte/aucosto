@@ -37,6 +37,25 @@ export async function listRecentEvents(
   });
 }
 
+/**
+ * A marker for "the newest thing that changed" across these data scopes: the
+ * id + time of the latest event. Open screens poll it (/api/live) and redraw
+ * when it moves, so writes from elsewhere (an agent, the phone, another tab)
+ * show up without a reload. Every tool mutation records an event, so this is
+ * the cheapest single signal that something changed.
+ */
+export async function latestEventMarker(userIds: string[]): Promise<string | null> {
+  const ids = [...new Set(userIds)];
+  for (const id of ids) requireCan(id, "events", "read");
+  if (ids.length === 0) return null;
+  const latest = await prisma.event.findFirst({
+    where: { userId: { in: ids } },
+    orderBy: { at: "desc" },
+    select: { id: true, at: true },
+  });
+  return latest ? `${latest.at.getTime()}:${latest.id}` : null;
+}
+
 /** How many events of one type this user logged since `since` (rate limits). */
 export async function countEventsSince(
   userId: string,
