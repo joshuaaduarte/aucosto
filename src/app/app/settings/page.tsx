@@ -21,6 +21,7 @@ import { NotificationsPanel } from "./notifications-panel";
 import { WhoopPanel } from "./whoop-panel";
 import { CalendarFeedsPanel } from "./calendar-feeds-panel";
 import { RestDaysPanel } from "./rest-days-panel";
+import { IphonePanel } from "./iphone-panel";
 import { REST_DAYS_MAX_AHEAD, streakDayKey, upcomingRestDays } from "@/lib/app-streak";
 import { listRestDays } from "@/lib/services/streaks";
 import { listCalendarFeeds } from "@/lib/services/calendar-feeds";
@@ -174,6 +175,10 @@ export default async function SettingsPage({
           <NotificationsPanel />
         </div>
       </section>
+
+      <Section id="iphone" eyebrow="This iPhone" title="Widgets, the lock-screen timer, phone calendars and contacts.">
+        <IphonePanel isPartner={isPartner} />
+      </Section>
 
       {isPartner ? null : (
       <>

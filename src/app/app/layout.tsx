@@ -13,6 +13,7 @@ import { RunningTimerBar } from "./_components/running-timer-bar";
 import { KeyboardInsetProbe } from "./_components/keyboard-inset-probe";
 import { QuickCaptureHost } from "./_components/quick-capture";
 import { NativeHealthSync } from "./_components/native-health-sync";
+import { NativeBridge } from "./_components/native-bridge";
 
 export default async function AppLayout({
   children,
@@ -102,6 +103,7 @@ export default async function AppLayout({
         <>
           <QuickCaptureHost financeVisible={navProps.showFinance} isPartner={isPartner} />
           {isPartner ? null : <NativeHealthSync />}
+          <NativeBridge />
         </>
       ) : null}
       {isPartner ? null : <CommandPalette />}

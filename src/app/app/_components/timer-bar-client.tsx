@@ -21,6 +21,7 @@ import {
 } from "../time/backdated-stop-modal";
 import { PipLaunchButton } from "../time/pip-launch-button";
 import type { PipState } from "./pip-data";
+import { TIMER_CHANGED_EVENT } from "./native-bridge-events";
 
 /** "Keep going" asks again after this long (planned/learned checks)… */
 const PLAN_SNOOZE_MS = 30 * 60 * 1000;
@@ -73,6 +74,15 @@ export function TimerBarClient({
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Tell the iPhone app's bridge (native-bridge.tsx) the timer changed, so
+  // the lock screen and widgets follow right away. A no-op in a browser.
+  useEffect(() => {
+    window.dispatchEvent(new Event(TIMER_CHANGED_EVENT));
+    return () => {
+      window.dispatchEvent(new Event(TIMER_CHANGED_EVENT));
+    };
+  }, [entryId]);
 
   // Note state is seeded once per entry: the parent keys this component by
   // entryId, so switching timers remounts the bar and nothing leaks between

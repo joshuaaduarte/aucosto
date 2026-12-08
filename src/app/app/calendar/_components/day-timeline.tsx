@@ -409,6 +409,10 @@ export function CalendarTimeline({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Phones: the timeline is single-day; the agenda list is one tap away. */}
+          <Link href="/app/calendar/month" className="btn-ghost text-[0.75rem] md:hidden">
+            Agenda
+          </Link>
           {/* View selector — tablet/desktop only; mobile is always single-day. */}
           <div className="hidden md:block">
             <ViewSelector

@@ -18,8 +18,15 @@ import {
 } from "@/lib/services/push";
 import { getRunningEntry } from "@/lib/services/time";
 import { getRunningTimerCheck } from "@/lib/services/time-durations";
+import { shouldAskAboutTimer } from "@/lib/native-timer";
 
 export const OVERRUN_NOTIFIED_EVENT = "time.overrun_notified";
+/** "15 more minutes" from the iPhone notification (src/lib/device-actions.ts). */
+export const OVERRUN_SNOOZED_EVENT = "time.overrun_snoozed";
+/** iPhone notification category: buttons Done / 15 more / Open. */
+export const TIMER_OVERRUN_CATEGORY = "TIMER_OVERRUN";
+
+
 
 /** The push to send for this user's running timer, or null. Never throws. */
 export async function resolveTimerOverrunPush(
@@ -31,13 +38,27 @@ export async function resolveTimerOverrunPush(
     if (!running) return null;
     const check = await getRunningTimerCheck(userId, running, now);
     if (!check.overdue) return null;
-    const already = await findLatestEvent(userId, OVERRUN_NOTIFIED_EVENT, running.id);
-    if (already) return null;
+    const [notified, snoozed] = await Promise.all([
+      findLatestEvent(userId, OVERRUN_NOTIFIED_EVENT, running.id),
+      findLatestEvent(userId, OVERRUN_SNOOZED_EVENT, running.id),
+    ]);
+    const until = (snoozed?.meta as { until?: string } | null)?.until;
+    const ask = shouldAskAboutTimer({
+      notifiedAt: notified?.at ?? null,
+      snoozedAt: snoozed?.at ?? null,
+      snoozeUntil: until ? new Date(until) : null,
+      now,
+    });
+    if (!ask) return null;
     const elapsedMinutes = Math.round((now.getTime() - running.startedAt.getTime()) / 60_000);
     return {
       entryId: running.id,
       reason: check.reason,
-      payload: overrunPushCopy({ label: running.label, elapsedMinutes, check }),
+      payload: {
+        ...overrunPushCopy({ label: running.label, elapsedMinutes, check }),
+        category: TIMER_OVERRUN_CATEGORY,
+        data: { entryId: running.id },
+      },
     };
   } catch (error) {
     console.error("[timer-overrun] resolve failed", { userId }, error);

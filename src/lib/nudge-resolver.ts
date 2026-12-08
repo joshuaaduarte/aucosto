@@ -22,6 +22,12 @@ import { getTodayWakeStatus } from "@/lib/services/rhythms";
 import { listPlannedBlocks } from "@/lib/services/day-plan";
 import { listHabits } from "@/lib/services/habits";
 import type { PushPayload } from "@/lib/services/push";
+import { TIMER_OVERRUN_CATEGORY } from "@/lib/timer-overrun";
+
+/** iPhone notification category: buttons "Yes, log them" / "Not today". */
+export const CONFIRM_EVENTS_CATEGORY = "CONFIRM_EVENTS";
+/** iPhone notification category: "Use my usual day" / "Plan it". */
+export const PLAN_TOMORROW_CATEGORY = "PLAN_TOMORROW";
 
 function timeLabel(date: Date): string {
   return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -64,17 +70,31 @@ async function resolveCheckIn(userId: string, now: Date): Promise<PushPayload | 
   } else {
     from.setHours(9, 0, 0, 0);
   }
-  return buildCheckInNudge({
+  const longTimer = running
+    ? {
+        label: running.label,
+        hours: Math.floor((now.getTime() - running.startedAt.getTime()) / 3_600_000),
+      }
+    : null;
+  const nudge = buildCheckInNudge({
     pending: pending.length,
     untracked: untrackedMinutes({ entries, from, now }),
     sinceLabel: timeLabel(from),
-    longTimer: running
-      ? {
-          label: running.label,
-          hours: Math.floor((now.getTime() - running.startedAt.getTime()) / 3_600_000),
-        }
-      : null,
+    longTimer,
   });
+  if (!nudge) return null;
+  // iPhone app buttons: answer right from the notification.
+  if (running && longTimer && longTimer.hours >= 4) {
+    return { ...nudge, category: TIMER_OVERRUN_CATEGORY, data: { entryId: running.id } };
+  }
+  if (pending.length > 0) {
+    return {
+      ...nudge,
+      category: CONFIRM_EVENTS_CATEGORY,
+      data: { ids: pending.slice(0, 20).map((row) => row.id).join(",") },
+    };
+  }
+  return nudge;
 }
 
 /** The payload for one user's nudge, or null when there's nothing worth
@@ -113,8 +133,10 @@ export async function resolveNudge(
     listPlannedBlocks(userId, startOfDay(now, 1)),
   ]);
 
-  return buildPlanNudge({
+  const plan = buildPlanNudge({
     reflected: isRatedReflection(reflection),
     plannedTomorrow: tomorrow.length,
   });
+  // iPhone app: "Use my usual day" drafts tomorrow right from the notification.
+  return plan && tomorrow.length === 0 ? { ...plan, category: PLAN_TOMORROW_CATEGORY } : plan;
 }

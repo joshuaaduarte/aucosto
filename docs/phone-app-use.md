@@ -35,10 +35,12 @@ Settings → Phone app use walks through it: one "Is Opened" automation per app
 **Run Immediately**. The panel polls every 10 s while visible, so signals show
 up while you set it up.
 
-Planned: a native "Log app use" App Intent in the iPhone app
-(`ios/App/App/Intents/AucostoShortcuts.swift`, which is the app's single
-AppShortcutsProvider). It posts the same body using the app's device token
-instead of the secret.
+With the iPhone app installed, use its **Log app use** action instead of "Get
+Contents of URL" (`LogAppUseIntent` in `ios/App/Shared/AucostoIntents.swift`,
+listed in `ios/App/App/Native/AucostoShortcuts.swift`, the app's single
+AppShortcutsProvider). It posts the same body with the app's device token, so
+no secret is pasted into Shortcuts, and offline taps are sent later with their
+time.
 
 Known iOS quirk: since iOS 18, locking the phone can fire "Is Closed", which
 is fine here because it ends the session.

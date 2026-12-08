@@ -8,6 +8,7 @@ const EVENT_LABELS: Record<string, string> = {
   // time
   "time.started": "started a timer",
   "time.overrun_notified": "was asked about a timer running long",
+  "time.overrun_snoozed": "kept a long timer going for a bit",
   "time.stopped": "stopped a timer",
   "time.deleted": "deleted a time entry",
   "time.logged": "backfilled a time entry",
@@ -101,6 +102,7 @@ const EVENT_LABELS: Record<string, string> = {
   "calendar.completed": "completed a calendar block",
   "calendar.feed_added": "linked a calendar feed",
   "calendar.feed_removed": "removed a calendar feed",
+  "calendar.phone_synced": "synced the iPhone's calendars",
   "calendar.confirm_logged": "logged a calendar event as time",
   "calendar.confirm_skipped": "marked a calendar event as skipped",
 
@@ -139,6 +141,7 @@ const EVENT_LABELS: Record<string, string> = {
 
   // rolodex
   "rolodex.person_created": "Created contact",
+  "rolodex.contacts_imported": "Imported iPhone contacts",
   "rolodex.person_updated": "Updated contact",
   "rolodex.interaction_added": "Logged interaction",
   "rolodex.mention_resolved": "Resolved @mention",
@@ -156,6 +159,8 @@ const EVENT_LABELS: Record<string, string> = {
 
   // push notifications
   "push.subscribed": "enabled notifications on a device",
+  "push.device_linked": "linked the iPhone app",
+  "push.device_unlinked": "signed out the iPhone app",
   "push.unsubscribed": "disabled notifications on a device",
 
   // whoop

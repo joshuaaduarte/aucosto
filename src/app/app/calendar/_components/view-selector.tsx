@@ -8,6 +8,7 @@
 // to the saved preference on mount.
 
 import { useEffect, useRef } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CALENDAR_VIEWS,
@@ -99,6 +100,13 @@ export function ViewSelector({
           </button>
         );
       })}
+      <Link
+        href="/app/calendar/month"
+        className="rounded px-2 py-1 text-[0.75rem] font-semibold transition-colors min-w-[2rem] [@media(pointer:coarse)]:min-h-[2.25rem] [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:items-center"
+        style={{ color: "var(--text-muted)" }}
+      >
+        Month
+      </Link>
     </div>
   );
 }

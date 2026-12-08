@@ -8,6 +8,13 @@ import webpush from "web-push";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
+import { sendNativeAlert } from "@/lib/services/devices";
+
+// The table also holds the iPhone app's rows (src/lib/services/devices.ts),
+// told apart by endpoint prefix. Web Push rows are the https:// ones.
+const WEB_PUSH = { endpoint: { startsWith: "https://" } };
+// Rows that can receive a notification: Web Push and the app's APNs tokens.
+const NOTIFIABLE = { OR: [WEB_PUSH, { endpoint: { startsWith: "apns:" } }] };
 
 export type PushConfig = {
   enabled: boolean;
@@ -75,7 +82,7 @@ export async function deletePushSubscription(
 export async function countPushSubscriptions(userId: string): Promise<number> {
   requireCan(userId, "push", "read");
   try {
-    return await prisma.pushSubscription.count({ where: { userId } });
+    return await prisma.pushSubscription.count({ where: { userId, ...NOTIFIABLE } });
   } catch (error) {
     console.error("[push] countPushSubscriptions failed", error);
     return 0;
@@ -86,6 +93,7 @@ export async function countPushSubscriptions(userId: string): Promise<number> {
 export async function listSubscribedUserIds(): Promise<string[]> {
   try {
     const rows = await prisma.pushSubscription.findMany({
+      where: NOTIFIABLE,
       distinct: ["userId"],
       select: { userId: true },
     });
@@ -101,6 +109,10 @@ export type PushPayload = {
   body: string;
   /** In-app path to open on tap. */
   url?: string;
+  /** iPhone app only: notification category, which decides its buttons. */
+  category?: string;
+  /** iPhone app only: values the buttons send back (entry id, block id...). */
+  data?: Record<string, string>;
 };
 
 /**
@@ -114,12 +126,13 @@ export async function sendPushToUser(
   payload: PushPayload,
 ): Promise<number> {
   requireCan(userId, "push", "write");
-  if (!configureWebPush()) return 0;
+  // The iPhone app first (native alerts can carry buttons); never throws.
+  let sent = await sendNativeAlert(userId, payload);
+  if (!configureWebPush()) return sent;
 
   const subscriptions = await prisma.pushSubscription.findMany({
-    where: { userId },
+    where: { userId, ...WEB_PUSH },
   });
-  let sent = 0;
   for (const subscription of subscriptions) {
     try {
       await webpush.sendNotification(
@@ -127,7 +140,7 @@ export async function sendPushToUser(
           endpoint: subscription.endpoint,
           keys: { p256dh: subscription.p256dh, auth: subscription.auth },
         },
-        JSON.stringify({ url: "/app", ...payload }),
+        JSON.stringify({ url: "/app", title: payload.title, body: payload.body, ...(payload.url ? { url: payload.url } : {}) }),
       );
       sent += 1;
     } catch (error) {

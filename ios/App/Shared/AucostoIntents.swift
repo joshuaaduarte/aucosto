@@ -1,0 +1,233 @@
+// The app's actions, for the lock-screen timer, widgets, Control Center, the
+// Action button, Siri and the Shortcuts app. Compiled into the app and the
+// widget extension. Timer intents are LiveActivityIntents, so iOS runs them in
+// the app's process (even from a widget), where they can start, update and
+// end the lock-screen timer.
+
+import AppIntents
+import Foundation
+
+/// After any change: cache today, redraw widgets and (in the app) the Live Activity.
+enum TimerSurfaces {
+    static func apply(_ today: TodayPayload?) async {
+        if let today { DeviceStore.saveToday(today) }
+        AucostoAPI.reloadWidgets()
+        #if !WIDGET_EXTENSION
+        if let today { await LiveActivityController.shared.reconcile(with: today) }
+        #endif
+    }
+}
+
+private func runTimer(_ action: String, blockId: String? = nil, label: String? = nil) async throws -> String {
+    do {
+        let response = try await AucostoAPI.timer(action, blockId: blockId, label: label)
+        await TimerSurfaces.apply(response.today)
+        return response.text
+    } catch let error as AucostoAPIError {
+        if case .queued = error {
+            // The cached "today" already shows the tap (see AucostoAPI.timer).
+            await TimerSurfaces.apply(DeviceStore.loadToday())
+        }
+        return error.errorDescription ?? "That didn't work."
+    }
+}
+
+// MARK: Timer
+
+struct StartTimerIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Start next block"
+    static var description = IntentDescription("Starts a timer for the block planned now, or the next one today.")
+    static var openAppWhenRun = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: IntentDialog(stringLiteral: try await runTimer("start")))
+    }
+}
+
+struct StopTimerIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Stop timer"
+    static var description = IntentDescription("Stops the running Aucosto timer.")
+    static var openAppWhenRun = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: IntentDialog(stringLiteral: try await runTimer("stop")))
+    }
+}
+
+struct NextBlockIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Next block"
+    static var description = IntentDescription("Stops the running timer and starts the next planned block.")
+    static var openAppWhenRun = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: IntentDialog(stringLiteral: try await runTimer("next")))
+    }
+}
+
+/// One button for the Action button: stops a running timer, else starts the next block.
+struct ToggleTimerIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Start or stop timer"
+    static var description = IntentDescription("Stops the running timer, or starts the block planned now.")
+    static var openAppWhenRun = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: IntentDialog(stringLiteral: try await runTimer("toggle")))
+    }
+}
+
+/// "Start a timer for …" from Shortcuts or Siri, with any name.
+struct StartNamedTimerIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Start a timer"
+    static var description = IntentDescription("Starts a timer with the name you give it.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "What are you doing?")
+    var label: String
+
+    init() {}
+    init(label: String) { self.label = label }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: IntentDialog(stringLiteral: try await runTimer("start", label: label)))
+    }
+}
+
+/// Starts one specific block (the widget's list of upcoming blocks).
+struct StartBlockIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Start a planned block"
+    static var isDiscoverable = false
+    static var openAppWhenRun = false
+
+    @Parameter(title: "Block")
+    var blockId: String
+
+    init() {}
+    init(blockId: String) { self.blockId = blockId }
+
+    func perform() async throws -> some IntentResult {
+        _ = try await runTimer("start", blockId: blockId)
+        return .result()
+    }
+}
+
+/// Control Center toggle: on = running.
+@available(iOS 18.0, *)
+struct SetTimerRunningIntent: SetValueIntent, LiveActivityIntent {
+    static var title: LocalizedStringResource = "Start or stop timer"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Running")
+    var value: Bool
+
+    init() {}
+
+    func perform() async throws -> some IntentResult {
+        _ = try await runTimer(value ? "start" : "stop")
+        return .result()
+    }
+}
+
+// MARK: Widget ticks
+
+private func runAction(_ body: [String: Any], label: String) async {
+    do {
+        let response = try await AucostoAPI.action(body, label: label)
+        await TimerSurfaces.apply(response.today)
+    } catch {
+        AucostoAPI.reloadWidgets()
+    }
+}
+
+struct CompleteTaskIntent: AppIntent {
+    static var title: LocalizedStringResource = "Complete task"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Task")
+    var taskId: String
+
+    init() {}
+    init(taskId: String) { self.taskId = taskId }
+
+    func perform() async throws -> some IntentResult {
+        await runAction(["type": "task_done", "id": taskId], label: "Task")
+        return .result()
+    }
+}
+
+struct LogHabitIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log habit"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Habit")
+    var habitId: String
+
+    init() {}
+    init(habitId: String) { self.habitId = habitId }
+
+    func perform() async throws -> some IntentResult {
+        await runAction(["type": "habit_done", "id": habitId], label: "Habit")
+        return .result()
+    }
+}
+
+struct ToggleHomeItemIntent: AppIntent {
+    static var title: LocalizedStringResource = "Tick a Home list item"
+    static var isDiscoverable = false
+
+    @Parameter(title: "Item")
+    var itemId: String
+
+    @Parameter(title: "Checked")
+    var checked: Bool
+
+    init() {}
+    init(itemId: String, checked: Bool) {
+        self.itemId = itemId
+        self.checked = checked
+    }
+
+    func perform() async throws -> some IntentResult {
+        await runAction(["type": "home_item", "id": itemId, "checked": checked], label: "Home")
+        return .result()
+    }
+}
+
+// MARK: Phone app use
+
+enum AppUseAction: String, AppEnum {
+    case opened
+    case closed
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "App event"
+    static var caseDisplayRepresentations: [AppUseAction: DisplayRepresentation] = [
+        .opened: "Opened",
+        .closed: "Closed",
+    ]
+}
+
+/// For Shortcuts automations: "When Instagram is opened → Log app use".
+/// Screen Time itself can't leave the phone; this is the allowed way in.
+struct LogAppUseIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log app use"
+    static var description = IntentDescription("Tells Aucosto an app was opened or closed, so your day shows where phone time went.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "App", description: "Leave empty on a shared \"closed\" automation.")
+    var app: String?
+
+    @Parameter(title: "Event", default: .opened)
+    var action: AppUseAction
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log \(\.$app) \(\.$action)")
+    }
+
+    func perform() async throws -> some IntentResult {
+        do {
+            _ = try await AucostoAPI.logAppUse(app: app, action: action.rawValue)
+        } catch AucostoAPIError.queued {
+            // Offline: saved with its time, sent on the next connection.
+        }
+        return .result()
+    }
+}

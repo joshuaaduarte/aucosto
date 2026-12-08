@@ -20,6 +20,7 @@ import {
   parseFeedOccurrences,
   type FeedOccurrence,
 } from "@/lib/ical-feed";
+import { PHONE_FEED_ID, PHONE_FEED_NAME } from "@/lib/phone-sync";
 
 export const FEED_SOURCE_TOOL = "feed";
 /** A feed older than this is refreshed on the next page view. */
@@ -93,7 +94,8 @@ export async function listCalendarFeeds(userId: string): Promise<CalendarFeedSum
 /** Map feedId → name, for labelling mirrored events. Never throws. */
 export async function calendarFeedNames(userId: string): Promise<Map<string, string>> {
   const feeds = (await listCalendarFeeds(userId)) ?? [];
-  return new Map(feeds.map((feed) => [feed.id, feed.name]));
+  // Events from the iPhone app's own calendars use the pseudo feed "phone".
+  return new Map([[PHONE_FEED_ID, PHONE_FEED_NAME], ...feeds.map((feed) => [feed.id, feed.name] as [string, string])]);
 }
 
 function assertPublicHost(url: string) {

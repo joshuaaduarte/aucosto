@@ -9,6 +9,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
+import { scheduleTimerSurfaceSync } from "@/lib/services/timer-surfaces";
 import type { DoItem, Habit, TimeEntry } from "@/generated/prisma/client";
 
 export type RunningTimeEntry = TimeEntry & {
@@ -251,6 +252,8 @@ export async function startEntry(
     refId: entry.id,
     meta: { label: entry.label, category: entry.category, doItemId: entry.doItemId, habitId: entry.habitId },
   });
+  // iPhone lock screen + widgets (no-op without the app).
+  scheduleTimerSurfaceSync(userId);
   return entry;
 }
 
@@ -302,6 +305,7 @@ export async function updateEntry(
     refId: entry.id,
     meta: { label: entry.label, category: entry.category },
   });
+  if (!entry.endedAt || !existing.endedAt) scheduleTimerSurfaceSync(userId);
   return entry;
 }
 
@@ -351,6 +355,7 @@ export async function stopRunning(
       type: "time.stopped",
       meta: endedAt ? { count, backdated: true } : { count },
     });
+    scheduleTimerSurfaceSync(userId);
   }
 }
 
@@ -366,5 +371,6 @@ export async function deleteEntry(userId: string, id: string): Promise<void> {
       type: "time.deleted",
       refId: id,
     });
+    scheduleTimerSurfaceSync(userId);
   }
 }

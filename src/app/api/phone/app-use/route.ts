@@ -1,7 +1,8 @@
 // Phone app use, posted by iOS Shortcuts "App" automations (app opened / app
 // closed) or the iPhone app's "Log app use" intent. See docs/phone-app-use.md.
 //
-// Auth: a signed-in session (the app's own web view, the Settings panel), or
+// Auth: the iPhone app's signed device token (its "Log app use" intent), a
+// signed-in session (the app's own web view, the Settings panel), or
 // for Shortcuts the same bearer token as location ingest
 // (LOCATION_WEBHOOK_SECRET), which resolves to the owner.
 //
@@ -16,6 +17,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { bearerMatches } from "@/lib/bearer";
+import { isOwnerViewer, resolveDeviceViewer } from "@/lib/device-auth";
+import { deviceTokenFromHeader } from "@/lib/device-token";
 import { resolveOwnerUserId } from "@/lib/owner";
 import { getViewerContext } from "@/lib/viewer-context";
 import { recordAppUse, summarizeAppUse } from "@/lib/services/phone";
@@ -33,6 +36,15 @@ type Resolved = { userId: string } | { error: string; status: number };
 
 async function resolveUser(request: Request): Promise<Resolved> {
   const authorization = request.headers.get("authorization");
+  // The iPhone app's "Log app use" intent sends its signed device token.
+  if (deviceTokenFromHeader(authorization)) {
+    const viewer = await resolveDeviceViewer(request);
+    if (!viewer) return { error: "Unauthorized.", status: 401 };
+    if (!isOwnerViewer(viewer)) {
+      return { error: "Phone app use is only for the account owner.", status: 403 };
+    }
+    return { userId: viewer.effectiveUserId };
+  }
   if (authorization) {
     const secret = process.env.LOCATION_WEBHOOK_SECRET?.trim();
     if (!secret || !bearerMatches(authorization, secret)) {
