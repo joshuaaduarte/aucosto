@@ -24,6 +24,10 @@ private func runTimer(_ action: String, blockId: String? = nil, label: String? =
         await TimerSurfaces.apply(response.today)
         return response.text
     } catch let error as AucostoAPIError {
+        if case .queued = error {
+            // The cached "today" already shows the tap (see AucostoAPI.timer).
+            await TimerSurfaces.apply(DeviceStore.loadToday())
+        }
         return error.errorDescription ?? "That didn't work."
     }
 }

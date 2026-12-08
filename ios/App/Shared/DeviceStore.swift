@@ -144,3 +144,22 @@ struct PendingCall: Codable, Hashable {
 extension Data {
     var hexString: String { map { String(format: "%02x", $0) }.joined() }
 }
+
+/// ISO dates from the web side carry milliseconds ("…:00.000Z"), which a plain
+/// ISO8601DateFormatter refuses; accept both.
+enum ISODate {
+    private static let plain: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+    private static let fractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    static func parse(_ text: String) -> Date? {
+        fractional.date(from: text) ?? plain.date(from: text)
+    }
+}

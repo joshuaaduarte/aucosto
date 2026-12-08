@@ -147,3 +147,37 @@ enum Money {
         return formatter.string(from: NSNumber(value: Double(cents) / 100)) ?? "$\(cents / 100)"
     }
 }
+
+extension TodayPayload {
+    /// What "today" will look like once a queued (offline) timer tap syncs, so
+    /// the lock screen, widgets and the offline screen follow the tap at once.
+    func afterOfflineTimerTap(_ action: String, label: String?, at date: Date = Date()) -> TodayPayload {
+        let stopping = action == "stop" || (action == "toggle" && running != nil)
+        var nextRunning: TodayRunning? = running
+        if stopping {
+            nextRunning = nil
+        } else if let title = label ?? nextBlock?.title ?? (action == "next" ? nil : "Timer") {
+            nextRunning = TodayRunning(
+                entryId: "offline-\(Int(date.timeIntervalSince1970))",
+                label: title,
+                colorHex: nextBlock?.colorHex ?? "#6366f1",
+                startedAt: date.timeIntervalSince1970,
+                targetEnd: label == nil ? nextBlock?.endsAt : nil,
+                blockId: label == nil ? nextBlock?.id : nil
+            )
+        }
+        return TodayPayload(
+            generatedAt: generatedAt,
+            role: role,
+            name: name,
+            running: nextRunning,
+            nextBlock: nextBlock,
+            blocks: blocks,
+            tasks: tasks,
+            habits: habits,
+            trackedMinutesToday: trackedMinutesToday,
+            money: money,
+            home: home
+        )
+    }
+}

@@ -131,8 +131,8 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["events": []])
             return
         }
-        guard let fromText = call.getString("from"), let from = iso.date(from: fromText),
-              let toText = call.getString("to"), let to = iso.date(from: toText) else {
+        guard let fromText = call.getString("from"), let from = ISODate.parse(fromText),
+              let toText = call.getString("to"), let to = ISODate.parse(toText) else {
             call.reject("from and to (ISO dates) are required")
             return
         }
@@ -145,8 +145,8 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["written": 0, "skipped": "no calendar access"])
             return
         }
-        guard let fromText = call.getString("from"), let from = iso.date(from: fromText),
-              let toText = call.getString("to"), let to = iso.date(from: toText) else {
+        guard let fromText = call.getString("from"), let from = ISODate.parse(fromText),
+              let toText = call.getString("to"), let to = ISODate.parse(toText) else {
             call.reject("from and to (ISO dates) are required")
             return
         }
@@ -206,7 +206,10 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 await TimerSurfaces.apply(response.today)
                 call.resolve(["ok": response.ok, "message": response.text])
             } catch {
-                call.resolve(["ok": false, "queued": true, "message": error.localizedDescription])
+                let queued: Bool
+                if case AucostoAPIError.queued = error { queued = true } else { queued = false }
+                if queued { await TimerSurfaces.apply(DeviceStore.loadToday()) }
+                call.resolve(["ok": false, "queued": queued, "message": error.localizedDescription])
             }
         }
     }

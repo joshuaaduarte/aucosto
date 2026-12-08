@@ -88,7 +88,16 @@ enum AucostoAPI {
         var body: [String: Any] = ["action": action, "at": iso.string(from: Date())]
         if let blockId { body["blockId"] = blockId }
         if let label { body["label"] = label }
-        return try await call("api/device/timer", body: body, label: action.capitalized)
+        do {
+            return try await call("api/device/timer", body: body, label: action.capitalized)
+        } catch AucostoAPIError.queued {
+            // Offline: show the tap's result now; the server catches up later.
+            if let cached = DeviceStore.loadToday() {
+                DeviceStore.saveToday(cached.afterOfflineTimerTap(action, label: label))
+                reloadWidgets()
+            }
+            throw AucostoAPIError.queued
+        }
     }
 
     /// Task / habit / Home item / notification answers. `body["type"]` picks the action.

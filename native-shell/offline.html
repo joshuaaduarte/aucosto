@@ -35,13 +35,99 @@
         font-weight: 600;
         text-decoration: none;
       }
+      #today { width: 100%; max-width: 22rem; text-align: left; display: none; flex-direction: column; gap: 0.75rem; }
+      .card { background: #232323; border-radius: 14px; padding: 0.9rem 1rem; }
+      .eyebrow { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: #8a8882; margin-bottom: 0.35rem; }
+      .big { font-size: 1.15rem; font-weight: 600; }
+      .clock { font-variant-numeric: tabular-nums; color: #de6b2a; font-size: 1.6rem; font-weight: 600; }
+      ul { margin: 0; padding-left: 1.1rem; color: #d8d6d0; }
+      li { margin: 0.2rem 0; }
+      button { margin-top: 0.6rem; padding: 0.6rem 1.1rem; border-radius: 999px; border: 0; background: #de6b2a; color: #191919; font-weight: 600; font-size: 0.95rem; }
+      .note { font-size: 0.8rem; color: #8a8882; }
     </style>
   </head>
   <body>
     <main>
       <div class="mark">a<span>.</span></div>
       <p>Can't reach Aucosto right now. Check your connection and try again.</p>
+      <section id="today" aria-live="polite"></section>
       <a href="https://aucosto.com/app">Try again</a>
     </main>
+    <script>
+      // Offline (build 6): show the last "today" the app saved for the widgets,
+      // and let Start / Stop work anyway. Taps are queued with their time and
+      // sync on the next connection, so the timer still lands on the right
+      // minute. Uses the app's own AucostoBridge plugin; does nothing without it.
+      (function () {
+        var cap = window.Capacitor;
+        if (!cap || typeof cap.nativePromise !== "function") return;
+        var call = function (method, options) {
+          return cap.nativePromise("AucostoBridge", method, options || {});
+        };
+        var el = document.getElementById("today");
+        var esc = function (text) {
+          return String(text).replace(/[&<>"']/g, function (c) {
+            return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+          });
+        };
+        var clock = function (seconds) {
+          var s = Math.max(0, Math.floor(Date.now() / 1000 - seconds));
+          var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+          return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0");
+        };
+        var time = function (seconds) {
+          return new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        };
+        var tick = null;
+        function render(today, pending, message) {
+          var html = "";
+          if (today && today.running) {
+            html += '<div class="card"><div class="eyebrow">Running</div><div class="big">' + esc(today.running.label) +
+              '</div><div class="clock" id="clock">' + clock(today.running.startedAt) +
+              '</div><button data-action="stop">Stop</button></div>';
+          } else if (today) {
+            var next = today.nextBlock;
+            html += '<div class="card"><div class="eyebrow">Timer</div><div class="big">' +
+              (next ? "Next: " + esc(next.title) + " at " + time(next.startsAt) : "Nothing running") +
+              '</div><button data-action="start">Start' + (next ? " " + esc(next.title) : "") + "</button></div>";
+          }
+          if (today && today.tasks && today.tasks.length) {
+            html += '<div class="card"><div class="eyebrow">Today</div><ul>' +
+              today.tasks.map(function (t) { return "<li>" + esc(t.title) + "</li>"; }).join("") + "</ul></div>";
+          }
+          if (pending && pending.length) {
+            html += '<p class="note">' + pending.length + " tap" + (pending.length > 1 ? "s" : "") +
+              " saved offline, will sync when you're back online.</p>";
+          }
+          if (message) html += '<p class="note">' + esc(message) + "</p>";
+          if (today) html += '<p class="note">As of ' + time(today.generatedAt) + ".</p>";
+          el.innerHTML = html;
+          el.style.display = html ? "flex" : "none";
+          if (tick) clearInterval(tick);
+          if (today && today.running) {
+            tick = setInterval(function () {
+              var c = document.getElementById("clock");
+              if (c) c.textContent = clock(today.running.startedAt);
+            }, 1000);
+          }
+        }
+        function load(message) {
+          Promise.all([call("todayCache"), call("pending")]).then(function (results) {
+            render(results[0].today, results[1].taps, message);
+          }).catch(function () {});
+        }
+        el.addEventListener("click", function (event) {
+          var action = event.target && event.target.getAttribute("data-action");
+          if (!action) return;
+          event.target.disabled = true;
+          call("queueTimer", { action: action }).then(function (result) {
+            // Back online already: open the app properly.
+            if (result.ok && !result.queued) { window.location.href = "https://aucosto.com/app"; return; }
+            load(result.message || "Saved.");
+          }).catch(function () { load("That didn't work."); });
+        });
+        load();
+      })();
+    </script>
   </body>
 </html>

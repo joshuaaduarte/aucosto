@@ -115,7 +115,6 @@ final class PhoneCalendar {
     /// Make the "Aucosto" calendar hold exactly these blocks between from and to.
     func writePlan(blocks: [[String: Any]], from: Date, to: Date) throws -> Int {
         let calendar = try aucostoCalendar()
-        let iso = ISO8601DateFormatter()
         let existing = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: [calendar]))
         var byId: [String: EKEvent] = [:]
         for event in existing {
@@ -128,8 +127,8 @@ final class PhoneCalendar {
         for block in blocks {
             guard let id = block["id"] as? String,
                   let title = block["title"] as? String,
-                  let startText = block["start"] as? String, let start = iso.date(from: startText),
-                  let endText = block["end"] as? String, let end = iso.date(from: endText) else { continue }
+                  let startText = block["start"] as? String, let start = ISODate.parse(startText),
+                  let endText = block["end"] as? String, let end = ISODate.parse(endText) else { continue }
             let safeId = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
             keep.insert(safeId)
             let event = byId[safeId] ?? EKEvent(eventStore: store)
