@@ -1,0 +1,19 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { undoPhoneChange } from "@/lib/motion-confirmations";
+import { withViewer } from "@/lib/server-action";
+
+/** Take back one thing the phone's motion record changed (a stopped timer, a logged drive). */
+export async function undoPhoneChangeAction(
+  changeId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = z.string().min(1).max(100).safeParse(changeId);
+  if (!parsed.success) return { ok: false, error: "Nothing to undo." };
+  return withViewer(async (userId) => {
+    await undoPhoneChange(userId, parsed.data);
+    for (const path of ["/app", "/app/time", "/app/calendar"]) revalidatePath(path);
+    return { ok: true as const };
+  }, "Could not undo that.");
+}

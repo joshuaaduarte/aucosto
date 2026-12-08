@@ -7,6 +7,8 @@ import { confirmCalendarEvent, skipCalendarEvent } from "@/lib/event-confirmatio
 import { confirmHealthBlock, skipHealthBlock } from "@/lib/health-confirmations";
 import { isHealthBlockId } from "@/lib/health-sync";
 import { isVisitId } from "@/lib/location-visits";
+import { confirmMotionTrip, skipMotionTrip } from "@/lib/motion-confirmations";
+import { isMotionTripId } from "@/lib/motion-trips";
 import { confirmVisit, skipVisit } from "@/lib/visit-confirmations";
 
 const Ids = z.array(z.string().min(1).max(200)).min(1).max(30);
@@ -30,6 +32,7 @@ export async function confirmEventsAction(
       try {
         if (isVisitId(id)) await confirmVisit(userId, id);
         else if (isHealthBlockId(id)) await confirmHealthBlock(userId, id);
+        else if (isMotionTripId(id)) await confirmMotionTrip(userId, id);
         else await confirmCalendarEvent(userId, id);
         logged += 1;
       } catch (error) {
@@ -48,6 +51,7 @@ export async function skipEventAction(id: string): Promise<{ ok: true } | { ok: 
   return withViewer(async (userId) => {
     if (isVisitId(parsed.data)) await skipVisit(userId, parsed.data);
     else if (isHealthBlockId(parsed.data)) await skipHealthBlock(userId, parsed.data);
+    else if (isMotionTripId(parsed.data)) await skipMotionTrip(userId, parsed.data);
     else await skipCalendarEvent(userId, parsed.data);
     revalidate();
     return { ok: true as const };
@@ -65,7 +69,7 @@ export async function confirmEventAtTimesAction(
   input: z.input<typeof Times>,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const parsed = Times.safeParse(input);
-  if (!parsed.success || isVisitId(parsed.data.id) || isHealthBlockId(parsed.data.id)) return { ok: false, error: "Those times don't look right." };
+  if (!parsed.success || isVisitId(parsed.data.id) || isHealthBlockId(parsed.data.id) || isMotionTripId(parsed.data.id)) return { ok: false, error: "Those times don't look right." };
   return withViewer(async (userId) => {
     await confirmCalendarEvent(userId, parsed.data.id, new Date(), {
       startedAt: new Date(parsed.data.startedAtIso),

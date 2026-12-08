@@ -423,6 +423,35 @@ export async function stopRunning(
   }
 }
 
+/**
+ * Set a stopped entry running again from its original start. Undoes an
+ * automatic stop (the phone thought you had moved on). Refuses when another
+ * timer is running, so there is never more than one.
+ */
+export async function resumeEntry(userId: string, id: string): Promise<TimeEntry | null> {
+  requireCan(userId, "time", "write");
+  const entry = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"time:" + userId}))`;
+    const existing = await tx.timeEntry.findFirst({ where: { id, userId } });
+    if (!existing) return null;
+    if (!existing.endedAt) return existing;
+    const running = await tx.timeEntry.findFirst({ where: { userId, endedAt: null }, select: { id: true } });
+    if (running) throw new Error("Another timer is running. Stop it first.");
+    return tx.timeEntry.update({ where: { id }, data: { endedAt: null } });
+  });
+  if (entry && !entry.endedAt) {
+    await recordEvent({
+      userId,
+      tool: "time",
+      type: "time.resumed",
+      refId: entry.id,
+      meta: { label: entry.label, category: entry.category },
+    });
+    scheduleTimerSurfaceSync(userId);
+  }
+  return entry;
+}
+
 export async function deleteEntry(userId: string, id: string): Promise<void> {
   requireCan(userId, "time", "write");
   const { count } = await prisma.timeEntry.deleteMany({

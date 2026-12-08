@@ -42,6 +42,8 @@ import { EntryDeleteButton, EntryNoteIndicator } from "./entry-row";
 import { AddEntryButton, EntryEditButton } from "./entry-editor";
 import { GapBackfillCard } from "./gap-backfill-card";
 import { ConfirmEventsCard } from "../_components/confirm-events-card";
+import { PhoneChangesCard } from "../_components/phone-changes-card";
+import { loadPhoneChangeRows } from "../_components/phone-changes-data";
 import { loadConfirmRows } from "../_components/confirm-events-data";
 import { TagProjectButton } from "./tag-project-button";
 import { GapSlotRow } from "./gap-slot";
@@ -232,6 +234,7 @@ export default async function TimePage() {
   const now = new Date();
   const confirmRows = await loadConfirmRows(userId, now, 10);
   const todayStart = startOfToday();
+  const phoneChangeRows = await loadPhoneChangeRows(userId, todayStart, now);
   const weekStart = startOfWeek();
   const sevenDaysAgo = new Date(todayStart);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
@@ -676,6 +679,13 @@ export default async function TimePage() {
           </p>
         </div>
       </header>
+
+      {/* Timers stopped and drives logged from the phone's motion record */}
+      {phoneChangeRows.length > 0 ? (
+        <section className="fade-in">
+          <PhoneChangesCard rows={phoneChangeRows} />
+        </section>
+      ) : null}
 
       {/* Ended calendar events → one-tap time entries */}
       {confirmRows.length > 0 ? (

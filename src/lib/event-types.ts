@@ -13,6 +13,7 @@ const EVENT_LABELS: Record<string, string> = {
   "time.deleted": "deleted a time entry",
   "time.logged": "backfilled a time entry",
   "time.updated": "edited a time entry",
+  "time.resumed": "set a stopped timer running again",
   "time.category_created": "added a time category",
   "time.category_updated": "updated a time category",
 
@@ -179,6 +180,12 @@ const EVENT_LABELS: Record<string, string> = {
   "location.left": "left a place",
   "location.visit_logged": "logged time at a place",
   "location.visit_skipped": "skipped a place visit",
+  "location.motion_synced": "synced drives and walks from the phone",
+  "location.trip_logged": "logged a drive or walk",
+  "location.trip_skipped": "skipped a drive or walk",
+  "location.auto_stopped": "stopped a forgotten timer from the phone",
+  "location.auto_logged": "logged a drive from the phone",
+  "location.auto_undone": "undid a change from the phone",
 
   // Apple Health (iPhone app)
   "health.synced": "synced Apple Health",

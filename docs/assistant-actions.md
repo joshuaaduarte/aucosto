@@ -808,6 +808,35 @@ and confirm. Nothing is linked without an explicit `calendarEventId` /
 ```
 → preview includes `"suggestedCalendarLink": { "eventId": "abc123", "title": "Gym" }` when the window overlaps the Gym block.
 
+### A day's time entries
+
+```http
+GET /api/assistant/time-entries?date=2026-12-08
+```
+(date defaults to today, server-local.) Every entry that overlaps the day:
+`{ id, label, category, startedAt, endedAt, running, notes, calendarEventId, fromPhone }`.
+`fromPhone: true` marks entries the iPhone app logged by itself from its motion
+record (drives; note "(est.) from iPhone"). **Read this before logging a
+commute, a dog walk or a timer stop from a message**: if the phone already
+logged it, correct that entry (`edit_time_entry`) instead of adding another.
+The phone's times beat memory for *when* the person moved; the person's words
+win on *what* they were doing.
+
+### Drives and walks the phone saw
+
+```http
+GET /api/assistant/trips
+```
+Drives, walks, runs and bike rides the iPhone app read from the phone's motion
+history since the start of yesterday that aren't logged as time yet:
+`{ trips: [{ id, kind: "drive"|"walk"|"ride", label, category, startsAt, endsAt, minutes, estimated: true }] }`.
+Labels are guesses ("Drive", "Drive to Gym", "Walk Arlo"); times come from
+Core Motion and are estimates. Drives are normally logged by the app itself as
+soon as it sees them (and a timer left running is stopped at the minute the
+drive began), so what waits here is mostly walks, plus drives that run across
+an entry that is already finished. Logging one from the app takes its minutes
+out of any entry that was running across it.
+
 ### Planned vs actual
 
 ```http

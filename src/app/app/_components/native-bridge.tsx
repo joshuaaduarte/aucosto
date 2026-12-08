@@ -7,7 +7,9 @@
 // - asks once for notifications, so nudges arrive as real iPhone ones;
 // - redraws widgets and the lock-screen timer from the latest data;
 // - syncs phone calendars both ways when that's turned on (Settings → This
-//   iPhone), at most every 15 minutes.
+//   iPhone), at most every 15 minutes;
+// - reads the phone's motion history (drives, walks) for "Did these
+//   happen?", at most every 20 minutes (asks for Motion & Fitness once).
 // Renders nothing; in a browser it does nothing (the bridge is loaded lazily).
 
 import { useEffect, useRef } from "react";
@@ -60,10 +62,16 @@ export function NativeBridge() {
         ready.current = true;
         lastRefresh.current = Date.now();
         await bridge.refresh();
-        const { syncPhoneCalendars } = await import("@/lib/native/bridge");
+        const { syncPhoneCalendars, syncPhoneMotion } = await import("@/lib/native/bridge");
         const outcome = await syncPhoneCalendars();
         const read = outcome?.read;
-        if (read && read.created + read.updated + read.removed > 0) router.refresh();
+        // Drives and walks: an older app build without the motion methods
+        // rejects here, which only skips this step.
+        const newTrips = await syncPhoneMotion().catch((error) => {
+          console.warn("[native] motion", error);
+          return null;
+        });
+        if ((read && read.created + read.updated + read.removed > 0) || (newTrips ?? 0) > 0) router.refresh();
       } catch (error) {
         console.warn("[native] bridge", error);
       } finally {
