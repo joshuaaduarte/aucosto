@@ -10,6 +10,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Notification buttons (Done / 15 more / Yes, log them...).
         NotificationHandler.shared.install()
+        // Saved places: iOS relaunches the app here when you arrive or leave.
+        PhonePlaces.shared.start()
         // Lock-screen timer: report push tokens, fold duplicates.
         Task { @MainActor in LiveActivityController.shared.start() }
         // Already allowed notifications? Refresh the push token every launch.

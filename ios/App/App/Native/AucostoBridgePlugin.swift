@@ -35,6 +35,12 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "readContacts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "motionStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readMotion", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "placesStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestPlacesAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "savePlaceHere", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "updatePlace", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "removePlace", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncPlaces", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "todayCache", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pending", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "queueTimer", returnType: CAPPluginReturnPromise),
@@ -205,6 +211,76 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             case .failure(let error):
                 call.resolve(["segments": [], "status": PhoneMotion.shared.status, "error": error.localizedDescription])
             }
+        }
+    }
+
+    // MARK: Saved places (PhonePlaces.swift)
+
+    private func placesPayload() -> [String: Any] {
+        [
+            "status": PhonePlaces.shared.status,
+            "places": PhonePlaces.shared.places.map { $0.json },
+            "max": PhonePlaces.maxPlaces,
+        ]
+    }
+
+    @objc func placesStatus(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(self.placesPayload()) }
+    }
+
+    /// Asks for location: "While Using" first, then "Always".
+    @objc func requestPlacesAccess(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            PhonePlaces.shared.requestAccess { _ in call.resolve(self.placesPayload()) }
+        }
+    }
+
+    /// Saves where the phone is now as `name`; `startsLabel` is what arriving starts.
+    @objc func savePlaceHere(_ call: CAPPluginCall) {
+        guard let name = call.getString("name")?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            call.reject("A name is required")
+            return
+        }
+        let startsLabel = call.getString("startsLabel")
+        let startsCategory = call.getString("startsCategory")
+        DispatchQueue.main.async {
+            PhonePlaces.shared.saveHere(name: name, startsLabel: startsLabel, startsCategory: startsCategory) { result in
+                switch result {
+                case .success:
+                    call.resolve(self.placesPayload())
+                case .failure(let error):
+                    call.reject(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    @objc func updatePlace(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else {
+            call.reject("id is required")
+            return
+        }
+        DispatchQueue.main.async {
+            PhonePlaces.shared.update(id: id, startsLabel: call.getString("startsLabel"), startsCategory: call.getString("startsCategory"))
+            call.resolve(self.placesPayload())
+        }
+    }
+
+    @objc func removePlace(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else {
+            call.reject("id is required")
+            return
+        }
+        DispatchQueue.main.async {
+            PhonePlaces.shared.remove(id: id)
+            call.resolve(self.placesPayload())
+        }
+    }
+
+    /// Runs the phone's catch-up now (motion + queued crossings).
+    @objc func syncPlaces(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            PhonePlaces.shared.sync { ok in call.resolve(["ok": ok]) }
         }
     }
 

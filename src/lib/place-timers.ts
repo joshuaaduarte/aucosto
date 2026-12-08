@@ -59,7 +59,12 @@ const clock = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric"
 
 export async function applyPhoneSync(
   userId: string,
-  input: { segments: MotionSegment[]; crossings: PlaceCrossing[] },
+  input: {
+    segments: MotionSegment[];
+    crossings: PlaceCrossing[];
+    /** What each saved place starts, so an arrival reported earlier can still be acted on. */
+    places?: Array<{ place: string; starts: { label: string; category: string | null } | null }>;
+  },
   now: Date = new Date(),
 ): Promise<PhoneSyncResult> {
   const since = new Date(now.getTime() - 2 * DAY_MS);
@@ -111,11 +116,26 @@ export async function applyPhoneSync(
   }
 
   // Only the latest arrival can start something: earlier ones are history.
+  // It doesn't have to be new: the phone's motion record runs a few minutes
+  // behind, so the first wake-up can find the old timer still running and
+  // the drive not yet known. The next sync closes those, and the arrival is
+  // looked at again here (it starts at most once: `startForArrival`).
   let started: string | null = null;
-  const arrival = fresh.filter((crossing) => crossing.kind === "arrive").at(-1);
+  const all = [
+    ...known.map((signal) => ({ place: signal.place, kind: signal.kind, at: signal.occurredAt })),
+    ...fresh,
+  ].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const latest = all.filter((crossing) => crossing.kind === "arrive").at(-1);
+  const arrival: PlaceCrossing | undefined = latest && {
+    ...latest,
+    starts:
+      fresh.find((crossing) => crossing.kind === "arrive" && crossing.at.getTime() === latest.at.getTime())?.starts ??
+      input.places?.find((item) => same(item.place, latest.place))?.starts ??
+      null,
+  };
   if (arrival) {
     try {
-      const begun = await startForArrival(userId, arrival, fresh, now);
+      const begun = await startForArrival(userId, arrival, all, now);
       if (begun) {
         started = begun.label;
         lines.push(`Started ${begun.label} at ${clock(begun.at)}`);
@@ -133,14 +153,18 @@ async function startForArrival(
   fresh: PlaceCrossing[],
   now: Date,
 ): Promise<{ label: string; at: Date } | null> {
-  const [running, entries, items] = await Promise.all([
+  const arrivalAt = arrival.at.toISOString();
+  const [running, entries, items, earlier] = await Promise.all([
     getRunningEntry(userId),
     listEntriesBetween(userId, { from: new Date(arrival.at.getTime() - 12 * 60 * MINUTE), to: now }),
     listCalendarItems(userId, {
       from: new Date(arrival.at.getTime() - 6 * 60 * MINUTE),
       to: new Date(arrival.at.getTime() + 60 * MINUTE),
     }).catch(() => []),
+    listEventsOfTypeSince(userId, PLACE_AUTO_STARTED_EVENT, new Date(arrival.at.getTime() - MINUTE)),
   ]);
+  // Already started for this arrival (even if it was undone since): once only.
+  if (earlier.some((event) => (event.meta as { arrivalAt?: unknown } | null)?.arrivalAt === arrivalAt)) return null;
   const events = items.filter(
     (event) => !event.allDay && event.status !== "cancelled" && event.sourceTool !== "rhythm",
   );
@@ -194,6 +218,7 @@ async function startForArrival(
       label: pick.label,
       at: startsAt.toISOString(),
       place: arrival.place,
+      arrivalAt,
       ...(pick.calendarEventId ? { calendarEventId: pick.calendarEventId } : {}),
     },
   });

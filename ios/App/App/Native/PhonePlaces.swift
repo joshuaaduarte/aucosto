@@ -1,0 +1,338 @@
+// Saved places: "Home", "Office", "Gym". The phone watches them and, when
+// iOS wakes the app because you arrived or left, sends the crossing by name
+// to /api/device/motion together with the motion history, so the server can
+// close a forgotten timer, log the drive and start what you came for
+// (src/lib/place-timers.ts). Coordinates are kept on this phone only.
+//
+// Region monitoring needs "Always" location, relaunches the app in the
+// background on a crossing, and allows 20 regions. The wake-up is rough
+// (iOS reports a crossing a minute or so late); the times that end up on
+// entries come from the motion record.
+
+import CoreLocation
+import Foundation
+import UIKit
+import UserNotifications
+
+struct SavedPlace: Codable {
+    let id: String
+    var name: String
+    var latitude: Double
+    var longitude: Double
+    var radius: Double
+    /// What arriving here starts when no planned block is due.
+    var startsLabel: String?
+    var startsCategory: String?
+
+    var json: [String: Any] {
+        // No coordinates: the web view only needs the name and what it starts.
+        var out: [String: Any] = ["id": id, "name": name]
+        if let startsLabel { out["startsLabel"] = startsLabel }
+        if let startsCategory { out["startsCategory"] = startsCategory }
+        return out
+    }
+
+    var starts: [String: Any]? {
+        guard let startsLabel, !startsLabel.isEmpty else { return nil }
+        var out: [String: Any] = ["label": startsLabel]
+        if let startsCategory, !startsCategory.isEmpty { out["category"] = startsCategory }
+        return out
+    }
+}
+
+private struct PendingCrossing: Codable {
+    let place: String
+    let kind: String
+    let at: Date
+}
+
+private struct PhoneSyncResponse: Decodable {
+    let ok: Bool
+    let lines: [String]?
+    let today: TodayPayload?
+}
+
+final class PhonePlaces: NSObject, CLLocationManagerDelegate {
+    static let shared = PhonePlaces()
+    static let maxPlaces = 18
+    private static let placesKey = "aucosto.places"
+    private static let queueKey = "aucosto.places.crossings"
+    private static let defaultRadius: CLLocationDistance = 120
+    private static let iso: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private let manager = CLLocationManager()
+    private let store = UserDefaults.standard
+    private var accessWaiters: [(String) -> Void] = []
+    private var locationWaiters: [(Result<CLLocation, Error>) -> Void] = []
+    private var syncing = false
+
+    /// Called at launch (also when iOS relaunches the app for a crossing).
+    func start() {
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        monitorAll()
+    }
+
+    // MARK: Permission
+
+    var status: String {
+        guard CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return "unavailable" }
+        switch manager.authorizationStatus {
+        case .authorizedAlways: return "always"
+        case .authorizedWhenInUse: return "whenInUse"
+        case .denied, .restricted: return "denied"
+        case .notDetermined: return "notDetermined"
+        @unknown default: return "denied"
+        }
+    }
+
+    /// iOS grants "While Using" first; "Always" is a second sheet.
+    func requestAccess(completion: @escaping (String) -> Void) {
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            accessWaiters.append(completion)
+            manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse:
+            accessWaiters.append(completion)
+            manager.requestAlwaysAuthorization()
+            // No callback comes when iOS decides not to show the second sheet.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.flushAccessWaiters() }
+        default:
+            completion(status)
+        }
+    }
+
+    private func flushAccessWaiters() {
+        let waiters = accessWaiters
+        accessWaiters = []
+        waiters.forEach { $0(status) }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus == .authorizedWhenInUse, !accessWaiters.isEmpty {
+            manager.requestAlwaysAuthorization()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.flushAccessWaiters() }
+            return
+        }
+        if manager.authorizationStatus != .notDetermined { flushAccessWaiters() }
+        monitorAll()
+    }
+
+    // MARK: Places
+
+    var places: [SavedPlace] {
+        guard let data = store.data(forKey: Self.placesKey),
+              let places = try? JSONDecoder().decode([SavedPlace].self, from: data) else { return [] }
+        return places
+    }
+
+    private func save(_ places: [SavedPlace]) {
+        if let data = try? JSONEncoder().encode(places) { store.set(data, forKey: Self.placesKey) }
+        monitorAll()
+    }
+
+    private func monitorAll() {
+        guard CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
+        let wanted = places
+        for region in manager.monitoredRegions where !wanted.contains(where: { $0.id == region.identifier }) {
+            manager.stopMonitoring(for: region)
+        }
+        guard manager.authorizationStatus == .authorizedAlways else { return }
+        for place in wanted {
+            let region = CLCircularRegion(
+                center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                radius: min(place.radius, manager.maximumRegionMonitoringDistance),
+                identifier: place.id
+            )
+            region.notifyOnEntry = true
+            region.notifyOnExit = true
+            manager.startMonitoring(for: region)
+        }
+    }
+
+    /// Save where the phone is right now under `name`. A place with the same
+    /// name is moved here.
+    func saveHere(name: String, startsLabel: String?, startsCategory: String?,
+                  completion: @escaping (Result<SavedPlace, Error>) -> Void) {
+        locationWaiters.append { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let location):
+                var all = self.places
+                let existing = all.firstIndex { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+                if existing == nil, all.count >= Self.maxPlaces {
+                    completion(.failure(NSError(domain: "Aucosto", code: 1, userInfo: [
+                        NSLocalizedDescriptionKey: "That's the most places iOS lets one app watch. Remove one first.",
+                    ])))
+                    return
+                }
+                let place = SavedPlace(
+                    id: existing.map { all[$0].id } ?? UUID().uuidString,
+                    name: name,
+                    latitude: location.coordinate.latitude,
+                    longitude: location.coordinate.longitude,
+                    radius: max(Self.defaultRadius, min(location.horizontalAccuracy * 1.5, 300)),
+                    startsLabel: startsLabel,
+                    startsCategory: startsCategory
+                )
+                if let existing { all[existing] = place } else { all.append(place) }
+                self.save(all)
+                // You're here now: that's an arrival.
+                self.record(place: place.name, kind: "arrive")
+                completion(.success(place))
+            }
+        }
+        manager.requestLocation()
+    }
+
+    func update(id: String, startsLabel: String?, startsCategory: String?) {
+        var all = places
+        guard let index = all.firstIndex(where: { $0.id == id }) else { return }
+        all[index].startsLabel = startsLabel
+        all[index].startsCategory = startsCategory
+        save(all)
+    }
+
+    func remove(id: String) {
+        save(places.filter { $0.id != id })
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        let waiters = locationWaiters
+        locationWaiters = []
+        waiters.forEach { $0(.success(location)) }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        let waiters = locationWaiters
+        locationWaiters = []
+        waiters.forEach { $0(.failure(error)) }
+    }
+
+    // MARK: Crossings
+
+    func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
+        crossed(region, kind: "arrive")
+    }
+
+    func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+        crossed(region, kind: "leave")
+    }
+
+    private func crossed(_ region: CLRegion, kind: String) {
+        guard let place = places.first(where: { $0.id == region.identifier }) else { return }
+        record(place: place.name, kind: kind)
+    }
+
+    private var queue: [PendingCrossing] {
+        get {
+            guard let data = store.data(forKey: Self.queueKey),
+                  let queue = try? JSONDecoder().decode([PendingCrossing].self, from: data) else { return [] }
+            return queue
+        }
+        set {
+            if let data = try? JSONEncoder().encode(Array(newValue.suffix(50))) { store.set(data, forKey: Self.queueKey) }
+        }
+    }
+
+    private func record(place: String, kind: String) {
+        queue = queue + [PendingCrossing(place: place, kind: kind, at: Date())]
+        sync(completion: nil)
+    }
+
+    // MARK: Sync
+
+    /// Send queued crossings and the last two days of motion. Crossings stay
+    /// queued until the server has them, so no signal just means later.
+    func sync(completion: ((Bool) -> Void)?) {
+        guard DeviceStore.isLinked, !syncing else {
+            completion?(false)
+            return
+        }
+        syncing = true
+        let app = UIApplication.shared
+        var task: UIBackgroundTaskIdentifier = .invalid
+        task = app.beginBackgroundTask(withName: "aucosto.places") {
+            app.endBackgroundTask(task)
+            task = .invalid
+        }
+        let finish: (Bool) -> Void = { [weak self] ok in
+            DispatchQueue.main.async {
+                self?.syncing = false
+                completion?(ok)
+                if task != .invalid { app.endBackgroundTask(task) }
+            }
+        }
+        let sending = queue
+        let now = Date()
+        let send: ([[String: Any]]) -> Void = { [weak self] segments in
+            guard let self else { return finish(false) }
+            let saved = self.places
+            let body: [String: Any] = [
+                "segments": Array(segments.suffix(5000)),
+                "crossings": sending.map { crossing -> [String: Any] in
+                    var out: [String: Any] = [
+                        "place": crossing.place,
+                        "kind": crossing.kind,
+                        "at": Self.iso.string(from: crossing.at),
+                    ]
+                    if let starts = saved.first(where: { $0.name == crossing.place })?.starts { out["starts"] = starts }
+                    return out
+                },
+                "places": saved.map { place -> [String: Any] in
+                    var out: [String: Any] = ["place": place.name]
+                    if let starts = place.starts { out["starts"] = starts }
+                    return out
+                },
+            ]
+            Task {
+                do {
+                    let data = try await AucostoAPI.phoneSync(body)
+                    let response = try JSONDecoder().decode(PhoneSyncResponse.self, from: data)
+                    guard response.ok else { return finish(false) }
+                    await MainActor.run {
+                        // Drop only what was sent; a crossing during the call stays.
+                        self.queue = self.queue.filter { item in !sending.contains { $0.at == item.at && $0.kind == item.kind } }
+                    }
+                    if let today = response.today {
+                        DeviceStore.saveToday(today)
+                        AucostoAPI.reloadWidgets()
+                    }
+                    if let lines = response.lines, !lines.isEmpty { await self.notify(lines) }
+                    finish(true)
+                } catch {
+                    finish(false)
+                }
+            }
+        }
+        if PhoneMotion.shared.status == "authorized" {
+            PhoneMotion.shared.segments(from: now.addingTimeInterval(-2 * 24 * 60 * 60), to: now) { result in
+                if case .success(let segments) = result { send(segments) } else { send([]) }
+            }
+        } else {
+            send([])
+        }
+    }
+
+    /// One quiet line on the lock screen, only when the app isn't in front.
+    @MainActor
+    private func notify(_ lines: [String]) async {
+        guard UIApplication.shared.applicationState != .active else { return }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard settings.authorizationStatus == .authorized else { return }
+        let content = UNMutableNotificationContent()
+        content.title = lines.count == 1 ? lines[0] : "Aucosto caught up"
+        content.body = lines.count == 1 ? "Tap to check or undo." : lines.joined(separator: ". ") + ". Tap to check or undo."
+        content.interruptionLevel = .passive
+        content.userInfo = ["url": "/app#phone-changes"]
+        let request = UNNotificationRequest(identifier: "aucosto.places.\(Date().timeIntervalSince1970)", content: content, trigger: nil)
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+}

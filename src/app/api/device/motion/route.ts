@@ -44,6 +44,20 @@ const bodySchema = z.object({
     )
     .max(50)
     .default([]),
+  places: z
+    .array(
+      z.object({
+        place: z.string().trim().min(1).max(60),
+        starts: z
+          .object({
+            label: z.string().trim().min(1).max(120),
+            category: z.string().trim().min(1).max(60).nullish(),
+          })
+          .nullish(),
+      }),
+    )
+    .max(20)
+    .default([]),
 });
 
 export async function POST(request: Request) {
@@ -66,8 +80,12 @@ export async function POST(request: Request) {
         at: new Date(crossing.at),
         starts: crossing.starts ? { label: crossing.starts.label, category: crossing.starts.category ?? null } : null,
       })),
+      places: parsed.data.places.map((item) => ({
+        place: item.place,
+        starts: item.starts ? { label: item.starts.label, category: item.starts.category ?? null } : null,
+      })),
     });
-    if (result.newTrips > 0 || result.crossings > 0) {
+    if (result.newTrips > 0 || result.crossings > 0 || result.started) {
       for (const path of ["/app", "/app/time", "/app/calendar"]) revalidatePath(path);
     }
     const today = await loadDeviceToday(viewer);
