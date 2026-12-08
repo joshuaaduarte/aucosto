@@ -191,3 +191,43 @@ struct ToggleHomeItemIntent: AppIntent {
         return .result()
     }
 }
+
+// MARK: Phone app use
+
+enum AppUseAction: String, AppEnum {
+    case opened
+    case closed
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "App event"
+    static var caseDisplayRepresentations: [AppUseAction: DisplayRepresentation] = [
+        .opened: "Opened",
+        .closed: "Closed",
+    ]
+}
+
+/// For Shortcuts automations: "When Instagram is opened → Log app use".
+/// Screen Time itself can't leave the phone; this is the allowed way in.
+struct LogAppUseIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log app use"
+    static var description = IntentDescription("Tells Aucosto an app was opened or closed, so your day shows where phone time went.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "App", description: "Leave empty on a shared \"closed\" automation.")
+    var app: String?
+
+    @Parameter(title: "Event", default: .opened)
+    var action: AppUseAction
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log \(\.$app) \(\.$action)")
+    }
+
+    func perform() async throws -> some IntentResult {
+        do {
+            _ = try await AucostoAPI.logAppUse(app: app, action: action.rawValue)
+        } catch AucostoAPIError.queued {
+            // Offline: saved with its time, sent on the next connection.
+        }
+        return .result()
+    }
+}

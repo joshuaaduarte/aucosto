@@ -48,5 +48,11 @@ struct AucostoShortcuts: AppShortcutsProvider {
             shortTitle: "Start a timer",
             systemImageName: "plus.circle"
         )
+        AppShortcut(
+            intent: LogAppUseIntent(),
+            phrases: ["Log app use in \(.applicationName)"],
+            shortTitle: "Log app use",
+            systemImageName: "apps.iphone"
+        )
     }
 }

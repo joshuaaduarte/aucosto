@@ -105,6 +105,13 @@ enum AucostoAPI {
         try await call("api/device/action", body: body, label: label)
     }
 
+    /// Phone app use from a Shortcuts "App" automation (docs/phone-app-use.md).
+    static func logAppUse(app: String?, action: String) async throws -> ActionResponse {
+        var body: [String: Any] = ["action": action, "at": iso.string(from: Date())]
+        if let app, !app.trimmingCharacters(in: .whitespaces).isEmpty { body["app"] = app }
+        return try await call("api/phone/app-use", body: body, label: "App \(action)")
+    }
+
     /// Share sheet: `kind` task | person | note, with `text` (and `person`).
     static func share(_ body: [String: Any]) async throws -> ActionResponse {
         try await call("api/device/share", body: body, label: "Share")
