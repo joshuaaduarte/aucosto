@@ -51,12 +51,16 @@ export const MOTION_TRIP_SKIPPED_EVENT = "location.trip_skipped";
 export const MOTION_AUTO_STOPPED_EVENT = "location.auto_stopped";
 export const MOTION_AUTO_LOGGED_EVENT = "location.auto_logged";
 export const MOTION_AUTO_UNDONE_EVENT = "location.auto_undone";
+/** A timer started because you arrived at a saved place (src/lib/place-timers.ts). */
+export const PLACE_AUTO_STARTED_EVENT = "location.auto_started";
+/** "Resume" on a timer a walk interrupted. */
+export const MOTION_AUTO_RESUMED_EVENT = "location.auto_resumed";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How far back the app sends motion, and how long trips stay on offer. */
 const LOOKBACK_MS = 3 * DAY_MS;
 
-type StoredTrip = { id: string; kind: TripKind; label: string; category: string; start: string; end: string };
+type StoredTrip = { id: string; kind: TripKind; label: string; category: string; start: string; end: string; sure?: boolean };
 
 function toStored(trip: MotionTrip): StoredTrip {
   return {
@@ -66,6 +70,7 @@ function toStored(trip: MotionTrip): StoredTrip {
     category: trip.category,
     start: trip.startsAt.toISOString(),
     end: trip.endsAt.toISOString(),
+    ...(trip.sure ? { sure: true } : {}),
   };
 }
 
@@ -85,6 +90,7 @@ function fromStored(value: unknown): MotionTrip | null {
     startsAt,
     endsAt,
     minutes: Math.round((endsAt.getTime() - startsAt.getTime()) / 60000),
+    ...(trip.sure === true || kind === "drive" ? { sure: true } : {}),
   };
 }
 
@@ -202,7 +208,14 @@ export async function applyAppMotionSync(
           tool: "location",
           type: MOTION_AUTO_STOPPED_EVENT,
           refId: step.entryId,
-          meta: { label: step.label, at: step.at.toISOString(), reason: step.reason, tripId: step.trip.id, kind: step.trip.kind },
+          meta: {
+            label: step.label,
+            at: step.at.toISOString(),
+            reason: step.reason,
+            tripId: step.trip.id,
+            kind: step.trip.kind,
+            ...(step.resumeAt ? { resumeAt: step.resumeAt.toISOString() } : {}),
+          },
         });
         stopped += 1;
       } else {
@@ -231,6 +244,7 @@ export async function applyAppMotionSync(
             start: trip.startsAt.toISOString(),
             end: trip.endsAt.toISOString(),
             tripId: trip.id,
+            kind: trip.kind,
             ...(block ? { calendarEventId: block.id } : {}),
           },
         });
@@ -265,21 +279,44 @@ export async function applyAppMotionSync(
 export type PhoneChange = {
   /** The event's id: what Undo is called with. */
   id: string;
-  kind: "stopped" | "logged";
+  kind: "stopped" | "logged" | "started";
   entryId: string;
   label: string;
-  /** stopped: when the timer was ended. logged: the drive's window. */
+  /** stopped: when the timer was ended. logged: the trip's window. started: when you arrived. */
   at: Date;
   endsAt: Date | null;
-  reason: "left" | "arrived" | null;
+  /** "left_place": you left the saved place that had started it. */
+  reason: "left" | "arrived" | "left_place" | null;
   tripKind: TripKind;
   linked: boolean;
+  /** The saved place behind a start, or a stop on leaving it. */
+  place: string | null;
+  /** A walk interrupted this timer: it can pick up again from here. */
+  resumeAt: Date | null;
 };
 
 function toChange(event: { id: string; type: string; refId: string | null; meta: unknown }): PhoneChange | null {
   const meta = (event.meta ?? {}) as Record<string, unknown>;
   if (!event.refId || typeof meta.label !== "string") return null;
   const tripKind: TripKind = meta.kind === "walk" || meta.kind === "ride" ? meta.kind : "drive";
+  const place = typeof meta.place === "string" ? meta.place : null;
+  if (event.type === PLACE_AUTO_STARTED_EVENT) {
+    const at = new Date(String(meta.at));
+    if (Number.isNaN(at.getTime())) return null;
+    return {
+      id: event.id,
+      kind: "started",
+      entryId: event.refId,
+      label: meta.label,
+      at,
+      endsAt: null,
+      reason: null,
+      tripKind,
+      linked: typeof meta.calendarEventId === "string",
+      place,
+      resumeAt: null,
+    };
+  }
   if (event.type === MOTION_AUTO_STOPPED_EVENT) {
     const at = new Date(String(meta.at));
     if (Number.isNaN(at.getTime())) return null;
@@ -290,9 +327,14 @@ function toChange(event: { id: string; type: string; refId: string | null; meta:
       label: meta.label,
       at,
       endsAt: null,
-      reason: meta.reason === "arrived" ? "arrived" : "left",
+      reason: meta.reason === "arrived" ? "arrived" : meta.reason === "left_place" ? "left_place" : "left",
       tripKind,
       linked: false,
+      place,
+      resumeAt: (() => {
+        const resumeAt = typeof meta.resumeAt === "string" ? new Date(meta.resumeAt) : null;
+        return resumeAt && !Number.isNaN(resumeAt.getTime()) ? resumeAt : null;
+      })(),
     };
   }
   const at = new Date(String(meta.start));
@@ -308,23 +350,29 @@ function toChange(event: { id: string; type: string; refId: string | null; meta:
     reason: null,
     tripKind,
     linked: typeof meta.calendarEventId === "string",
+    place,
+    resumeAt: null,
   };
 }
 
 /** Changes the phone made since `since` that haven't been undone, newest first. Never throws. */
 export async function loadPhoneChanges(userId: string, since: Date): Promise<PhoneChange[]> {
   try {
-    const [stops, logs, undone] = await Promise.all([
+    const [stops, logs, starts, undone, resumed] = await Promise.all([
       listEventsOfTypeSince(userId, MOTION_AUTO_STOPPED_EVENT, since),
       listEventsOfTypeSince(userId, MOTION_AUTO_LOGGED_EVENT, since),
+      listEventsOfTypeSince(userId, PLACE_AUTO_STARTED_EVENT, since),
       listEventsOfTypeSince(userId, MOTION_AUTO_UNDONE_EVENT, since),
+      listEventsOfTypeSince(userId, MOTION_AUTO_RESUMED_EVENT, since),
     ]);
     const undoneIds = new Set(undone.map((event) => event.refId).filter((id): id is string => Boolean(id)));
-    return [...stops, ...logs]
+    const resumedIds = new Set(resumed.map((event) => event.refId).filter((id): id is string => Boolean(id)));
+    return [...stops, ...logs, ...starts]
       .filter((event) => !undoneIds.has(event.id))
       .sort((a, b) => b.at.getTime() - a.at.getTime())
       .map(toChange)
-      .filter((change): change is PhoneChange => change !== null);
+      .filter((change): change is PhoneChange => change !== null)
+      .map((change) => (resumedIds.has(change.id) ? { ...change, resumeAt: null } : change));
   } catch (error) {
     console.error("[motion] changes load failed", error);
     return [];
@@ -340,7 +388,9 @@ export async function undoPhoneChange(userId: string, changeId: string, now: Dat
   const since = new Date(now.getTime() - 2 * DAY_MS);
   const change = (await loadPhoneChanges(userId, since)).find((candidate) => candidate.id === changeId);
   if (!change) throw new Error("That change was already undone.");
-  if (change.kind === "logged") {
+  if (change.kind === "logged" || change.kind === "started") {
+    // A start is taken back whole: the timer it began (running or since
+    // stopped) is removed.
     await deleteEntry(userId, change.entryId);
   } else {
     // Only while the entry still ends where the phone ended it: once it has
@@ -358,6 +408,37 @@ export async function undoPhoneChange(userId: string, changeId: string, now: Dat
     type: MOTION_AUTO_UNDONE_EVENT,
     refId: change.id,
     meta: { kind: change.kind, entryId: change.entryId, label: change.label },
+  });
+}
+
+/**
+ * "Resume" on a timer a walk interrupted: the same timer starts again from
+ * the minute the walk ended. Refused while another timer runs.
+ */
+export async function resumePhoneChange(userId: string, changeId: string, now: Date = new Date()): Promise<void> {
+  const since = new Date(now.getTime() - DAY_MS);
+  const change = (await loadPhoneChanges(userId, since)).find((candidate) => candidate.id === changeId);
+  if (!change?.resumeAt) throw new Error("That timer can't be picked up again from here.");
+  if (await getRunningEntry(userId)) throw new Error("Another timer is running. Stop it first.");
+  const entry = await getTimeEntry(userId, change.entryId);
+  if (!entry) throw new Error("That timer's entry no longer exists.");
+  const resumed = await startEntry(userId, {
+    label: entry.label,
+    category: entry.category,
+    doItemId: entry.doItemId,
+    habitId: entry.habitId,
+    projectId: entry.projectId,
+    startedAt: change.resumeAt,
+  });
+  if (entry.calendarEventId) {
+    await setEntryCalendarLink(userId, resumed.id, entry.calendarEventId).catch(() => undefined);
+  }
+  await recordEvent({
+    userId,
+    tool: "location",
+    type: MOTION_AUTO_RESUMED_EVENT,
+    refId: change.id,
+    meta: { label: entry.label, entryId: resumed.id, at: change.resumeAt.toISOString() },
   });
 }
 

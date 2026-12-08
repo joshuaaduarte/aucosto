@@ -186,6 +186,8 @@ const EVENT_LABELS: Record<string, string> = {
   "location.auto_stopped": "stopped a forgotten timer from the phone",
   "location.auto_logged": "logged a drive from the phone",
   "location.auto_undone": "undid a change from the phone",
+  "location.auto_started": "started a timer on arriving at a place",
+  "location.auto_resumed": "picked a timer back up after a walk",
 
   // Apple Health (iPhone app)
   "health.synced": "synced Apple Health",
