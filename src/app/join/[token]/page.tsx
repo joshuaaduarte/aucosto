@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { isGoogleSignInConfigured } from "@/lib/auth-providers";
+import { isNativeAppUserAgent } from "@/lib/native-app";
 import { findInviteByToken } from "@/lib/household";
 import { GoogleButton } from "@/app/login/google-button";
 import { joinWithGoogle } from "./actions";
@@ -12,7 +14,10 @@ export const metadata = { title: "Join household · aucosto" };
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const invite = await findInviteByToken(token);
-  const google = isGoogleSignInConfigured();
+  // Google blocks its sign-in inside the iPhone app's web view, so the app
+  // shows email + password only.
+  const inNativeApp = isNativeAppUserAgent((await headers()).get("user-agent"));
+  const google = isGoogleSignInConfigured() && !inNativeApp;
 
   return (
     <div

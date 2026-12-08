@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { isGoogleSignInConfigured } from "@/lib/auth-providers";
+import { isNativeAppUserAgent } from "@/lib/native-app";
 import { loginWithGoogle } from "./actions";
 import { GoogleButton } from "./google-button";
 import { LoginForm } from "./login-form";
@@ -12,7 +14,10 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
-  const google = isGoogleSignInConfigured();
+  // Google blocks its sign-in inside the iPhone app's web view, so the app
+  // shows email + password only.
+  const inNativeApp = isNativeAppUserAgent((await headers()).get("user-agent"));
+  const google = isGoogleSignInConfigured() && !inNativeApp;
   return (
     <div
       className="flex min-h-screen flex-col"
