@@ -20,7 +20,8 @@ const config: CapacitorConfig = {
     // /login left the app (and the cancelled load showed the offline page).
     // Links to any other site still open in Safari.
     url: "https://aucosto.com/",
-    // Open on the hub rather than the marketing page.
+    // Open on the hub rather than the marketing page. Capacitor also requires
+    // native-shell/app/index.html to exist for this (a never-shown fallback).
     appStartPath: "app",
     // Shown when the site can't load (no connection).
     errorPath: "offline.html",
