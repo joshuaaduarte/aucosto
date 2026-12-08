@@ -1,5 +1,9 @@
 # Apple Health → habits
 
+> **In the iPhone app this happens by itself** (docs/ios-app.md, "Apple
+> Health"): it also logs sleep and offers workouts as time. The Shortcut below
+> is still useful as a background backup and outside the app.
+
 An iPhone Shortcut sends the day's Apple Health totals to Aucosto, and every
 habit linked to a measure fills itself in. Sending the same day again
 replaces that day's earlier numbers, so the Shortcut can run as often as you

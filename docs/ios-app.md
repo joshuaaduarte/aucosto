@@ -25,6 +25,27 @@ days, when a TestFlight build expires.
   comes in a later PR.
 - No connection → `native-shell/offline.html` with a "Try again" button.
 
+## Apple Health (in the app)
+
+`src/app/app/_components/native-health-sync.tsx` (mounted in the app layout,
+inert in browsers) uses `@capgo/capacitor-health` to read the last 2 days of
+sleep, workouts, mindful sessions, steps and exercise minutes, on open and when
+the app returns to the front (at most every 20 min). It posts them to
+`/api/apple-health/app` with the signed-in session, so each person's data lands
+on their own account (partners get 403). Rules in `src/lib/health-sync.ts`
+(tested), writes in `src/lib/health-confirmations.ts`:
+
+- Health-linked habits fill in (same `applyHealthDay` as the Shortcut).
+- The night's sleep (asleep stages merged, 3h+) becomes a sleep session unless
+  one already overlaps it.
+- Workouts (10+ min) and meditation (5+ min) are recorded in one
+  `health.synced` event and offered in "Did these happen?" ("· from Apple
+  Health"); confirming logs a time entry. Nothing is logged as time without a
+  tap.
+
+Read-only: the app never writes to Health. No background sync yet: it runs
+when the app is opened, so the Shortcut can stay as a nightly backup.
+
 ## Build and ship (on the Mac)
 
 ```bash
