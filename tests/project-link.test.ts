@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   blockProjectId,
+  homeSlotNotes,
+  nowProjectForTitle,
   inferEntryProjectId,
   projectForCategory,
 } from "@/lib/project-link";
@@ -72,5 +74,25 @@ describe("pickNextStep", () => {
   });
   it("is null with nothing open", () => {
     expect(pickNextStep(null, [task("Done", "today", "done")])).toBeNull();
+  });
+});
+
+describe("nowProjectForTitle", () => {
+  const board = [
+    { id: "dash", name: "Dash", status: "active" },
+    { id: "move", name: "Move", status: "final_push" },
+    { id: "garden", name: "Garden", status: "ongoing" },
+  ];
+  it("matches the name or the name plus a suffix, Now only", () => {
+    expect(nowProjectForTitle("Dash", board)?.id).toBe("dash");
+    expect(nowProjectForTitle("dash: MVP", board)?.id).toBe("dash");
+    expect(nowProjectForTitle("Dash work", board)?.id).toBe("dash");
+    expect(nowProjectForTitle("Dashboard review", board)).toBeNull();
+    expect(nowProjectForTitle("Garden", board)).toBeNull();
+    expect(nowProjectForTitle("Lunch", board)).toBeNull();
+  });
+  it("puts the next step first in notes", () => {
+    expect(homeSlotNotes("Call Troy", "Drafted.")).toBe("Next step: Call Troy\nDrafted.");
+    expect(homeSlotNotes(null, "Drafted.")).toBe("Drafted.");
   });
 });

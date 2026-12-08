@@ -4,7 +4,7 @@ import { listCalendarItems, listUpcomingCalendarItems } from "@/lib/services/cal
 import { listDoItems, listSuggestedDoItems } from "@/lib/services/do";
 import { listAccounts, listTransactions } from "@/lib/services/finance";
 import { listHabits, listSuggestedHabits } from "@/lib/services/habits";
-import { listProjects } from "@/lib/services/projects";
+import { listBoardProjects, listProjects } from "@/lib/services/projects";
 import {
   getActiveRhythm,
   getTodayWakeStatus,
@@ -169,6 +169,8 @@ export default async function HubPage() {
       : null;
 
   const now = new Date();
+  // Projects in Now for the hub module (the board's view: next step, hours).
+  const boardProjects = userId ? await listBoardProjects(userId) : [];
   const confirmRows =
     userId && context?.role !== "partner" ? await loadConfirmRows(userId, now) : [];
   const agentAddedRows =
@@ -559,7 +561,7 @@ export default async function HubPage() {
           />
         ) : null}
 
-        <ProjectsProgressSection projects={projects} />
+        <ProjectsProgressSection projects={boardProjects} nowMs={now.getTime()} />
 
         <QuickActionsSection
           runningEntry={runningEntry}
