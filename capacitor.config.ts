@@ -14,9 +14,15 @@ const config: CapacitorConfig = {
   appendUserAgent: "AucostoApp/1",
   backgroundColor: "#191919",
   server: {
-    // Links to any other site open in Safari, not inside the app (Capacitor's
-    // default for hosts outside server.url).
-    url: "https://aucosto.com/app",
+    // The whole site is the app's origin. Capacitor (iOS) treats any URL that
+    // doesn't START with server.url as external and hands it to Safari, so
+    // server.url must be the bare origin: with ".../app" here, the 307 to
+    // /login left the app (and the cancelled load showed the offline page).
+    // Links to any other site still open in Safari.
+    url: "https://aucosto.com/",
+    // Open on the hub rather than the marketing page. Capacitor also requires
+    // native-shell/app/index.html to exist for this (a never-shown fallback).
+    appStartPath: "app",
     // Shown when the site can't load (no connection).
     errorPath: "offline.html",
   },
