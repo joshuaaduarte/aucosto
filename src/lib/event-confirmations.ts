@@ -18,6 +18,7 @@ import { listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
 import { createPastEntry, listEntriesBetween } from "@/lib/services/time";
 import { setEntryCalendarLink } from "@/lib/services/time-calendar";
 import { listTimeCategories } from "@/lib/services/time-categories";
+import { logMeetingWithPeople } from "@/lib/meeting-people";
 
 export const CONFIRM_SKIPPED_EVENT = "calendar.confirm_skipped";
 export const CONFIRM_LOGGED_EVENT = "calendar.confirm_logged";
@@ -81,7 +82,7 @@ export async function confirmCalendarEvent(
   occurrenceId: string,
   now: Date = new Date(),
   times?: { startedAt: Date; endedAt: Date },
-): Promise<{ entryId: string; title: string; adjusted: boolean }> {
+): Promise<{ entryId: string; title: string; adjusted: boolean; people: string[] }> {
   const since = new Date(now);
   since.setDate(since.getDate() - 7);
   const occurrences = await listCalendarItems(userId, { from: since, to: now });
@@ -118,7 +119,8 @@ export async function confirmCalendarEvent(
       ? { title: event.title, entryId: entry.id, adjusted: true }
       : { title: event.title, entryId: entry.id },
   });
-  return { entryId: entry.id, title: event.title, adjusted: window.adjusted };
+  const people = await logMeetingWithPeople(userId, event);
+  return { entryId: entry.id, title: event.title, adjusted: window.adjusted, people };
 }
 
 /** "Didn't happen" — remembered so the prompt doesn't come back. */

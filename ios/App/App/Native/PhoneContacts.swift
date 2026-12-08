@@ -42,9 +42,10 @@ final class PhoneContacts {
             guard !name.isEmpty else { return }
             var row: [String: Any] = [
                 "id": contact.identifier,
-                "name": name,
+                "givenName": contact.givenName,
+                "familyName": contact.familyName,
                 "nickname": contact.nickname,
-                "company": contact.organizationName,
+                "organization": contact.organizationName,
                 "emails": contact.emailAddresses.map { $0.value as String }.prefix(3).map { $0 },
                 "phones": contact.phoneNumbers.map { $0.value.stringValue }.prefix(2).map { $0 },
             ]
@@ -52,7 +53,8 @@ final class PhoneContacts {
                 if let year = birthday.year {
                     row["birthday"] = String(format: "%04d-%02d-%02d", year, month, day)
                 } else {
-                    row["birthday"] = String(format: "--%02d-%02d", month, day)
+                    // No year on the card: 1604 is Apple's own "year unknown".
+                    row["birthday"] = String(format: "1604-%02d-%02d", month, day)
                 }
             }
             out.append(row)

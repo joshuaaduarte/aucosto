@@ -1048,3 +1048,134 @@ export async function getRecentlyMentioned(
     return [];
   }
 }
+
+// ── Phone contacts + meeting attendees (iPhone app) ───────────────────────
+
+export interface PersonMatchKeys {
+  id: string;
+  displayName: string;
+  firstName: string | null;
+  lastName: string | null;
+  aliases: string[];
+  emails: string[];
+  phones: string[];
+  birthday: string | null;
+}
+
+/** Everyone with just what's needed to recognise them (emails, phones). */
+export async function listPersonMatchKeys(userId: string): Promise<PersonMatchKeys[]> {
+  requireCan(userId, "rolodex", "read");
+  try {
+    const rows = await prisma.$queryRawUnsafe<
+      Array<{
+        id: string;
+        displayName: string;
+        firstName: string | null;
+        lastName: string | null;
+        aliases: string | null;
+        emails: string | null;
+        phones: string | null;
+        birthday: Date | null;
+      }>
+    >(
+      `SELECT id, "displayName", "firstName", "lastName", aliases, emails, phones, birthday
+       FROM "RolodexPerson" WHERE "userId" = $1`,
+      userId,
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      displayName: row.displayName,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      aliases: parseJsonArray<string>(row.aliases),
+      emails: parseJsonArray<ContactField>(row.emails).map((field) => field.value),
+      phones: parseJsonArray<ContactField>(row.phones).map((field) => field.value),
+      birthday: row.birthday ? row.birthday.toISOString() : null,
+    }));
+  } catch (error) {
+    console.error("[rolodex] listPersonMatchKeys failed", error);
+    return [];
+  }
+}
+
+export interface ImportPersonInput {
+  displayName: string;
+  firstName: string | null;
+  lastName: string | null;
+  aliases: string[];
+  organization: string | null;
+  emails: string[];
+  phones: string[];
+  birthday: string | null;
+}
+
+/**
+ * Add people from the phone's contacts and fill gaps on existing ones,
+ * recorded as ONE event (an import of 400 contacts shouldn't be 400 lines
+ * in the activity feed).
+ */
+export async function importPeople(
+  userId: string,
+  input: {
+    create: ImportPersonInput[];
+    update: Array<{ id: string; emails?: string[]; phones?: string[]; birthday?: string }>;
+  },
+): Promise<{ created: number; updated: number }> {
+  requireCan(userId, "rolodex", "write");
+  const asFields = (values: string[], label: string) =>
+    values.length ? JSON.stringify(values.map((value) => ({ label, value }))) : null;
+  let created = 0;
+  for (const person of input.create) {
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "RolodexPerson" (
+         "id", "userId", "displayName", "firstName", "lastName", "aliases",
+         "organization", "contactKind", "emails", "phones", "birthday", "createdAt", "updatedAt"
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,'person',$8,$9,$10::timestamptz,NOW(),NOW())`,
+      randomUUID(),
+      userId,
+      person.displayName,
+      person.firstName,
+      person.lastName,
+      person.aliases.length ? JSON.stringify(person.aliases) : null,
+      person.organization,
+      asFields(person.emails, "email"),
+      asFields(person.phones, "phone"),
+      person.birthday,
+    );
+    created += 1;
+  }
+  let updated = 0;
+  for (const patch of input.update) {
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    if (patch.emails) {
+      values.push(asFields(patch.emails, "email"));
+      sets.push(`"emails" = $${values.length}`);
+    }
+    if (patch.phones) {
+      values.push(asFields(patch.phones, "phone"));
+      sets.push(`"phones" = $${values.length}`);
+    }
+    if (patch.birthday) {
+      values.push(patch.birthday);
+      sets.push(`"birthday" = $${values.length}::timestamptz`);
+    }
+    if (sets.length === 0) continue;
+    values.push(patch.id, userId);
+    await prisma.$executeRawUnsafe(
+      `UPDATE "RolodexPerson" SET ${sets.join(", ")}, "updatedAt" = NOW()
+       WHERE "id" = $${values.length - 1} AND "userId" = $${values.length}`,
+      ...values,
+    );
+    updated += 1;
+  }
+  if (created + updated > 0) {
+    await recordEvent({
+      userId,
+      tool: "rolodex",
+      type: "rolodex.contacts_imported",
+      meta: { created, updated },
+    });
+  }
+  return { created, updated };
+}
