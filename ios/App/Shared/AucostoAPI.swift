@@ -152,6 +152,16 @@ enum AucostoAPI {
         DeviceStore.saveQueue(queue)
     }
 
+    // MARK: Places and motion
+
+    /// The phone's catch-up (motion history + place crossings). Raw response.
+    static func phoneSync(_ body: [String: Any]) async throws -> Data {
+        let data = try JSONSerialization.data(withJSONObject: body)
+        let (response, status) = try await send("api/device/motion", body: data)
+        guard status == 200 else { throw AucostoAPIError.server("Couldn't sync (\(status)).") }
+        return response
+    }
+
     // MARK: Push tokens
 
     static func register(_ body: [String: Any]) async {

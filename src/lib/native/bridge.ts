@@ -43,12 +43,26 @@ export interface AucostoBridgePlugin {
   readContacts(): Promise<{ contacts: unknown[] }>;
   motionStatus(): Promise<{ status: MotionStatus }>;
   readMotion(options: { from: string; to: string }): Promise<{ segments: unknown[]; status: MotionStatus; error?: string }>;
+  placesStatus(): Promise<PlacesState>;
+  requestPlacesAccess(): Promise<PlacesState>;
+  savePlaceHere(options: { name: string; startsLabel?: string; startsCategory?: string }): Promise<PlacesState>;
+  updatePlace(options: { id: string; startsLabel?: string; startsCategory?: string }): Promise<PlacesState>;
+  removePlace(options: { id: string }): Promise<PlacesState>;
+  syncPlaces(): Promise<{ ok: boolean }>;
   todayCache(): Promise<{ today: unknown }>;
   pending(): Promise<{ taps: Array<{ label: string; at: string }> }>;
   queueTimer(options: { action: string }): Promise<{ ok: boolean; queued?: boolean; message?: string }>;
 }
 
 export type MotionStatus = "authorized" | "denied" | "notDetermined" | "unavailable";
+
+/** A place saved on the phone. Where it is never leaves the phone. */
+export type SavedPlace = { id: string; name: string; startsLabel?: string; startsCategory?: string };
+export type PlacesState = {
+  status: "always" | "whenInUse" | "denied" | "notDetermined" | "unavailable";
+  places: SavedPlace[];
+  max: number;
+};
 
 let plugin: AucostoBridgePlugin | null = null;
 
@@ -159,6 +173,17 @@ export async function syncPhoneMotion(force = false): Promise<number | null> {
   const { status } = await bridge.motionStatus();
   if (status === "denied" || status === "unavailable") return null;
   window.localStorage.setItem(MOTION_LAST_SYNC_KEY, String(Date.now()));
+
+  // With saved places the phone runs the whole catch-up itself (motion plus
+  // arrivals and departures, /api/device/motion), so it isn't done twice.
+  // An app build without places rejects here and falls through.
+  if (status === "authorized") {
+    const places = await bridge.placesStatus().catch(() => null);
+    if (places && places.places.length > 0) {
+      const { ok } = await bridge.syncPlaces();
+      if (ok) return 1;
+    }
+  }
 
   const now = Date.now();
   const { segments } = await bridge.readMotion({

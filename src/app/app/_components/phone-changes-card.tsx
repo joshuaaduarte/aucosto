@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { undoPhoneChangeAction } from "./phone-changes-actions";
+import { resumePhoneChangeAction, undoPhoneChangeAction } from "./phone-changes-actions";
 import type { PhoneChangeRow } from "./phone-changes-data";
 
 const COLLAPSED_ROWS = 4;
@@ -18,6 +18,27 @@ export function PhoneChangesCard({ rows }: { rows: PhoneChangeRow[] }) {
   const [undone, setUndone] = useState<Set<string>>(() => new Set());
   const [expanded, setExpanded] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [resumed, setResumed] = useState<Set<string>>(() => new Set());
+
+  const resume = (row: PhoneChangeRow) => {
+    setResumed((current) => new Set([...current, row.id]));
+    setNote(null);
+    const restore = (message: string) => {
+      setResumed((current) => {
+        const next = new Set(current);
+        next.delete(row.id);
+        return next;
+      });
+      setNote(message);
+    };
+    resumePhoneChangeAction(row.id)
+      .then((result) => {
+        if (result.ok) setNote("Running again.");
+        else restore(result.error);
+        router.refresh();
+      })
+      .catch(() => restore("Could not resume that."));
+  };
 
   const visible = rows.filter((row) => !undone.has(row.id));
   if (visible.length === 0 && !note) return null;
@@ -69,14 +90,25 @@ export function PhoneChangesCard({ rows }: { rows: PhoneChangeRow[] }) {
                   {row.meta}
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn-ghost h-8 shrink-0 px-2.5 text-[0.75rem]"
-                onClick={() => undo(row)}
-                aria-label={`Undo: ${row.text}`}
-              >
-                Undo
-              </button>
+              <div className="flex shrink-0 gap-1.5">
+                {row.resume && !resumed.has(row.id) ? (
+                  <button
+                    type="button"
+                    className="btn-ink h-8 px-2.5 text-[0.75rem]"
+                    onClick={() => resume(row)}
+                  >
+                    {row.resume}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn-ghost h-8 px-2.5 text-[0.75rem]"
+                  onClick={() => undo(row)}
+                  aria-label={`Undo: ${row.text}`}
+                >
+                  Undo
+                </button>
+              </div>
             </li>
           ))}
         </ul>

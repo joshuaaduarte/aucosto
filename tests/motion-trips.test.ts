@@ -10,6 +10,7 @@ import {
   matchTripsToEvents,
   pendingTrips,
   placeAt,
+  pickArrivalStart,
   tripMatchesTitle,
   type MotionActivity,
   type MotionSegment,
@@ -286,5 +287,78 @@ describe("what counts as covering a trip", () => {
     expect(planCatchUp({ trips: [drive], running: null, entries: [dash], now: NOW })).toEqual([]);
     const out = pendingTrips({ trips: [drive], entries: [dash], answeredIds: new Set(), now: NOW, since: at("00:00") });
     expect(out).toHaveLength(1);
+  });
+});
+
+describe("part 2: saved places", () => {
+  const home = [{ place: "Home", kind: "arrive" as const, occurredAt: at("05:00") }];
+
+  it("marks a walk from a saved Home as sure, and one from nowhere known as a guess", () => {
+    const walk = [seg("walking", "07:05", "07:26")];
+    expect(deriveTrips(walk, NOW, home)[0]).toMatchObject({ label: "Walk Arlo", sure: true });
+    expect(deriveTrips(walk, NOW)[0]?.sure).toBeUndefined();
+  });
+
+  it("stops a forgotten timer at a sure walk, logs the walk and offers a resume", () => {
+    const [trip] = deriveTrips([seg("walking", "07:05", "07:26")], NOW, home);
+    const steps = planCatchUp({
+      trips: [trip!],
+      running: { id: "e1", label: "Dash", category: "Dash", startedAt: at("05:35") },
+      entries: [],
+      now: NOW,
+    });
+    expect(steps).toHaveLength(2);
+    expect(steps[0]).toMatchObject({ type: "stop", entryId: "e1", reason: "left", at: at("07:05"), resumeAt: at("07:26") });
+    expect(steps[1]).toMatchObject({ type: "log" });
+  });
+
+  it("leaves an unsure walk for a tap", () => {
+    const [trip] = deriveTrips([seg("walking", "07:05", "07:26")], NOW);
+    const steps = planCatchUp({
+      trips: [trip!],
+      running: { id: "e1", label: "Dash", category: "Dash", startedAt: at("05:35") },
+      entries: [],
+      now: NOW,
+    });
+    expect(steps).toEqual([]);
+  });
+
+  it("counts a drive as over as soon as a saved place reports the arrival", () => {
+    const drive = [seg("automotive", "07:48", "08:16")];
+    const now = at("08:18");
+    expect(deriveTrips(drive, now)).toHaveLength(0);
+    const trips = deriveTrips(drive, now, [{ place: "Office", kind: "arrive", occurredAt: at("08:17") }]);
+    expect(trips[0]).toMatchObject({ label: "Drive to Office", sure: true });
+  });
+
+  const base = {
+    place: "Office",
+    arrivedAt: at("08:17"),
+    now: at("08:18"),
+    hasRunningTimer: false,
+    leftSince: false,
+    linkedEventIds: new Set<string>(),
+    placeDefault: { label: "Work", category: "work" },
+  };
+  const events = [
+    { id: "c", title: "Commute", startsAt: at("07:45"), endsAt: at("08:15") },
+    { id: "s", title: "Spec sheets", startsAt: at("08:30"), endsAt: at("10:00") },
+    { id: "l", title: "Lunch", startsAt: at("12:00"), endsAt: at("12:30") },
+  ];
+
+  it("starts the planned block that begins soon after arriving", () => {
+    expect(pickArrivalStart({ ...base, events })).toMatchObject({ label: "Spec sheets", calendarEventId: "s", startsAt: at("08:17") });
+  });
+
+  it("falls back to the place's default, and skips blocks already logged", () => {
+    expect(pickArrivalStart({ ...base, events, linkedEventIds: new Set(["s"]) })).toMatchObject({ label: "Work", calendarEventId: null });
+    expect(pickArrivalStart({ ...base, events: [], placeDefault: null })).toBeNull();
+  });
+
+  it("starts nothing at Home, with a timer running, after leaving, or for an old arrival", () => {
+    expect(pickArrivalStart({ ...base, events, place: "Home" })).toBeNull();
+    expect(pickArrivalStart({ ...base, events, hasRunningTimer: true })).toBeNull();
+    expect(pickArrivalStart({ ...base, events, leftSince: true })).toBeNull();
+    expect(pickArrivalStart({ ...base, events, now: at("12:00") })).toBeNull();
   });
 });

@@ -92,6 +92,47 @@ walk near a still-unanswered planned block folds into that block's row with
 the phone's times. Agents read pending trips at `GET /api/assistant/trips` and
 the day's entries (with `fromPhone`) at `GET /api/assistant/time-entries`.
 
+
+## Saved places (arrive / leave)
+
+Settings → This iPhone → Places (`settings/places-panel.tsx`) saves where the
+phone is now under a name ("Home", "Office"), with an optional "when I arrive
+with nothing planned, start…". `ios/App/App/Native/PhonePlaces.swift` keeps the
+places in the phone's UserDefaults (coordinates never leave the phone) and
+monitors them as circular regions: needs **Always** location (asked as While
+Using, then Always), at most 18 places, and iOS relaunches the app in the
+background on a crossing. No `location` background mode is used.
+
+On a crossing (and on app open once places exist, via the bridge's
+`syncPlaces`) the phone posts `{segments, crossings, places}` to
+`/api/device/motion` with the device token. Crossings queue on the phone until
+the server has them. `src/lib/place-timers.ts` then runs one catch-up:
+
+1. crossings become location signals (the same rows iOS Shortcuts write), so a
+   drive is "Drive to Office" and a walk that left a saved Home is a *sure*
+   Arlo walk;
+2. the motion catch-up runs. A drive followed by an arrival counts as over at
+   once (no 10-minute settle). A sure walk acts like a drive: the forgotten
+   timer stops when the walk began, "Walk Arlo" is logged, and the card offers
+   **Resume** (same timer again from the minute the walk ended);
+3. leaving a place stops only the timer that arriving there started;
+4. the latest arrival within 3 hours starts the planned block under way or due
+   within 20 minutes (linked to it), else the place's default; Home starts
+   nothing; nothing starts while a timer runs or once you've begun something
+   yourself. The start is backdated to the arrival (or to the end of the drive
+   that brought you). Because the motion record lags a few minutes, an arrival
+   is looked at again on later syncs and starts at most once
+   (`location.auto_started`, `meta.arrivalAt`).
+
+The phone shows one passive notification with what changed; everything is in
+"From your phone today" with Undo. A lock-screen timer for an auto-start needs
+push-to-start (paid team): a Live Activity can't be started from a background
+location wake.
+
+**Gotcha:** never resolve a promise to the Capacitor plugin object. The proxy
+answers `then`, so the await never settles (this silently stopped the app-open
+sync until #73).
+
 ## Build and ship (on the Mac)
 
 ```bash

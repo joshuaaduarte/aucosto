@@ -16,6 +16,7 @@
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		387272B268F8039E33548216 /* PhoneContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CCA39B7EC5691C8594C2E22 /* PhoneContacts.swift */; };
 		A11CE0D1F0E1A2B3C4D5E6F7 /* PhoneMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0D2F0E1A2B3C4D5E6F7 /* PhoneMotion.swift */; };
+		A11CE0D3F0E1A2B3C4D5E6F7 /* PhonePlaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0D4F0E1A2B3C4D5E6F7 /* PhonePlaces.swift */; };
 		3F1D44A286B1D45AE17AE74E /* TodayModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC297FAE10354E5F7FE1A0C /* TodayModels.swift */; };
 		4377C182FF57B5F964047B18 /* AucostoAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C472A5F67198C42025BB078 /* AucostoAPI.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
@@ -90,6 +91,7 @@
 		2C74B127052F0FDFF98E9FC1 /* TodayWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayWidget.swift; sourceTree = "<group>"; };
 		2CCA39B7EC5691C8594C2E22 /* PhoneContacts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneContacts.swift; sourceTree = "<group>"; };
 		A11CE0D2F0E1A2B3C4D5E6F7 /* PhoneMotion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneMotion.swift; sourceTree = "<group>"; };
+		A11CE0D4F0E1A2B3C4D5E6F7 /* PhonePlaces.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhonePlaces.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		315136C8E7C123D317B81CD9 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		3C472A5F67198C42025BB078 /* AucostoAPI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AucostoAPI.swift; sourceTree = "<group>"; };
@@ -237,6 +239,7 @@
 				8F4183BD2FCF2D1377223AC9 /* PhoneCalendar.swift */,
 				2CCA39B7EC5691C8594C2E22 /* PhoneContacts.swift */,
 				A11CE0D2F0E1A2B3C4D5E6F7 /* PhoneMotion.swift */,
+				A11CE0D4F0E1A2B3C4D5E6F7 /* PhonePlaces.swift */,
 			);
 			name = Native;
 			path = Native;
@@ -407,6 +410,7 @@
 				F25B256ACB48129CE2917F8D /* PhoneCalendar.swift in Sources */,
 				387272B268F8039E33548216 /* PhoneContacts.swift in Sources */,
 				A11CE0D1F0E1A2B3C4D5E6F7 /* PhoneMotion.swift in Sources */,
+				A11CE0D3F0E1A2B3C4D5E6F7 /* PhonePlaces.swift in Sources */,
 				B32EE2C361C070E8F1A88E51 /* AucostoAPI.swift in Sources */,
 				E55C57E1DA74E4DA6EBEE802 /* AucostoIntents.swift in Sources */,
 				AD519D6FD26D1562AF235930 /* DeviceStore.swift in Sources */,

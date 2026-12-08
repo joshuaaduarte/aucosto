@@ -6,6 +6,8 @@ export type PhoneChangeRow = {
   text: string;
   /** e.g. "You started driving · est." */
   meta: string;
+  /** Set when the timer can pick up again after the walk: the button's label. */
+  resume?: string;
 };
 
 const time = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -33,10 +35,21 @@ function minutesLabel(minutes: number) {
 export async function loadPhoneChangeRows(userId: string, since: Date, now: Date): Promise<PhoneChangeRow[]> {
   const changes = await loadPhoneChanges(userId, since);
   return changes.map((change) => {
+    if (change.kind === "started") {
+      return {
+        id: change.id,
+        text: `Started ${change.label} at ${time(change.at)}`,
+        meta: `You arrived${change.place ? ` at ${change.place}` : ""}${dayNote(change.at, now)} · est.${change.linked ? " · linked to your plan" : ""}`,
+      };
+    }
     if (change.kind === "stopped") {
       const why =
-        change.reason === "left"
-          ? "You started driving"
+        change.reason === "left_place"
+          ? `You left${change.place ? ` ${change.place}` : ""}`
+          : change.reason === "left"
+          ? change.tripKind === "walk"
+            ? "You left for a walk"
+            : "You started driving"
           : change.tripKind === "drive"
             ? "The drive ended"
             : change.tripKind === "walk"
@@ -45,7 +58,8 @@ export async function loadPhoneChangeRows(userId: string, since: Date, now: Date
       return {
         id: change.id,
         text: `Stopped ${change.label} at ${time(change.at)}`,
-        meta: `${why}${dayNote(change.at, now)} · est.`,
+        meta: `${why}${change.resumeAt ? `, back ${time(change.resumeAt)}` : ""}${dayNote(change.at, now)} · est.`,
+        ...(change.resumeAt ? { resume: "Resume" } : {}),
       };
     }
     const endsAt = change.endsAt ?? change.at;

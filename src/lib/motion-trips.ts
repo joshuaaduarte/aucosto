@@ -35,6 +35,11 @@ export type MotionTrip = {
   startsAt: Date;
   endsAt: Date;
   minutes: number;
+  /**
+   * Sure enough to act on without a tap. Drives always are; a walk is when
+   * it left a saved Home and fits Arlo's usual length.
+   */
+  sure?: boolean;
 };
 
 export type PlaceSignal = { place: string; kind: LocationKind; occurredAt: Date };
@@ -163,8 +168,18 @@ export function deriveTrips(
     }
   }
 
-  const push = (kind: TripKind, run: Run, label: string, category: string) => {
-    if (run.end > settledBefore) return;
+  // An arrival at a saved place right after a drive means the drive is over:
+  // no need to wait out the settle time.
+  const arrivedAfter = (end: number) =>
+    signals.some(
+      (signal) =>
+        signal.kind === "arrive" &&
+        signal.occurredAt.getTime() >= end - 2 * MINUTE &&
+        signal.occurredAt.getTime() <= Math.min(end + ARRIVAL_SLACK_MINUTES * MINUTE, now.getTime()),
+    );
+
+  const push = (kind: TripKind, run: Run, label: string, category: string, sure = kind === "drive") => {
+    if (run.end > settledBefore && !(kind === "drive" && arrivedAfter(run.end))) return;
     if (unsettledStarts[kind].some((start) => start > run.end && start - run.end <= CHAIN_MINUTES * MINUTE)) return;
     const startsAt = new Date(run.start);
     const endsAt = new Date(run.end);
@@ -176,6 +191,7 @@ export function deriveTrips(
       startsAt,
       endsAt,
       minutes: Math.round((run.end - run.start) / MINUTE),
+      ...(sure ? { sure: true } : {}),
     });
   };
 
@@ -204,7 +220,8 @@ export function deriveTrips(
     const place = placeAt(signals, new Date(walk.start));
     const fromHome = place === null || isHomePlace(place);
     const arlo = !nearDrive(walk) && fromHome && minutes >= ARLO_MIN_MINUTES && minutes <= ARLO_MAX_MINUTES;
-    if (arlo) push("walk", walk, "Walk Arlo", "Arlo");
+    // From a saved Home it's sure; from nowhere known it's only a guess.
+    if (arlo) push("walk", walk, "Walk Arlo", "Arlo", place !== null);
     else if (!nearDrive(walk)) push("walk", walk, "Walk", "exercise");
     // Near a drive: getting to or from the car. Not worth a prompt.
   }
@@ -376,6 +393,8 @@ export type CatchUpStep =
       /** "left": you drove off with it running. "arrived": the timer was the trip, and the trip ended. */
       reason: "left" | "arrived";
       trip: MotionTrip;
+      /** A walk interrupted it: offer to resume it from when the walk ended. */
+      resumeAt?: Date;
     }
   | { type: "log"; trip: MotionTrip };
 
@@ -386,12 +405,13 @@ export type CatchUpStep =
  *
  * - a timer that is the trip itself ("Commute" during a drive, "Arlo" during
  *   a walk) stops when the trip, or the last leg of it, ended;
- * - any other timer still running when a drive began stops at the minute
- *   the drive began (walks and rides never stop another timer by themselves);
- * - a drive that tracked time doesn't already account for is logged, unless
- *   a finished entry runs across it (finished entries only change by a tap).
+ * - any other timer still running when a drive, or a sure Arlo walk, began
+ *   stops at the minute it began (a walk also offers to resume the timer);
+ * - a drive or sure walk that tracked time doesn't already account for is
+ *   logged, unless a finished entry runs across it (finished entries only
+ *   change by a tap).
  *
- * Walks and rides are left for "Did these happen?".
+ * Other walks and rides are left for "Did these happen?".
  */
 export function planCatchUp(input: {
   trips: MotionTrip[];
@@ -424,12 +444,22 @@ export function planCatchUp(input: {
       }
       // Running since well before the drive: forgotten. One started partway
       // through the drive is something else, and is left alone.
-      if (trip.kind === "drive" && running.startedAt.getTime() < trip.startsAt.getTime()) {
-        steps.push({ type: "stop", entryId: running.id, label: running.label, at: trip.startsAt, reason: "left", trip });
+      const auto = trip.kind === "drive" || trip.sure === true;
+      if (auto && running.startedAt.getTime() < trip.startsAt.getTime()) {
+        steps.push({
+          type: "stop",
+          entryId: running.id,
+          label: running.label,
+          at: trip.startsAt,
+          reason: "left",
+          trip,
+          // You come back from a walk to what you were doing; not from a drive.
+          ...(trip.kind === "walk" ? { resumeAt: trip.endsAt } : {}),
+        });
         running = null;
       }
     }
-    if (trip.kind !== "drive" || timed.has(trip.id)) continue;
+    if (!(trip.kind === "drive" || trip.sure === true) || timed.has(trip.id)) continue;
     const length = trip.endsAt.getTime() - trip.startsAt.getTime();
     const finished = input.entries.filter((entry) => entry.endedAt);
     if (coveredMs(trip, finished, input.now) >= length / 2) continue;
@@ -439,4 +469,54 @@ export function planCatchUp(input: {
     steps.push({ type: "log", trip });
   }
   return steps;
+}
+
+// ── Saved places: what an arrival starts ────────────────────────────────────
+
+/** A planned block starting this soon after you arrive is what you came for. */
+const ARRIVAL_PLAN_MINUTES = 20;
+/** An arrival older than this is history, not something to start a timer for. */
+const ARRIVAL_STALE_MINUTES = 3 * 60;
+
+export type ArrivalStart = {
+  label: string;
+  category: string | null;
+  calendarEventId: string | null;
+  startsAt: Date;
+};
+
+/**
+ * What arriving at a saved place starts, if anything. Nothing while a timer
+ * runs, at Home, after you've left again, or for an old arrival. Otherwise
+ * the planned block under way or starting within 20 minutes (not one that is
+ * itself a trip, or already has time logged against it), else the place's
+ * own default ("Work" at the office).
+ */
+export function pickArrivalStart<E extends { id: string; title: string; startsAt: Date; endsAt: Date; category?: string | null }>(input: {
+  place: string;
+  arrivedAt: Date;
+  now: Date;
+  hasRunningTimer: boolean;
+  leftSince: boolean;
+  events: E[];
+  linkedEventIds: Set<string>;
+  placeDefault: { label: string; category: string | null } | null;
+}): ArrivalStart | null {
+  const at = input.arrivedAt.getTime();
+  if (input.hasRunningTimer || input.leftSince || isHomePlace(input.place)) return null;
+  if (at > input.now.getTime() || input.now.getTime() - at > ARRIVAL_STALE_MINUTES * MINUTE) return null;
+  const block = input.events
+    .filter(
+      (event) =>
+        !input.linkedEventIds.has(event.id) &&
+        !(["drive", "walk", "ride"] as TripKind[]).some((kind) => tripMatchesTitle(kind, event.title)) &&
+        event.endsAt.getTime() > at &&
+        event.startsAt.getTime() <= at + ARRIVAL_PLAN_MINUTES * MINUTE,
+    )
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0];
+  if (block) {
+    return { label: block.title, category: block.category ?? null, calendarEventId: block.id, startsAt: input.arrivedAt };
+  }
+  if (!input.placeDefault) return null;
+  return { ...input.placeDefault, calendarEventId: null, startsAt: input.arrivedAt };
 }

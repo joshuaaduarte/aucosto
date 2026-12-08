@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { PlacesPanel } from "./places-panel";
 import type {
   BridgeStatus,
   MotionStatus,
@@ -485,6 +486,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
                   </button>
                 </Row>
               ) : null}
+              <PlacesPanel />
             </>
           )}
           {status.pendingTaps > 0 ? (
