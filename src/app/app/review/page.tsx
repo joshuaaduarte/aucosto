@@ -7,6 +7,8 @@ import { listDoItems, listSuggestedDoItems } from "@/lib/services/do";
 import { listUsageEvents } from "@/lib/services/events";
 import { listTransactions } from "@/lib/services/finance";
 import { listHabitEntriesBetween, listHabits } from "@/lib/services/habits";
+import { listCalendarItems } from "@/lib/services/calendar";
+import { listBoardProjects } from "@/lib/services/projects";
 import { listSavedReviews } from "@/lib/services/review";
 import { listEntriesBetween } from "@/lib/services/time";
 import { categoryColor, categoryLabel } from "@/lib/time-categories";
@@ -14,8 +16,10 @@ import { requireViewerContext } from "@/lib/viewer-context";
 import {
   elapsedDayCount,
   latestReviewFor,
+  nextWeekDays,
   nextWeekLabel,
   priorityOutcomes,
+  reviewProjects,
   reviewCompletedTasks,
   reviewHabits,
   reviewHeadline,
@@ -30,6 +34,7 @@ import {
 } from "@/lib/weekly-review";
 import { formatCents, formatHoursMs } from "../_components/hub-format";
 import { EmptyNote, SectionCard } from "../insights/_components/charts";
+import { ProjectReview } from "./project-review";
 import { ReviewForm, type ReviewCandidate } from "./review-form";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +56,7 @@ export default async function WeeklyReviewPage() {
   const now = new Date();
   const week = reviewWeekFor(now);
   const range = { from: week.start, to: week.through };
+  const nextWeek = { from: week.end, to: new Date(week.end.getTime() + 7 * 86_400_000) };
   const reviewsSince = new Date(week.start);
   reviewsSince.setDate(reviewsSince.getDate() - 14);
 
@@ -64,6 +70,8 @@ export default async function WeeklyReviewPage() {
     usageEvents,
     auditTimes,
     savedReviews,
+    boardProjects,
+    nextWeekItems,
   ] = await Promise.all([
     listEntriesBetween(userId, range),
     listHabits(userId),
@@ -76,6 +84,8 @@ export default async function WeeklyReviewPage() {
     listUsageEvents([userId], week.start, week.through),
     listExecutedAuditTimes(userId, week.start),
     listSavedReviews(userId, reviewsSince),
+    listBoardProjects(userId),
+    listCalendarItems(userId, nextWeek).catch(() => []),
   ]);
 
   const usedDays = new Set<string>();
@@ -98,6 +108,15 @@ export default async function WeeklyReviewPage() {
     tasks,
   });
 
+  const projectRows = reviewProjects(
+    boardProjects,
+    timeEntries,
+    nextWeekItems
+      .filter((item) => item.sourceTool === "project" && item.sourceRefId)
+      .map((item) => ({ projectId: item.sourceRefId!, startsAt: item.startsAt, endsAt: item.endsAt })),
+    week,
+  );
+
   const saved = latestReviewFor(savedReviews, "reviewedWeek", weekKey(week.start));
   const previous = latestReviewFor(savedReviews, "forWeek", weekKey(week.start));
   const outcomes = previous ? priorityOutcomes(previous, allTasks) : [];
@@ -106,7 +125,21 @@ export default async function WeeklyReviewPage() {
   // suggestions, then everything else open (searchable in the form).
   const open = allTasks.filter((task) => task.status !== "done" && task.status !== "waiting");
   const openById = new Map(open.map((task) => [task.id, task]));
+  // Next steps of the projects in Now lead, so the week leans toward them.
+  const nowProjectIds = new Set(projectRows.map((row) => row.id));
+  const nextStepKeys = new Set(
+    projectRows.filter((row) => row.nextStep).map((row) => `${row.id}:${row.nextStep!.toLowerCase()}`),
+  );
+  const projectStepIds = open
+    .filter(
+      (task) =>
+        task.projectId &&
+        nowProjectIds.has(task.projectId) &&
+        nextStepKeys.has(`${task.projectId}:${task.title.trim().toLowerCase()}`),
+    )
+    .map((task) => task.id);
   const leadIds = [
+    ...projectStepIds,
     ...outcomes.filter((outcome) => !outcome.done && openById.has(outcome.id)).map((o) => o.id),
     ...suggested.map((task) => task.id),
   ];
@@ -120,7 +153,7 @@ export default async function WeeklyReviewPage() {
       id,
       title: task.title,
       detail: [
-        carriedIds.has(id) ? "Carried over" : null,
+        projectStepIds.includes(id) ? "Next step" : carriedIds.has(id) ? "Carried over" : null,
         task.projectName,
         task.lane === "today" ? "Today" : null,
       ]
@@ -226,6 +259,23 @@ export default async function WeeklyReviewPage() {
             <MoneyBreakdown money={money} />
           </SectionCard>
         ) : null}
+      </div>
+
+      <div className="fade-in-delay-2">
+        <SectionCard
+          eyebrow="Projects in Now"
+          title={
+            projectRows.length > 0
+              ? `${projectRows.length} ${projectRows.length === 1 ? "project" : "projects"} this season`
+              : "Nothing in Now"
+          }
+        >
+          <ProjectReview
+            rows={projectRows}
+            days={nextWeekDays(week)}
+            nextWeekLabel={nextWeekLabel(week)}
+          />
+        </SectionCard>
       </div>
 
       <div className="fade-in-delay-3">
