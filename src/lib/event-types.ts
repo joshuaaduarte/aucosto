@@ -197,6 +197,10 @@ const EVENT_LABELS: Record<string, string> = {
   "work.decision_resolved": "resolved a work decision",
   "work.review_saved": "saved a work review",
 
+  // phone app use (iOS Shortcuts App automations)
+  "phone.app_opened": "opened an app on the phone",
+  "phone.app_closed": "closed an app on the phone",
+
   // user
   "user.privacy_updated": "updated privacy settings",
   "user.login_failed": "had a failed sign-in attempt",

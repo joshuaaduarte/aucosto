@@ -28,7 +28,8 @@ export type Tool =
   | "home"
   | "household"
   | "review"
-  | "streak";
+  | "streak"
+  | "phone";
 export type Action = "read" | "write";
 
 export function can(
