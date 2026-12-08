@@ -1,7 +1,7 @@
 "use client";
 
-// "Did this happen?" — ended calendar events and place visits waiting to
-// become time entries.
+// "Did this happen?" — ended calendar events, place visits, Apple Health
+// sessions and phone-detected drives / walks waiting to become time entries.
 // One tap logs an event with its own times (linked to the event), "Different
 // times" logs what really happened (and counts toward learned durations),
 // "Skip" remembers it didn't happen. Shown on the hub and the Time page.
@@ -26,9 +26,16 @@ export type ConfirmRow = {
   fromPlace?: boolean;
   /** A workout or meditation the iPhone app read from Apple Health. */
   fromHealth?: boolean;
+  /** Drive / walk / ride read from the iPhone's motion history. */
+  fromMotion?: boolean;
   /** The event's own window, for "Different times" (calendar rows only). */
   startsAtIso?: string;
   endsAtIso?: string;
+  /**
+   * When the phone saw this planned block happen (a drive during "Commute"):
+   * "Log it" logs the block at these times instead of the plan's.
+   */
+  actual?: { startsAtIso: string; endsAtIso: string; when: string; minutes: number };
 };
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -142,15 +149,28 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
   const log = (ids: string[]) => {
     hide(ids);
     setNote(null);
-    confirmEventsAction(ids)
-      .then((result) => {
-        if (!result.ok) {
+    // Planned blocks the phone saw happen are logged at the phone's times.
+    const withActual = rows.filter((row) => ids.includes(row.id) && row.actual);
+    const plain = ids.filter((id) => !withActual.some((row) => row.id === id));
+    const actualRuns = withActual.map((row) =>
+      confirmEventAtTimesAction({
+        id: row.id,
+        startedAtIso: row.actual!.startsAtIso,
+        endedAtIso: row.actual!.endsAtIso,
+      }).then((result) => (result.ok ? 1 : 0)),
+    );
+    const plainRun = plain.length > 0 ? confirmEventsAction(plain) : Promise.resolve(null);
+    Promise.all([plainRun, Promise.all(actualRuns)])
+      .then(([result, actuals]) => {
+        if (result && !result.ok) {
           setNote(result.error);
         } else {
+          const logged = (result?.logged ?? 0) + actuals.reduce((sum, ok) => sum + ok, 0);
+          const failed = (result?.failed ?? 0) + actuals.filter((ok) => ok === 0).length;
           setNote(
-            result.failed > 0
-              ? `Logged ${result.logged}; ${result.failed} couldn't be logged.`
-              : `Logged ${result.logged} as time.`,
+            failed > 0
+              ? `Logged ${logged}; ${failed} couldn't be logged.`
+              : `Logged ${logged} as time.`,
           );
         }
         router.refresh();
@@ -205,7 +225,13 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
                     {row.linked ? " · linked calendar" : ""}
                     {row.fromPlace ? " · from your location" : ""}
                     {row.fromHealth ? " · from Apple Health" : ""}
+                    {row.fromMotion ? " · from your phone (est.)" : ""}
                   </p>
+                  {row.actual ? (
+                    <p className="text-[0.75rem] tabular" style={{ color: "var(--text-muted)" }}>
+                      Your phone saw {row.actual.when} · {formatMinutes(row.actual.minutes)} (est.)
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 gap-1.5">
                   <button
@@ -228,7 +254,11 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
               {row.startsAtIso && row.endsAtIso ? (
                 editing === row.id ? (
                   <DifferentTimes
-                    row={{ ...row, startsAtIso: row.startsAtIso, endsAtIso: row.endsAtIso }}
+                    row={{
+                      ...row,
+                      startsAtIso: row.actual?.startsAtIso ?? row.startsAtIso,
+                      endsAtIso: row.actual?.endsAtIso ?? row.endsAtIso,
+                    }}
                     onCancel={() => setEditing(null)}
                     onDone={() => {
                       setEditing(null);

@@ -68,6 +68,8 @@
       </array>
     </dict>
 	</dict>
+	<key>NSMotionUsageDescription</key>
+	<string>Aucosto reads when you were driving or walking to suggest drives and dog walks to log as time. Nothing is logged until you tap, and no location is sent.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Aucosto reads your sleep, steps, workouts and mindful minutes to fill in your habits and suggest your wake time. Only daily totals are sent to your Aucosto account.</string>
 	<key>NSHealthUpdateUsageDescription</key>

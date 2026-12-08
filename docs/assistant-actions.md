@@ -808,6 +808,20 @@ and confirm. Nothing is linked without an explicit `calendarEventId` /
 ```
 → preview includes `"suggestedCalendarLink": { "eventId": "abc123", "title": "Gym" }` when the window overlaps the Gym block.
 
+### Drives and walks the phone saw
+
+```http
+GET /api/assistant/trips
+```
+Drives, walks, runs and bike rides the iPhone app read from the phone's motion
+history since the start of yesterday that aren't logged as time yet:
+`{ trips: [{ id, kind: "drive"|"walk"|"ride", label, category, startsAt, endsAt, minutes, estimated: true }] }`.
+Labels are guesses ("Drive", "Drive to Gym", "Walk Arlo"); times come from
+Core Motion and are estimates. When logging the day from messages, prefer these
+times for commutes and dog walks, and link the entry to the planned block with
+`calendarEventId`. A trip disappears from this list (and from "Did these
+happen?") once tracked time covers half of it, so logging it once is enough.
+
 ### Planned vs actual
 
 ```http

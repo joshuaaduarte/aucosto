@@ -8,6 +8,7 @@
 //   refresh               -> fetch today, redraw widgets + lock-screen timer
 //   calendar*             -> phone calendars (PhoneCalendar.swift)
 //   contacts*             -> phone contacts (PhoneContacts.swift)
+//   motion*               -> drives / walks from motion history (PhoneMotion.swift)
 //   todayCache / pending  -> for the offline screen
 
 import ActivityKit
@@ -32,6 +33,8 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "writePlan", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestContactsAccess", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readContacts", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "motionStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readMotion", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "todayCache", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pending", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "queueTimer", returnType: CAPPluginReturnPromise),
@@ -178,6 +181,30 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["contacts": try PhoneContacts.shared.readAll()])
         } catch {
             call.reject("Couldn't read contacts: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Motion (drives and walks)
+
+    @objc func motionStatus(_ call: CAPPluginCall) {
+        call.resolve(["status": PhoneMotion.shared.status])
+    }
+
+    /// Activity segments between two ISO dates. The first call asks for
+    /// Motion & Fitness permission; if it's refused the list is empty.
+    @objc func readMotion(_ call: CAPPluginCall) {
+        guard let fromText = call.getString("from"), let from = ISODate.parse(fromText),
+              let toText = call.getString("to"), let to = ISODate.parse(toText) else {
+            call.reject("from and to (ISO dates) are required")
+            return
+        }
+        PhoneMotion.shared.segments(from: from, to: to) { result in
+            switch result {
+            case .success(let segments):
+                call.resolve(["segments": segments, "status": PhoneMotion.shared.status])
+            case .failure(let error):
+                call.resolve(["segments": [], "status": PhoneMotion.shared.status, "error": error.localizedDescription])
+            }
         }
     }
 

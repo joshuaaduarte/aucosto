@@ -49,6 +49,32 @@ on their own account (partners get 403). Rules in `src/lib/health-sync.ts`
 Read-only: the app never writes to Health. No background sync yet: it runs
 when the app is opened, so the Shortcut can stay as a nightly backup.
 
+## Drives and walks (motion history)
+
+iOS records Core Motion activity (driving, walking, running, cycling) all the
+time and keeps about a week of it, so the app doesn't need to run in the
+background. On open and when it returns to the front (at most every 20 min),
+`syncPhoneMotion` in `src/lib/native/bridge.ts` calls the bridge's
+`readMotion` (`ios/App/App/Native/PhoneMotion.swift`, which collapses samples
+into activity runs and drops stillness) for the last 2 days and posts the runs
+to `/api/motion/app` (session auth, partners 403). The first read shows the
+Motion & Fitness sheet (`NSMotionUsageDescription`). No location leaves the
+phone.
+
+Rules in `src/lib/motion-trips.ts` (tested): confident runs merge across short
+pauses (drive 6 min, walk 3 min); drives ≥5 min, walks/rides ≥8 min; a walk
+within 15 min of a drive is the walk to the car and is dropped; a standalone
+10–90 min walk from home (or from an unknown place) is guessed "Walk Arlo"
+(category Arlo); mostly-running walks are "Run". A drive followed by an
+arrive signal is "Drive to <place>". Trips are recorded as
+`location.motion_synced` events (no table) by `src/lib/motion-confirmations.ts`
+and offered in "Did these happen?" marked "from your phone (est.)". A trip
+near a matching planned block ("Commute", "Walk Arlo") folds into that
+block's row: "Log it" logs the block, linked, at the phone's times, so the
+plan stays as planned and the actual is real. Anything already half covered
+by tracked time is not offered, so it never double-logs what a timer or
+Claude logged. Agents read the same list at `GET /api/assistant/trips`.
+
 ## Build and ship (on the Mac)
 
 ```bash

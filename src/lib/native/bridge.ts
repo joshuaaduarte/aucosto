@@ -41,10 +41,14 @@ export interface AucostoBridgePlugin {
   writePlan(options: Plan): Promise<{ written: number; skipped?: string }>;
   requestContactsAccess(): Promise<{ granted: boolean; status: BridgeStatus["contacts"] }>;
   readContacts(): Promise<{ contacts: unknown[] }>;
+  motionStatus(): Promise<{ status: MotionStatus }>;
+  readMotion(options: { from: string; to: string }): Promise<{ segments: unknown[]; status: MotionStatus; error?: string }>;
   todayCache(): Promise<{ today: unknown }>;
   pending(): Promise<{ taps: Array<{ label: string; at: string }> }>;
   queueTimer(options: { action: string }): Promise<{ ok: boolean; queued?: boolean; message?: string }>;
 }
+
+export type MotionStatus = "authorized" | "denied" | "notDetermined" | "unavailable";
 
 let plugin: AucostoBridgePlugin | null = null;
 
@@ -133,4 +137,42 @@ export async function syncPhoneCalendars(force = false): Promise<CalendarSyncOut
     written = (await bridge.writePlan(result.plan)).written;
   }
   return { read: result.synced, written };
+}
+
+// ── Drives and walks (Core Motion history) ──────────────────────────────────
+
+const MOTION_LAST_SYNC_KEY = "aucosto.motion.lastAt";
+const MOTION_MIN_INTERVAL_MS = 20 * 60 * 1000;
+const MOTION_LOOKBACK_MS = 2 * DAY;
+
+/**
+ * Reads the last two days of motion on the phone and sends it to
+ * /api/motion/app, which drafts drives and walks into "Did these happen?".
+ * The first run shows iOS's Motion & Fitness sheet. At most every 20 minutes
+ * unless `force`. Resolves to the number of new trips, or null when skipped.
+ */
+export async function syncPhoneMotion(force = false): Promise<number | null> {
+  const bridge = getBridge();
+  if (!bridge) return null;
+  const last = Number(window.localStorage.getItem(MOTION_LAST_SYNC_KEY) ?? 0);
+  if (!force && Date.now() - last < MOTION_MIN_INTERVAL_MS) return null;
+  const { status } = await bridge.motionStatus();
+  if (status === "denied" || status === "unavailable") return null;
+  window.localStorage.setItem(MOTION_LAST_SYNC_KEY, String(Date.now()));
+
+  const now = Date.now();
+  const { segments } = await bridge.readMotion({
+    from: new Date(now - MOTION_LOOKBACK_MS).toISOString(),
+    to: new Date(now).toISOString(),
+  });
+  if (segments.length === 0) return 0;
+  const response = await fetch("/api/motion/app", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ segments: segments.slice(-5000) }),
+  });
+  if (!response.ok) throw new Error(`Motion sync failed (${response.status})`);
+  const result = (await response.json()) as { newTrips?: number };
+  return result.newTrips ?? 0;
 }
