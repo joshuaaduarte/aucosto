@@ -6,6 +6,7 @@ import {
   listAllPendingFollowUps,
 } from "@/lib/services/rolodex";
 import { UnresolvedMentionsBanner } from "./unresolved-mentions";
+import { daysUntilBirthday } from "@/lib/rolodex-reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -28,19 +29,11 @@ const RELATIONSHIP_FILTERS = [
 ];
 
 function upcomingBirthdayLabel(birthday: string | null): string | null {
-  if (!birthday) return null;
-  const bday = new Date(birthday);
-  // Compare date-only: a birthday that IS today must not roll to next year
-  // just because midnight has passed.
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const thisYear = new Date(today.getFullYear(), bday.getMonth(), bday.getDate());
-  const upcoming = thisYear >= today ? thisYear : new Date(today.getFullYear() + 1, bday.getMonth(), bday.getDate());
-  const diffDays = Math.round((upcoming.getTime() - today.getTime()) / 86_400_000);
-  if (diffDays <= 30) {
-    return diffDays === 0 ? "Birthday today!" : `Birthday in ${diffDays}d`;
-  }
-  return null;
+  // The stored birthday's UTC day is the birthday (daysUntilBirthday reads it
+  // that way); local month/day read it a day early on the LA-pinned server.
+  const diffDays = daysUntilBirthday(birthday, new Date());
+  if (diffDays === null || diffDays > 30) return null;
+  return diffDays === 0 ? "Birthday today!" : `Birthday in ${diffDays}d`;
 }
 
 function lastContactLabel(isoDate: string | null): string | null {
@@ -106,6 +99,7 @@ export default async function RolodexPage({
   // Upcoming birthdays within 30 days (for attention panel — uses full list)
   const upcomingBirthdays = allPersons
     .filter((p) => upcomingBirthdayLabel(p.birthday) !== null)
+    .sort((a, b) => (daysUntilBirthday(a.birthday, now) ?? 999) - (daysUntilBirthday(b.birthday, now) ?? 999))
     .map((p) => ({ id: p.id, name: p.displayName, label: upcomingBirthdayLabel(p.birthday)! }))
     .slice(0, 5);
 
@@ -143,13 +137,22 @@ export default async function RolodexPage({
         >
           Rolodex
         </h1>
-        <Link
-          href="/app/rolodex/new"
-          className="btn-ghost shrink-0 px-3 py-1.5 text-[0.875rem] font-medium"
-          style={{ color: "var(--accent)" }}
-        >
-          + Add
-        </Link>
+        <div className="flex shrink-0 items-center gap-1">
+          <Link
+            href="/app/rolodex/gifts"
+            className="btn-ghost px-3 py-1.5 text-[0.875rem] font-medium"
+            style={{ color: "var(--text-muted)" }}
+          >
+            🎁 Gifts
+          </Link>
+          <Link
+            href="/app/rolodex/new"
+            className="btn-ghost px-3 py-1.5 text-[0.875rem] font-medium"
+            style={{ color: "var(--accent)" }}
+          >
+            + Add
+          </Link>
+        </div>
       </header>
 
       {/* Mobile-only compact attention strip: follow-ups due + birthdays.

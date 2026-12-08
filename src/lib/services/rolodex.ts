@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
+import { daysUntilBirthday } from "@/lib/rolodex-reminders";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -746,13 +747,9 @@ export async function getUpcomingBirthdays(
     const results: BirthdaySummary[] = [];
 
     for (const row of rows) {
-      const bday = new Date(row.birthday);
-      const thisYear = new Date(now.getFullYear(), bday.getMonth(), bday.getDate());
-      const nextYear = new Date(now.getFullYear() + 1, bday.getMonth(), bday.getDate());
-      const upcoming = thisYear >= now ? thisYear : nextYear;
-      const diffMs = upcoming.getTime() - now.getTime();
-      const diffDays = Math.ceil(diffMs / 86_400_000);
-      if (diffDays <= daysAhead) {
+      // The stored UTC day is the birthday; see src/lib/rolodex-reminders.ts.
+      const diffDays = daysUntilBirthday(new Date(row.birthday).toISOString(), now);
+      if (diffDays !== null && diffDays <= daysAhead) {
         results.push({
           personId: row.id,
           displayName: row.displayName,
@@ -1178,4 +1175,24 @@ export async function importPeople(
     });
   }
   return { created, updated };
+}
+
+/** Saved gift ideas per person (only people who have some). */
+export async function listGiftIdeasByPerson(userId: string): Promise<Map<string, string[]>> {
+  requireCan(userId, "rolodex", "read");
+  try {
+    const rows = await prisma.$queryRawUnsafe<Array<{ id: string; giftIdeas: string | null }>>(
+      `SELECT id, "giftIdeas" FROM "RolodexPerson" WHERE "userId" = $1 AND "giftIdeas" IS NOT NULL`,
+      userId,
+    );
+    const out = new Map<string, string[]>();
+    for (const row of rows) {
+      const ideas = parseJsonArray<string>(row.giftIdeas).filter((idea) => typeof idea === "string" && idea.trim());
+      if (ideas.length > 0) out.set(row.id, ideas);
+    }
+    return out;
+  } catch (error) {
+    console.error("[rolodex] listGiftIdeasByPerson failed", error);
+    return new Map();
+  }
 }

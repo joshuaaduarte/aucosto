@@ -97,6 +97,7 @@ export type CaptureMode =
   | "habit"
   | "reflect"
   | "person"
+  | "met"
   | "work-note";
 
 export type CaptureEntry = {
@@ -118,6 +119,7 @@ export const CAPTURE_ENTRIES: CaptureEntry[] = [
   { mode: "habit", label: "Habit done", emoji: "🔁", tool: "/app/habits" },
   { mode: "reflect", label: "How was today", emoji: "🌙", tool: "/app/reflect" },
   { mode: "person", label: "Note about someone", emoji: "👤", tool: "/app/rolodex" },
+  { mode: "met", label: "Met someone", emoji: "🤝", tool: "/app/rolodex" },
   { mode: "work-note", label: "Work note", emoji: "💼", tool: "/app/work" },
 ];
 

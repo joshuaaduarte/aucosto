@@ -34,6 +34,7 @@ import {
   type FollowUpSummary,
   type RecentMentionSummary,
 } from "@/lib/services/rolodex";
+import { listKeepInTouchStatuses } from "@/lib/services/rolodex-reminders";
 import {
   listRecentInsights,
 } from "@/lib/services/captured-insights";
@@ -179,6 +180,14 @@ export type AssistantSnapshot = {
       dueFollowUps: FollowUpSummary[];
       recentlyMentioned: RecentMentionSummary[];
       unresolvedMentionCount: number;
+      /** People past their keep-in-touch cadence, most overdue first. */
+      keepInTouchDue: Array<{
+        personId: string;
+        name: string;
+        cadenceDays: number;
+        daysSince: number | null;
+        overdueBy: number;
+      }>;
     };
 
     /** Work Hub rollup (Lucid): meetings, must-dos, waiting/decision counts. */
@@ -284,6 +293,7 @@ export async function buildAssistantSnapshot(
     dueFollowUps,
     recentlyMentioned,
     unresolvedMentions,
+    keepInTouch,
     recentCapturedInsights,
     workSummary,
   ] = await Promise.all([
@@ -313,6 +323,7 @@ export async function buildAssistantSnapshot(
     section("rolodex.followUps", [], () => getDueFollowUps(userId)),
     section("rolodex.mentions", [], () => getRecentlyMentioned(userId)),
     section("rolodex.unresolved", [], () => listUnresolvedMentions(userId)),
+    section("rolodex.keepInTouch", [], () => listKeepInTouchStatuses(userId, now)),
     section("insights.recent", [], () =>
       listRecentInsights(userId, { limit: 5 }),
     ),
@@ -546,6 +557,15 @@ export async function buildAssistantSnapshot(
       dueFollowUps,
       recentlyMentioned,
       unresolvedMentionCount: unresolvedMentions.length,
+      keepInTouchDue: keepInTouch
+        .filter((status) => status.overdueBy >= 0)
+        .map(({ personId, name, cadenceDays, daysSince, overdueBy }) => ({
+          personId,
+          name,
+          cadenceDays,
+          daysSince,
+          overdueBy,
+        })),
     },
 
     work: workSummary,

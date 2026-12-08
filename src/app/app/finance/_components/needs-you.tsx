@@ -253,7 +253,7 @@ function SuggestionRow({ item }: { item: Extract<NeedsYouItem, { kind: "suggesti
           {item.description} <span className="tabular">{exact(item.amountCents)}</span>
         </span>
         <span className="block truncate text-[0.75rem]" style={{ color: error ? "var(--attention)" : "var(--text-faint)" }}>
-          {error ?? answered ?? `Suggested by Claude · ${day}${item.category ? ` · ${item.category}` : ""}`}
+          {error ?? answered ?? `${item.source === "gift-list" ? "From your gift list" : "Suggested by Claude"} · ${day}${item.category ? ` · ${item.category}` : ""}`}
         </span>
       </span>
       {answered ? null : (

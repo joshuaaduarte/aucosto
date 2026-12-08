@@ -149,6 +149,9 @@ const EVENT_LABELS: Record<string, string> = {
   "rolodex.mention_resolved": "Resolved @mention",
   "rolodex.followup_added": "Added follow-up",
   "rolodex.gift_idea_added": "Added gift idea",
+  "rolodex.keep_in_touch_set": "Set how often to keep in touch",
+  "rolodex.gift_saved": "Updated a gift list",
+  "rolodex.gift_budget_set": "Set a gift budget",
 
   // insights
   "insight.captured": "captured an insight",

@@ -24,6 +24,14 @@ import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTim
 import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
 import { executeAddReflection, previewAddReflection } from "./reflect";
 import { executeAddGiftIdea, executeAddPersonFollowup, executeAddRolodexInteraction, executeCreateRolodexPerson, executeUpdateRolodexPerson, previewAddGiftIdea, previewAddPersonFollowup, previewAddRolodexInteraction, previewCreateRolodexPerson, previewUpdateRolodexPerson } from "./rolodex";
+import {
+  executeAddGiftToList,
+  executeSetKeepInTouch,
+  executeUpdateGift,
+  previewAddGiftToList,
+  previewSetKeepInTouch,
+  previewUpdateGift,
+} from "./people";
 import { err, err2 } from "./shared";
 import { executeCompleteTask, executeCreateTask, executeUpdateTask, previewCompleteTask, previewCreateTask, previewUpdateTask } from "./tasks";
 import { executeDeleteTimeEntry, executeEditTimeEntry, executeLogTimeEntries, executeLogTimeEntry, previewDeleteTimeEntry, previewEditTimeEntry, previewLogTimeEntries, previewLogTimeEntry } from "./time-entries";
@@ -74,6 +82,9 @@ const PREVIEWS: Record<
   add_rolodex_interaction: previewAddRolodexInteraction,
   add_person_followup: previewAddPersonFollowup,
   add_gift_idea: previewAddGiftIdea,
+  set_keep_in_touch: previewSetKeepInTouch,
+  add_gift_to_list: previewAddGiftToList,
+  update_gift: previewUpdateGift,
   // home + rhythms
   add_home_list_items: previewAddHomeListItems,
   log_wake_time: previewLogWakeTime,
@@ -121,6 +132,9 @@ const EXECUTES: Record<
   add_rolodex_interaction: executeAddRolodexInteraction,
   add_person_followup: executeAddPersonFollowup,
   add_gift_idea: executeAddGiftIdea,
+  set_keep_in_touch: executeSetKeepInTouch,
+  add_gift_to_list: executeAddGiftToList,
+  update_gift: executeUpdateGift,
   // home + rhythms
   add_home_list_items: executeAddHomeListItems,
   log_wake_time: executeLogWakeTime,

@@ -295,4 +295,25 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description: "Add a gift idea for a Rolodex contact",
   },
+  set_keep_in_touch: {
+    action: "set_keep_in_touch",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Set how often to keep in touch with a contact (days), or turn it off with null",
+  },
+  add_gift_to_list: {
+    action: "add_gift_to_list",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Add a gift for a contact to an occasion's gift list (e.g. \"Christmas 2026\")",
+  },
+  update_gift: {
+    action: "update_gift",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Mark a gift bought or back to idea, or change its price or wording (giftId from /api/assistant/gifts)",
+  },
 };

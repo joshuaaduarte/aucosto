@@ -23,6 +23,8 @@ import { listPlannedBlocks } from "@/lib/services/day-plan";
 import { listHabits } from "@/lib/services/habits";
 import type { PushPayload } from "@/lib/services/push";
 import { TIMER_OVERRUN_CATEGORY } from "@/lib/timer-overrun";
+import { loadPeopleReminders } from "@/lib/services/rolodex-reminders";
+import { peopleNudgeLine } from "@/lib/rolodex-reminders";
 
 /** iPhone notification category: buttons "Yes, log them" / "Not today". */
 export const CONFIRM_EVENTS_CATEGORY = "CONFIRM_EVENTS";
@@ -105,13 +107,14 @@ export async function resolveNudge(
   now: Date,
 ): Promise<PushPayload | null> {
   if (slot === "morning") {
-    const [wake, blocks, habitCue] = await Promise.all([
+    const [wake, blocks, habitCue, people] = await Promise.all([
       getTodayWakeStatus(userId),
       listPlannedBlocks(userId, startOfDay(now)),
       pickHabitCue(userId),
+      loadPeopleReminders(userId, now).catch(() => []),
     ]);
 
-    return buildConfirmNudge({
+    const confirm = buildConfirmNudge({
       wakeCaptured: wake.captured,
       blocks: blocks
         .slice()
@@ -122,6 +125,12 @@ export async function resolveNudge(
         })),
       habitCue,
     });
+    // Birthdays (today, tomorrow, a week out) and follow-ups due today ride
+    // inside the morning nudge rather than becoming another notification.
+    const peopleLine = peopleNudgeLine(people);
+    if (!peopleLine) return confirm;
+    if (!confirm) return { title: "People today", body: peopleLine, url: "/app" };
+    return { ...confirm, body: `${confirm.body} ${peopleLine}` };
   }
 
   if (slot === "midday" || slot === "afternoon") {

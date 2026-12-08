@@ -15,6 +15,15 @@ import { getWorkContextForRolodexPerson } from "@/lib/services/work";
 import { InteractionTimeline } from "./_interaction-timeline";
 import { RelationshipsSection } from "./_relationships-section";
 import { InsightsSection } from "./_insights-section";
+import { KeepInTouchControl } from "./_keep-in-touch";
+import { listLastContacts, loadKeepInTouch } from "@/lib/services/rolodex-reminders";
+import { listGifts } from "@/lib/services/rolodex-gifts";
+import {
+  daysAwayLabel,
+  daysUntilBirthday,
+  formatBirthday as formatBirthdayUtc,
+  lastContactLabel,
+} from "@/lib/rolodex-reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -27,13 +36,16 @@ function formatDate(iso: string | null): string {
   }
 }
 
+/** "Dec 15 (in 7 days)". The stored day is the UTC day (see rolodex-reminders). */
 function formatBirthday(iso: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { month: "long", day: "numeric" });
-  } catch {
-    return iso;
-  }
+  const label = formatBirthdayUtc(iso);
+  if (!label) return "—";
+  const days = daysUntilBirthday(iso, new Date());
+  return days !== null && days <= 30 ? `${label} (${daysAwayLabel(days)})` : label;
+}
+
+function startOfDayMs(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
 export default async function PersonDetailPage({
@@ -53,7 +65,7 @@ export default async function PersonDetailPage({
   if (!person) notFound();
 
 
-  const [linkedCalendar, linkedTime, personInsights, relations, allPersons, workContexts] =
+  const [linkedCalendar, linkedTime, personInsights, relations, allPersons, workContexts, keep, lastContacts, allGifts] =
     await Promise.all([
       getLinkedCalendarItems(userId, id).catch(() => []),
       getLinkedTimeEntries(userId, id).catch(() => []),
@@ -61,7 +73,15 @@ export default async function PersonDetailPage({
       listRelationsForEntity(userId, id).catch(() => []),
       listPersons(userId).catch(() => []),
       getWorkContextForRolodexPerson(userId, id).catch(() => []),
+      loadKeepInTouch(userId),
+      listLastContacts(userId).catch(() => new Map<string, string>()),
+      listGifts(userId),
     ]);
+  const lastContactAt = lastContacts.get(id) ?? null;
+  const daysSinceContact = lastContactAt
+    ? Math.max(0, Math.floor((startOfDayMs(new Date()) - startOfDayMs(new Date(lastContactAt))) / 86_400_000))
+    : null;
+  const gifts = allGifts.filter((gift) => gift.personId === id);
 
   const dueFollowUps = person.interactions.filter((i) => i.followUpNeeded);
 
@@ -109,6 +129,13 @@ export default async function PersonDetailPage({
             Edit
           </Link>
         </header>
+        {person.contactKind === "person" || person.contactKind === "pet" ? (
+          <KeepInTouchControl
+            personId={id}
+            days={keep.cadences.get(id) ?? null}
+            lastContact={lastContactLabel(daysSinceContact)}
+          />
+        ) : null}
       </div>
 
       {/* Work context (linked into a Work workspace) */}
@@ -176,6 +203,34 @@ export default async function PersonDetailPage({
         </section>
       )}
 
+      {/* On gift lists */}
+      {gifts.length > 0 && (
+        <section className="fade-in-delay-1 space-y-2">
+          <h2 className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+            On gift lists
+          </h2>
+          <ul className="space-y-1">
+            {gifts.map((gift) => (
+              <li key={gift.id}>
+                <Link
+                  href={`/app/rolodex/gifts?occasion=${encodeURIComponent(gift.occasionKey)}`}
+                  className="flex items-baseline justify-between gap-3 rounded-md px-3 py-2 text-[0.875rem] hover:bg-bg-hover"
+                  style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
+                >
+                  <span style={{ color: "var(--text)" }}>
+                    {gift.status === "bought" ? "✓ " : "🎁 "}
+                    {gift.idea}
+                  </span>
+                  <span className="shrink-0 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                    {gift.occasion}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Gift ideas */}
       {person.giftIdeas.length > 0 && (
         <section className="fade-in-delay-1 space-y-2">
@@ -198,6 +253,16 @@ export default async function PersonDetailPage({
           </div>
         </section>
       )}
+
+      {person.contactKind === "person" ? (
+        <Link
+          href={`/app/rolodex/gifts?person=${id}`}
+          className="inline-block text-[0.8125rem] underline underline-offset-4"
+          style={{ color: "var(--text-faint)" }}
+        >
+          + Add {person.firstName || person.displayName} to a gift list
+        </Link>
+      ) : null}
 
       <RelationshipsSection
         entityId={id}

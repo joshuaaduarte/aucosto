@@ -323,6 +323,22 @@ Defaults: `to` = now, `from` = to − 7 days.
 
 ---
 
+### `GET /api/assistant/people`, `GET /api/assistant/person`, `GET /api/assistant/gifts`
+
+Read-only Rolodex lookups (MCP: `assistant_list_people`, `assistant_get_person`,
+`assistant_list_gifts`).
+
+- `people?q=&relationship=&limit=`: everyone with relationship, organization,
+  birthday (`MM-DD`) and `daysUntilBirthday`, last contact (latest
+  interaction, linked time entry or @mention), and keep-in-touch cadence and
+  overdue days.
+- `person?id=` or `person?name=<exact display name>`: one profile with notes,
+  preferences, sensitivities, gift ideas, gift-list entries, open follow-ups,
+  the 20 latest interactions, recent time together and relations. 404 with
+  `candidates` when the name is ambiguous or unknown.
+- `gifts`: gift lists per occasion with budget, planned and bought totals
+  (cents) and each gift's `giftId` (for `update_gift`).
+
 ### `GET /api/assistant/reflections`
 Daily mood/reflection series for a date range (max 90 days) — the data behind
 mood/energy trend views and correlations like "do table-tennis days score
@@ -963,6 +979,9 @@ explicit `projectId`, which wins over `projectName` when both are given.
 | `add_rolodex_interaction` | low | Log an interaction with a contact. `followUpDate` must be `YYYY-MM-DD`. |
 | `add_person_followup` | low | Add a follow-up reminder for a contact. `followUpDate` must be `YYYY-MM-DD`. |
 | `add_gift_idea` | low | Add a gift idea for a contact. Warns if the idea is already saved for them. |
+| `set_keep_in_touch` | low | `{ personName, days }`: how often to be in touch (1-365 days); `days: null` turns it off. Stored as a `rolodex.keep_in_touch_set` event. Overdue people show in People on Today and in `snapshot.facts.rolodex.keepInTouchDue`. |
+| `add_gift_to_list` | low | `{ occasion, personName, idea, priceCents? }`: add a gift to an occasion's list. Warns when it starts a new list or duplicates a gift. |
+| `update_gift` | low | `{ giftId, status?: "idea" \| "bought", priceCents?, idea? }`. Marking bought logs no money: use `suggest_purchase` so a person approves it. |
 
 Person matching follows the same never-guess rules as projects (see §7):
 exact display-name match wins; a single close match returns a "did you mean"

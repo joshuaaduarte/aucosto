@@ -20,6 +20,8 @@ export type PurchaseSuggestion = {
   /** Local day the purchase happened, YYYY-MM-DD. */
   dateKey: string;
   suggestedAt: Date;
+  /** Where it came from: "gift-list" when a person marked a gift bought; null = an agent. */
+  source: string | null;
 };
 
 type EventLike = { refId: string | null; meta: unknown; at: Date };
@@ -54,6 +56,7 @@ export function openPurchaseSuggestions(
       category: typeof meta.category === "string" && meta.category ? meta.category : null,
       dateKey,
       suggestedAt: event.at,
+      source: typeof meta.source === "string" && meta.source ? meta.source : null,
     });
   }
   out.sort((a, b) => b.suggestedAt.getTime() - a.suggestedAt.getTime());

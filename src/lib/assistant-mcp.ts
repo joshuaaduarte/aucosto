@@ -47,6 +47,13 @@ import {
   reflectionsQuerySchema,
   tasksQuerySchema,
 } from "@/lib/assistant-lists";
+import {
+  fetchAssistantGifts,
+  fetchAssistantPeople,
+  fetchAssistantPerson,
+  peopleQuerySchema,
+  personQuerySchema,
+} from "@/lib/assistant-people";
 
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
 const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26"];
@@ -134,6 +141,17 @@ const reflectionsToolInput = z.object({
     .optional()
     .describe("YYYY-MM-DD; defaults to today"),
 });
+const peopleToolInput = z.object({
+  q: z.string().optional().describe("Search name, organization or alias"),
+  relationship: z
+    .enum(["family", "friend", "coworker", "vendor", "acquaintance", "other", "pet", "organization"])
+    .optional(),
+  limit: z.number().int().min(1).max(500).optional(),
+});
+const personToolInput = z.object({
+  id: z.string().optional().describe("personId from assistant_list_people"),
+  name: z.string().optional().describe("Exact display name (used when id is absent)"),
+});
 const historyToolInput = z.object({
   limit: z.number().int().min(1).max(100).optional(),
 });
@@ -211,6 +229,24 @@ export function buildToolCatalog(): McpToolDef[] {
       description:
         "Per-person time totals for a date range (max 90 days, defaults to the last 7 days): minutes with each Rolodex person, broken down by category. Answers 'who am I spending time with?'",
       inputSchema: toJsonSchema(peopleTimeToolInput),
+    },
+    {
+      name: "assistant_list_people",
+      description:
+        "List Rolodex people with IDs: relationship, organization, birthday (MM-DD) and days until it, last contact (interaction, time entry or @mention) and keep-in-touch cadence/overdue days.",
+      inputSchema: toJsonSchema(peopleToolInput),
+    },
+    {
+      name: "assistant_get_person",
+      description:
+        "One person's full profile by id or exact name: notes, preferences, sensitivities, gift ideas, gift lists, open follow-ups, the 20 latest interactions, recent time together and relations. Use it to prep for a meeting or pick a gift.",
+      inputSchema: toJsonSchema(personToolInput),
+    },
+    {
+      name: "assistant_list_gifts",
+      description:
+        "Gift lists per occasion: budget, planned and bought totals (cents), and each gift with person, price and status (idea/bought).",
+      inputSchema: toJsonSchema(z.object({})),
     },
     {
       name: "assistant_list_planned_vs_actual",
@@ -397,6 +433,28 @@ async function callTool(
       if (!parsed.success) return toolError(`Invalid arguments: ${parsed.error.message}`);
       return { content: toolText(await fetchAssistantPeopleTime(userId, parsed.data)) };
     }
+    case "assistant_list_people": {
+      const parsed = peopleQuerySchema.safeParse({
+        q: args.q,
+        relationship: args.relationship,
+        limit: args.limit ?? 200,
+      });
+      if (!parsed.success) return toolError(`Invalid arguments: ${parsed.error.message}`);
+      return { content: toolText(await fetchAssistantPeople(userId, parsed.data)) };
+    }
+    case "assistant_get_person": {
+      const parsed = personQuerySchema.safeParse({ id: args.id, name: args.name });
+      if (!parsed.success) return toolError(`Invalid arguments: ${parsed.error.message}`);
+      const result = await fetchAssistantPerson(userId, parsed.data);
+      if (!result.ok) {
+        return toolError(
+          `${result.error}${result.candidates?.length ? `\nCandidates: ${JSON.stringify(result.candidates)}` : ""}`,
+        );
+      }
+      return { content: toolText(result.person) };
+    }
+    case "assistant_list_gifts":
+      return { content: toolText(await fetchAssistantGifts(userId)) };
     case "assistant_list_planned_vs_actual": {
       const parsed = plannedVsActualQuerySchema.safeParse({
         date: args.date,

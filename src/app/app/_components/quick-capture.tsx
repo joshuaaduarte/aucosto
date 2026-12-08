@@ -45,6 +45,7 @@ import { createCalendarBlockAction } from "../calendar/actions";
 import { logHabitDone } from "../habits/actions";
 import { saveReflectionAction } from "../reflect/actions";
 import { addInteractionAction } from "../rolodex/actions";
+import { metSomeoneAction } from "../rolodex/people-actions";
 import { createNoteAction } from "../work/actions";
 import { MOOD_SCALE, RATING_FIELDS, type ReflectionRatingField } from "@/lib/reflect";
 import { wallClockWindow } from "@/lib/wall-clock";
@@ -282,6 +283,7 @@ export function QuickCaptureHost({
                   data ? <ReflectPanel reflectedToday={data.reflectedToday} onDone={done} /> : <PanelLoading />
                 ) : null}
                 {entry.mode === "person" ? data ? <PersonPanel people={data.people} onDone={done} /> : <PanelLoading /> : null}
+                {entry.mode === "met" ? <MetSomeonePanel onDone={done} /> : null}
                 {entry.mode === "work-note" ? (
                   data?.work ? <WorkNotePanel work={data.work} onDone={done} /> : <PanelLoading empty={data !== null} emptyText="Set up Work first." />
                 ) : null}
@@ -1651,6 +1653,110 @@ function PersonPanel({ people, onDone }: { people: QuickCaptureData["people"]; o
         </p>
         <button type="submit" disabled={pending || !note.trim()} className="btn-ink shrink-0">
           {pending ? "Saving…" : "Save note"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── Rolodex: met someone ─────────────────────────────────────────────────
+
+const MET_FOLLOW_UPS: Array<{ days: number | null; label: string }> = [
+  { days: null, label: "No follow-up" },
+  { days: 7, label: "In a week" },
+  { days: 30, label: "In a month" },
+];
+
+function MetSomeonePanel({ onDone }: { onDone: (toast: UndoToastState) => void }) {
+  const [name, setName] = useState("");
+  const [organization, setOrganization] = useState("");
+  const [role, setRole] = useState("");
+  const [detail, setDetail] = useState("");
+  const [followUpDays, setFollowUpDays] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, run] = useTransition();
+
+  const submit = () => {
+    if (!name.trim()) return;
+    setError(null);
+    run(async () => {
+      const result = await metSomeoneAction({
+        name: name.trim(),
+        organization: organization.trim() || undefined,
+        role: role.trim() || undefined,
+        detail: detail.trim() || undefined,
+        followUpDays,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      onDone({
+        id: Date.now(),
+        message: result.existed ? `Noted on ${result.name}'s timeline` : `Added ${result.name} to your Rolodex`,
+      });
+    });
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+      className="space-y-3"
+    >
+      <input
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Their name"
+        aria-label="Name"
+        className="field w-full"
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <input
+          value={role}
+          onChange={(e) => setRole(e.target.value)}
+          placeholder="Role (optional)"
+          aria-label="Role"
+          className="field w-full"
+        />
+        <input
+          value={organization}
+          onChange={(e) => setOrganization(e.target.value)}
+          placeholder="Company or team"
+          aria-label="Company or team"
+          className="field w-full"
+        />
+      </div>
+      <textarea
+        value={detail}
+        onChange={(e) => setDetail(e.target.value)}
+        placeholder="One thing to remember: has a toddler, runs trail ultras, from Austin."
+        aria-label="One thing to remember"
+        rows={2}
+        className="field w-full resize-none"
+      />
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Follow up">
+        {MET_FOLLOW_UPS.map((choice) => (
+          <button
+            key={choice.label}
+            type="button"
+            className="chip"
+            data-on={followUpDays === choice.days ? true : undefined}
+            onClick={() => setFollowUpDays(choice.days)}
+          >
+            {choice.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[0.75rem]" style={{ color: error ? "var(--attention)" : "var(--text-faint)" }} role={error ? "alert" : undefined}>
+          {error ?? "Adds them to your Rolodex with today's note."}
+        </p>
+        <button type="submit" disabled={pending || !name.trim()} className="btn-ink shrink-0">
+          {pending ? "Saving…" : "Save"}
         </button>
       </div>
     </form>

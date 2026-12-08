@@ -11,6 +11,8 @@ export type SuggestionItem = {
   amountCents: number;
   category: string | null;
   dateKey: string;
+  /** "gift-list" when a person marked a gift bought; absent/null = an agent. */
+  source?: string | null;
 };
 
 export type NeedsYouItem =
@@ -42,7 +44,7 @@ export type NeedsYouInput = {
   balancesToUpdate: number;
   checkInDone: boolean;
   /** Purchases an agent suggested that nobody has answered yet. */
-  suggestions?: Array<{ id: string; description: string; amountCents: number; category: string | null; dateKey: string }>;
+  suggestions?: Array<{ id: string; description: string; amountCents: number; category: string | null; dateKey: string; source?: string | null }>;
   now: Date;
 };
 

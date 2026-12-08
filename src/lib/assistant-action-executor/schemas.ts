@@ -401,6 +401,27 @@ export const AddGiftIdeaInput = z.object({
   idea: z.string().min(1).max(300),
 });
 
+export const SetKeepInTouchInput = z.object({
+  personName: z.string().min(1),
+  /** How often to be in touch, in days (1-365). null turns it off. */
+  days: z.number().int().min(1).max(365).nullable(),
+});
+
+export const AddGiftToListInput = z.object({
+  occasion: z.string().trim().min(1).max(80),
+  personName: z.string().min(1),
+  idea: z.string().trim().min(1).max(200),
+  /** Estimated price in cents. */
+  priceCents: z.number().int().min(1).max(10_000_000).optional(),
+});
+
+export const UpdateGiftInput = z.object({
+  giftId: z.string().min(1),
+  status: z.enum(["idea", "bought"]).optional(),
+  priceCents: z.number().int().min(1).max(10_000_000).nullable().optional(),
+  idea: z.string().trim().min(1).max(200).optional(),
+});
+
 // ── Action → input schema map ──────────────────────────────────────────────
 // Exported so the MCP wrapper (and any future API surface) can reuse the
 // same input contracts as the HTTP preview/execute endpoints.
@@ -444,6 +465,9 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   add_rolodex_interaction: AddRolodexInteractionInput,
   add_person_followup: AddPersonFollowupInput,
   add_gift_idea: AddGiftIdeaInput,
+  set_keep_in_touch: SetKeepInTouchInput,
+  add_gift_to_list: AddGiftToListInput,
+  update_gift: UpdateGiftInput,
 };
 
 // ── Name resolvers (read-only) ────────────────────────────────────────────
