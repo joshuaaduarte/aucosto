@@ -3,9 +3,13 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  BOARD_SECTIONS,
   BOARD_STATUSES,
+  NOW_LIMIT,
   boardStatusMeta,
+  groupBoard,
   momentumDotColor,
+  type BoardSectionKey,
 } from "@/lib/projects";
 import {
   archiveProjectAction,
@@ -82,30 +86,56 @@ export function ProjectList({
     return projects.filter((project) => project.areaId === areaFilter);
   }, [projects, areaFilter]);
 
-  const active = filtered.filter((project) => project.status !== "done");
-  const done = filtered.filter((project) => project.status === "done");
+  const groups = groupBoard(filtered);
+  const nowProjects = groups.now;
 
   if (projects.length === 0) {
     return <EmptyState />;
   }
 
-  // Mobile: a single focus card, then every other active project as a flat row.
-  const focus = pickFocus(active);
-  const rows = focus ? active.filter((project) => project.id !== focus.id) : active;
+  // Mobile: the most recently worked Now project as a focus card.
+  const focus = pickFocus(nowProjects);
+  const overLimit = groups.now.length > NOW_LIMIT;
 
-  const doneToggle =
-    done.length > 0 ? (
-      <div className="flex justify-center pt-1">
-        <button
-          type="button"
-          onClick={() => setShowDone((value) => !value)}
-          className="text-[0.8125rem] font-medium transition-colors hover:underline [@media(pointer:coarse)]:min-h-[2.75rem]"
-          style={{ color: "var(--text-faint)" }}
-        >
-          {showDone ? "Hide done" : `Show done (${done.length})`}
-        </button>
+  const sectionBody = (key: BoardSectionKey, list: ProjectCardView[]) => {
+    if (key === "now") {
+      return (
+        <>
+          <div className="space-y-2 md:hidden">
+            {focus ? <ProjectFocusCard view={focus} /> : null}
+            {list
+              .filter((project) => project.id !== focus?.id)
+              .map((project) => (
+                <ProjectRow key={project.id} view={project} onQuickAction={setQuickProject} />
+              ))}
+          </div>
+          <div className="hidden grid-cols-2 gap-3 md:grid lg:grid-cols-3">
+            {list.map((project, index) => (
+              <ProjectCard
+                key={project.id}
+                view={project}
+                index={index}
+                highlighted={highlightedId !== null && highlightedId === project.id}
+                onQuickAction={setQuickProject}
+              />
+            ))}
+          </div>
+        </>
+      );
+    }
+    return (
+      <div className="grid gap-2 md:grid-cols-2">
+        {list.map((project) => (
+          <ProjectRow
+            key={project.id}
+            view={project}
+            muted={key === "done"}
+            onQuickAction={setQuickProject}
+          />
+        ))}
       </div>
-    ) : null;
+    );
+  };
 
   return (
     <div className="space-y-5">
@@ -133,82 +163,66 @@ export function ProjectList({
         </div>
       ) : null}
 
-      {/* ── Mobile: focus card + single-column swipeable list ─────────────── */}
-      <div className="md:hidden">
-        {active.length === 0 && done.length === 0 ? (
-          <p className="py-8 text-center text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-            Nothing here for this filter.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {focus ? <ProjectFocusCard view={focus} /> : null}
+      {overLimit ? (
+        <div
+          className="rounded-xl px-4 py-3 text-[0.875rem]"
+          style={{ background: "var(--accent-tint)", color: "var(--text)" }}
+          role="status"
+        >
+          <strong>Now has {groups.now.length} projects.</strong> Three is the limit, so nothing new can
+          join until some move out. Tap a project&apos;s ⋯ to park it, make it ongoing, or put it on the idea shelf.
+        </div>
+      ) : null}
 
-            {active.length > 0 ? (
-              <div className="space-y-2">
-                <p
-                  className="px-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider"
+      {BOARD_SECTIONS.map((section) => {
+        const list = groups[section.key];
+        if (section.key === "done") {
+          if (list.length === 0) return null;
+          return (
+            <section key={section.key} className="space-y-2">
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowDone((value) => !value)}
+                  className="text-[0.8125rem] font-medium transition-colors hover:underline [@media(pointer:coarse)]:min-h-[2.75rem]"
                   style={{ color: "var(--text-faint)" }}
                 >
-                  All Projects ({active.length})
-                </p>
-                {rows.map((project) => (
-                  <ProjectRow key={project.id} view={project} onQuickAction={setQuickProject} />
-                ))}
+                  {showDone ? "Hide done" : `Show done (${list.length})`}
+                </button>
               </div>
-            ) : null}
-
-            {showDone ? (
-              <div className="space-y-2">
-                {done.map((project) => (
-                  <ProjectRow key={project.id} view={project} muted onQuickAction={setQuickProject} />
-                ))}
-              </div>
-            ) : null}
-
-            {doneToggle}
-          </div>
-        )}
-      </div>
-
-      {/* ── Desktop: multi-column card grid ──────────────────────────────── */}
-      <div className="hidden md:block">
-        {active.length === 0 ? (
-          <p className="py-8 text-center text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-            Nothing here for this filter.
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            {active.map((project, index) => (
-              <ProjectCard
-                key={project.id}
-                view={project}
-                index={index}
-                highlighted={highlightedId !== null && highlightedId === project.id}
-                onQuickAction={setQuickProject}
-              />
-            ))}
-          </div>
-        )}
-
-        {done.length > 0 ? (
-          <div className="mt-5 space-y-3">
-            {doneToggle}
-            {showDone ? (
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-                {done.map((project, index) => (
-                  <ProjectCard
-                    key={project.id}
-                    view={project}
-                    index={index}
-                    highlighted={highlightedId !== null && highlightedId === project.id}
-                    onQuickAction={setQuickProject}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+              {showDone ? sectionBody("done", list) : null}
+            </section>
+          );
+        }
+        // Empty sections other than Now stay out of the way.
+        if (list.length === 0 && section.key !== "now") return null;
+        return (
+          <section key={section.key} className="space-y-2">
+            <div className="flex items-baseline justify-between gap-3 px-0.5">
+              <h2
+                className="text-[0.6875rem] font-semibold uppercase tracking-wider"
+                style={{ color: section.key === "now" ? "var(--text)" : "var(--text-faint)" }}
+              >
+                {section.title}
+                {section.key === "now" ? (
+                  <span className="ml-1.5 tabular" style={{ color: overLimit ? "var(--accent)" : "var(--text-faint)" }}>
+                    {list.length} of {NOW_LIMIT}
+                  </span>
+                ) : (
+                  <span className="ml-1.5 tabular" style={{ color: "var(--text-faint)" }}>{list.length}</span>
+                )}
+              </h2>
+            </div>
+            {list.length === 0 ? (
+              <p className="px-0.5 py-2 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                {section.empty}
+              </p>
+            ) : (
+              sectionBody(section.key, list)
+            )}
+          </section>
+        );
+      })}
 
       {quickProject ? (
         <QuickActionSheet
@@ -283,6 +297,8 @@ function QuickActionSheet({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
+  const [error, setError] = useState<string | null>(null);
+
   function setStatus(status: string) {
     const fd = new FormData();
     fd.set("id", view.id);
@@ -293,8 +309,13 @@ function QuickActionSheet({
     fd.set("energyType", view.energyType);
     fd.set("timeBudgetHours", view.timeBudgetHours);
     fd.set("targetDate", view.targetDateValue);
+    setError(null);
     startTransition(async () => {
-      await updateProjectAction(undefined, fd);
+      const result = await updateProjectAction(undefined, fd);
+      if (result?.error) {
+        setError(result.error);
+        return;
+      }
       onClose();
       router.refresh();
     });
@@ -373,6 +394,12 @@ function QuickActionSheet({
             );
           })}
         </div>
+
+        {error ? (
+          <p className="mt-2 text-[0.8125rem]" style={{ color: "#ef4444" }} role="alert">
+            {error}
+          </p>
+        ) : null}
 
         {/* Actions */}
         <div className="mt-5 space-y-1.5">

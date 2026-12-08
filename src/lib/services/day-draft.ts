@@ -19,6 +19,8 @@ import {
   listPlanBaselines,
 } from "@/lib/services/calendar";
 import { recordEvent } from "@/lib/services/events";
+import { listBoardProjects } from "@/lib/services/projects";
+import { homeSlotNotes, nowProjectForTitle } from "@/lib/project-link";
 import { getLearnedDurations } from "@/lib/services/time-durations";
 
 export const DAY_DRAFTED_EVENT = "calendar.day_drafted";
@@ -104,15 +106,21 @@ export async function draftDayFromTemplate(
 ): Promise<{ day: string; created: Array<{ id: string; title: string; startsAt: Date; endsAt: Date }> }> {
   requireCan(userId, "calendar", "write");
   const draft = await getDayDraft(userId, target);
+  // A usual block named after a project in Now becomes that project's home
+  // slot: linked to it, with its next step in the notes.
+  const projects = draft.blocks.length > 0 ? await listBoardProjects(userId) : [];
   const created: Array<{ id: string; title: string; startsAt: Date; endsAt: Date }> = [];
   for (const block of draft.blocks) {
+    const project = nowProjectForTitle(block.title, projects);
+    const base = "Drafted from your usual day. Move or delete it freely.";
     const item = await createCalendarItem(userId, {
       title: block.title,
       startsAt: block.startsAt,
       endsAt: block.endsAt,
       kind: "block",
       status: "tentative",
-      notes: "Drafted from your usual day. Move or delete it freely.",
+      notes: project ? homeSlotNotes(project.nextAction, base) : base,
+      ...(project ? { sourceTool: "project", sourceRefId: project.id } : {}),
     });
     created.push({ id: item.id, title: item.title, startsAt: item.startsAt, endsAt: item.endsAt });
   }

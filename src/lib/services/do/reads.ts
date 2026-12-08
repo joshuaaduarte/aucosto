@@ -255,6 +255,26 @@ export async function listDoTasksForProject(
   });
 }
 
+/** Every Do List task linked to a project, grouped by project (for next steps). */
+export async function listDoTasksByProject(
+  userId: string,
+): Promise<Map<string, LinkedDoTaskRow[]>> {
+  requireCan(userId, "do", "read");
+  const rows = await prisma.doItem.findMany({
+    where: { userId, projectId: { not: null } },
+    select: { id: true, title: true, status: true, lane: true, createdAt: true, projectId: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const map = new Map<string, LinkedDoTaskRow[]>();
+  for (const { projectId, ...row } of rows) {
+    if (!projectId) continue;
+    const list = map.get(projectId) ?? [];
+    list.push(row);
+    map.set(projectId, list);
+  }
+  return map;
+}
+
 /** Open/done Do List task totals per project (tasks with no project are skipped). */
 export async function countDoTasksByProject(
   userId: string,

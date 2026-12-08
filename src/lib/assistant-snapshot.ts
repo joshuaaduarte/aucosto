@@ -21,6 +21,7 @@ import { listDoItems } from "@/lib/services/do";
 import { listRecentEvents } from "@/lib/services/events";
 import { listHabits } from "@/lib/services/habits";
 import { listAccounts } from "@/lib/services/finance";
+import { boardSectionOf, type BoardSectionKey } from "@/lib/projects";
 import { listBoardProjects } from "@/lib/services/projects";
 import {
   listProjectPlanSummaries,
@@ -138,11 +139,24 @@ export type AssistantSnapshot = {
 
       projects: {
         name: string;
+        /** Board status: active / final_push (= Now), ongoing, paused (parked), exploring (idea shelf). */
+        status: string;
+        /** "now" | "ongoing" | "parked" | "shelf" — plan the day from "now". */
+        section: string;
         momentum: "strong" | "slowing" | "stalled" | "none";
         lastWorkedDaysAgo: number | null;
         openTaskCount: number;
         nextAction: string | null;
+        /** One line: what finished looks like. */
+        doneWhen: string | null;
+        /** Minutes linked to the project this week (Mon–now). */
+        weekMinutes: number;
+        /** Hours-per-week budget × 60, or null. */
+        weeklyBudgetMinutes: number | null;
+        /** Now: the finish date. Parked: the date to look again. YYYY-MM-DD. */
+        targetDate: string | null;
         blockers: string[];
+        /** A project in Now with no next step. */
         missingNextAction: boolean;
       }[];
 
@@ -426,15 +440,20 @@ export async function buildAssistantSnapshot(
   const habitsTotal = dueTodayHabits.length;
 
   // ── today.projects ───────────────────────────────────────────────────────
+  const SECTION_ORDER: Record<BoardSectionKey, number> = { now: 0, ongoing: 1, parked: 2, shelf: 3, done: 4 };
   const planByProjectId = new Map(
     projectPlanSummaries.map((p) => [p.projectId, p]),
   );
   const projects = boardProjects
     .filter((project) => project.status !== "done")
+    .sort((a, b) => SECTION_ORDER[boardSectionOf(a.status)] - SECTION_ORDER[boardSectionOf(b.status)])
     .map((project) => {
       const plan = planByProjectId.get(project.id);
+      const section = boardSectionOf(project.status);
       return {
         name: project.name,
+        status: project.status,
+        section,
         momentum: (project.momentum
           ? project.momentum.level === "alive"
             ? "strong"
@@ -442,9 +461,14 @@ export async function buildAssistantSnapshot(
           : "none") as "strong" | "slowing" | "stalled" | "none",
         lastWorkedDaysAgo: daysAgo(project.lastWorkedAt, now),
         openTaskCount: project.openTaskCount,
-        nextAction: plan?.nextAction ?? project.nextAction,
+        // The board's next step: stored, or the first open linked Do task.
+        nextAction: project.nextAction,
+        doneWhen: plan?.goal ?? null,
+        weekMinutes: project.weekMinutes,
+        weeklyBudgetMinutes: project.timeBudgetMinutes,
+        targetDate: project.targetDate ? project.targetDate.toLocaleDateString("en-CA") : null,
         blockers: plan?.blockers ?? [],
-        missingNextAction: plan?.missingNextAction ?? false,
+        missingNextAction: section === "now" && !project.nextAction,
       };
     });
 

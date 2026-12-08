@@ -130,7 +130,7 @@ export function ProjectRow({
         aria-label={`Start timer for ${view.name}`}
         onClick={startTimer}
         disabled={pending}
-        className="absolute inset-y-0 left-0 flex items-center justify-center text-[1.05rem] text-white"
+        className="absolute inset-y-px left-px flex items-center justify-center text-[1.05rem] text-white"
         style={{ width: ACTION_W, background: "#22c55e" }}
       >
         ▶
@@ -139,7 +139,7 @@ export function ProjectRow({
         type="button"
         aria-label={`More actions for ${view.name}`}
         onClick={more}
-        className="absolute inset-y-0 right-0 flex items-center justify-center text-[1.25rem] leading-none text-white"
+        className="absolute inset-y-px right-px flex items-center justify-center text-[1.25rem] leading-none text-white"
         style={{ width: ACTION_W, background: "#ef4444" }}
       >
         ⋯
@@ -173,14 +173,18 @@ export function ProjectRow({
           >
             {view.name}
           </h3>
-          {view.nextAction ? (
+          {view.lookAgain ? (
+            <p className="truncate text-[0.75rem]" style={{ color: view.lookAgainDue ? "var(--accent)" : "var(--text-faint)" }}>
+              {view.lookAgain}
+            </p>
+          ) : view.nextAction ? (
             <p className="truncate text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
               <span style={{ color: "var(--text-ghost)" }}>▸ </span>
               {view.nextAction}
             </p>
           ) : null}
         </div>
-        {!muted ? (
+        {!muted && view.momentum ? (
           <span
             className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
             style={{ background: momentumDotColor(view.momentum) }}

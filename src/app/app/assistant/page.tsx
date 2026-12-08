@@ -418,7 +418,7 @@ function SnapshotView({
         </div>
       </Section>
 
-      <Section title="Active projects">
+      <Section title="Projects (Now first)">
         {facts.today.projects.length === 0 ? (
           <EmptyLine text="no active projects" />
         ) : (

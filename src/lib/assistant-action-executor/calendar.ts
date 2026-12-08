@@ -6,18 +6,18 @@ import { createCalendarItem, getCalendarItem, updateCalendarItem, deleteCalendar
 import { draftLengthLabel, templateLearningLine } from "@/lib/day-template";
 import { draftDayFromTemplate, getDayDraft } from "@/lib/services/day-draft";
 import { CreateCalendarBlockInput, DeleteCalendarEventInput, DraftDayFromTemplateInput, LockDayPlanInput, UpdateCalendarEventInput } from "./schemas";
-import { err, err2, idNotFound, localDatePart, localTimePart, parseLocalDateTimeStrict, zodErr } from "./shared";
+import { err, err2, idNotFound, localDatePart, localTimePart, parseLocalDateTimeStrict, resolveOptionalProject, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
 export async function previewCreateCalendarBlock(
-  _userId: string,
+  userId: string,
   raw: unknown,
 ): Promise<PreviewResult> {
   const parsed = CreateCalendarBlockInput.safeParse(raw);
   if (!parsed.success) {
     return zodErr(parsed.error);
   }
-  const { title, date, startTime, endTime, notes } = parsed.data;
+  const { title, date, startTime, endTime, notes, projectName } = parsed.data;
 
   const startsAt = parseLocalDateTimeStrict(date, startTime);
   if (!startsAt.ok) return err(`Invalid startTime: ${startsAt.error}`);
@@ -29,16 +29,23 @@ export async function previewCreateCalendarBlock(
     );
   }
 
+  const project = await resolveOptionalProject(
+    userId,
+    projectName,
+    "Block will be created without a project link.",
+  );
+
   return {
     ok: true,
-    previewText: `Create calendar block "${title}" on ${date} ${startTime}–${endTime}`,
+    previewText: `Create calendar block "${title}" on ${date} ${startTime}–${endTime}${project.projectLabel ? ` · ${project.projectLabel}` : ""}`,
     normalizedInput: {
       title,
       startsAtIso: startsAt.date.toISOString(),
       endsAtIso: endsAt.date.toISOString(),
       notes: notes ?? null,
+      projectId: project.projectId,
     },
-    warnings: [],
+    warnings: project.warnings,
   };
 }
 
@@ -156,6 +163,10 @@ export async function executeCreateCalendarBlock(
     endsAt: new Date(String(n.endsAtIso)),
     notes: n.notes ? String(n.notes) : null,
     kind: "block",
+    // A project block: time logged in it counts toward the project.
+    ...(typeof n.projectId === "string" && n.projectId
+      ? { sourceTool: "project", sourceRefId: n.projectId }
+      : {}),
   });
   return {
     ok: true,

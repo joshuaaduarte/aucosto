@@ -251,6 +251,22 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description: "Add a blocker to a project",
   },
+  link_time_to_project: {
+    action: "link_time_to_project",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Count past time toward a project: links every entry under a time category (e.g. \"Dash\") with no project yet, since a date (default 90 days).",
+  },
+  set_season: {
+    action: "set_season",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Set the projects season: the named stretch of weeks (name, start, end as YYYY-MM-DD, 16 weeks max) the three Now projects are chosen for. Replaces the current season.",
+  },
   set_project_next_action: {
     action: "set_project_next_action",
     risk: "low",

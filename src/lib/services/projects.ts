@@ -8,9 +8,11 @@ import { normalizeDoStatus } from "@/lib/do";
 import {
   countDoTasksByProject,
   deleteDoItemsByProject,
+  listDoTasksByProject,
   listDoTasksForProject,
 } from "@/lib/services/do";
-import { recordEvent } from "@/lib/services/events";
+import { findLatestEvent, recordEvent } from "@/lib/services/events";
+import { SEASON_EVENT, parseSeason, validateSeason, type Season } from "@/lib/project-season";
 import { listHabits } from "@/lib/services/habits";
 import {
   computeMomentum,
@@ -19,7 +21,11 @@ import {
   normalizeBoardStatus,
   normalizeEnergyType,
   normalizeProjectStatus,
+  isNowStatus,
+  nowSlotError,
+  pickNextStep,
   type BoardStatus,
+  type LinkedDoTaskRow,
   type EnergyType,
   type Momentum,
   type ProjectStatus,
@@ -73,11 +79,14 @@ export type ProjectSummary = Project & {
 
 export type SaveProjectInput = {
   name: string;
-  status?: ProjectStatus;
+  /** Legacy or board vocabulary; stored as a board status (see storedStatus). */
+  status?: ProjectStatus | BoardStatus;
   bucket?: string | null;
   summary?: string | null;
   nextMilestone?: string | null;
   targetDate?: Date | null;
+  /** Hours per week this season × 60. */
+  timeBudgetMinutes?: number | null;
   notes?: string | null;
 };
 
@@ -528,11 +537,12 @@ export async function createProject(
   const name = input.name.trim();
   if (!name) throw new Error("Project name is required.");
 
+  await assertNowSlot(userId, null, null, storedStatus(input.status));
   const project = await prisma.project.create({
     data: {
       userId,
       name,
-      status: normalizeProjectStatus(input.status),
+      status: storedStatus(input.status),
       bucket: cleanString(input.bucket),
       summary: cleanString(input.summary),
       nextMilestone: cleanString(input.nextMilestone),
@@ -581,17 +591,22 @@ export async function updateProject(
   requireCan(userId, "projects", "write");
   const existing = await prisma.project.findFirst({ where: { userId, id } });
   if (!existing) return null;
+  if (input.status !== undefined) {
+    await assertNowSlot(userId, id, existing.status, storedStatus(input.status));
+  }
 
   const project = await prisma.project.update({
     where: { id },
     data: {
       name: input.name === undefined ? undefined : input.name.trim(),
-      status: input.status === undefined ? undefined : normalizeProjectStatus(input.status),
+      status: input.status === undefined ? undefined : storedStatus(input.status),
       bucket: input.bucket === undefined ? undefined : cleanString(input.bucket),
       summary: input.summary === undefined ? undefined : cleanString(input.summary),
       nextMilestone:
         input.nextMilestone === undefined ? undefined : cleanString(input.nextMilestone),
       targetDate: input.targetDate === undefined ? undefined : input.targetDate,
+      timeBudgetMinutes:
+        input.timeBudgetMinutes === undefined ? undefined : input.timeBudgetMinutes,
       notes: input.notes === undefined ? undefined : cleanString(input.notes),
     },
     include: {
@@ -854,12 +869,40 @@ export type EntryProjectTag = {
 export type ProjectPickerOption = { id: string; name: string; color: string };
 
 const BOARD_STATUS_RANK: Record<BoardStatus, number> = {
-  active: 0,
-  exploring: 1,
-  final_push: 2,
+  final_push: 0,
+  active: 1,
+  ongoing: 2,
   paused: 3,
-  done: 4,
+  exploring: 4,
+  done: 5,
 };
+
+/** Refuse a move into Now when Now is full (see nowSlotError). */
+async function assertNowSlot(
+  userId: string,
+  projectId: string | null,
+  currentStatus: string | null,
+  nextStatus: string | null | undefined,
+): Promise<void> {
+  if (!isNowStatus(nextStatus)) return;
+  if (currentStatus !== null && isNowStatus(currentStatus)) return;
+  const rows = await prisma.$queryRaw<Array<{ count: number }>>(Prisma.sql`
+    SELECT COUNT(*)::int AS "count" FROM "Project"
+    WHERE "userId" = ${userId} AND "status" IN ('active', 'final_push')
+      AND (${projectId}::text IS NULL OR "id" <> ${projectId})
+  `);
+  const error = nowSlotError({
+    currentStatus,
+    nextStatus,
+    otherNowCount: rows[0]?.count ?? 0,
+  });
+  if (error) throw new Error(error);
+}
+
+/** What gets stored for a status from any caller: board vocabulary, plus "archived". */
+function storedStatus(status: string | null | undefined): string {
+  return status === "archived" ? "archived" : normalizeBoardStatus(status);
+}
 
 function startOfDayLocal(value: Date): Date {
   const next = new Date(value);
@@ -904,7 +947,13 @@ const PROJECT_SELECT = Prisma.sql`
   p."areaId", a."name" AS "areaName", a."color" AS "areaColor"
 `;
 
-function buildCard(row: ProjectRowRaw, time: TimeAggRow | undefined, tasks: { open: number; done: number } | undefined, now: Date): BoardProjectCard {
+function buildCard(
+  row: ProjectRowRaw,
+  time: TimeAggRow | undefined,
+  tasks: { open: number; done: number } | undefined,
+  now: Date,
+  linked: LinkedDoTaskRow[] = [],
+): BoardProjectCard {
   const status = normalizeBoardStatus(row.status);
   const totalMinutes = time?.totalMinutes ?? 0;
   const timeBudgetMinutes = row.timeBudgetMinutes ?? null;
@@ -914,8 +963,11 @@ function buildCard(row: ProjectRowRaw, time: TimeAggRow | undefined, tasks: { op
     weekMinutes: time?.rolling7Minutes ?? 0,
     twoWeekMinutes: time?.rolling14Minutes ?? 0,
     daysUntilTarget: days,
+    // The budget is hours per week this season, so measure the last 7 days.
     budgetUsedFraction:
-      timeBudgetMinutes && timeBudgetMinutes > 0 ? totalMinutes / timeBudgetMinutes : null,
+      timeBudgetMinutes && timeBudgetMinutes > 0
+        ? (time?.rolling7Minutes ?? 0) / timeBudgetMinutes
+        : null,
   });
   return {
     id: row.id,
@@ -925,7 +977,7 @@ function buildCard(row: ProjectRowRaw, time: TimeAggRow | undefined, tasks: { op
     energyType: normalizeEnergyType(row.energyType),
     timeBudgetMinutes,
     targetDate: row.targetDate,
-    nextAction: row.nextAction,
+    nextAction: pickNextStep(row.nextAction, linked),
     area: row.areaId
       ? { id: row.areaId, name: row.areaName ?? "Area", color: row.areaColor ?? "#6366f1" }
       : null,
@@ -976,6 +1028,16 @@ async function loadTaskCounts(userId: string): Promise<Map<string, { open: numbe
   return mergeTaskCounts(map, await loadLinkedDoCounts(userId));
 }
 
+/** Linked Do List tasks per project; a failure must not take the board down. */
+async function loadLinkedDoTasks(userId: string): Promise<Map<string, LinkedDoTaskRow[]>> {
+  try {
+    return await listDoTasksByProject(userId);
+  } catch (error) {
+    console.error("[projects] linked Do List tasks failed", error);
+    return new Map();
+  }
+}
+
 /** Linked Do List counts; an unexpected failure must not take the board down. */
 async function loadLinkedDoCounts(userId: string): Promise<Map<string, { open: number; done: number }>> {
   try {
@@ -990,7 +1052,7 @@ export async function listBoardProjects(userId: string): Promise<BoardProjectCar
   requireCan(userId, "projects", "read");
   const now = new Date();
   try {
-    const [projects, timeAgg, taskCounts] = await Promise.all([
+    const [projects, timeAgg, taskCounts, linkedTasks] = await Promise.all([
       prisma.$queryRaw<ProjectRowRaw[]>(Prisma.sql`
         SELECT ${PROJECT_SELECT}
         FROM "Project" p
@@ -1000,9 +1062,10 @@ export async function listBoardProjects(userId: string): Promise<BoardProjectCar
       `),
       loadTimeAggregates(userId, now),
       loadTaskCounts(userId),
+      loadLinkedDoTasks(userId),
     ]);
     const cards = projects.map((row) =>
-      buildCard(row, timeAgg.get(row.id), taskCounts.get(row.id), now),
+      buildCard(row, timeAgg.get(row.id), taskCounts.get(row.id), now, linkedTasks.get(row.id)),
     );
     cards.sort((a, b) => {
       const rank = BOARD_STATUS_RANK[a.status] - BOARD_STATUS_RANK[b.status];
@@ -1079,6 +1142,7 @@ export async function createBoardProject(
   const id = randomUUID();
   const status = normalizeBoardStatus(input.status);
   const energyType = normalizeEnergyType(input.energyType);
+  await assertNowSlot(userId, null, null, status);
   try {
     await prisma.$executeRaw(Prisma.sql`
       INSERT INTO "Project" (
@@ -1109,6 +1173,9 @@ export async function updateBoardProject(
   if (!name) throw new Error("Project name is required.");
   const status = normalizeBoardStatus(input.status);
   const energyType = normalizeEnergyType(input.energyType);
+  const current = await prisma.project.findFirst({ where: { id, userId }, select: { status: true } });
+  if (!current) return;
+  await assertNowSlot(userId, id, current.status, status);
   try {
     const affected = await prisma.$executeRaw(Prisma.sql`
       UPDATE "Project" SET
@@ -1297,6 +1364,52 @@ export async function tagTimeEntry(
   await recordEvent({ userId, tool: "projects", type: "project.entry_tagged", refId: projectId ?? undefined, meta: { entryId } });
 }
 
+/** Time logged under a category with no project yet, since a date (for the link preview). */
+export async function countUnlinkedCategoryTime(
+  userId: string,
+  category: string,
+  since: Date,
+): Promise<{ entries: number; minutes: number }> {
+  requireCan(userId, "projects", "read");
+  const rows = await prisma.$queryRaw<Array<{ entries: number; minutes: number }>>(Prisma.sql`
+    SELECT COUNT(*)::int AS "entries",
+      COALESCE(ROUND(SUM(CASE WHEN "endedAt" IS NOT NULL THEN EXTRACT(EPOCH FROM ("endedAt" - "startedAt")) / 60 ELSE 0 END)), 0)::int AS "minutes"
+    FROM "TimeEntry"
+    WHERE "userId" = ${userId} AND "projectId" IS NULL
+      AND lower("category") = lower(${category}) AND "startedAt" >= ${since}
+  `);
+  return rows[0] ?? { entries: 0, minutes: 0 };
+}
+
+/**
+ * Count past time toward a project: every entry under `category` since
+ * `since` that has no project yet. Entries already on another project are
+ * left alone. Returns how many entries were linked.
+ */
+export async function linkCategoryTimeToProject(
+  userId: string,
+  projectId: string,
+  category: string,
+  since: Date,
+): Promise<number> {
+  requireCan(userId, "projects", "write");
+  const owned = await prisma.project.findFirst({ where: { id: projectId, userId }, select: { id: true } });
+  if (!owned) throw new Error("Project not found.");
+  const linked = await prisma.$executeRaw(Prisma.sql`
+    UPDATE "TimeEntry" SET "projectId" = ${projectId}
+    WHERE "userId" = ${userId} AND "projectId" IS NULL
+      AND lower("category") = lower(${category}) AND "startedAt" >= ${since}
+  `);
+  await recordEvent({
+    userId,
+    tool: "projects",
+    type: "project.time_linked",
+    refId: projectId,
+    meta: { category, since: since.toISOString(), entries: linked },
+  });
+  return linked;
+}
+
 export async function startTimerForProject(userId: string, projectId: string): Promise<void> {
   requireCan(userId, "projects", "write");
   try {
@@ -1338,11 +1451,12 @@ export async function getBoardProject(
     const row = rows[0];
     if (!row) return null;
 
-    const [timeAgg, taskCounts] = await Promise.all([
+    const [timeAgg, taskCounts, linkedTasks] = await Promise.all([
       loadTimeAggregates(userId, now),
       loadTaskCounts(userId),
+      loadLinkedDoTasks(userId),
     ]);
-    const project = buildCard(row, timeAgg.get(id), taskCounts.get(id), now);
+    const project = buildCard(row, timeAgg.get(id), taskCounts.get(id), now, linkedTasks.get(id));
 
     const [tasks, timeRows, lastDeep, habitAgg, calendarBlocksThisWeek] = await Promise.all([
       loadProjectTasks(userId, id),
@@ -1403,7 +1517,7 @@ export async function getBoardProject(
     const timeBudgetMinutes = project.timeBudgetMinutes;
     const budgetPct =
       timeBudgetMinutes && timeBudgetMinutes > 0
-        ? Math.round((project.totalMinutes / timeBudgetMinutes) * 100)
+        ? Math.round((project.weekMinutes / timeBudgetMinutes) * 100)
         : null;
 
     return {
@@ -1510,5 +1624,50 @@ export async function listProjectPickerOptions(userId: string): Promise<ProjectP
       console.error("[projects] listProjectPickerOptions failed", error);
     }
     return [];
+  }
+}
+
+// ── Seasons (event log only; see src/lib/project-season.ts) ────────────────
+
+/** The latest season set, or null. Cosmetic read: null on failure. */
+export async function getSeason(userId: string): Promise<Season | null> {
+  requireCan(userId, "projects", "read");
+  try {
+    const event = await findLatestEvent(userId, SEASON_EVENT);
+    return event ? parseSeason(event.meta) : null;
+  } catch (error) {
+    console.error("[projects] getSeason failed", error);
+    return null;
+  }
+}
+
+export async function setSeason(userId: string, input: Season): Promise<Season> {
+  requireCan(userId, "projects", "write");
+  const error = validateSeason(input);
+  if (error) throw new Error(error);
+  const season = { name: input.name.trim(), start: input.start, end: input.end };
+  await recordEvent({ userId, tool: "projects", type: SEASON_EVENT, refId: season.start, meta: season });
+  return season;
+}
+
+/** Minutes linked to each project since a moment (time this season). */
+export async function getProjectMinutesSince(
+  userId: string,
+  since: Date,
+): Promise<Map<string, number>> {
+  requireCan(userId, "projects", "read");
+  try {
+    const rows = await prisma.$queryRaw<Array<{ projectId: string; minutes: number }>>(Prisma.sql`
+      SELECT "projectId",
+        COALESCE(ROUND(SUM(EXTRACT(EPOCH FROM ("endedAt" - "startedAt")) / 60)), 0)::int AS "minutes"
+      FROM "TimeEntry"
+      WHERE "userId" = ${userId} AND "projectId" IS NOT NULL
+        AND "endedAt" IS NOT NULL AND "startedAt" >= ${since}
+      GROUP BY "projectId"
+    `);
+    return new Map(rows.map((row) => [row.projectId, row.minutes]));
+  } catch (error) {
+    console.error("[projects] getProjectMinutesSince failed", error);
+    return new Map();
   }
 }

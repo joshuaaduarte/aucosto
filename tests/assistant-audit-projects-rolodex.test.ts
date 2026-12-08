@@ -71,7 +71,7 @@ describe("update_project", () => {
     });
     expect(r.ok).toBe(true);
     expect(r.previewText).toContain('"Dash"');
-    expect(r.previewText).toContain("status → paused");
+    expect(r.previewText).toContain("status → Parked (paused)");
     expect(r.normalizedInput.projectId).toBe("p-dash");
   });
 

@@ -7,7 +7,7 @@ import { setEntryPeople, listEntryPeople, clearEntryPeople } from "@/lib/service
 import { setEntryCalendarLink, suggestCalendarLinkForRange, type CalendarLinkSuggestion } from "@/lib/services/time-calendar";
 import { listPersons } from "@/lib/services/rolodex";
 import { DeleteTimeEntryInput, EditTimeEntryInput, LogTimeEntriesInput, LogTimeEntryInput } from "./schemas";
-import { coerceCalendarSuggestion, err, err2, fmtClock, fmtMinutes, formatZodError, idNotFound, localDatePart, resolveCalendarLinkInput, resolveCategoryName, resolvePeopleByNames, zodErr } from "./shared";
+import { coerceCalendarSuggestion, err, err2, fmtClock, fmtMinutes, formatZodError, idNotFound, localDatePart, resolveCalendarLinkInput, resolveCategoryName, resolveOptionalProject, resolvePeopleByNames, zodErr } from "./shared";
 import { ExecuteResult, LogTimeEntryBatchResult, PreviewResult } from "./types";
 
 export async function previewEditTimeEntry(
@@ -18,7 +18,7 @@ export async function previewEditTimeEntry(
   if (!parsed.success) {
     return zodErr(parsed.error);
   }
-  const { entryId, title, startedAt, endedAt, categoryName, personNames } = parsed.data;
+  const { entryId, title, startedAt, endedAt, categoryName, personNames, projectName } = parsed.data;
   const warnings: string[] = [];
 
   if (startedAt && Number.isNaN(new Date(startedAt).getTime())) {
@@ -40,9 +40,9 @@ export async function previewEditTimeEntry(
     );
   }
 
-  if (title === undefined && startedAt === undefined && endedAt === undefined && categoryName === undefined && personNames === undefined) {
+  if (title === undefined && startedAt === undefined && endedAt === undefined && categoryName === undefined && personNames === undefined && projectName === undefined) {
     return err(
-      "No changes specified — pass at least one of: title, startedAt, endedAt, categoryName, personNames",
+      "No changes specified — pass at least one of: title, startedAt, endedAt, categoryName, personNames, projectName",
     );
   }
 
@@ -85,6 +85,16 @@ export async function previewEditTimeEntry(
     lines.push(`Category: ${category ?? "(none)"}`);
   }
 
+  // projectName: an exact name links the entry; a miss warns and leaves the
+  // current link alone.
+  let projectId: string | null = null;
+  if (projectName !== undefined) {
+    const project = await resolveOptionalProject(userId, projectName, "Project link left unchanged.");
+    warnings.push(...project.warnings);
+    projectId = project.projectId;
+    if (project.projectLabel) lines.push(`Project: ${project.projectLabel}`);
+  }
+
   // personNames uses replace semantics: the provided list becomes the full
   // linked set (pass [] to clear). Omitted => leave links untouched.
   let personIds: string[] | null = null;
@@ -107,6 +117,7 @@ export async function previewEditTimeEntry(
       endedAtIso: endedAt ?? null,
       category,
       categoryChanged: categoryName !== undefined,
+      projectId,
       personIds,
     },
     warnings,
@@ -122,6 +133,7 @@ export async function executeEditTimeEntry(
   if (n.startedAtIso) patch.startedAt = new Date(String(n.startedAtIso));
   if (n.endedAtIso) patch.endedAt = new Date(String(n.endedAtIso));
   if (n.categoryChanged) patch.category = typeof n.category === "string" ? n.category : null;
+  if (typeof n.projectId === "string" && n.projectId) patch.projectId = n.projectId;
 
   const updated = await updateEntry(userId, String(n.entryId), patch);
   if (!updated) return err2(`Time entry "${n.entryId}" not found`);
@@ -154,6 +166,8 @@ export interface ValidatedLogTimeEntry {
   category: string | null;
   notes: string | null;
   personIds: string[];
+  projectId: string | null;
+  projectLabel: string | null;
   calendarEventId: string | null;
   suggestedCalendarLink: CalendarLinkSuggestion | null;
   durationMinutes: number;
@@ -174,7 +188,7 @@ export async function validateLogTimeEntryInput(
   if (!parsed.success) {
     return { ok: false, error: `entries[${index}]: ${formatZodError(parsed.error)}` };
   }
-  const { title, startedAt, endedAt, categoryName, notes, personNames, calendarEventId, calendarTitle } = parsed.data;
+  const { title, startedAt, endedAt, categoryName, notes, personNames, calendarEventId, calendarTitle, projectName } = parsed.data;
   const label = `entries[${index}] "${title}"`;
 
   const start = new Date(startedAt);
@@ -194,6 +208,12 @@ export async function validateLogTimeEntryInput(
     category = resolved.category;
     warnings.push(...resolved.warnings);
   }
+  const project = await resolveOptionalProject(
+    userId,
+    projectName,
+    "Entry will be logged without a project link.",
+  );
+  warnings.push(...project.warnings.map((w) => `${warnPrefix}${w}`));
   let personIds: string[] = [];
   let peopleNote = "";
   if (personNames) {
@@ -229,11 +249,14 @@ export async function validateLogTimeEntryInput(
     detailLine,
   ];
   if (category) lines.push(`Category: ${category}`);
+  if (project.projectLabel) lines.push(`Project: ${project.projectLabel}`);
   if (notes) lines.push(`Notes: ${notes}`);
 
   return {
     ok: true,
     entry: {
+      projectId: project.projectId,
+      projectLabel: project.projectLabel,
       title,
       startedAt: start.toISOString(),
       endedAt: end.toISOString(),
@@ -259,6 +282,7 @@ export async function previewLogTimeEntry(
 
   const lines = [`Log time entry "${entry.title}"`, entry.detailLine];
   if (entry.category) lines.push(`Category: ${entry.category}`);
+  if (entry.projectLabel) lines.push(`Project: ${entry.projectLabel}`);
   if (entry.notes) lines.push(`Notes: ${entry.notes}`);
 
   return {
@@ -272,6 +296,7 @@ export async function previewLogTimeEntry(
       notes: entry.notes,
       personIds: entry.personIds,
       calendarEventId: entry.calendarEventId,
+      projectId: entry.projectId,
       suggestedCalendarLink: entry.suggestedCalendarLink,
     },
     warnings,
@@ -290,11 +315,13 @@ export async function writeValidatedLogTimeEntry(
     endedAt: string;
     personIds: string[];
     calendarEventId: string | null;
+    projectId?: string | null;
   },
 ) {
   const created = await createPastEntry(userId, {
     label: entry.title,
     category: entry.category,
+    projectId: entry.projectId ?? null,
     notes: entry.notes,
     startedAt: new Date(entry.startedAt),
     endedAt: new Date(entry.endedAt),
@@ -328,6 +355,7 @@ export async function executeLogTimeEntry(
       typeof n.calendarEventId === "string" && n.calendarEventId
         ? n.calendarEventId
         : null,
+    projectId: typeof n.projectId === "string" && n.projectId ? n.projectId : null,
   });
   return {
     ok: true,
@@ -379,7 +407,7 @@ export async function previewLogTimeEntries(
   for (let i = 0; i < normalized.length; i++) {
     const e = normalized[i]!;
     lines.push(
-      `[${i}] "${e.title}" · ${e.detailLine}${e.category ? ` · ${e.category}` : ""}`,
+      `[${i}] "${e.title}" · ${e.detailLine}${e.category ? ` · ${e.category}` : ""}${e.projectLabel ? ` · ${e.projectLabel}` : ""}`,
     );
   }
 
@@ -395,6 +423,7 @@ export async function previewLogTimeEntries(
         notes: e.notes,
         personIds: e.personIds,
         calendarEventId: e.calendarEventId,
+        projectId: e.projectId,
         suggestedCalendarLink: e.suggestedCalendarLink,
       })),
     },
@@ -421,6 +450,7 @@ export async function executeLogTimeEntries(
     endedAt: string;
     personIds: string[];
     calendarEventId: string | null;
+    projectId?: string | null;
   }>;
 
   const results: LogTimeEntryBatchResult[] = [];

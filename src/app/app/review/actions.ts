@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createDoItem, listDoItems, updateDoItem } from "@/lib/services/do";
 import { listHabits, logHabitProgress } from "@/lib/services/habits";
+import { createCalendarItem } from "@/lib/services/calendar";
+import { updateProjectPlan } from "@/lib/services/project-planning";
+import { listBoardProjects } from "@/lib/services/projects";
 import { recordSavedReview } from "@/lib/services/review";
 import { requireViewerContext } from "@/lib/viewer-context";
 import {
@@ -86,4 +89,78 @@ export async function saveWeeklyReview(input: unknown): Promise<SaveReviewResult
       error: error instanceof Error ? error.message : "Could not save the review.",
     };
   }
+}
+
+// ── Projects step ──────────────────────────────────────────────────────────
+
+const NextStepInput = z.object({
+  projectId: z.string().min(1).max(64),
+  title: z.string().trim().min(1, "Write the next step").max(200),
+});
+
+export type ProjectStepResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * A new next step for a project in Now: it becomes a Do List task in Next,
+ * linked to the project, and the project's stored next step.
+ */
+export async function setProjectNextStep(input: unknown): Promise<ProjectStepResult> {
+  const parsed = NextStepInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid step." };
+  try {
+    const context = await requireViewerContext();
+    if (context.role !== "owner") return { ok: false, error: "The weekly review is the owner's." };
+    const userId = context.effectiveUserId;
+    const project = (await listBoardProjects(userId)).find((p) => p.id === parsed.data.projectId);
+    if (!project) return { ok: false, error: "Project not found." };
+    await createDoItem(userId, { title: parsed.data.title, lane: "next", projectId: project.id });
+    await updateProjectPlan(userId, project.id, { nextAction: parsed.data.title });
+  } catch (error) {
+    console.error("[review] set next step failed", error);
+    return { ok: false, error: "Could not save the next step." };
+  }
+  revalidatePath("/app/review");
+  revalidatePath("/app/projects");
+  revalidatePath("/app/do");
+  return { ok: true };
+}
+
+const SlotInput = z.object({
+  projectId: z.string().min(1).max(64),
+  startsAtIso: z.string().min(1),
+  endsAtIso: z.string().min(1),
+});
+
+/** Book a home slot: a calendar block tied to the project (time in it counts toward it). */
+export async function bookProjectSlot(input: unknown): Promise<ProjectStepResult> {
+  const parsed = SlotInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Pick a day and times." };
+  const startsAt = new Date(parsed.data.startsAtIso);
+  const endsAt = new Date(parsed.data.endsAtIso);
+  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) {
+    return { ok: false, error: "The slot needs an end after its start." };
+  }
+  try {
+    const context = await requireViewerContext();
+    if (context.role !== "owner") return { ok: false, error: "The weekly review is the owner's." };
+    const userId = context.effectiveUserId;
+    const project = (await listBoardProjects(userId)).find((p) => p.id === parsed.data.projectId);
+    if (!project) return { ok: false, error: "Project not found." };
+    await createCalendarItem(userId, {
+      title: project.name,
+      startsAt,
+      endsAt,
+      notes: project.nextAction ? `Next step: ${project.nextAction}` : null,
+      kind: "block",
+      sourceTool: "project",
+      sourceRefId: project.id,
+    });
+  } catch (error) {
+    console.error("[review] book slot failed", error);
+    return { ok: false, error: error instanceof Error ? error.message : "Could not book the slot." };
+  }
+  revalidatePath("/app/review");
+  revalidatePath("/app/calendar");
+  revalidatePath("/app");
+  return { ok: true };
 }

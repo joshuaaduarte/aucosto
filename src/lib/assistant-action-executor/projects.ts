@@ -2,9 +2,11 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
-import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact } from "@/lib/services/projects";
+import { seasonStatus, validateSeason } from "@/lib/project-season";
+import { boardStatusMeta, isNowStatus, normalizeBoardStatus, nowSlotError } from "@/lib/projects";
+import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject, setSeason } from "@/lib/services/projects";
 import { updateProjectPlan, addProjectQuestion, addProjectBlocker, getProjectPlan } from "@/lib/services/project-planning";
-import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, SetProjectNextActionInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
+import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
 import { err, err2, errAmbiguous, fmtMinutes, resolveProjectRef, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
@@ -16,19 +18,35 @@ export async function previewUpdateProject(
   if (!parsed.success) {
     return zodErr(parsed.error);
   }
-  const { projectName, projectId, status, notes } = parsed.data;
+  const { projectName, projectId, status, notes, timeBudgetMinutes, targetDate } = parsed.data;
 
   const ref = await resolveProjectRef(userId, { projectName, projectId });
   if (!ref.ok) return errAmbiguous(ref.error, ref.candidates);
 
   const project = ref.project;
   const changes: string[] = [];
-  if (status) changes.push(`status → ${status}`);
+  if (status) changes.push(`status → ${boardStatusMeta(status).label} (${status})`);
   if (notes !== undefined) changes.push(`notes updated`);
+  if (timeBudgetMinutes !== undefined) {
+    changes.push(timeBudgetMinutes > 0 ? `budget → ${fmtMinutes(timeBudgetMinutes)}/week` : "budget cleared");
+  }
+  if (targetDate !== undefined) changes.push(targetDate ? `date → ${targetDate}` : "date cleared");
   if (changes.length === 0) {
     return err(
-      "No changes specified — pass at least one of: status, notes",
+      "No changes specified — pass at least one of: status, notes, timeBudgetMinutes, targetDate",
     );
+  }
+
+  // Now holds at most three projects: say so before the confirm, not after.
+  if (status) {
+    const board = await listBoardProjects(userId);
+    const current = board.find((p) => p.id === project.id);
+    const slotError = nowSlotError({
+      currentStatus: current?.status ?? null,
+      nextStatus: status,
+      otherNowCount: board.filter((p) => p.id !== project.id && isNowStatus(p.status)).length,
+    });
+    if (slotError) return err(slotError);
   }
 
   return {
@@ -39,6 +57,8 @@ export async function previewUpdateProject(
       projectName: project.name,
       status: status ?? null,
       notes: notes ?? null,
+      timeBudgetMinutes: timeBudgetMinutes ?? null,
+      targetDate: targetDate ?? null,
     },
     warnings: [],
   };
@@ -145,8 +165,14 @@ export async function executeUpdateProject(
   n: Record<string, unknown>,
 ): Promise<ExecuteResult> {
   const patch: Parameters<typeof updateProject>[2] = {};
-  if (n.status) patch.status = n.status as "active" | "paused" | "done";
+  if (n.status) patch.status = normalizeBoardStatus(String(n.status));
   if (n.notes !== undefined && n.notes !== null) patch.notes = String(n.notes);
+  if (typeof n.timeBudgetMinutes === "number") {
+    patch.timeBudgetMinutes = n.timeBudgetMinutes > 0 ? n.timeBudgetMinutes : null;
+  }
+  if (typeof n.targetDate === "string") {
+    patch.targetDate = n.targetDate ? new Date(`${n.targetDate}T12:00:00`) : null;
+  }
 
   const updated = await updateProject(userId, String(n.projectId), patch);
   if (!updated) return err2(`Project "${n.projectId}" not found`);
@@ -395,3 +421,89 @@ export async function executeSetProjectNextAction(
 }
 
 // ── Rolodex preview/execute handlers ─────────────────────────────────────
+
+function linkSinceDate(since: string | undefined): Date {
+  if (since) return new Date(`${since}T00:00:00`);
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - 90);
+  return d;
+}
+
+export async function previewLinkTimeToProject(
+  userId: string,
+  raw: unknown,
+): Promise<PreviewResult> {
+  const parsed = LinkTimeToProjectInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { projectName, projectId, categoryName, since } = parsed.data;
+  const ref = await resolveProjectRef(userId, { projectName, projectId });
+  if (!ref.ok) return errAmbiguous(ref.error, ref.candidates);
+  const sinceDate = linkSinceDate(since);
+  if (Number.isNaN(sinceDate.getTime())) return err(`Invalid since "${since}"`);
+  const found = await countUnlinkedCategoryTime(userId, categoryName.trim(), sinceDate);
+  const sinceLabel = sinceDate.toLocaleDateString("en-CA");
+  if (found.entries === 0) {
+    return err(
+      `No unlinked "${categoryName.trim()}" time since ${sinceLabel} — nothing to link to "${ref.project.name}".`,
+    );
+  }
+  return {
+    ok: true,
+    previewText: `Count ${found.entries} "${categoryName.trim()}" ${found.entries === 1 ? "entry" : "entries"} (${fmtMinutes(found.minutes)}) since ${sinceLabel} toward "${ref.project.name}"`,
+    normalizedInput: {
+      projectId: ref.project.id,
+      projectName: ref.project.name,
+      category: categoryName.trim(),
+      sinceIso: sinceDate.toISOString(),
+    },
+    warnings: [],
+  };
+}
+
+export async function executeLinkTimeToProject(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  const linked = await linkCategoryTimeToProject(
+    userId,
+    String(n.projectId),
+    String(n.category),
+    new Date(String(n.sinceIso)),
+  );
+  return {
+    ok: true,
+    recordId: String(n.projectId),
+    recordType: "Project",
+    summary: `Linked ${linked} ${linked === 1 ? "entry" : "entries"} to "${String(n.projectName)}"`,
+  };
+}
+
+export async function previewSetSeason(_userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = SetSeasonInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const season = { name: parsed.data.name.trim(), start: parsed.data.start, end: parsed.data.end };
+  const invalid = validateSeason(season);
+  if (invalid) return err(invalid);
+  const status = seasonStatus(season, new Date());
+  return {
+    ok: true,
+    previewText: `Set the season to ${status.label} (${status.timing.toLowerCase()})`,
+    normalizedInput: season,
+    warnings: [],
+  };
+}
+
+export async function executeSetSeason(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  const saved = await setSeason(userId, {
+    name: String(n.name),
+    start: String(n.start),
+    end: String(n.end),
+  });
+  return {
+    ok: true,
+    recordId: null,
+    recordType: "Season",
+    summary: `Season set: ${saved.name} (${saved.start} to ${saved.end})`,
+  };
+}

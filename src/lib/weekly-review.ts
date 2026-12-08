@@ -412,3 +412,110 @@ export function cleanPriorityIds(ids: string[], openIds: Set<string>): string[] 
   }
   return out;
 }
+
+// ── Projects in Now ────────────────────────────────────────────────────────
+//
+// The review's project step: for each project in Now, hours in the reviewed
+// week against its weekly budget, whether it has a next step, and whether a
+// home slot is booked for the week ahead.
+
+export type ReviewProject = {
+  id: string;
+  name: string;
+  status: string;
+  /** Hours per week × 60, or null when no budget is set. */
+  timeBudgetMinutes: number | null;
+  nextAction: string | null;
+};
+
+export type ReviewProjectEntry = {
+  projectId: string | null;
+  startedAt: Date;
+  endedAt: Date | null;
+};
+
+export type ReviewProjectSlot = {
+  projectId: string;
+  startsAt: Date;
+  endsAt: Date;
+};
+
+export type ProjectReviewRow = {
+  id: string;
+  name: string;
+  minutes: number;
+  budgetMinutes: number | null;
+  nextStep: string | null;
+  slotCount: number;
+  slotMinutes: number;
+  /** Short, plain flags in reading order ("No next step", …). */
+  flags: string[];
+};
+
+const NOW_STATUSES = new Set(["active", "final_push"]);
+
+export function reviewProjects(
+  projects: ReviewProject[],
+  entries: ReviewProjectEntry[],
+  nextWeekSlots: ReviewProjectSlot[],
+  week: ReviewWeek,
+): ProjectReviewRow[] {
+  const minutesByProject = new Map<string, number>();
+  for (const entry of entries) {
+    if (!entry.projectId) continue;
+    const minutes = clippedMinutes(entry, week);
+    if (minutes <= 0) continue;
+    minutesByProject.set(entry.projectId, (minutesByProject.get(entry.projectId) ?? 0) + minutes);
+  }
+  const slotsByProject = new Map<string, { count: number; minutes: number }>();
+  for (const slot of nextWeekSlots) {
+    const current = slotsByProject.get(slot.projectId) ?? { count: 0, minutes: 0 };
+    current.count += 1;
+    current.minutes += Math.max(0, Math.round((slot.endsAt.getTime() - slot.startsAt.getTime()) / 60_000));
+    slotsByProject.set(slot.projectId, current);
+  }
+
+  return projects
+    .filter((project) => NOW_STATUSES.has(project.status))
+    .map((project) => {
+      const minutes = minutesByProject.get(project.id) ?? 0;
+      const slots = slotsByProject.get(project.id) ?? { count: 0, minutes: 0 };
+      const budget = project.timeBudgetMinutes && project.timeBudgetMinutes > 0 ? project.timeBudgetMinutes : null;
+      const nextStep = project.nextAction?.trim() || null;
+      const flags: string[] = [];
+      if (!nextStep) flags.push("No next step");
+      if (minutes === 0) flags.push("No time logged");
+      else if (budget && minutes > budget * 1.25) flags.push("Over budget");
+      if (slots.count > 0 && budget && slots.minutes < budget * 0.5) {
+        flags.push("Booked slots cover under half the budget");
+      }
+      return {
+        id: project.id,
+        name: project.name,
+        minutes,
+        budgetMinutes: budget,
+        nextStep,
+        slotCount: slots.count,
+        slotMinutes: slots.minutes,
+        flags,
+      };
+    });
+}
+
+function clippedMinutes(entry: { startedAt: Date; endedAt: Date | null }, week: ReviewWeek): number {
+  if (!entry.endedAt) return 0;
+  const start = Math.max(entry.startedAt.getTime(), week.start.getTime());
+  const end = Math.min(entry.endedAt.getTime(), week.through.getTime());
+  return end > start ? Math.round((end - start) / 60_000) : 0;
+}
+
+/** The seven days of the week after the reviewed one, as YYYY-MM-DD + a short label. */
+export function nextWeekDays(week: ReviewWeek): Array<{ value: string; label: string }> {
+  return Array.from({ length: 7 }, (_, index) => {
+    const day = addDays(week.end, index);
+    return {
+      value: day.toLocaleDateString("en-CA"),
+      label: day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
+    };
+  });
+}

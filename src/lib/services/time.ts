@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
 import { scheduleTimerSurfaceSync } from "@/lib/services/timer-surfaces";
+import { inferEntryProjectId } from "@/lib/project-link";
 import type { DoItem, Habit, TimeEntry } from "@/generated/prisma/client";
 
 export type RunningTimeEntry = TimeEntry & {
@@ -27,8 +28,15 @@ type PrismaTx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 async function assertOwnedLinks(
   db: PrismaTx | typeof prisma,
   userId: string,
-  links: { doItemId?: string | null; habitId?: string | null },
+  links: { doItemId?: string | null; habitId?: string | null; projectId?: string | null },
 ): Promise<void> {
+  if (links.projectId) {
+    const project = await db.project.findFirst({
+      where: { id: links.projectId, userId },
+      select: { id: true },
+    });
+    if (!project) throw new Error("Linked project not found.");
+  }
   if (links.doItemId) {
     const doItem = await db.doItem.findFirst({
       where: { id: links.doItemId, userId },
@@ -42,6 +50,39 @@ async function assertOwnedLinks(
       select: { id: true },
     });
     if (!habit) throw new Error("Linked habit not found.");
+  }
+}
+
+/**
+ * The project an entry should count toward: explicit, else its task's
+ * project, else a category that names an open project (see project-link.ts).
+ * Best-effort — a failed lookup leaves the entry unlinked, never blocks it.
+ */
+async function resolveEntryProject(
+  db: PrismaTx | typeof prisma,
+  userId: string,
+  input: { projectId?: string | null; doItemId?: string | null; category?: string | null },
+): Promise<string | null> {
+  if (input.projectId) return input.projectId;
+  try {
+    let taskProjectId: string | null = null;
+    if (input.doItemId) {
+      const task = await db.doItem.findFirst({
+        where: { id: input.doItemId, userId },
+        select: { projectId: true },
+      });
+      taskProjectId = task?.projectId ?? null;
+    }
+    if (taskProjectId) return taskProjectId;
+    if (!input.category?.trim()) return null;
+    const projects = await db.project.findMany({
+      where: { userId },
+      select: { id: true, name: true, status: true },
+    });
+    return inferEntryProjectId({ category: input.category }, projects);
+  } catch (error) {
+    console.error("[time] project inference failed", error);
+    return null;
   }
 }
 
@@ -150,6 +191,7 @@ export async function createPastEntry(
     category?: string | null;
     doItemId?: string | null;
     habitId?: string | null;
+    projectId?: string | null;
     notes?: string | null;
     startedAt: Date;
     endedAt: Date;
@@ -169,6 +211,7 @@ export async function createPastEntry(
     throw new Error("Backfilled entries are capped at 24 hours.");
   }
   await assertOwnedLinks(prisma, userId, input);
+  const projectId = await resolveEntryProject(prisma, userId, input);
   const entry = await prisma.timeEntry.create({
     data: {
       userId,
@@ -176,6 +219,7 @@ export async function createPastEntry(
       category: input.category ?? null,
       doItemId: input.doItemId ?? null,
       habitId: input.habitId ?? null,
+      projectId,
       notes: input.notes ?? null,
       startedAt: input.startedAt,
       endedAt: input.endedAt,
@@ -198,6 +242,7 @@ export async function startEntry(
     category?: string | null;
     doItemId?: string | null;
     habitId?: string | null;
+    projectId?: string | null;
     // Backdate the running timer (e.g. "I'm still doing it" — the activity
     // actually began at the start of the untracked gap, not now). Defaults to
     // now. Capped at 24h in the past to mirror the backfill ceiling.
@@ -221,6 +266,7 @@ export async function startEntry(
   const entry = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"time:" + userId}))`;
     await assertOwnedLinks(tx, userId, input);
+    const projectId = await resolveEntryProject(tx, userId, input);
     // Stop whatever is running. A backdated start ends the previous entry at
     // the new start (not "now") so the two don't overlap — but never before
     // the previous entry's own start.
@@ -241,6 +287,7 @@ export async function startEntry(
         category: input.category ?? null,
         doItemId: input.doItemId ?? null,
         habitId: input.habitId ?? null,
+        projectId,
         startedAt,
       },
     });
@@ -265,6 +312,8 @@ export async function updateEntry(
     label?: string;
     category?: string | null;
     doItemId?: string | null;
+    /** null unlinks; undefined keeps it (or infers one from a new category). */
+    projectId?: string | null;
     notes?: string | null;
     startedAt?: Date;
     endedAt?: Date;
@@ -285,7 +334,21 @@ export async function updateEntry(
   if (endedAt && endedAt.getTime() - startedAt.getTime() > 24 * 60 * 60 * 1000) {
     throw new Error("Entries are capped at 24 hours.");
   }
-  await assertOwnedLinks(prisma, userId, { doItemId: input.doItemId });
+  await assertOwnedLinks(prisma, userId, { doItemId: input.doItemId, projectId: input.projectId });
+  // A re-categorized or re-linked entry with no project picks one up the same
+  // way a new entry does; an explicit projectId (or null) always wins.
+  let projectId: string | null | undefined = input.projectId;
+  if (
+    projectId === undefined &&
+    !existing.projectId &&
+    (input.category !== undefined || input.doItemId !== undefined)
+  ) {
+    projectId =
+      (await resolveEntryProject(prisma, userId, {
+        doItemId: input.doItemId ?? existing.doItemId,
+        category: input.category === undefined ? existing.category : input.category,
+      })) ?? undefined;
+  }
 
   const entry = await prisma.timeEntry.update({
     where: { id },
@@ -293,6 +356,7 @@ export async function updateEntry(
       label: input.label === undefined ? undefined : input.label,
       category: input.category === undefined ? undefined : input.category,
       doItemId: input.doItemId === undefined ? undefined : input.doItemId,
+      projectId,
       notes: input.notes === undefined ? undefined : input.notes,
       startedAt: input.startedAt === undefined ? undefined : input.startedAt,
       endedAt: input.endedAt === undefined ? undefined : input.endedAt,

@@ -31,6 +31,10 @@ export type ProjectCardView = {
   targetDateValue: string;
   /** Work workspace name when linked into the Work Hub (e.g. "Lucid"). */
   workLabel: string | null;
+  /** Parked projects: "Look again Feb 22" (from targetDate), else null. */
+  lookAgain: string | null;
+  /** The look-again date is today or past. */
+  lookAgainDue: boolean;
 };
 
 /**
