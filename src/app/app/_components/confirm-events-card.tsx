@@ -24,6 +24,8 @@ export type ConfirmRow = {
   linked: boolean;
   /** Drafted from arrive/leave signals at a place, not from the calendar. */
   fromPlace?: boolean;
+  /** A workout or meditation the iPhone app read from Apple Health. */
+  fromHealth?: boolean;
   /** The event's own window, for "Different times" (calendar rows only). */
   startsAtIso?: string;
   endsAtIso?: string;
@@ -202,6 +204,7 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
                     {row.when} · {formatMinutes(row.minutes)}
                     {row.linked ? " · linked calendar" : ""}
                     {row.fromPlace ? " · from your location" : ""}
+                    {row.fromHealth ? " · from Apple Health" : ""}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-1.5">

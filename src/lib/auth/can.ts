@@ -23,6 +23,7 @@ export type Tool =
   | "push"
   | "whoop"
   | "location"
+  | "health"
   | "work"
   | "home"
   | "household"
