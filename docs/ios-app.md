@@ -17,8 +17,11 @@ days, when a TestFlight build expires.
 
 ## Behaviour inside the app
 
-- Links to other sites open in Safari (Capacitor's default for hosts outside
-  `server.url`).
+- Links to other sites open in Safari. Capacitor (iOS) treats any URL that
+  doesn't start with `server.url` as external, so `server.url` is the bare
+  origin `https://aucosto.com/` and `appStartPath: "app"` opens the hub. Never
+  put a path in `server.url`: the redirect to `/login` would leave the app and
+  show the offline page.
 - Google sign-in is hidden on `/login` and `/join/*`: Google blocks sign-in in
   app web views. Use email + password (Settings → Password sets one).
 - Web push (`public/sw.js`) does not work inside the app; native push (APNs)
