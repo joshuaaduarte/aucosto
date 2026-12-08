@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  broadEntriesOver,
+  entryCovers,
+  planCatchUp,
+  timerIsForTrip,
   deriveTrips,
   freshTrips,
   isMotionTripId,
@@ -29,7 +33,7 @@ describe("deriveTrips", () => {
     );
     expect(trips).toHaveLength(1);
     expect(trips[0]).toMatchObject({ kind: "drive", label: "Drive", category: "commute", minutes: 28 });
-    expect(isMotionTripId(trips[0].id)).toBe(true);
+    expect(isMotionTripId(trips[0]!.id)).toBe(true);
   });
 
   it("splits drives with a long stop between them", () => {
@@ -74,9 +78,16 @@ describe("deriveTrips", () => {
 
   it("names a drive by the place you arrived at", () => {
     const signals = [{ place: "Gym", kind: "arrive" as const, occurredAt: at("18:22") }];
-    expect(deriveTrips([seg("automotive", "18:00", "18:20")], NOW, signals)[0].label).toBe("Drive to Gym");
+    expect(deriveTrips([seg("automotive", "18:00", "18:20")], NOW, signals)[0]!.label).toBe("Drive to Gym");
     const home = [{ place: "Home", kind: "arrive" as const, occurredAt: at("18:21") }];
-    expect(deriveTrips([seg("automotive", "18:00", "18:20")], NOW, home)[0].label).toBe("Drive home");
+    expect(deriveTrips([seg("automotive", "18:00", "18:20")], NOW, home)[0]!.label).toBe("Drive home");
+  });
+
+  it("holds back the first leg of an outing that is still under way", () => {
+    // Gas stop at 19:20, back on the road at 19:32 and still driving at 19:58.
+    const legs = [seg("automotive", "19:00", "19:20"), seg("automotive", "19:32", "19:58")];
+    expect(deriveTrips(legs, NOW)).toEqual([]);
+    expect(deriveTrips(legs, at("20:30"))).toHaveLength(2);
   });
 
   it("waits until a trip has settled", () => {
@@ -142,22 +153,31 @@ describe("pendingTrips", () => {
     const answered = pendingTrips({
       trips,
       entries: [],
-      answeredIds: new Set([trips[0].id]),
+      answeredIds: new Set([trips[0]!.id]),
       now: NOW,
       since,
     });
     expect(answered).toHaveLength(1);
   });
 
-  it("treats a running timer as covering up to now", () => {
-    const out = pendingTrips({
+  it("lets a timer started for the trip cover it, but not a forgotten one", () => {
+    const startedForWalk = pendingTrips({
       trips,
-      entries: [{ startedAt: at("06:00"), endedAt: null }],
+      entries: [{ startedAt: at("06:00"), endedAt: null, label: "Out", category: null }],
       answeredIds: new Set(),
       now: NOW,
       since,
     });
-    expect(out).toEqual([]);
+    // Started 5 minutes before the walk: it was the walk. The later drive still shows.
+    expect(startedForWalk.map((trip) => trip.kind)).toEqual(["drive"]);
+    const forgotten = pendingTrips({
+      trips,
+      entries: [{ startedAt: at("05:00"), endedAt: null, label: "Dash", category: "Dash" }],
+      answeredIds: new Set(),
+      now: NOW,
+      since,
+    });
+    expect(forgotten).toHaveLength(2);
   });
 });
 
@@ -165,7 +185,106 @@ describe("freshTrips", () => {
   it("treats a trip that grew between syncs as the same trip", () => {
     const first = deriveTrips([seg("automotive", "08:10", "08:30")], NOW);
     const second = deriveTrips([seg("automotive", "08:10", "08:38")], NOW);
-    expect(first[0].id).not.toBe(second[0].id);
+    expect(first[0]!.id).not.toBe(second[0]!.id);
     expect(freshTrips(second, first)).toEqual([]);
+  });
+});
+
+describe("planCatchUp", () => {
+  const drive = deriveTrips([seg("automotive", "07:48", "08:16")], NOW)[0]!;
+  const walk = deriveTrips([seg("walking", "07:05", "07:26")], NOW)[0]!;
+  const timer = (label: string, from: string, category: string | null = null) => ({
+    id: "t1",
+    label,
+    category,
+    startedAt: at(from),
+  });
+
+  it("stops a forgotten timer when the drive began, then logs the drive", () => {
+    const steps = planCatchUp({ trips: [drive], running: timer("Dash", "05:35", "Dash"), entries: [], now: NOW });
+    expect(steps).toEqual([
+      { type: "stop", entryId: "t1", label: "Dash", at: at("07:48"), reason: "left", trip: drive },
+      { type: "log", trip: drive },
+    ]);
+  });
+
+  it("stops a commute timer when the drive ended, and logs nothing", () => {
+    const steps = planCatchUp({ trips: [drive], running: timer("Commute", "07:47"), entries: [], now: NOW });
+    expect(steps).toEqual([
+      { type: "stop", entryId: "t1", label: "Commute", at: at("08:16"), reason: "arrived", trip: drive },
+    ]);
+  });
+
+  it("follows a commute timer through a stop for gas", () => {
+    const legs = deriveTrips([seg("automotive", "07:48", "08:00"), seg("automotive", "08:10", "08:25")], NOW);
+    const steps = planCatchUp({ trips: legs, running: timer("Drive to work", "07:48"), entries: [], now: NOW });
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ type: "stop", at: at("08:25"), reason: "arrived" });
+  });
+
+  it("leaves a timer started partway through the drive alone", () => {
+    const steps = planCatchUp({ trips: [drive], running: timer("Emails", "08:10"), entries: [], now: NOW });
+    expect(steps).toEqual([{ type: "log", trip: drive }]);
+  });
+
+  it("never stops another timer for a walk, but ends an Arlo timer when the walk ended", () => {
+    expect(planCatchUp({ trips: [walk], running: timer("Dash", "05:35"), entries: [], now: NOW })).toEqual([]);
+    const steps = planCatchUp({ trips: [walk], running: timer("Walk Arlo", "07:04", "Arlo"), entries: [], now: NOW });
+    expect(steps).toEqual([
+      { type: "stop", entryId: "t1", label: "Walk Arlo", at: at("07:26"), reason: "arrived", trip: walk },
+    ]);
+  });
+
+  it("does not log a drive that tracked time already covers", () => {
+    const steps = planCatchUp({
+      trips: [drive],
+      running: null,
+      entries: [{ startedAt: at("07:45"), endedAt: at("08:20") }],
+      now: NOW,
+    });
+    expect(steps).toEqual([]);
+  });
+
+  it("stops the forgotten timer once across a whole day of drives", () => {
+    const evening = deriveTrips([seg("automotive", "17:02", "17:31")], NOW)[0]!;
+    const steps = planCatchUp({ trips: [evening, drive], running: timer("Dash", "05:35"), entries: [], now: NOW });
+    expect(steps.map((step) => step.type)).toEqual(["stop", "log", "log"]);
+    expect(steps[0]).toMatchObject({ at: at("07:48") });
+  });
+});
+
+describe("timerIsForTrip", () => {
+  const drive = deriveTrips([seg("automotive", "07:48", "08:16")], NOW)[0]!;
+  it("goes by the name, or by starting right as the trip began", () => {
+    expect(timerIsForTrip({ startedAt: at("06:00"), label: "Commute" }, drive)).toBe(true);
+    expect(timerIsForTrip({ startedAt: at("07:45"), label: "Lucid" }, drive)).toBe(true);
+    expect(timerIsForTrip({ startedAt: at("06:00"), label: "Dash" }, drive)).toBe(false);
+    expect(timerIsForTrip({ startedAt: at("08:10"), label: "Emails" }, drive)).toBe(false);
+    expect(timerIsForTrip({ startedAt: at("09:00"), label: "Commute" }, drive)).toBe(false);
+  });
+});
+
+describe("what counts as covering a trip", () => {
+  const walk = deriveTrips([seg("walking", "07:05", "07:26")], NOW)[0]!;
+  const drive = deriveTrips([seg("automotive", "07:48", "08:16")], NOW)[0]!;
+
+  it("counts entries named like the trip or about its size, not long ones running across it", () => {
+    expect(entryCovers({ startedAt: at("07:00"), endedAt: at("07:30"), label: "Break" }, walk)).toBe(true);
+    expect(entryCovers({ startedAt: at("05:00"), endedAt: at("09:00"), label: "Arlo and chores" }, walk)).toBe(true);
+    expect(entryCovers({ startedAt: at("05:35"), endedAt: at("07:48"), label: "Dash" }, walk)).toBe(false);
+  });
+
+  it("still offers a walk a long finished entry ran across, and names what it would trim", () => {
+    const dash = { startedAt: at("05:35"), endedAt: at("07:48"), label: "Dash", category: "Dash" };
+    const out = pendingTrips({ trips: [walk], entries: [dash], answeredIds: new Set(), now: NOW, since: at("00:00") });
+    expect(out).toHaveLength(1);
+    expect(broadEntriesOver(walk, [dash], NOW)).toEqual([dash]);
+  });
+
+  it("leaves a drive across a finished entry for a tap", () => {
+    const dash = { startedAt: at("05:35"), endedAt: at("09:00"), label: "Dash", category: "Dash" };
+    expect(planCatchUp({ trips: [drive], running: null, entries: [dash], now: NOW })).toEqual([]);
+    const out = pendingTrips({ trips: [drive], entries: [dash], answeredIds: new Set(), now: NOW, since: at("00:00") });
+    expect(out).toHaveLength(1);
   });
 });

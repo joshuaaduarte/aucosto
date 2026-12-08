@@ -65,6 +65,8 @@ import { listSavedReviews } from "@/lib/services/review";
 import { hubReviewState, priorityOutcomes } from "@/lib/weekly-review";
 import { loadStaleNotices } from "./_components/stale-data-data";
 import { AgentAddedCard } from "./_components/agent-added-card";
+import { PhoneChangesCard } from "./_components/phone-changes-card";
+import { loadPhoneChangeRows } from "./_components/phone-changes-data";
 import { loadAgentAddedRows } from "./_components/agent-added-data";
 import { loadAppStreak } from "./_components/app-streak-data";
 import { StreakLine } from "./_components/streak-line";
@@ -180,6 +182,8 @@ export default async function HubPage() {
     userId && context?.role !== "partner" ? await loadConfirmRows(userId, now) : [];
   const agentAddedRows =
     userId && context?.role !== "partner" ? await loadAgentAddedRows(userId, startOfToday()) : [];
+  const phoneChangeRows =
+    userId && context?.role !== "partner" ? await loadPhoneChangeRows(userId, startOfToday(), now) : [];
   const staleNotices =
     userId && context?.role !== "partner"
       ? await loadStaleNotices({
@@ -556,6 +560,8 @@ export default async function HubPage() {
       />
 
       <PeopleCard reminders={peopleReminders} />
+
+      {phoneChangeRows.length > 0 ? <PhoneChangesCard rows={phoneChangeRows} /> : null}
 
       {confirmRows.length > 0 ? <ConfirmEventsCard rows={confirmRows} /> : null}
 

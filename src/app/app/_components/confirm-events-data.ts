@@ -105,6 +105,7 @@ export async function loadConfirmRows(
         minutes: trip.minutes,
         linked: false,
         fromMotion: true,
+        ...(trip.carves.length > 0 ? { carves: trip.carves.join(" and ") } : {}),
         endsAt: trip.endsAt.getTime(),
       })),
   ];

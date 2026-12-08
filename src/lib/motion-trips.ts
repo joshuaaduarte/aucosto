@@ -64,10 +64,12 @@ const ARLO_MAX_MINUTES = 90;
 const ARRIVAL_SLACK_MINUTES = 15;
 /** Trips are only judged once they've been over this long (the end can still grow). */
 export const SETTLE_MINUTES = 10;
+/** Same-kind trips this close together are legs of one outing (a stop for gas). */
+const CHAIN_MINUTES = 20;
 
 const MOTION_PREFIX = "motion:";
 
-export const MOTION_NOTE = "From iPhone motion (times est.)";
+export const MOTION_NOTE = "(est.) from iPhone";
 
 export function isMotionTripId(id: string): boolean {
   return id.startsWith(MOTION_PREFIX);
@@ -150,9 +152,20 @@ export function deriveTrips(
   const settledBefore = now.getTime() - SETTLE_MINUTES * MINUTE;
   const drives = runsFor(ordered, RULES.drive);
   const trips: MotionTrip[] = [];
+  // Still moving: confident motion of a kind that hasn't settled yet. A trip
+  // followed closely by it is an earlier leg of an outing still under way,
+  // and waits for the next sync so the whole outing is judged at once.
+  const unsettledStarts: Record<TripKind, number[]> = { drive: [], walk: [], ride: [] };
+  for (const segment of ordered) {
+    if (segment.confidence < 1 || segment.end.getTime() <= settledBefore) continue;
+    for (const kind of Object.keys(RULES) as TripKind[]) {
+      if (RULES[kind].activities.includes(segment.activity)) unsettledStarts[kind].push(segment.start.getTime());
+    }
+  }
 
   const push = (kind: TripKind, run: Run, label: string, category: string) => {
     if (run.end > settledBefore) return;
+    if (unsettledStarts[kind].some((start) => start > run.end && start - run.end <= CHAIN_MINUTES * MINUTE)) return;
     const startsAt = new Date(run.start);
     const endsAt = new Date(run.end);
     trips.push({
@@ -241,14 +254,65 @@ export function matchTripsToEvents<E extends { id: string; title: string; starts
   return byEvent;
 }
 
+export type CoverEntry = {
+  startedAt: Date;
+  endedAt: Date | null;
+  label?: string | null;
+  category?: string | null;
+};
+
+/** A finished entry this many times longer than the trip is about something else. */
+const BROAD_FACTOR = 3;
+
+/**
+ * Whether an entry accounts for a trip, rather than merely running across
+ * it. A running timer does when it is the trip (`timerIsForTrip`). A
+ * finished entry does when it is named like the trip or is about its size;
+ * a two-hour "Dash" across a 20-minute dog walk is a timer that was
+ * forgotten or interrupted, and doesn't hide the walk.
+ */
+export function entryCovers(entry: CoverEntry, trip: MotionTrip): boolean {
+  if (!entry.endedAt) return timerIsForTrip(entry, trip);
+  if (tripMatchesTitle(trip.kind, `${entry.label ?? ""} ${entry.category ?? ""}`)) return true;
+  const length = entry.endedAt.getTime() - entry.startedAt.getTime();
+  return length <= BROAD_FACTOR * (trip.endsAt.getTime() - trip.startsAt.getTime());
+}
+
+/** Milliseconds of the trip that entries about it already cover. */
+export function coveredMs(trip: MotionTrip, entries: CoverEntry[], now: Date): number {
+  const start = trip.startsAt.getTime();
+  const end = trip.endsAt.getTime();
+  let covered = 0;
+  for (const entry of entries) {
+    if (!entryCovers(entry, trip)) continue;
+    covered += overlapMs(start, end, entry.startedAt.getTime(), (entry.endedAt ?? now).getTime());
+  }
+  return covered;
+}
+
+/**
+ * Entries that run across a trip without being about it: logging the trip
+ * takes its minutes out of these (see `carveWindows`).
+ */
+export function broadEntriesOver<E extends CoverEntry>(trip: MotionTrip, entries: E[], now: Date): E[] {
+  const start = trip.startsAt.getTime();
+  const end = trip.endsAt.getTime();
+  return entries.filter(
+    (entry) =>
+      !entryCovers(entry, trip) &&
+      entry.startedAt.getTime() < start &&
+      overlapMs(start, end, entry.startedAt.getTime(), (entry.endedAt ?? now).getTime()) > 0,
+  );
+}
+
 /**
  * Trips still worth asking about: ended since `since`, not answered, and not
- * already half covered by tracked time (a timer or a logged entry, including
- * what Claude logged from your messages).
+ * already half covered by tracked time that is about them (`entryCovers`),
+ * including what Claude logged from your messages.
  */
 export function pendingTrips(input: {
   trips: MotionTrip[];
-  entries: Array<{ startedAt: Date; endedAt: Date | null }>;
+  entries: CoverEntry[];
   answeredIds: Set<string>;
   now: Date;
   since: Date;
@@ -261,14 +325,30 @@ export function pendingTrips(input: {
     const start = trip.startsAt.getTime();
     const end = trip.endsAt.getTime();
     if (end > nowMs || end < sinceMs) return false;
-    let covered = 0;
-    for (const entry of input.entries) {
-      covered += overlapMs(start, end, entry.startedAt.getTime(), (entry.endedAt ?? input.now).getTime());
-    }
+    const covered = coveredMs(trip, input.entries, input.now);
     return covered < (end - start) / 2;
   });
   out.sort((a, b) => b.endsAt.getTime() - a.endsAt.getTime());
   return input.limit ? out.slice(0, input.limit) : out;
+}
+
+/** A timer started this long before a trip, or just after it began, was started for it. */
+const TIMER_GRACE_MINUTES = 10;
+const TIMER_LATE_MINUTES = 2;
+
+/**
+ * Whether a running timer is this trip: named like it and started before it
+ * ended, or started right as it began whatever it's called.
+ */
+export function timerIsForTrip(
+  timer: { startedAt: Date; label?: string | null; category?: string | null },
+  trip: MotionTrip,
+): boolean {
+  const started = timer.startedAt.getTime();
+  if (started >= trip.endsAt.getTime()) return false;
+  if (tripMatchesTitle(trip.kind, `${timer.label ?? ""} ${timer.category ?? ""}`)) return true;
+  const tripStart = trip.startsAt.getTime();
+  return started >= tripStart - TIMER_GRACE_MINUTES * MINUTE && started <= tripStart + TIMER_LATE_MINUTES * MINUTE;
 }
 
 /** A new trip overlapping one already recorded is the same trip, seen again. */
@@ -283,85 +363,80 @@ export function freshTrips(trips: MotionTrip[], known: MotionTrip[]): MotionTrip
   );
 }
 
-// ── "Forgot to stop the timer?" ─────────────────────────────────────────────
+// ── Catch-up: what the phone's record changes by itself ─────────────────────
 
 export type RunningTimer = { id: string; label: string; category: string | null; startedAt: Date };
 
-export type TimerStopSuggestion = {
-  /** "timerstop:<entryId>:<tripId>" — answered once, per timer and trip. */
-  id: string;
-  entryId: string;
-  tripId: string;
-  stopAt: Date;
-  /** "left": a different activity began (stop when it started). "arrived": the timer was this trip (stop when it ended). */
-  reason: "left" | "arrived";
-  trip: MotionTrip;
-};
-
-const TIMER_STOP_PREFIX = "timerstop:";
-/** A trip this soon after starting the timer is probably how you got there. */
-const TIMER_GRACE_MINUTES = 10;
-
-export function isTimerStopId(id: string): boolean {
-  return id.startsWith(TIMER_STOP_PREFIX);
-}
-
-export function parseTimerStopId(id: string): { entryId: string; tripId: string } | null {
-  if (!isTimerStopId(id)) return null;
-  const rest = id.slice(TIMER_STOP_PREFIX.length);
-  const split = rest.indexOf(":");
-  if (split <= 0) return null;
-  return { entryId: rest.slice(0, split), tripId: rest.slice(split + 1) };
-}
+export type CatchUpStep =
+  | {
+      type: "stop";
+      entryId: string;
+      label: string;
+      at: Date;
+      /** "left": you drove off with it running. "arrived": the timer was the trip, and the trip ended. */
+      reason: "left" | "arrived";
+      trip: MotionTrip;
+    }
+  | { type: "log"; trip: MotionTrip };
 
 /**
- * A running timer the phone says you've moved on from. When the timer is the
- * trip itself (a "Commute" timer, an "Arlo" timer) and the trip ended, stop
- * it at the end: you got there. Otherwise, when you started driving or
- * walking well after the timer started, stop it when you left. Answered
- * suggestions (`dismissedIds`) don't come back.
+ * What to change, without a tap, for trips seen for the first time (oldest
+ * first). Only a timer that is still running is ever stopped, and only at a
+ * minute the phone recorded:
+ *
+ * - a timer that is the trip itself ("Commute" during a drive, "Arlo" during
+ *   a walk) stops when the trip, or the last leg of it, ended;
+ * - any other timer still running when a drive began stops at the minute
+ *   the drive began (walks and rides never stop another timer by themselves);
+ * - a drive that tracked time doesn't already account for is logged, unless
+ *   a finished entry runs across it (finished entries only change by a tap).
+ *
+ * Walks and rides are left for "Did these happen?".
  */
-export function timerStopSuggestion(input: {
-  running: RunningTimer | null;
+export function planCatchUp(input: {
   trips: MotionTrip[];
-  dismissedIds: Set<string>;
+  running: RunningTimer | null;
+  /** Finished entries around the trips (the running timer is passed separately). */
+  entries: CoverEntry[];
   now: Date;
-}): TimerStopSuggestion | null {
-  const { running } = input;
-  if (!running) return null;
-  const startMs = running.startedAt.getTime();
-  const settled = input.now.getTime() - SETTLE_MINUTES * MINUTE;
-  const text = `${running.label} ${running.category ?? ""}`;
-  const make = (trip: MotionTrip, reason: TimerStopSuggestion["reason"]): TimerStopSuggestion | null => {
-    const id = `${TIMER_STOP_PREFIX}${running.id}:${trip.id}`;
-    if (input.dismissedIds.has(id)) return null;
-    return {
-      id,
-      entryId: running.id,
-      tripId: trip.id,
-      stopAt: reason === "arrived" ? trip.endsAt : trip.startsAt,
-      reason,
-      trip,
-    };
-  };
+}): CatchUpStep[] {
+  const steps: CatchUpStep[] = [];
+  const trips = [...input.trips].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  let running = input.running;
+  // Trips the running timer covered while it ran: nothing to log for them.
+  const timed = new Set<string>();
 
-  const ordered = [...input.trips].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
-  // The timer is the trip: the latest matching trip that ended after it started.
-  const same = ordered
-    .filter((trip) => tripMatchesTitle(trip.kind, text))
-    .filter((trip) => trip.endsAt.getTime() > startMs && trip.endsAt.getTime() <= settled);
-  for (const trip of same.reverse()) {
-    const suggestion = make(trip, "arrived");
-    if (suggestion) return suggestion;
+  for (const [index, trip] of trips.entries()) {
+    if (running && running.startedAt.getTime() < trip.endsAt.getTime()) {
+      if (timerIsForTrip(running, trip)) {
+        // Follow the outing through its later legs, then stop at the last end.
+        let last = trip;
+        timed.add(trip.id);
+        for (const next of trips.slice(index + 1)) {
+          if (next.kind !== trip.kind) continue;
+          if (next.startsAt.getTime() - last.endsAt.getTime() > CHAIN_MINUTES * MINUTE) break;
+          last = next;
+          timed.add(next.id);
+        }
+        steps.push({ type: "stop", entryId: running.id, label: running.label, at: last.endsAt, reason: "arrived", trip: last });
+        running = null;
+        continue;
+      }
+      // Running since well before the drive: forgotten. One started partway
+      // through the drive is something else, and is left alone.
+      if (trip.kind === "drive" && running.startedAt.getTime() < trip.startsAt.getTime()) {
+        steps.push({ type: "stop", entryId: running.id, label: running.label, at: trip.startsAt, reason: "left", trip });
+        running = null;
+      }
+    }
+    if (trip.kind !== "drive" || timed.has(trip.id)) continue;
+    const length = trip.endsAt.getTime() - trip.startsAt.getTime();
+    const finished = input.entries.filter((entry) => entry.endedAt);
+    if (coveredMs(trip, finished, input.now) >= length / 2) continue;
+    // A finished entry running across the drive ("Dash" until 9:00) is only
+    // changed by a tap: the drive waits in "Did these happen?" instead.
+    if (broadEntriesOver(trip, finished, input.now).length > 0) continue;
+    steps.push({ type: "log", trip });
   }
-  if (same.length > 0) return null;
-
-  // Something else began: the first other trip well after the timer started.
-  for (const trip of ordered) {
-    if (tripMatchesTitle(trip.kind, text)) continue;
-    if (trip.startsAt.getTime() < startMs + TIMER_GRACE_MINUTES * MINUTE) continue;
-    const suggestion = make(trip, "left");
-    if (suggestion) return suggestion;
-  }
-  return null;
+  return steps;
 }

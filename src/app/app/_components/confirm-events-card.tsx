@@ -28,6 +28,8 @@ export type ConfirmRow = {
   fromHealth?: boolean;
   /** Drive / walk / ride read from the iPhone's motion history. */
   fromMotion?: boolean;
+  /** Entries running across a phone-detected trip: logging it takes its minutes out of them. */
+  carves?: string;
   /** The event's own window, for "Different times" (calendar rows only). */
   startsAtIso?: string;
   endsAtIso?: string;
@@ -157,7 +159,7 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
         id: row.id,
         startedAtIso: row.actual!.startsAtIso,
         endedAtIso: row.actual!.endsAtIso,
-      }).then((result) => (result.ok ? 1 : 0)),
+      }).then((result): number => (result.ok ? 1 : 0)),
     );
     const plainRun = plain.length > 0 ? confirmEventsAction(plain) : Promise.resolve(null);
     Promise.all([plainRun, Promise.all(actualRuns)])
@@ -227,6 +229,11 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
                     {row.fromHealth ? " · from Apple Health" : ""}
                     {row.fromMotion ? " · from your phone (est.)" : ""}
                   </p>
+                  {row.carves ? (
+                    <p className="text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+                      Logging it takes these minutes out of {row.carves}.
+                    </p>
+                  ) : null}
                   {row.actual ? (
                     <p className="text-[0.75rem] tabular" style={{ color: "var(--text-muted)" }}>
                       Your phone saw {row.actual.when} · {formatMinutes(row.actual.minutes)} (est.)

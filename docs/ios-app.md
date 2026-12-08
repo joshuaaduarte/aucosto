@@ -67,13 +67,30 @@ within 15 min of a drive is the walk to the car and is dropped; a standalone
 10–90 min walk from home (or from an unknown place) is guessed "Walk Arlo"
 (category Arlo); mostly-running walks are "Run". A drive followed by an
 arrive signal is "Drive to <place>". Trips are recorded as
-`location.motion_synced` events (no table) by `src/lib/motion-confirmations.ts`
-and offered in "Did these happen?" marked "from your phone (est.)". A trip
-near a matching planned block ("Commute", "Walk Arlo") folds into that
-block's row: "Log it" logs the block, linked, at the phone's times, so the
-plan stays as planned and the actual is real. Anything already half covered
-by tracked time is not offered, so it never double-logs what a timer or
-Claude logged. Agents read the same list at `GET /api/assistant/trips`.
+`location.motion_synced` events (no table) by `src/lib/motion-confirmations.ts`.
+
+**Catch-up (no tap).** For trips seen for the first time, `planCatchUp`
+decides what changes by itself: a timer still running when a drive began stops
+at the minute the drive began (the forgotten timer); a timer that *is* the trip
+(named like it, or started as it began) stops when the trip, or its last leg,
+ended; a drive nothing accounts for is logged with the note "(est.) from
+iPhone", under the planned block's name and linked to it when one matches
+("Commute" within 30 min), so the plan stays put and the actual is real. Each
+change is a `location.auto_stopped` / `location.auto_logged` event shown in the
+hub's and Time page's "From your phone today" card with Undo (a stopped timer
+goes back to running via `resumeEntry`, unless the entry changed since).
+Finished entries are never changed by the catch-up.
+
+**Ask (one tap).** Walks, rides, and drives that run across a finished entry
+wait in "Did these happen?" marked "from your phone (est.)". Tracked time only
+hides a trip when it is about the trip (`entryCovers`: named like it, about its
+size, or a timer started for it), so a two-hour "Dash" across a dog walk still
+offers the walk. "Log it" takes the trip's minutes out of whatever ran across
+it (`carveTripOut`: a running timer pauses for the trip, a finished entry is
+split around it) and names/links it by the planned block when one matches. A
+walk near a still-unanswered planned block folds into that block's row with
+the phone's times. Agents read pending trips at `GET /api/assistant/trips` and
+the day's entries (with `fromPhone`) at `GET /api/assistant/time-entries`.
 
 ## Build and ship (on the Mac)
 
