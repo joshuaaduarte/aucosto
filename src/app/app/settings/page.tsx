@@ -14,6 +14,9 @@ import { getWhoopConfig } from "@/lib/whoop";
 import { getWhoopStatus } from "@/lib/services/whoop";
 import { PrivacyPanel } from "../privacy-panel";
 import { LocationPanel } from "./location-panel";
+import { PhoneAppUsePanel } from "./phone-app-use-panel";
+import { summarizeAppUse } from "@/lib/services/phone";
+import { headers } from "next/headers";
 import { NotificationsPanel } from "./notifications-panel";
 import { WhoopPanel } from "./whoop-panel";
 import { CalendarFeedsPanel } from "./calendar-feeds-panel";
@@ -45,6 +48,11 @@ export default async function SettingsPage({
   const calendarFeeds =
     context && !isPartner ? await listCalendarFeeds(context.effectiveUserId) : [];
   const now = new Date();
+  const appUse = context && !isPartner ? await summarizeAppUse(context.effectiveUserId, now) : null;
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "aucosto.com";
+  const proto = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  const appUseEndpoint = `${proto}://${host}/api/phone/app-use`;
   const restDays = context ? await listRestDays(context.effectiveUserId, now) : new Set<string>();
   const maxRestDay = new Date(now);
   maxRestDay.setDate(maxRestDay.getDate() + REST_DAYS_MAX_AHEAD);
@@ -198,6 +206,12 @@ export default async function SettingsPage({
           <LocationPanel />
         </div>
       </section>
+
+      {appUse ? (
+        <Section id="phone-apps" eyebrow="Phone app use" title="See which apps fill your day.">
+          <PhoneAppUsePanel initial={appUse} endpoint={appUseEndpoint} />
+        </Section>
+      ) : null}
 
       <section
         id="whoop"
