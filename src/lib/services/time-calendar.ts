@@ -21,6 +21,7 @@
 
 import "server-only";
 import { blockProjectId } from "@/lib/project-link";
+import { summarizeBlockWork, type BlockWork } from "@/lib/block-work";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
@@ -303,5 +304,43 @@ export async function listEntriesForCalendarEvents(
   } catch (error) {
     if (isMissingLinkColumnError(error)) return [];
     throw error;
+  }
+}
+
+// ── Blocks close themselves (derived, never written) ────────────────────────
+
+/**
+ * Real time worked per block, keyed by occurrence id: one query for every
+ * linked entry that started within a day of the blocks, grouped by the pure
+ * summarizeBlockWork. Display state only — CalendarItem.status is never
+ * written from this. Cosmetic read: an empty map ("not worked") on failure.
+ */
+export async function listBlockWork(
+  userId: string,
+  blocks: Array<{ id: string; startsAt: Date; endsAt: Date }>,
+): Promise<Map<string, BlockWork>> {
+  requireCan(userId, "time", "read");
+  if (blocks.length === 0) return new Map();
+  try {
+    const backingIds = [...new Set(blocks.map((block) => backingCalendarItemId(block.id)))];
+    let from = blocks[0]!.startsAt.getTime();
+    let to = blocks[0]!.endsAt.getTime();
+    for (const block of blocks) {
+      from = Math.min(from, block.startsAt.getTime());
+      to = Math.max(to, block.endsAt.getTime());
+    }
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const rows = await prisma.$queryRaw<LinkedTimeEntryRow[]>(Prisma.sql`
+      SELECT "id", "label", "startedAt", "endedAt", "calendarEventId"
+      FROM "TimeEntry"
+      WHERE "userId" = ${userId}
+        AND "calendarEventId" IN (${Prisma.join(backingIds)})
+        AND "startedAt" >= ${new Date(from - DAY_MS)}
+        AND "startedAt" < ${new Date(to + DAY_MS)}
+    `);
+    return summarizeBlockWork(blocks, rows);
+  } catch (error) {
+    if (!isMissingLinkColumnError(error)) console.error("[time-calendar] listBlockWork failed", error);
+    return new Map();
   }
 }

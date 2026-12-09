@@ -40,6 +40,8 @@ export interface ExecuteResult {
    * nothing is silently dropped.
    */
   entries?: LogTimeEntryBatchResult[];
+  /** Extra structured result for the caller (e.g. fit_tasks_into_day's placed/unplaced). */
+  data?: Record<string, unknown>;
 }
 
 /** Per-entry outcome for a batch time-entry write, in input order. */

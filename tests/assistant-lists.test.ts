@@ -232,6 +232,32 @@ describe("serializeCalendarItem", () => {
       location: "Home office",
       notes: null,
       sourceTool: "do",
+      done: false,
+      workedMinutes: 0,
     });
+  });
+
+  it("reads a block with finished linked time as done", () => {
+    const item = {
+      id: "c1",
+      title: "Deep work",
+      kind: "block",
+      status: "confirmed",
+      startsAt: new Date("2026-10-15T16:00:00.000Z"),
+      endsAt: new Date("2026-10-15T18:00:00.000Z"),
+      allDay: false,
+      location: null,
+      notes: null,
+      sourceTool: null,
+    } as unknown as CalendarOccurrence;
+    const row = serializeCalendarItem(item, {
+      workedMinutes: 42,
+      finishedCount: 1,
+      firstStartedAt: null,
+      running: false,
+    });
+    expect(row.done).toBe(true);
+    expect(row.status).toBe("confirmed");
+    expect(row.workedMinutes).toBe(42);
   });
 });

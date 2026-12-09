@@ -5,13 +5,17 @@ import {
   groupForDay,
   calendarItemColor,
 } from "../_lib/derive";
+import { blockWorkLabel, isBlockClosed, type BlockWork } from "@/lib/block-work";
 
 export function WeekOverview({
   weekDays,
   weekItems,
+  work,
 }: {
   weekDays: ReturnType<typeof buildWeekDays>;
   weekItems: CalendarItem[];
+  /** Linked time per block: worked blocks read like done ones. */
+  work?: Map<string, BlockWork>;
 }) {
   return (
     <details className="group rounded-md border p-4 sm:p-5" style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}>
@@ -38,6 +42,9 @@ export function WeekOverview({
       <div className="mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-7">
         {weekDays.map((day) => {
           const items = groupForDay(weekItems, day.date);
+          const doneCount = items.filter((item) =>
+            isBlockClosed(item.status, work?.get(item.id)),
+          ).length;
           return (
             <section
               key={day.key}
@@ -63,6 +70,14 @@ export function WeekOverview({
                 >
                   {day.monthDay}
                 </p>
+                {doneCount > 0 ? (
+                  <p
+                    className="mt-0.5 text-[0.6875rem] tabular"
+                    style={{ color: "var(--text-faint)" }}
+                  >
+                    {doneCount} of {items.length} done
+                  </p>
+                ) : null}
               </div>
 
               <div className="mt-2 space-y-1.5">
@@ -74,17 +89,23 @@ export function WeekOverview({
                     Open
                   </p>
                 ) : (
-                  items.map((item) => (
+                  items.map((item) => {
+                    const itemWork = work?.get(item.id);
+                    const closed = isBlockClosed(item.status, itemWork);
+                    const workLabel = blockWorkLabel(item, itemWork);
+                    return (
                     <article
                       key={item.id}
                       className="rounded px-2 py-1.5"
-                      style={{ background: "var(--bg-tint)" }}
+                      style={{ background: "var(--bg-tint)", opacity: closed ? 0.7 : 1 }}
                     >
                       <div className="flex items-center gap-1.5">
                         <span
                           className="h-1.5 w-1.5 shrink-0 rounded-full"
                           style={{
-                            background: calendarItemColor(item),
+                            background: closed
+                              ? "var(--text-faint)"
+                              : calendarItemColor(item),
                           }}
                         />
                         <p
@@ -99,9 +120,11 @@ export function WeekOverview({
                         style={{ color: "var(--text-faint)" }}
                       >
                         {formatCalendarTimeRange(item)}
+                        {workLabel ? ` · ${workLabel}` : ""}
                       </p>
                     </article>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </section>

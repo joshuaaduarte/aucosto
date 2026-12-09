@@ -12,6 +12,15 @@ import {
   listPlanBaselines,
 } from "@/lib/services/calendar";
 import { listTimeCategories } from "@/lib/services/time-categories";
+import { listBlockWork } from "@/lib/services/time-calendar";
+import { getTaskFitPlan } from "@/lib/services/task-fit";
+import {
+  blockDisplayState,
+  blockWorkLabel,
+  startDriftLabel,
+} from "@/lib/block-work";
+import { FitTasksCard } from "../_components/fit-tasks-card";
+import { toFitTasksView } from "../_components/fit-tasks-view";
 import {
   calendarFeedNames,
   FEED_SOURCE_TOOL,
@@ -149,7 +158,14 @@ export default async function CalendarPage({
   // picker options (visible only) and an id→color map over ALL categories so a
   // block tagged with a since-hidden category still tints correctly.
   const feedNames = await calendarFeedNames(userId);
-  const [categoryIdByItem, planBaselines] = await Promise.all([
+  // Linked time per block (one query): a block with finished tracked time
+  // reads as done everywhere on this page. Derived only, never written.
+  const workBlocks = [
+    ...new Map(
+      [...timelineItems, ...weekItems].map((item) => [item.id, item]),
+    ).values(),
+  ];
+  const [categoryIdByItem, planBaselines, blockWork, fitPlan] = await Promise.all([
     getCalendarItemCategoryIds(
       userId,
       timelineItems.map((item) => item.id),
@@ -158,6 +174,8 @@ export default async function CalendarPage({
       userId,
       timelineItems.map((item) => item.id),
     ),
+    listBlockWork(userId, workBlocks),
+    getTaskFitPlan(userId, now, now),
   ]);
   const pickableCategories = categoryRecords
     .filter((category) => !category.isHidden)
@@ -174,10 +192,19 @@ export default async function CalendarPage({
   // Attach each block's categoryId so buildDayTimeline can resolve its tint.
   const timelineItemsForRender = timelineItems.map((item) => {
     const planned = plannedWindow(item, planBaselines.byId.get(item.id));
+    const work = blockWork.get(item.id);
+    const state = blockDisplayState(item.status, work);
     return {
       ...item,
       categoryId: categoryIdByItem.get(item.id) ?? null,
       plannedNote: planned.moved ? formatPlannedWindow(planned) : null,
+      workState:
+        state === "worked" || state === "in_progress" ? state : null,
+      workLabel: blockWorkLabel(item, work),
+      workNote:
+        state === "worked"
+          ? startDriftLabel(work?.firstStartedAt ?? null, planned.startsAt)
+          : null,
     };
   });
 
@@ -191,7 +218,7 @@ export default async function CalendarPage({
     weekTotalMs: sumDurations(completedWeek),
     accounts,
   });
-  const buckets = deriveTodayBuckets(todayItems, now);
+  const buckets = deriveTodayBuckets(todayItems, now, blockWork);
   const todayDateValue = formatDateValue(now);
   const nextItem = buckets.now[0] ?? buckets.next[0] ?? null;
   const gapSuggestions = deriveGapSuggestions({
@@ -418,11 +445,13 @@ export default async function CalendarPage({
         </section>
       ) : null}
 
+      <FitTasksCard plan={toFitTasksView(fitPlan)} variant="calendar" />
+
       <OpenTimeSection gapSuggestions={gapSuggestions} />
 
       <TodayBucketSections buckets={buckets} />
 
-      <WeekOverview weekDays={weekDays} weekItems={weekItems} />
+      <WeekOverview weekDays={weekDays} weekItems={weekItems} work={blockWork} />
 
       <CalendarQuickAddModal
         todayDateValue={todayDateValue}

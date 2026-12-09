@@ -50,6 +50,12 @@ Full context read — facts, signals, briefing, and user metadata. No write.
 }
 ```
 
+`facts.today.calendar.items[].done` is true when the block was marked done
+**or** has at least one finished time entry linked to it
+(`calendarEventId`); `workedMinutes` is that linked time. Blocks close
+themselves this way without their `status` changing, so a task block's task
+is never completed for you.
+
 ---
 
 ### `GET /api/assistant/capabilities`
@@ -285,7 +291,9 @@ Defaults: `from` = now, `to` = from + 7 days.
       "allDay": false,
       "location": "Home office",
       "notes": null,
-      "sourceTool": "do"
+      "sourceTool": "do",
+      "done": true,
+      "workedMinutes": 42
     }
   ],
   "count": 1
@@ -389,7 +397,7 @@ through the same risk gating and audit trail as the REST routes. See
 
 Current risk assignments:
 - `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
-- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
+- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
 ---
@@ -511,10 +519,45 @@ POST /api/assistant/actions/execute
   durations (a block starts when the one before it usually ends). Blocks
   already on that day are skipped, so it's safe to run twice. Preview lists
   the blocks; with too little history it returns a "still learning" error.
+  Undo from the hub removes the drafted blocks (any with tracked time linked
+  to them stay).
 - `add_home_list_items` writes to the household's shared lists. `listName` is
   optional when there is exactly one list; a wrong name returns the valid names.
 - `log_habit.date` logs for a past local day (never the future). Omit for today.
 - All times are app-local, 24-hour.
+
+### Fit Today tasks into open time (medium risk)
+
+```json
+{ "action": "fit_tasks_into_day", "input": {} }
+{ "action": "fit_tasks_into_day", "input": { "date": "2026-12-10", "taskIds": ["t1", "t2"], "preview": true } }
+```
+
+Gives Today-lane tasks that have no block that day (open, not done or
+waiting) a slot in the day's open time. With `taskIds`, those tasks in that
+order instead (done/waiting/already-planned ones are skipped with a warning).
+
+- **Window:** today starts at now rounded up to the next 5 minutes (never
+  before 6:00); a future date starts at its first open time after 8:00; the
+  day ends at 20:30. Past dates are refused.
+- **Length:** the task's `estimatedMinutes`, else its learned usual length
+  (same title key as `/api/assistant/durations`), else 30 min; clamped 10–120.
+- **Placement:** first fit, in order, into gaps between busy time (calendar
+  blocks except cancelled/all-day, plus tracked and running time), 5 minutes
+  after anything busy. Never moves existing blocks, never overlaps, at most 6.
+- **Writes:** each placed task becomes a block with `sourceTool: "do"` and
+  `sourceRefId` = the task id (same as scheduling a task by hand, so the task
+  is marked `scheduled` and completing the block syncs back). One
+  `calendar.tasks_fitted` event records the batch.
+- **Preview** (`/actions/preview`, or `preview: true` on execute) shows the
+  proposed times and writes nothing. Preview's `normalizedInput.blocks` and
+  `normalizedInput.unplaced` (with `reason`: `no_room`, `day_over`, `limit`)
+  carry the details. Execute re-plans against the day as it is then.
+- **Result:** execute returns `recordId` (the batch id), `recordType:
+  "TaskFit"` and `data: { placed: [{ eventId, taskId, title, startsAt,
+  endsAt }], unplaced: [...] }`.
+- **Undo:** the hub's "Added for you today" row removes the batch's blocks
+  and puts each task's status back (blocks with tracked time stay).
 
 ### Suggest a purchase (low risk; logs nothing)
 
@@ -554,7 +597,9 @@ Everything an agent executes today shows on the hub under "Added for you
 today". Rows for `create_task`, `create_calendar_block`, `log_time_entry`,
 `log_habit` and `add_home_list_items` carry a one-tap Undo that removes what
 was created (`archive_habit` and `merge_habits` rows also carry one, which
-puts the habit back) and sets the audit row's status to `undone`. Set `source.actor`
+puts the habit back; `fit_tasks_into_day` and `draft_day_from_template`
+rows remove the blocks they added, keeping any with tracked time) and sets the
+audit row's status to `undone`. Set `source.actor`
 (e.g. `"claude"`) so the row says who filed it.
 
 ### Stop timer (medium risk — preview first, then confirm)

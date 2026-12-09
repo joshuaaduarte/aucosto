@@ -360,6 +360,7 @@ async function callExecuteAction(userId: string, args: ToolArgs) {
       summary: result.summary,
       recordId: result.recordId,
       recordType: result.recordType,
+      ...(result.data ? { data: result.data } : {}),
     }),
   };
 }

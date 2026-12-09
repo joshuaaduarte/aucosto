@@ -22,9 +22,11 @@ import {
   type PersonTimeSummary,
 } from "@/lib/services/time-people";
 import {
+  listBlockWork,
   listEntriesForCalendarEvents,
   localDayBounds,
 } from "@/lib/services/time-calendar";
+import { isBlockClosed, type BlockWork } from "@/lib/block-work";
 import {
   listReflectionsBetween,
   type DailyReflectionRecord,
@@ -140,6 +142,10 @@ export interface AssistantCalendarRow {
   location: string | null;
   notes: string | null;
   sourceTool: string | null;
+  /** Marked done, or worked: finished time is linked to it (derived). */
+  done: boolean;
+  /** Finished time linked to the block, in minutes. */
+  workedMinutes: number;
 }
 
 // ── Serializers (pure) ──────────────────────────────────────────────────────
@@ -197,6 +203,7 @@ export function serializeProject(project: BoardProjectCard): AssistantProjectRow
 
 export function serializeCalendarItem(
   item: CalendarOccurrence,
+  work?: BlockWork,
 ): AssistantCalendarRow {
   return {
     id: item.id,
@@ -209,6 +216,8 @@ export function serializeCalendarItem(
     location: item.location ?? null,
     notes: item.notes ?? null,
     sourceTool: item.sourceTool ?? null,
+    done: isBlockClosed(item.status, work),
+    workedMinutes: work?.workedMinutes ?? 0,
   };
 }
 
@@ -250,7 +259,11 @@ export async function fetchAssistantCalendar(
     from: query.from,
     to: query.to,
   });
-  return { items: items.map(serializeCalendarItem), count: items.length };
+  const work = await listBlockWork(userId, items);
+  return {
+    items: items.map((item) => serializeCalendarItem(item, work.get(item.id))),
+    count: items.length,
+  };
 }
 
 const MAX_PEOPLE_TIME_RANGE_DAYS = 90;

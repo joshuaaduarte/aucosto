@@ -85,6 +85,7 @@ export async function POST(req: NextRequest) {
     recordId: result.recordId,
     recordType: result.recordType,
     suggestedCalendarLink: result.suggestedCalendarLink ?? null,
+    ...(result.data ? { data: result.data } : {}),
     auditId,
   });
 }

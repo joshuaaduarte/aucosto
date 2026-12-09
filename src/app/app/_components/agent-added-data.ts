@@ -17,7 +17,10 @@ export type AgentAddedRow = {
 export async function loadAgentAddedRows(userId: string, since: Date): Promise<AgentAddedRow[]> {
   try {
     const audits = await listExecutedAuditsSince(userId, since, 30);
-    return audits.map((audit) => ({
+    // A dry run (fit_tasks_into_day with preview: true) added nothing.
+    return audits
+      .filter((audit) => !(audit.action === "fit_tasks_into_day" && !audit.resultRecordId))
+      .map((audit) => ({
       id: audit.id,
       text: agentRowText(audit.previewText, audit.action),
       meta: `${agentActorLabel(audit.actor)} · ${new Date(audit.createdAt).toLocaleTimeString([], {

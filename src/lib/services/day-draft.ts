@@ -15,10 +15,13 @@ import { durationKey } from "@/lib/learned-durations";
 import { isPlannableBlock, localDayKey, plannedWindow } from "@/lib/plan-baseline";
 import {
   createCalendarItem,
+  deleteCalendarItem,
+  getCalendarItem,
   listCalendarItems,
   listPlanBaselines,
 } from "@/lib/services/calendar";
-import { recordEvent } from "@/lib/services/events";
+import { findLatestEvent, recordEvent } from "@/lib/services/events";
+import { listBlockWork } from "@/lib/services/time-calendar";
 import { listBoardProjects } from "@/lib/services/projects";
 import { homeSlotNotes, nowProjectForTitle } from "@/lib/project-link";
 import { getLearnedDurations } from "@/lib/services/time-durations";
@@ -134,4 +137,49 @@ export async function draftDayFromTemplate(
     });
   }
   return { day: draft.day, created };
+}
+
+export const DAY_DRAFT_UNDONE_EVENT = "calendar.day_draft_undone";
+
+/**
+ * Take back the latest draft of a day (the hub's "Added for you today"
+ * undo): removes the drafted blocks, except any that already have tracked
+ * time linked to them.
+ */
+export async function undoDayDraft(
+  userId: string,
+  dayKey: string,
+): Promise<{ removed: number; kept: number }> {
+  requireCan(userId, "calendar", "write");
+  const drafted = await findLatestEvent(userId, DAY_DRAFTED_EVENT, dayKey);
+  if (!drafted) throw new Error("Nothing to undo.");
+  const undone = await findLatestEvent(userId, DAY_DRAFT_UNDONE_EVENT, dayKey);
+  if (undone && undone.at >= drafted.at) throw new Error("Already undone.");
+  const meta = (drafted.meta ?? {}) as Record<string, unknown>;
+  const ids = Array.isArray(meta.ids)
+    ? meta.ids.filter((id): id is string => typeof id === "string")
+    : [];
+  const existing = (await Promise.all(ids.map((id) => getCalendarItem(userId, id)))).filter(
+    (item): item is NonNullable<typeof item> => Boolean(item),
+  );
+  const work = await listBlockWork(userId, existing);
+  let removed = 0;
+  let kept = 0;
+  for (const item of existing) {
+    const linked = work.get(item.id);
+    if (linked && (linked.finishedCount > 0 || linked.running)) {
+      kept += 1;
+      continue;
+    }
+    await deleteCalendarItem(userId, item.id);
+    removed += 1;
+  }
+  await recordEvent({
+    userId,
+    tool: "calendar",
+    type: DAY_DRAFT_UNDONE_EVENT,
+    refId: dayKey,
+    meta: { removed, kept },
+  });
+  return { removed, kept };
 }
