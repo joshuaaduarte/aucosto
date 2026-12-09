@@ -223,6 +223,10 @@ struct LogAppUseIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
+        let name = app?.trimmingCharacters(in: .whitespaces) ?? ""
+        if action == .opened && name.isEmpty {
+            throw AucostoAPIError.server("Fill in App on the Log app use action (for example Instagram).")
+        }
         do {
             try await AucostoAPI.logAppUse(app: app, action: action.rawValue)
         } catch AucostoAPIError.queued {

@@ -95,8 +95,9 @@ export function PhoneAppUsePanel({
             choose <b>Run Immediately</b>.
           </li>
           <li>
-            Add Aucosto&apos;s <b>Log app use</b> action. Set <b>App</b> to the app&apos;s name
-            (Instagram) and <b>Event</b> to <b>Opened</b>.
+            Search actions for <b>Log app use</b> and pick the one under <b>Aucosto</b> that reads
+            “Log <b>App</b> <b>Opened</b>” (not the big tile). Tap <b>App</b> and type the app&apos;s
+            name (Instagram); leave Event on <b>Opened</b>.
           </li>
           <li>
             Repeat steps 1–3 for each app you care about (duplicating the automation is quickest).

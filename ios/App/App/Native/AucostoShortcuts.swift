@@ -1,6 +1,8 @@
 // Siri phrases and the actions offered in Shortcuts, Spotlight and the Action
 // button picker. iOS allows one AppShortcutsProvider per app: add new phrases
-// here (e.g. the "Log app use" action) rather than making another.
+// here rather than making another. "Log app use" is deliberately NOT a tile:
+// a tile runs with no App/Event filled in, so it could only ever fail. Its
+// full action (with App + Event fields) still shows in Shortcuts' Aucosto list.
 
 import AppIntents
 
@@ -47,12 +49,6 @@ struct AucostoShortcuts: AppShortcutsProvider {
             phrases: ["Start a timer in \(.applicationName)"],
             shortTitle: "Start a timer",
             systemImageName: "plus.circle"
-        )
-        AppShortcut(
-            intent: LogAppUseIntent(),
-            phrases: ["Log app use in \(.applicationName)"],
-            shortTitle: "Log app use",
-            systemImageName: "apps.iphone"
         )
     }
 }
