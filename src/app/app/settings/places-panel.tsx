@@ -9,10 +9,22 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PlacesState } from "@/lib/native/bridge";
+import { suggestPlaces, suggestionDetail, type PlaceSuggestion } from "@/lib/place-suggestions";
 import { isHomePlace } from "@/lib/location-visits";
 
 const bridgeModule = () => import("@/lib/native/bridge");
 const QUICK_NAMES = ["Home", "Office", "Gym"];
+const DISMISSED_KEY = "aucosto.places.dismissed";
+
+type Suggestion = PlaceSuggestion & { label: string };
+
+function loadDismissed(): string[] {
+  try {
+    return JSON.parse(window.localStorage.getItem(DISMISSED_KEY) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
 
 export function PlacesPanel() {
   const router = useRouter();
@@ -21,6 +33,43 @@ export function PlacesPanel() {
   const [starts, setStarts] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [learning, setLearning] = useState(false);
+
+  // Suggestions are worked out here, on the phone, from the stays iOS
+  // noticed; nothing about them is sent anywhere. An app build without
+  // visits rejects, which just leaves the list empty.
+  const loadSuggestions = useCallback(async (places: PlacesState) => {
+    const { getBridge } = await bridgeModule();
+    const bridge = getBridge();
+    if (!bridge || places.status !== "always") return;
+    const result = await bridge.placeVisits().catch(() => null);
+    if (!result) return;
+    setLearning(true);
+    const found = suggestPlaces({
+      stays: result.visits.map((visit) => ({
+        latitude: visit.latitude,
+        longitude: visit.longitude,
+        arrivedAt: new Date(visit.arrivedAt),
+        departedAt: visit.departedAt ? new Date(visit.departedAt) : null,
+        saved: visit.saved,
+      })),
+      now: new Date(),
+      savedNames: places.places.map((place) => place.name),
+      dismissed: loadDismissed(),
+      limit: Math.max(0, Math.min(5, places.max - places.places.length)),
+    });
+    const named = await Promise.all(
+      found.map(async (item) => {
+        if (item.name) return { ...item, label: item.name };
+        const looked = await bridge
+          .describePlace({ latitude: item.latitude, longitude: item.longitude })
+          .catch(() => ({ name: null }));
+        return { ...item, label: looked.name ?? "A place you go to" };
+      }),
+    );
+    setSuggestions(named);
+  }, []);
 
   const load = useCallback(async () => {
     const { getBridge } = await bridgeModule();
@@ -28,7 +77,8 @@ export function PlacesPanel() {
       ?.placesStatus()
       .catch(() => null);
     setState(next ?? null);
-  }, []);
+    if (next) await loadSuggestions(next);
+  }, [loadSuggestions]);
 
   useEffect(() => {
     // Reads the phone's state once on mount; the setter runs after an await.
@@ -77,6 +127,32 @@ export function PlacesPanel() {
       router.refresh();
       return `Saved ${placeName} here.`;
     });
+
+  const addSuggestion = (item: Suggestion) =>
+    run(async (bridge) => {
+      const next = await bridge.savePlaceAt({
+        name: item.label,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        ...(item.starts ? { startsLabel: item.starts.label, startsCategory: item.starts.category } : {}),
+      });
+      setState(next);
+      await loadSuggestions(next);
+      router.refresh();
+      return `Saved ${item.label}.`;
+    });
+
+  const dismiss = (item: Suggestion) => {
+    try {
+      window.localStorage.setItem(DISMISSED_KEY, JSON.stringify([...loadDismissed(), item.key].slice(-100)));
+    } catch {
+      // Private mode or full storage: it just comes back next time.
+    }
+    setSuggestions((current) => current.filter((other) => other.key !== item.key));
+  };
+
+  const rename = (item: Suggestion, label: string) =>
+    setSuggestions((current) => current.map((other) => (other.key === item.key ? { ...other, label } : other)));
 
   const remove = (id: string, placeName: string) =>
     run(async (bridge) => {
@@ -136,6 +212,61 @@ export function PlacesPanel() {
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {allowed && suggestions.length > 0 ? (
+        <div className="mt-3">
+          <p className="text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
+            Suggested from where you&apos;ve been
+          </p>
+          <ul className="mt-1 flex flex-col">
+            {suggestions.map((item) => (
+              <li key={item.key} className="flex flex-col gap-1.5 py-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <input
+                    className="field"
+                    value={item.label}
+                    onChange={(event) => rename(item, event.target.value)}
+                    maxLength={60}
+                    aria-label="Name for this place"
+                  />
+                  <p className="mt-0.5 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                    {item.kind === "home"
+                      ? "Where you spend your nights"
+                      : item.kind === "work"
+                        ? "Where you spend weekdays"
+                        : "You keep coming back here"}
+                    {" · "}
+                    {suggestionDetail(item)}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1.5">
+                  <button
+                    type="button"
+                    className="btn-ink h-8 px-2.5 text-[0.75rem]"
+                    disabled={busy || !item.label.trim()}
+                    onClick={() => addSuggestion(item)}
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost h-8 px-2.5 text-[0.75rem]"
+                    disabled={busy}
+                    onClick={() => dismiss(item)}
+                  >
+                    Not now
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : allowed && learning ? (
+        <p className="mt-2 text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
+          Aucosto is learning where you stay. Home shows up here after a night, Work after a workday, and other
+          places once you&apos;ve been twice.
+        </p>
       ) : null}
 
       {allowed && state.places.length < state.max ? (

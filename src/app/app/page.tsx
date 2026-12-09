@@ -66,6 +66,7 @@ import { hubReviewState, priorityOutcomes } from "@/lib/weekly-review";
 import { loadStaleNotices } from "./_components/stale-data-data";
 import { AgentAddedCard } from "./_components/agent-added-card";
 import { PhoneChangesCard } from "./_components/phone-changes-card";
+import { PlaceSuggestionsNudge } from "./_components/place-suggestions-nudge";
 import { loadPhoneChangeRows } from "./_components/phone-changes-data";
 import { loadAgentAddedRows } from "./_components/agent-added-data";
 import { loadAppStreak } from "./_components/app-streak-data";
@@ -561,6 +562,7 @@ export default async function HubPage() {
 
       <PeopleCard reminders={peopleReminders} />
 
+      <PlaceSuggestionsNudge />
       {phoneChangeRows.length > 0 ? <PhoneChangesCard rows={phoneChangeRows} /> : null}
 
       {confirmRows.length > 0 ? <ConfirmEventsCard rows={confirmRows} /> : null}

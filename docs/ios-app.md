@@ -124,6 +124,18 @@ the server has them. `src/lib/place-timers.ts` then runs one catch-up:
    is looked at again on later syncs and starts at most once
    (`location.auto_started`, `meta.arrivalAt`).
 
+**Suggested places.** With Always location the phone also monitors visits
+(`CLVisit`: stays anywhere) and keeps the last 45 days in UserDefaults. The
+Places panel reads them through the bridge (`placeVisits`) and
+`src/lib/place-suggestions.ts` (pure, tested) groups stays within 150 m: the
+spot with ≥3 night hours (midnight–5) is "Home", the weekday 9–5 spot with ≥2 h
+is "Work" (starts "Work"), and any other spot seen on 2 days or 3 times is
+offered under a name from Apple's geocoder (`describePlace`). Add saves it with
+`savePlaceAt`; "Not now" is remembered in the web view's storage. Today shows
+one line when there is something to add (`place-suggestions-nudge.tsx`). Stays
+and coordinates never reach the server. iOS only reports visits from when the
+permission is granted, so suggestions need a day or two.
+
 The phone shows one passive notification with what changed; everything is in
 "From your phone today" with Undo. A lock-screen timer for an auto-start needs
 push-to-start (paid team): a Live Activity can't be started from a background
