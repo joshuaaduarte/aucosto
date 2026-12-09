@@ -5,7 +5,9 @@ import { setKeepInTouch } from "@/lib/services/rolodex-reminders";
 import { addGift, getGift, listGifts, updateGift } from "@/lib/services/rolodex-gifts";
 import { cadenceLabel } from "@/lib/rolodex-reminders";
 import { occasionKey } from "@/lib/rolodex-gifts";
-import { AddGiftToListInput, SetKeepInTouchInput, UpdateGiftInput } from "./schemas";
+import { relinkPeople, type RelinkResult } from "@/lib/people-linking";
+import { joinNames } from "@/lib/person-names";
+import { AddGiftToListInput, RelinkPeopleInput, SetKeepInTouchInput, UpdateGiftInput } from "./schemas";
 import { err, errAmbiguous, personResolutionError, resolvePersonByName, zodErr } from "./shared";
 import type { ExecuteResult, PreviewResult } from "./types";
 
@@ -135,5 +137,43 @@ export async function executeUpdateGift(userId: string, n: Record<string, unknow
     recordId: updated.id,
     recordType: "Gift",
     summary: `Updated "${updated.idea}" for "${updated.personName}" (${updated.status})`,
+  };
+}
+
+// ── Catch-up: relink_people ───────────────────────────────────────────────
+
+function relinkSummary(result: RelinkResult): string {
+  const scanned = `${result.scanned.timeEntries} time entries, ${result.scanned.blocks} done blocks and ${result.scanned.tasks} completed tasks from the last ${result.days} days`;
+  const verb = result.preview ? "Would link" : "Linked";
+  const people = result.links > 0
+    ? `${verb} ${result.links} ${result.links === 1 ? "contact" : "contacts"} with ${joinNames(result.people.slice(0, 8))}${result.people.length > 8 ? ` and ${result.people.length - 8} more` : ""}.`
+    : `Nobody new to link.`;
+  const mentions = result.mentionsResolved > 0
+    ? ` ${result.preview ? "Would match" : "Matched"} ${result.mentionsResolved} old @${result.mentionsResolved === 1 ? "mention" : "mentions"} (${joinNames(result.mentionNames)}).`
+    : "";
+  return `Scanned ${scanned}. ${people}${mentions}`;
+}
+
+export async function previewRelinkPeople(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = RelinkPeopleInput.safeParse(raw ?? {});
+  if (!parsed.success) return zodErr(parsed.error);
+  const result = await relinkPeople(userId, { days: parsed.data.days, dryRun: true });
+  return {
+    ok: true,
+    previewText: relinkSummary(result),
+    normalizedInput: { days: parsed.data.days, preview: parsed.data.preview },
+    warnings: [],
+  };
+}
+
+export async function executeRelinkPeople(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  const days = typeof n.days === "number" ? n.days : 30;
+  const result = await relinkPeople(userId, { days, dryRun: n.preview === true });
+  return {
+    ok: true,
+    recordId: null,
+    recordType: "RolodexInteraction",
+    summary: relinkSummary(result),
+    details: result,
   };
 }

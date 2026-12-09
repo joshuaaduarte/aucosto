@@ -8,7 +8,12 @@ import {
   formatBirthday,
   keepInTouchStatuses,
   lastContactLabel,
+  learnedKeepInTouchStatuses,
+  learnedNudgeText,
+  learnedRhythm,
   peopleNudgeLine,
+  rhythmLabel,
+  snoozedPeople,
 } from "@/lib/rolodex-reminders";
 
 // The server runs pinned to LA (instrumentation.ts); run these the same way,
@@ -174,5 +179,106 @@ describe("lastContactLabel", () => {
     expect(lastContactLabel(1)).toBe("last talked yesterday");
     expect(lastContactLabel(18)).toBe("last talked 3 weeks ago");
     expect(lastContactLabel(95)).toBe("last talked 3 months ago");
+  });
+});
+
+describe("learned rhythm", () => {
+  // now() = Tue 8 Dec 2026.
+  const key = (daysAgo: number) => {
+    const d = new Date(2026, 11, 8 - daysAgo);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  it("needs three contact days in the last year", () => {
+    expect(learnedRhythm([key(30), key(40)], now())).toBeNull();
+    expect(learnedRhythm([key(30), key(40), key(400)], now())).toBeNull();
+  });
+
+  it("uses the median gap and nudges after twice it", () => {
+    const r = learnedRhythm([key(30), key(40), key(50), key(61), key(70)], now())!;
+    expect(r.usualGapDays).toBe(10);
+    expect(r.thresholdDays).toBe(20);
+    expect(r.daysSince).toBe(30);
+    expect(r.due).toBe(true);
+    expect(learnedRhythm([key(15), key(25), key(35)], now())!.due).toBe(false);
+  });
+
+  it("never nudges before 14 days", () => {
+    const r = learnedRhythm([key(10), key(15), key(20), key(25)], now())!;
+    expect(r.usualGapDays).toBe(5);
+    expect(r.thresholdDays).toBe(14);
+    expect(r.due).toBe(false);
+  });
+
+  it("treats near-daily people (a spouse) as due only after 14 days", () => {
+    const daily = Array.from({ length: 20 }, (_, i) => key(i + 1));
+    expect(learnedRhythm(daily, now())).toMatchObject({ usualGapDays: 1, thresholdDays: 14, due: false });
+    const away = Array.from({ length: 20 }, (_, i) => key(i + 14));
+    expect(learnedRhythm(away, now())!.due).toBe(true);
+  });
+
+  it("dedupes days", () => {
+    expect(learnedRhythm([key(5), key(5), key(10), key(15)], now())!.contactDays).toBe(3);
+  });
+
+  it("lets a set cadence (on or off) and a snooze win", () => {
+    const contactDays = new Map([
+      ["d", [key(30), key(40), key(50)]],
+      ["m", [key(30), key(40), key(50)]],
+      ["s", [key(30), key(40), key(50)]],
+    ]);
+    const statuses = learnedKeepInTouchStatuses({
+      people: [
+        { id: "d", name: "Dustin" },
+        { id: "m", name: "Manual" },
+        { id: "s", name: "Snoozed" },
+      ],
+      contactDays,
+      manual: new Set(["m"]),
+      snoozed: new Set(["s"]),
+      now: now(),
+    });
+    expect(statuses.map((s) => s.personId)).toEqual(["d"]);
+    expect(statuses[0]).toMatchObject({ learned: true, cadenceDays: 10, daysSince: 30, overdueBy: 10 });
+  });
+
+  it("snoozes for 30 days", () => {
+    const snoozed = snoozedPeople(
+      [
+        { refId: "a", at: new Date(2026, 10, 20) },
+        { refId: "b", at: new Date(2026, 9, 1) },
+      ],
+      now(),
+    );
+    expect([...snoozed]).toEqual(["a"]);
+  });
+
+  it("says it plainly", () => {
+    expect(rhythmLabel(10)).toBe("every 10 days");
+    expect(rhythmLabel(14)).toBe("every 2 weeks");
+    expect(rhythmLabel(30)).toBe("every 4 weeks");
+    expect(rhythmLabel(90)).toBe("every 3 months");
+    expect(learnedNudgeText("Dustin", 10, 30)).toBe("You usually talk to Dustin every 10 days. It has been 30 days.");
+    expect(learnedNudgeText("Dustin", 14, 35)).toBe("You usually talk to Dustin every 2 weeks. It has been 5 weeks.");
+  });
+
+  it("puts set cadences first and shows at most two learned nudges", () => {
+    const status = (id: string, learned: boolean) => ({
+      personId: id,
+      name: id,
+      cadenceDays: 7,
+      lastContactAt: null,
+      daysSince: 20,
+      overdueBy: 5,
+      ...(learned ? { learned: true } : {}),
+    });
+    const reminders = buildPeopleReminders({
+      birthdays: [],
+      followUps: [],
+      keepInTouch: [status("l1", true), status("l2", true), status("l3", true), status("m1", false)],
+      now: now(),
+    });
+    expect(reminders.map((r) => r.personId)).toEqual(["m1", "l1", "l2"]);
+    expect(peopleNudgeLine(reminders)).toBe("It has been a while since you talked to l1.");
   });
 });

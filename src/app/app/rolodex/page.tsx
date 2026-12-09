@@ -7,6 +7,7 @@ import {
 } from "@/lib/services/rolodex";
 import { UnresolvedMentionsBanner } from "./unresolved-mentions";
 import { daysUntilBirthday } from "@/lib/rolodex-reminders";
+import { splitByHistory } from "@/lib/person-names";
 
 export const dynamic = "force-dynamic";
 
@@ -120,6 +121,85 @@ export default async function RolodexPage({
     unresolvedMentions.length > 0 ||
     urgentFollowUps.length > 0 ||
     upcomingBirthdays.length > 0;
+
+  // People you've been in touch with first, most recent first; everyone else
+  // folded away by name. A search or filter shows every match, still in that order.
+  const filtered = Boolean(q || type || kind);
+  const { seen, rest } = splitByHistory(persons);
+  const renderPerson = (person: (typeof persons)[number]) => {
+                const birthdayLabel = upcomingBirthdayLabel(person.birthday);
+                const fuStatus = followUpStatus.get(person.id);
+                const contactAgo = lastContactLabel(person.lastInteractionAt);
+                return (
+                  <Link
+                    key={person.id}
+                    href={`/app/rolodex/${person.id}`}
+                    className="block rounded-lg px-4 py-3 transition-colors hover:bg-bg-hover"
+                    style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[0.9375rem] font-semibold"
+                        style={{ background: "var(--border)", color: "var(--text-muted)" }}
+                        aria-hidden
+                      >
+                        {person.displayName.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-1.5 truncate text-[0.9375rem] font-semibold" style={{ color: "var(--text)" }}>
+                          <span className="truncate">{person.displayName}</span>
+                          {person.contactKind === "pet" && (
+                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)", color: "var(--text-muted)" }}>
+                              🐾 Pet
+                            </span>
+                          )}
+                          {person.contactKind === "organization" && (
+                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)", color: "var(--text-muted)" }}>
+                              🏢 Org
+                            </span>
+                          )}
+                          {person.contactKind === "group" && (
+                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)", color: "var(--text-muted)" }}>
+                              👥 Group
+                            </span>
+                          )}
+                        </p>
+                        <p className="truncate text-[0.75rem] sm:text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                          {[person.relationshipType, person.organization].filter(Boolean).join(" · ") || " "}
+                          {contactAgo ? (
+                            <span style={{ color: "var(--text-faint)" }}> · {contactAgo}</span>
+                          ) : null}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                        {fuStatus && (
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[0.625rem] font-medium sm:text-[0.75rem]"
+                            style={{
+                              background: "rgba(245, 158, 11, 0.15)",
+                              color: fuStatus === "overdue" ? "#b45309" : "#d97706",
+                            }}
+                          >
+                            {fuStatus === "overdue"
+                              ? "Overdue"
+                              : fuStatus === "soon"
+                              ? "Follow-up soon"
+                              : "Follow-up"}
+                          </span>
+                        )}
+                        {birthdayLabel && (
+                          <span
+                            className="rounded px-1.5 py-0.5 text-[0.625rem] font-medium sm:text-[0.75rem]"
+                            style={{ background: "var(--accent-tint)", color: "var(--accent-strong)" }}
+                          >
+                            🎂 {birthdayLabel}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </Link>
+                );
+  };
 
   return (
     <div className="space-y-6">
@@ -288,80 +368,22 @@ export default async function RolodexPage({
                 )}
               </div>
             ) : (
-              persons.map((person) => {
-                const birthdayLabel = upcomingBirthdayLabel(person.birthday);
-                const fuStatus = followUpStatus.get(person.id);
-                const contactAgo = lastContactLabel(person.lastInteractionAt);
-                return (
-                  <Link
-                    key={person.id}
-                    href={`/app/rolodex/${person.id}`}
-                    className="block rounded-lg px-4 py-3 transition-colors hover:bg-bg-hover"
-                    style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[0.9375rem] font-semibold"
-                        style={{ background: "var(--border)", color: "var(--text-muted)" }}
-                        aria-hidden
-                      >
-                        {person.displayName.charAt(0).toUpperCase()}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="flex items-center gap-1.5 truncate text-[0.9375rem] font-semibold" style={{ color: "var(--text)" }}>
-                          <span className="truncate">{person.displayName}</span>
-                          {person.contactKind === "pet" && (
-                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)", color: "var(--text-muted)" }}>
-                              🐾 Pet
-                            </span>
-                          )}
-                          {person.contactKind === "organization" && (
-                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)", color: "var(--text-muted)" }}>
-                              🏢 Org
-                            </span>
-                          )}
-                          {person.contactKind === "group" && (
-                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)", color: "var(--text-muted)" }}>
-                              👥 Group
-                            </span>
-                          )}
-                        </p>
-                        <p className="truncate text-[0.75rem] sm:text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-                          {[person.relationshipType, person.organization].filter(Boolean).join(" · ") || " "}
-                          {contactAgo ? (
-                            <span style={{ color: "var(--text-faint)" }}> · {contactAgo}</span>
-                          ) : null}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                        {fuStatus && (
-                          <span
-                            className="rounded-full px-2 py-0.5 text-[0.625rem] font-medium sm:text-[0.75rem]"
-                            style={{
-                              background: "rgba(245, 158, 11, 0.15)",
-                              color: fuStatus === "overdue" ? "#b45309" : "#d97706",
-                            }}
-                          >
-                            {fuStatus === "overdue"
-                              ? "Overdue"
-                              : fuStatus === "soon"
-                              ? "Follow-up soon"
-                              : "Follow-up"}
-                          </span>
-                        )}
-                        {birthdayLabel && (
-                          <span
-                            className="rounded px-1.5 py-0.5 text-[0.625rem] font-medium sm:text-[0.75rem]"
-                            style={{ background: "var(--accent-tint)", color: "var(--accent-strong)" }}
-                          >
-                            🎂 {birthdayLabel}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })
+              <>
+                {seen.map(renderPerson)}
+                {rest.length > 0 && (filtered || seen.length === 0) ? rest.map(renderPerson) : null}
+                {rest.length > 0 && !filtered && seen.length > 0 ? (
+                  <details className="group space-y-2">
+                    <summary
+                      className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-3 text-[0.875rem] font-medium [@media(pointer:coarse)]:min-h-[2.75rem]"
+                      style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)", color: "var(--text-muted)" }}
+                    >
+                      <span aria-hidden className="transition-transform group-open:rotate-90">›</span>
+                      Everyone else ({rest.length})
+                    </summary>
+                    <div className="space-y-2 pt-2">{rest.map(renderPerson)}</div>
+                  </details>
+                ) : null}
+              </>
             )}
           </div>
         </div>

@@ -26,9 +26,11 @@ import { executeAddReflection, previewAddReflection } from "./reflect";
 import { executeAddGiftIdea, executeAddPersonFollowup, executeAddRolodexInteraction, executeCreateRolodexPerson, executeUpdateRolodexPerson, previewAddGiftIdea, previewAddPersonFollowup, previewAddRolodexInteraction, previewCreateRolodexPerson, previewUpdateRolodexPerson } from "./rolodex";
 import {
   executeAddGiftToList,
+  executeRelinkPeople,
   executeSetKeepInTouch,
   executeUpdateGift,
   previewAddGiftToList,
+  previewRelinkPeople,
   previewSetKeepInTouch,
   previewUpdateGift,
 } from "./people";
@@ -87,6 +89,7 @@ const PREVIEWS: Record<
   add_person_followup: previewAddPersonFollowup,
   add_gift_idea: previewAddGiftIdea,
   set_keep_in_touch: previewSetKeepInTouch,
+  relink_people: previewRelinkPeople,
   add_gift_to_list: previewAddGiftToList,
   update_gift: previewUpdateGift,
   // home + rhythms
@@ -141,6 +144,7 @@ const EXECUTES: Record<
   add_person_followup: executeAddPersonFollowup,
   add_gift_idea: executeAddGiftIdea,
   set_keep_in_touch: executeSetKeepInTouch,
+  relink_people: executeRelinkPeople,
   add_gift_to_list: executeAddGiftToList,
   update_gift: executeUpdateGift,
   // home + rhythms

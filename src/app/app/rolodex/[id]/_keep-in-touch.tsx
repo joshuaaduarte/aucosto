@@ -11,10 +11,13 @@ export function KeepInTouchControl({
   personId,
   days,
   lastContact,
+  learned = null,
 }: {
   personId: string;
   days: number | null;
   lastContact: string;
+  /** "Usually every 2 weeks", learned from contact history; shown while the picker is Off. */
+  learned?: string | null;
 }) {
   const [value, setValue] = useState<number | null>(days);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +57,7 @@ export function KeepInTouchControl({
           </option>
         ))}
       </select>
+      {learned && value === null ? <span style={{ color: "var(--text-muted)" }}>· {learned}</span> : null}
       <span style={{ color: "var(--text-faint)" }}>· {lastContact}</span>
       {error ? (
         <span role="alert" style={{ color: "var(--attention)" }}>

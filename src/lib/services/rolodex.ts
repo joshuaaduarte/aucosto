@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
 import { daysUntilBirthday } from "@/lib/rolodex-reminders";
+import { scheduleMentionPass } from "@/lib/services/people-link-schedule";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -391,6 +392,8 @@ export async function createPerson(
     refId: id,
     meta: { displayName: data.displayName },
   });
+  // Old @mentions of this name can resolve now (after the response).
+  scheduleMentionPass(userId);
   return id;
 }
 
@@ -448,6 +451,9 @@ export async function updatePerson(
     type: "rolodex.person_updated",
     refId: personId,
   });
+  if (patch.displayName !== undefined || patch.firstName !== undefined || patch.lastName !== undefined || patch.aliases !== undefined) {
+    scheduleMentionPass(userId);
+  }
 }
 
 // ── Interaction CRUD ──────────────────────────────────────────────────────
@@ -1174,6 +1180,7 @@ export async function importPeople(
       meta: { created, updated },
     });
   }
+  if (created > 0) scheduleMentionPass(userId);
   return { created, updated };
 }
 

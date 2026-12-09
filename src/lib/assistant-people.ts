@@ -12,7 +12,7 @@ import {
   listPersons,
   listRelationsForEntity,
 } from "@/lib/services/rolodex";
-import { listLastContacts, loadKeepInTouch } from "@/lib/services/rolodex-reminders";
+import { listLastContacts, loadKeepInTouch, loadLearnedRhythms } from "@/lib/services/rolodex-reminders";
 import { listGifts, listOccasions } from "@/lib/services/rolodex-gifts";
 import { resolvePersonByName, personResolutionError } from "@/lib/assistant-action-executor/shared";
 import { birthdayMonthDay, daysUntilBirthday } from "@/lib/rolodex-reminders";
@@ -63,6 +63,22 @@ export interface AssistantPersonRow {
   keepInTouchDays: number | null;
   /** Days past the keep-in-touch cadence; negative = not due yet. */
   keepInTouchOverdueBy: number | null;
+  /** Usual days between contacts, learned from history (3+ contact days this year). */
+  learnedRhythmDays: number | null;
+  /** True when there's no cadence set and it's been too long by the learned rhythm (and not snoozed). */
+  learnedNudgeDue: boolean;
+}
+
+function learnedFields(
+  personId: string,
+  keep: { setAt: Map<string, Date> },
+  learned: Awaited<ReturnType<typeof loadLearnedRhythms>>,
+): { learnedRhythmDays: number | null; learnedNudgeDue: boolean } {
+  const rhythm = learned.rhythms.get(personId) ?? null;
+  return {
+    learnedRhythmDays: rhythm?.usualGapDays ?? null,
+    learnedNudgeDue: !!rhythm?.due && !keep.setAt.has(personId) && !learned.snoozed.has(personId),
+  };
 }
 
 export async function fetchAssistantPeople(
@@ -70,10 +86,11 @@ export async function fetchAssistantPeople(
   query: PeopleQuery,
 ): Promise<{ items: AssistantPersonRow[]; count: number; total: number }> {
   const now = new Date();
-  const [people, lastContacts, keep] = await Promise.all([
+  const [people, lastContacts, keep, learned] = await Promise.all([
     listPersons(userId, { search: query.q || undefined, relationshipType: query.relationship }),
     listLastContacts(userId),
     loadKeepInTouch(userId),
+    loadLearnedRhythms(userId, now),
   ]);
   const items = people.map((person): AssistantPersonRow => {
     const lastContactAt = lastContacts.get(person.id) ?? person.lastInteractionAt ?? null;
@@ -91,6 +108,7 @@ export async function fetchAssistantPeople(
       daysSinceContact: since,
       keepInTouchDays: cadence,
       keepInTouchOverdueBy: cadence && since !== null ? since - cadence : null,
+      ...learnedFields(person.id, keep, learned),
     };
   });
   return { items: items.slice(0, query.limit), count: Math.min(items.length, query.limit), total: items.length };
@@ -117,12 +135,13 @@ export async function fetchAssistantPerson(userId: string, query: PersonQuery): 
   if (!person) return { ok: false, error: "No contact with that id." };
 
   const now = new Date();
-  const [relations, linkedTime, gifts, lastContacts, keep] = await Promise.all([
+  const [relations, linkedTime, gifts, lastContacts, keep, learned] = await Promise.all([
     listRelationsForEntity(userId, person.id),
     getLinkedTimeEntries(userId, person.id),
     listGifts(userId),
     listLastContacts(userId),
     loadKeepInTouch(userId),
+    loadLearnedRhythms(userId, now),
   ]);
   const lastContactAt = lastContacts.get(person.id) ?? person.lastInteractionAt ?? null;
   const cadence = keep.cadences.get(person.id) ?? null;
@@ -163,6 +182,7 @@ export async function fetchAssistantPerson(userId: string, query: PersonQuery): 
       daysSinceContact: since,
       keepInTouchDays: cadence,
       keepInTouchOverdueBy: cadence && since !== null ? since - cadence : null,
+      ...learnedFields(person.id, keep, learned),
       openFollowUps: person.interactions
         .filter((interaction) => interaction.followUpNeeded)
         .map((interaction) => ({
@@ -176,6 +196,7 @@ export async function fetchAssistantPerson(userId: string, query: PersonQuery): 
         title: interaction.title,
         body: interaction.body,
         source: interaction.sourceTool,
+        automatic: interaction.sourceTool === "auto",
       })),
       recentTimeTogether: linkedTime.map((entry) => ({ title: entry.title, startedAt: entry.startedAt })),
       relations: relations.map((relation) => ({

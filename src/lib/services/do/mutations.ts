@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
 import { startEntry } from "@/lib/services/time";
+import { schedulePeopleLink } from "@/lib/services/people-link-schedule";
 import { listHabits, logHabitProgress } from "@/lib/services/habits";
 import {
   type DoLane,
@@ -123,6 +124,7 @@ export async function createDoItem(
     refId: item.id,
     meta: { title: item.title, lane: item.lane, status: normalizeDoStatus(item.status) },
   });
+  if (item.status === "done") schedulePeopleLink(userId, { kind: "task", id: item.id });
 
   const dates = hasDates(wantedDates)
     ? await setDoItemDates(userId, item.id, wantedDates, { current: NO_DATES, title: item.title })
@@ -211,6 +213,10 @@ export async function updateDoItem(
       status: normalizeDoStatus(item.status),
     },
   });
+  // Completed just now: link anyone it names ("Call Dustin to check in").
+  if (item.status === "done" && existing.status !== "done") {
+    schedulePeopleLink(userId, { kind: "task", id: item.id });
+  }
 
   const dates = touchesDates(input)
     ? await setDoItemDates(userId, item.id, wantedDates, { current: currentDates, title: item.title })

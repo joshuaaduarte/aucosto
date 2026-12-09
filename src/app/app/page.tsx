@@ -79,6 +79,7 @@ import { loadAppStreak } from "./_components/app-streak-data";
 import { StreakLine } from "./_components/streak-line";
 import { PeopleCard } from "./_components/people-card";
 import { loadPeopleReminders } from "@/lib/services/rolodex-reminders";
+import { loadPeopleCardExtras } from "@/lib/services/rolodex-autolink";
 import { deriveDailyDigest } from "./_lib/daily-digest";
 import { deriveHubPrompts } from "./_lib/hub-prompts";
 import { buildTodayTimeline, pickNowCards } from "./_lib/hub-now";
@@ -214,8 +215,10 @@ export default async function HubPage() {
     context && context.role !== "partner" ? await loadAppStreak(context, now) : null;
   // Birthdays this week, follow-ups due, people it's been too long with.
   // Owner only: the Rolodex isn't part of a partner's app.
-  const peopleReminders =
-    userId && context?.role !== "partner" ? await loadPeopleReminders(userId, now) : [];
+  const [peopleReminders, peopleExtras] =
+    userId && context?.role !== "partner"
+      ? await Promise.all([loadPeopleReminders(userId, now), loadPeopleCardExtras(userId, now)])
+      : [[], { topMention: null, todayNames: [] }];
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
   const reviewOutcomes =
     reviewState?.kind === "priorities" ? priorityOutcomes(reviewState.review, allTasks) : [];
@@ -594,7 +597,7 @@ export default async function HubPage() {
         }
       />
 
-      <PeopleCard reminders={peopleReminders} />
+      <PeopleCard reminders={peopleReminders} extras={peopleExtras} />
 
       {phoneChangeRows.length > 0 ? <PhoneChangesCard rows={phoneChangeRows} /> : null}
 

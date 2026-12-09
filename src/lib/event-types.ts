@@ -165,6 +165,10 @@ const EVENT_LABELS: Record<string, string> = {
   "rolodex.keep_in_touch_set": "Set how often to keep in touch",
   "rolodex.gift_saved": "Updated a gift list",
   "rolodex.gift_budget_set": "Set a gift budget",
+  "rolodex.auto_linked": "Logged contact from your day",
+  "rolodex.auto_link_removed": "Removed an automatic contact",
+  "rolodex.learned_nudge_snoozed": "Snoozed a keep-in-touch nudge",
+  "rolodex.mention_name_dismissed": "Marked a name as not a person",
 
   // insights
   "insight.captured": "captured an insight",

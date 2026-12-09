@@ -32,6 +32,7 @@ const AUTOMATIC_TYPES = new Set([
   "finance.connection_synced",
   "finance.webhook_transactions_processed",
   "do.tidied",
+  "rolodex.auto_linked",
 ]);
 
 /** Areas a household partner can use (Finance + Home only). */

@@ -350,11 +350,14 @@ Read-only Rolodex lookups (MCP: `assistant_list_people`, `assistant_get_person`,
 
 - `people?q=&relationship=&limit=`: everyone with relationship, organization,
   birthday (`MM-DD`) and `daysUntilBirthday`, last contact (latest
-  interaction, linked time entry or @mention), and keep-in-touch cadence and
-  overdue days.
+  interaction, linked time entry or @mention), keep-in-touch cadence and
+  overdue days, plus `learnedRhythmDays` (usual days between contacts, from
+  3+ contact days in the last year) and `learnedNudgeDue` (no cadence set, it
+  has been at least max(2 x the usual gap, 14) days, not snoozed).
 - `person?id=` or `person?name=<exact display name>`: one profile with notes,
   preferences, sensitivities, gift ideas, gift-list entries, open follow-ups,
-  the 20 latest interactions, recent time together and relations. 404 with
+  the 20 latest interactions (`automatic: true` on rows the app added from a
+  finished time entry, task or block), recent time together and relations. 404 with
   `candidates` when the name is ambiguous or unknown.
 - `gifts`: gift lists per occasion with budget, planned and bought totals
   (cents) and each gift's `giftId` (for `update_gift`).
@@ -595,7 +598,7 @@ order instead (done/waiting/already-planned ones are skipped with a warning).
   `normalizedInput.unplaced` (with `reason`: `no_room`, `day_over`, `limit`)
   carry the details. Execute re-plans against the day as it is then.
 - **Result:** execute returns `recordId` (the batch id), `recordType:
-  "TaskFit"` and `data: { placed: [{ eventId, taskId, title, startsAt,
+  "TaskFit"` and `details: { placed: [{ eventId, taskId, title, startsAt,
   endsAt }], unplaced: [...] }`.
 - **Undo:** the hub's "Added for you today" row removes the batch's blocks
   and puts each task's status back (blocks with tracked time stay).
@@ -1126,6 +1129,7 @@ explicit `projectId`, which wins over `projectName` when both are given.
 | `add_person_followup` | low | Add a follow-up reminder for a contact. `followUpDate` must be `YYYY-MM-DD`. |
 | `add_gift_idea` | low | Add a gift idea for a contact. Warns if the idea is already saved for them. |
 | `set_keep_in_touch` | low | `{ personName, days }`: how often to be in touch (1-365 days); `days: null` turns it off. Stored as a `rolodex.keep_in_touch_set` event. Overdue people show in People on Today and in `snapshot.facts.rolodex.keepInTouchDue`. |
+| `relink_people` | medium | `{ days?: 1-120 (default 30), preview?: boolean }`: catch-up for automatic contact (below). Scans finished time entries, done blocks and completed tasks in the window, links the people they name, and resolves unresolved @mentions that now match exactly one person. `preview: true` (or the preview endpoint) reports counts and names without writing. Idempotent: sources already linked, or whose row was removed, are skipped. Result `details`: `{ scanned: { timeEntries, tasks, blocks }, links, people, mentionsResolved, mentionNames }`. |
 | `add_gift_to_list` | low | `{ occasion, personName, idea, priceCents? }`: add a gift to an occasion's list. Warns when it starts a new list or duplicates a gift. |
 | `update_gift` | low | `{ giftId, status?: "idea" \| "bought", priceCents?, idea? }`. Marking bought logs no money: use `suggest_purchase` so a person approves it. |
 
@@ -1133,6 +1137,34 @@ Person matching follows the same never-guess rules as projects (see §7):
 exact display-name match wins; a single close match returns a "did you mean"
 suggestion; zero matches point at `create_rolodex_person`; ambiguous matches
 list candidates.
+
+### Automatic contact (names without the @)
+
+When something has happened, the people it names get a Rolodex row on their
+own; no @ needed. Triggers: a time entry finishes (stop, swap, `log_time_entry`,
+`log_time_entries`, `edit_time_entry` with an end, "Did these happen?"), a task
+is completed, or a block is marked done. The entry's label and notes are read,
+plus the title and notes of a block it is linked to. Planned blocks and open
+tasks create nothing. Rules (pure, `src/lib/person-names.ts`):
+
+- A full name (two or more words) matches anywhere, any case.
+- A first name or nickname matches only capitalised and right after a cue
+  (`with`, `w/`, `call`, `text`, `email`, `meet`/`met`/`meeting`, `see`/`saw`,
+  `visit`, `1:1`, `catch up with`, `FaceTime`), including lists after a cue
+  ("with Ana and Troy"). Possessives ("Ana's birthday") never count.
+- A name must point to exactly one person; with a shared first name, the one
+  with contact history wins only if exactly one has history.
+- @mentions are left to the mention processor (they now also run for records
+  the assistant writes).
+
+Rows are `RolodexInteraction` with `sourceTool: "auto"` and `sourceRecordId`
+= the local day: at most one per person per day, later sources append a
+`From "<title>"` line. `occurredAt` is when it happened. Each linked source
+records a `rolodex.auto_linked` event (`refId` like `time:<id>`), so it never
+links the same person twice, even after the person removed the row (Remove on
+the person page). In the snapshot, `keepInTouchDue` rows carry
+`learned: true` when they come from the learned rhythm instead of a set
+cadence (`cadenceDays` is then the usual gap).
 
 ### Unresolved mentions in the snapshot
 
