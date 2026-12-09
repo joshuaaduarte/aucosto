@@ -6,6 +6,7 @@ import Link from "next/link";
 import { listCalendarItems } from "@/lib/services/calendar";
 import { calendarFeedNames, FEED_SOURCE_TOOL } from "@/lib/services/calendar-feeds";
 import { resolveActiveUserId } from "@/lib/viewer-context";
+import { PhoneCalendarsOffer } from "../_components/phone-calendars-offer";
 import { calendarItemColor, formatShortTime } from "../_lib/derive";
 import {
   buildAgenda,
@@ -86,6 +87,8 @@ export default async function CalendarMonthPage({
           </span>
         </nav>
       </header>
+
+      <PhoneCalendarsOffer />
 
       <section className="hidden sm:block" aria-label={title}>
         <div className="grid grid-cols-7 gap-px overflow-hidden rounded-md border" style={{ borderColor: "var(--border-faint)", background: "var(--border-faint)" }}>

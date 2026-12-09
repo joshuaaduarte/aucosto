@@ -48,7 +48,7 @@ describe("deriveStaleData", () => {
       input({ calendarFeeds: [{ name: "Work", lastSyncedAt: hoursAgo(1), lastError: "HTTP 404" }] }),
     );
     expect(notices).toHaveLength(1);
-    expect(notices[0]).toMatchObject({ key: "calendar:Work", href: "/app/settings" });
+    expect(notices[0]).toMatchObject({ key: "calendar:Work", href: "/app/settings#calendars" });
     expect(notices[0]!.title).toContain("Work");
   });
 
@@ -73,6 +73,30 @@ describe("deriveStaleData", () => {
     const notices = deriveStaleData(input({ health: { linkedHabitCount: 1, lastSyncedAt: null } }));
     expect(notices[0]).toMatchObject({ key: "health", title: "No Apple Health data has arrived yet" });
     expect(notices[0]!.detail).toContain("1 habit depends");
+    // The fix is on the phone, not a Shortcut: say so and where Health access lives.
+    expect(notices[0]!.detail).toContain("Open Aucosto on your iPhone");
+    expect(notices[0]!.detail).toContain("Health → Data Access → Aucosto");
+    expect(notices[0]!.detail).not.toMatch(/Shortcut/);
+  });
+
+  it("links every notice somewhere that can fix it", () => {
+    const notices = deriveStaleData(
+      input({
+        calendarFeeds: [
+          { name: "Work", lastSyncedAt: hoursAgo(1), lastError: "HTTP 404" },
+          { name: "Home", lastSyncedAt: hoursAgo(80), lastError: null },
+        ],
+        health: { linkedHabitCount: 1, lastSyncedAt: daysAgo(9) },
+        money: { visible: true, accountCount: 1, lastEntryAt: daysAgo(9) },
+      }),
+    );
+    expect(notices.map((notice) => notice.href)).toEqual([
+      "/app/settings#calendars",
+      "/app/calendar",
+      "/app/habits",
+      "/app/finance/catch-up",
+    ]);
+    expect(notices.every((notice) => notice.href !== "/app/settings")).toBe(true);
   });
 
   it("flags Money after five quiet days, only with accounts and only when visible", () => {

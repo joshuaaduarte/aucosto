@@ -74,6 +74,9 @@ import { loadStaleNotices } from "./_components/stale-data-data";
 import { AgentAddedCard } from "./_components/agent-added-card";
 import { PhoneChangesCard } from "./_components/phone-changes-card";
 import { PlaceSuggestionsNudge } from "./_components/place-suggestions-nudge";
+import { PhoneSetupCard } from "./_components/phone-setup-card";
+import { PhoneTodayLine } from "./_components/phone-today-line";
+import { loadPhoneToday } from "./_components/phone-today-data";
 import { loadPhoneChangeRows } from "./_components/phone-changes-data";
 import { loadAgentAddedRows } from "./_components/agent-added-data";
 import { loadAppStreak } from "./_components/app-streak-data";
@@ -206,6 +209,12 @@ export default async function HubPage() {
     userId && context?.role !== "partner" ? await loadAgentAddedRows(userId, startOfToday()) : [];
   const phoneChangeRows =
     userId && context?.role !== "partner" ? await loadPhoneChangeRows(userId, startOfToday(), now) : [];
+  // Phone app time today (Shortcuts app automations). Null unless set up and
+  // something arrived today; never throws.
+  const phoneToday =
+    userId && context?.role !== "partner"
+      ? await loadPhoneToday(userId, entries8w, startOfToday(), now)
+      : null;
   const staleNotices =
     userId && context?.role !== "partner"
       ? await loadStaleNotices({
@@ -609,7 +618,13 @@ export default async function HubPage() {
 
       <PeopleCard reminders={peopleReminders} extras={peopleExtras} />
 
-      <PlaceSuggestionsNudge />
+      {userId && context?.role !== "partner" ? (
+        <>
+          <PhoneSetupCard />
+          <PlaceSuggestionsNudge />
+        </>
+      ) : null}
+      <PhoneTodayLine summary={phoneToday} />
       {phoneChangeRows.length > 0 ? <PhoneChangesCard rows={phoneChangeRows} /> : null}
 
       {confirmRows.length > 0 || taskCloseRows.length > 0 ? (

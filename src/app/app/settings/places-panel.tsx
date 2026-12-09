@@ -6,7 +6,7 @@
 // stays on the phone: only its name and what it starts are shown here.
 // Renders nothing on an app build without places.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PlacesState } from "@/lib/native/bridge";
 import { suggestPlaces, suggestionDetail, type PlaceSuggestion } from "@/lib/place-suggestions";
@@ -26,9 +26,26 @@ function loadDismissed(): string[] {
   }
 }
 
-export function PlacesPanel() {
+export function PlacesPanel({
+  bare = false,
+  onStateChange,
+}: {
+  /** Inside a Settings row that already shows the "Places" name. */
+  bare?: boolean;
+  /** Told what the phone says after every read or change (for a status line). */
+  onStateChange?: (state: PlacesState | null) => void;
+} = {}) {
   const router = useRouter();
-  const [state, setState] = useState<PlacesState | null>(null);
+  const [state, setStateOnly] = useState<PlacesState | null>(null);
+  // Held in a ref so an inline callback doesn't re-run the phone read.
+  const onStateChangeRef = useRef(onStateChange);
+  useEffect(() => {
+    onStateChangeRef.current = onStateChange;
+  }, [onStateChange]);
+  const setState = useCallback((next: PlacesState | null) => {
+    setStateOnly(next);
+    onStateChangeRef.current?.(next);
+  }, []);
   const [name, setName] = useState("");
   const [starts, setStarts] = useState("");
   const [busy, setBusy] = useState(false);
@@ -78,7 +95,7 @@ export function PlacesPanel() {
       .catch(() => null);
     setState(next ?? null);
     if (next) await loadSuggestions(next);
-  }, [loadSuggestions]);
+  }, [loadSuggestions, setState]);
 
   useEffect(() => {
     // Reads the phone's state once on mount; the setter runs after an await.
@@ -164,12 +181,17 @@ export function PlacesPanel() {
   const isHome = isHomePlace(name.trim());
 
   return (
-    <div className="border-t py-3" style={{ borderColor: "var(--border-faint)" }}>
+    <div
+      className={bare ? "" : "border-t py-3"}
+      style={bare ? undefined : { borderColor: "var(--border-faint)" }}
+    >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
-            Places
-          </p>
+          {bare ? null : (
+            <p className="text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+              Places
+            </p>
+          )}
           <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
             {allowed
               ? "Arriving starts the block you planned, or what you set below. Leaving stops it. Home starts nothing, and makes walks from home count as Arlo's. Where a place is stays on this iPhone."

@@ -28,7 +28,7 @@ export function WhoopPanel({
   if (!configured) {
     return (
       <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-        Create an app at{" "}
+        Whoop isn&apos;t switched on for this server yet. To switch it on, create an app at{" "}
         <a
           href="https://developer.whoop.com"
           target="_blank"
@@ -60,7 +60,7 @@ export function WhoopPanel({
     <div className="space-y-3">
       <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
         {connected
-          ? `Connected — the morning check-in pre-fills your wake time, sleep and recovery from Whoop.${
+          ? `Connected. The morning check-in pre-fills your wake time, sleep and recovery from Whoop.${
               lastSyncedAt
                 ? ` Last read ${new Date(lastSyncedAt).toLocaleString()}.`
                 : ""
@@ -80,7 +80,7 @@ export function WhoopPanel({
           className="rounded-md px-3 py-2 text-[0.8125rem]"
           style={{ background: "var(--accent-tint)", color: "var(--accent-strong)" }}
         >
-          Connecting to Whoop failed — try again.
+          Connecting to Whoop failed. Try again.
         </p>
       ) : null}
       {connected ? (

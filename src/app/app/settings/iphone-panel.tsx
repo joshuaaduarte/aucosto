@@ -1,19 +1,35 @@
 "use client";
 
-// Settings → This iPhone. Inside the app: notifications, phone calendars
-// (which ones come in, and whether Aucosto's plan goes out to an "Aucosto"
-// calendar), contacts import, and signing this phone out. In a browser: the
-// list of linked phones, so one can be signed out from anywhere.
+// Settings → This iPhone, as separately collapsible rows (SettingsRow), each
+// with a one-line status read from the phone. Inside the app: notifications,
+// the lock-screen timer, phone calendars (which ones come in, and whether
+// Aucosto's plan goes out to an "Aucosto" calendar), contacts import, drives
+// and walks, places, phone app use and linked phones. In a browser: phone app
+// use and the list of linked phones, so one can be signed out from anywhere.
+// A partner gets notifications, the lock-screen timer and linked phones.
+//
+// Renders rows only; the page wraps them in the "This iPhone" group.
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PlacesPanel } from "./places-panel";
+import { SettingsRow } from "./settings-row";
 import type {
   BridgeStatus,
   MotionStatus,
   PhoneCalendarInfo,
   PhoneCalendarSettings,
+  PlacesState,
 } from "@/lib/native/bridge";
+import {
+  contactsStatus,
+  linkedPhonesStatus,
+  lockScreenTimerStatus,
+  motionStatus as motionStatusLine,
+  phoneCalendarsStatus,
+  phoneNotificationsStatus,
+  placesStatus,
+} from "@/lib/settings-status";
 
 type LinkedDevice = {
   deviceId: string;
@@ -38,8 +54,7 @@ function Row({
 }) {
   return (
     <div
-      className="flex flex-col gap-2 border-t py-3 first:border-t-0 sm:flex-row sm:items-center sm:justify-between"
-      style={{ borderColor: "var(--border-faint)" }}
+      className="flex flex-col gap-2 py-1 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="min-w-0">
         <p
@@ -64,9 +79,26 @@ function Row({
   );
 }
 
-export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
+type RowKey = "notifications" | "calendars" | "contacts" | "motion" | "linked";
+
+const CHECKING = "Checking this phone…";
+
+export function IphonePanel({
+  isPartner = false,
+  nativeHint,
+  phoneAppUse,
+}: {
+  isPartner?: boolean;
+  /** From the request's user agent, so rows render before the phone answers. */
+  nativeHint?: boolean;
+  /** The Phone app use row (server-loaded), placed among the phone rows. */
+  phoneAppUse?: { status: string; content: React.ReactNode } | null;
+}) {
   const router = useRouter();
   const [native, setNative] = useState<boolean | null>(null);
+  const [devicesLoaded, setDevicesLoaded] = useState(false);
+  const [places, setPlaces] = useState<PlacesState | null>(null);
+  const [tooOld, setTooOld] = useState(false);
   const [status, setStatus] = useState<BridgeStatus | null>(null);
   const [devices, setDevices] = useState<LinkedDevice[]>([]);
   const [calendars, setCalendars] = useState<PhoneCalendarInfo[]>([]);
@@ -77,7 +109,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     update: number;
   } | null>(null);
   const [motion, setMotion] = useState<MotionStatus | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessageState] = useState<{ row: RowKey; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -88,6 +120,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
       setDevices(
         ((await response.json()) as { devices: LinkedDevice[] }).devices,
       );
+    setDevicesLoaded(true);
     const isNative = Boolean(
       (window as NativeWindow).Capacitor?.isNativePlatform?.(),
     );
@@ -112,9 +145,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
           (await bridge.listCalendars()).calendars.filter((c) => !c.isAucosto),
         );
     } catch {
-      setMessage(
-        "This version of the app is too old for these settings. Update it from TestFlight.",
-      );
+      setTooOld(true);
     }
   }, []);
 
@@ -124,15 +155,18 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     void load();
   }, [load]);
 
-  async function step(work: () => Promise<string | null>) {
+  async function step(row: RowKey, work: () => Promise<string | null>) {
     setBusy(true);
-    setMessage(null);
+    setMessageState(null);
     try {
       const text = await work();
-      if (text) setMessage(text);
+      if (text) setMessageState({ row, text });
       await load();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "That didn't work.");
+      setMessageState({
+        row,
+        text: error instanceof Error ? error.message : "That didn't work.",
+      });
     } finally {
       setBusy(false);
     }
@@ -145,7 +179,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
   }
 
   const turnOnNotifications = () =>
-    step(async () => {
+    step("notifications", async () => {
       const { getBridge } = await bridgeModule();
       const result = await getBridge()?.requestNotifications();
       return result?.granted
@@ -154,7 +188,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     });
 
   const allowCalendars = () =>
-    step(async () => {
+    step("calendars", async () => {
       const { getBridge } = await bridgeModule();
       const result = await getBridge()?.requestCalendarAccess();
       if (!result?.granted)
@@ -164,7 +198,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     }).then(() => syncNow());
 
   const syncNow = () =>
-    step(async () => {
+    step("calendars", async () => {
       const { syncPhoneCalendars } = await bridgeModule();
       const outcome = await syncPhoneCalendars(true);
       router.refresh();
@@ -183,7 +217,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     });
 
   const stopCalendars = () =>
-    step(async () => {
+    step("calendars", async () => {
       await saveSettings(null);
       const response = await fetch("/api/device/calendar", {
         method: "DELETE",
@@ -208,7 +242,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
   };
 
   const checkContacts = () =>
-    step(async () => {
+    step("contacts", async () => {
       const { getBridge } = await bridgeModule();
       const bridge = getBridge();
       if (!bridge) return null;
@@ -240,7 +274,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     });
 
   const checkMotion = () =>
-    step(async () => {
+    step("motion", async () => {
       const { getBridge, syncPhoneMotion } = await bridgeModule();
       const bridge = getBridge();
       if (!bridge) return null;
@@ -257,7 +291,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     });
 
   const importContacts = () =>
-    step(async () => {
+    step("contacts", async () => {
       if (!contactsPlan) return null;
       const response = await fetch("/api/device/contacts", {
         method: "POST",
@@ -278,7 +312,7 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
     });
 
   const signOut = (device: LinkedDevice) =>
-    step(async () => {
+    step("linked", async () => {
       await fetch("/api/device/devices", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
@@ -292,253 +326,362 @@ export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
       return `${device.name} is signed out of widgets, the lock screen and notifications.`;
     });
 
-  if (native === null) return null;
 
+  const note = (row: RowKey) =>
+    message?.row === row ? (
+      <p
+        className="mt-2 text-[0.8125rem]"
+        role="status"
+        style={{ color: "var(--text-muted)" }}
+      >
+        {message.text}
+      </p>
+    ) : null;
+
+  const isNative = native ?? nativeHint ?? false;
   const selected = new Set(
     settings?.calendarIds.length
       ? settings.calendarIds
       : calendars.map((c) => c.id),
   );
+  const phoneStatus = (text: (s: BridgeStatus) => string) =>
+    tooOld ? "Needs a newer app" : status ? text(status) : "Checking…";
+  const thisPhoneLinked = devices.some(
+    (device) => status?.deviceId === device.deviceId,
+  );
+  const placesVisible = Boolean(places && places.status !== "unavailable");
 
   return (
-    <div className="flex flex-col">
-      {native && status ? (
+    <>
+      {isNative && tooOld ? (
+        <p
+          className="px-4 py-3 text-[0.8125rem]"
+          style={{ color: "var(--text-muted)" }}
+        >
+          This version of the app is too old for these settings. Update it from
+          TestFlight.
+        </p>
+      ) : null}
+      {isNative && status && status.pendingTaps > 0 ? (
+        <p
+          className="px-4 py-3 text-[0.8125rem]"
+          style={{ color: "var(--text-muted)" }}
+        >
+          {status.pendingTaps} taps made offline will sync on the next
+          connection.
+        </p>
+      ) : null}
+
+      {isNative && !tooOld ? (
         <>
-          <Row
+          <SettingsRow
+            id="phone-notifications"
             title="Notifications"
-            detail={
-              status.push === "granted"
-                ? "On. Nudges arrive as iPhone notifications you can answer from the lock screen."
-                : status.push === "denied"
-                  ? "Off in iPhone Settings → Aucosto → Notifications."
-                  : "Get nudges you can answer without opening the app."
-            }
+            status={phoneStatus((s) => phoneNotificationsStatus(s.push))}
           >
-            {status.push === "notDetermined" ? (
-              <button
-                type="button"
-                className="btn-ink"
-                disabled={busy}
-                onClick={turnOnNotifications}
-              >
-                Turn on
-              </button>
-            ) : null}
-          </Row>
-          <Row
-            title="Lock-screen timer"
-            detail={
-              status.liveActivities
-                ? "On. A running timer shows on the lock screen and in the Dynamic Island."
-                : "Live Activities are off in iPhone Settings → Aucosto."
-            }
-          />
-          {isPartner ? null : (
-            <>
+            {status ? (
               <Row
-                title="Phone calendars"
+                title="Nudges on this iPhone"
                 detail={
-                  status.calendar !== "fullAccess"
-                    ? "Bring in every calendar on this phone (iCloud, Google, work) and keep your Aucosto plan in Apple Calendar."
-                    : settings
-                      ? `${settings.read ? "Phone events come into Aucosto" : "Not reading phone events"}${settings.write ? '; your plan is kept in an "Aucosto" calendar' : ""}. Syncs when you open the app.`
-                      : "Allowed, but off."
+                  status.push === "granted"
+                    ? "On. Nudges arrive as iPhone notifications you can answer from the lock screen."
+                    : status.push === "denied"
+                      ? "Off in iPhone Settings → Aucosto → Notifications."
+                      : "Get nudges you can answer without opening the app."
                 }
               >
-                {status.calendar !== "fullAccess" ? (
+                {status.push === "notDetermined" ? (
                   <button
                     type="button"
                     className="btn-ink"
                     disabled={busy}
-                    onClick={allowCalendars}
+                    onClick={turnOnNotifications}
                   >
-                    Use phone calendars
+                    Turn on
                   </button>
-                ) : settings ? (
-                  <>
+                ) : null}
+              </Row>
+            ) : (
+              <Checking />
+            )}
+            {note("notifications")}
+          </SettingsRow>
+
+          <SettingsRow
+            id="lock-screen-timer"
+            title="Lock-screen timer"
+            status={phoneStatus((s) => lockScreenTimerStatus(s.liveActivities))}
+          >
+            {status ? (
+              <Row
+                title="Live Activities"
+                detail={
+                  status.liveActivities
+                    ? "On. A running timer shows on the lock screen and in the Dynamic Island."
+                    : "Off. Turn on Live Activities in iPhone Settings → Aucosto."
+                }
+              />
+            ) : (
+              <Checking />
+            )}
+          </SettingsRow>
+
+          {isPartner ? null : (
+            <>
+              <SettingsRow
+                id="phone-calendars"
+                title="Phone calendars"
+                status={phoneStatus((s) =>
+                  phoneCalendarsStatus({ access: s.calendar, settings }),
+                )}
+              >
+                {status ? (
+                  <Row
+                    title="Calendars on this iPhone"
+                    detail={
+                      status.calendar !== "fullAccess"
+                        ? "Bring in every calendar on this phone (iCloud, Google, work) and keep your Aucosto plan in Apple Calendar."
+                        : settings
+                          ? `${settings.read ? "Phone events come into Aucosto" : "Not reading phone events"}${settings.write ? '; your plan is kept in an "Aucosto" calendar' : ""}. Syncs when you open the app.`
+                          : "Allowed, but off."
+                    }
+                  >
+                    {status.calendar !== "fullAccess" ? (
+                      <button
+                        type="button"
+                        className="btn-ink"
+                        disabled={busy}
+                        onClick={allowCalendars}
+                      >
+                        Use phone calendars
+                      </button>
+                    ) : settings ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-ink"
+                          disabled={busy}
+                          onClick={syncNow}
+                        >
+                          Sync now
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          disabled={busy}
+                          onClick={stopCalendars}
+                        >
+                          Turn off
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-ink"
+                        disabled={busy}
+                        onClick={() =>
+                          void saveSettings({
+                            read: true,
+                            write: true,
+                            calendarIds: [],
+                          }).then(syncNow)
+                        }
+                      >
+                        Turn on
+                      </button>
+                    )}
+                  </Row>
+                ) : (
+                  <Checking />
+                )}
+                {status?.calendar === "fullAccess" && settings ? (
+                  <div className="flex flex-col gap-2 pt-2">
+                    <label
+                      className="flex min-h-[2.5rem] items-center gap-2 text-[0.8125rem]"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={settings.write}
+                        onChange={(event) =>
+                          void saveSettings({
+                            ...settings,
+                            write: event.target.checked,
+                          })
+                        }
+                      />
+                      Keep my Aucosto plan in an &ldquo;Aucosto&rdquo; calendar
+                      on this phone
+                    </label>
+                    <p
+                      className="text-[0.75rem]"
+                      style={{ color: "var(--text-faint)" }}
+                    >
+                      Calendars to bring in. Skip any you already linked with an
+                      iCal link, or they&rsquo;re matched and shown once.
+                    </p>
+                    {calendars.map((calendar) => (
+                      <label
+                        key={calendar.id}
+                        className="flex min-h-[2.5rem] min-w-0 items-center gap-2 text-[0.8125rem]"
+                        style={{ color: "var(--text)" }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={settings.read && selected.has(calendar.id)}
+                          disabled={!settings.read}
+                          onChange={() => toggleCalendar(calendar.id)}
+                        />
+                        <span
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ background: calendar.colorHex }}
+                        />
+                        <span className="min-w-0 truncate">
+                          {calendar.title}
+                          <span style={{ color: "var(--text-faint)" }}>
+                            {" "}
+                            · {calendar.source}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
+                {note("calendars")}
+              </SettingsRow>
+
+              <SettingsRow
+                id="phone-contacts"
+                title="Contacts"
+                status={phoneStatus((s) => contactsStatus(s.contacts))}
+              >
+                <Row
+                  title="Add your phone's contacts"
+                  detail="Add the people in your phone to the Rolodex (names, emails, phones, birthdays), so meetings and shared notes land on the right person. Nothing is overwritten."
+                >
+                  {contactsPlan &&
+                  contactsPlan.create + contactsPlan.update > 0 ? (
                     <button
                       type="button"
                       className="btn-ink"
                       disabled={busy}
-                      onClick={syncNow}
+                      onClick={importContacts}
                     >
-                      Sync now
+                      Import {contactsPlan.create + contactsPlan.update}
                     </button>
+                  ) : (
                     <button
                       type="button"
                       className="btn-ghost"
-                      disabled={busy}
-                      onClick={stopCalendars}
+                      disabled={busy || !status}
+                      onClick={checkContacts}
                     >
-                      Turn off
+                      Check contacts
                     </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-ink"
-                    disabled={busy}
-                    onClick={() =>
-                      void saveSettings({
-                        read: true,
-                        write: true,
-                        calendarIds: [],
-                      }).then(syncNow)
+                  )}
+                </Row>
+                {note("contacts")}
+              </SettingsRow>
+
+              {motion && motion !== "unavailable" ? (
+                <SettingsRow
+                  id="motion"
+                  title="Drives and walks"
+                  status={motionStatusLine(motion)}
+                >
+                  <Row
+                    title="Motion history"
+                    detail={
+                      motion === "authorized"
+                        ? "On. Aucosto reads when you drove or walked each time you open it, closes a timer you forgot and logs the drive. Undo is on Today."
+                        : motion === "denied"
+                          ? "Off. Turn on Motion & Fitness in iPhone Settings → Aucosto."
+                          : "Let Aucosto read when you drove or walked, so it can close a timer you forgot and log the drive. No location is read."
                     }
                   >
-                    Turn on
-                  </button>
-                )}
-              </Row>
-              {status.calendar === "fullAccess" && settings ? (
-                <div className="flex flex-col gap-2 pb-3 pl-1">
-                  <label
-                    className="flex items-center gap-2 text-[0.8125rem]"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={settings.write}
-                      onChange={(event) =>
-                        void saveSettings({
-                          ...settings,
-                          write: event.target.checked,
-                        })
+                    <button
+                      type="button"
+                      className={
+                        motion === "authorized" ? "btn-ghost" : "btn-ink"
                       }
-                    />
-                    Keep my Aucosto plan in an &ldquo;Aucosto&rdquo; calendar on
-                    this phone
-                  </label>
-                  <p
-                    className="text-[0.75rem]"
-                    style={{ color: "var(--text-faint)" }}
-                  >
-                    Calendars to bring in. Skip any you already linked with an
-                    iCal link, or they&rsquo;re matched and shown once.
-                  </p>
-                  {calendars.map((calendar) => (
-                    <label
-                      key={calendar.id}
-                      className="flex items-center gap-2 text-[0.8125rem]"
-                      style={{ color: "var(--text)" }}
+                      disabled={busy}
+                      onClick={checkMotion}
                     >
-                      <input
-                        type="checkbox"
-                        checked={settings.read && selected.has(calendar.id)}
-                        disabled={!settings.read}
-                        onChange={() => toggleCalendar(calendar.id)}
-                      />
-                      <span
-                        className="inline-block h-2.5 w-2.5 rounded-full"
-                        style={{ background: calendar.colorHex }}
-                      />
-                      {calendar.title}
-                      <span style={{ color: "var(--text-faint)" }}>
-                        · {calendar.source}
-                      </span>
-                    </label>
-                  ))}
-                </div>
+                      {motion === "authorized" ? "Check now" : "Allow"}
+                    </button>
+                  </Row>
+                  {note("motion")}
+                </SettingsRow>
               ) : null}
-              <Row
-                title="Contacts"
-                detail="Add the people in your phone to the Rolodex (names, emails, phones, birthdays), so meetings and shared notes land on the right person."
+
+              {/* Mounted while hidden: PlacesPanel reads the phone itself and
+                  reports back, and the row shows only on builds with places. */}
+              <SettingsRow
+                id="places"
+                title="Places"
+                status={places ? placesStatus(places) : "Checking…"}
+                hidden={!placesVisible}
               >
-                {contactsPlan &&
-                contactsPlan.create + contactsPlan.update > 0 ? (
-                  <button
-                    type="button"
-                    className="btn-ink"
-                    disabled={busy}
-                    onClick={importContacts}
-                  >
-                    Import {contactsPlan.create + contactsPlan.update}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    disabled={busy}
-                    onClick={checkContacts}
-                  >
-                    Check contacts
-                  </button>
-                )}
-              </Row>
-              {motion && motion !== "unavailable" ? (
-                <Row
-                  title="Drives and walks"
-                  detail={
-                    motion === "authorized"
-                      ? "On. Aucosto reads when you drove or walked each time you open it, closes a timer you forgot and logs the drive. Undo is on Today."
-                      : motion === "denied"
-                        ? "Off. Turn on Motion & Fitness in iPhone Settings → Aucosto."
-                        : "Let Aucosto read when you drove or walked, so it can close a timer you forgot and log the drive. No location is read."
-                  }
-                >
-                  <button
-                    type="button"
-                    className={motion === "authorized" ? "btn-ghost" : "btn-ink"}
-                    disabled={busy}
-                    onClick={checkMotion}
-                  >
-                    {motion === "authorized" ? "Check now" : "Allow"}
-                  </button>
-                </Row>
-              ) : null}
-              <PlacesPanel />
+                <PlacesPanel bare onStateChange={setPlaces} />
+              </SettingsRow>
             </>
           )}
-          {status.pendingTaps > 0 ? (
-            <Row
-              title="Waiting to sync"
-              detail={`${status.pendingTaps} taps made offline will sync on the next connection.`}
-            />
-          ) : null}
         </>
       ) : null}
 
-      {native === false ? (
-        <p
-          className="pb-2 text-[0.8125rem]"
-          style={{ color: "var(--text-muted)" }}
-        >
-          Open Aucosto on your iPhone for calendars, contacts and notifications.
-          Phones signed in to widgets and the lock screen:
-        </p>
+      {phoneAppUse ? (
+        <SettingsRow id="phone-apps" title="Phone app use" status={phoneAppUse.status}>
+          {phoneAppUse.content}
+        </SettingsRow>
       ) : null}
 
-      {devices.length === 0 && native === false ? (
-        <p className="text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
-          No phones yet.
-        </p>
-      ) : null}
-      {devices.map((device) => (
-        <Row
-          key={device.deviceId}
-          title={`${device.name}${status?.deviceId === device.deviceId ? " (this phone)" : ""}`}
-          detail={`Since ${new Date(device.linkedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}${device.hasPush ? " · notifications on" : ""}`}
+      <SettingsRow
+        id="linked-phones"
+        title="Linked phones"
+        status={
+          devicesLoaded
+            ? linkedPhonesStatus({ count: devices.length, thisPhoneLinked })
+            : "Checking…"
+        }
+      >
+        <p
+          className="pb-1 text-[0.8125rem]"
+          style={{ color: "var(--text-muted)" }}
         >
-          <button
-            type="button"
-            className="btn-ghost"
-            disabled={busy}
-            onClick={() => signOut(device)}
+          Phones signed in to widgets, the lock screen and notifications. Sign
+          one out from anywhere.
+        </p>
+        {devicesLoaded && devices.length === 0 ? (
+          <p className="text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
+            No phones yet.
+          </p>
+        ) : null}
+        {devices.map((device) => (
+          <Row
+            key={device.deviceId}
+            title={`${device.name}${status?.deviceId === device.deviceId ? " (this phone)" : ""}`}
+            detail={`Since ${new Date(device.linkedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}${device.hasPush ? " · notifications on" : ""}`}
           >
-            Sign out
-          </button>
-        </Row>
-      ))}
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={busy}
+              onClick={() => signOut(device)}
+            >
+              Sign out
+            </button>
+          </Row>
+        ))}
+        {note("linked")}
+      </SettingsRow>
+    </>
+  );
+}
 
-      {message ? (
-        <p
-          className="mt-2 text-[0.8125rem]"
-          role="status"
-          style={{ color: "var(--text-muted)" }}
-        >
-          {message}
-        </p>
-      ) : null}
-    </div>
+function Checking() {
+  return (
+    <p className="text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
+      {CHECKING}
+    </p>
   );
 }

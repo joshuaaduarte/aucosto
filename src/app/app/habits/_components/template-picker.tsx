@@ -51,7 +51,7 @@ export function TemplatePicker({
       }}
     >
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <p
             className="text-[0.6875rem] font-semibold uppercase tracking-wider"
             style={{ color: "var(--text-faint)" }}
@@ -90,7 +90,9 @@ export function TemplatePicker({
               >
                 {group}
               </p>
-              <div className="grid gap-2 sm:grid-cols-2">
+              {/* grid-cols-1 is minmax(0, 1fr): an implicit `auto` column grows
+                  to the rows' nowrap (truncate) text and pushes the page sideways. */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {templates.map((template) => (
                   <TemplateRow key={template.key} template={template} />
                 ))}
@@ -122,7 +124,7 @@ function TemplateRow({ template }: { template: HabitTemplate }) {
 
   return (
     <div
-      className="flex items-center gap-2.5 rounded-[0.85rem] border px-3 py-2.5"
+      className="flex min-w-0 items-center gap-2.5 rounded-[0.85rem] border px-3 py-2.5"
       style={{
         borderColor: "var(--border-faint)",
         background: "var(--bg-page)",
