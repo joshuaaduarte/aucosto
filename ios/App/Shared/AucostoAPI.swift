@@ -106,10 +106,29 @@ enum AucostoAPI {
     }
 
     /// Phone app use from a Shortcuts "App" automation (docs/phone-app-use.md).
-    static func logAppUse(app: String?, action: String) async throws -> ActionResponse {
+    /// The app-use route answers `{ ok: true }` or `{ error }` with a 4xx, not an
+    /// ActionResponse, so read the status and pass its message on to Shortcuts.
+    static func logAppUse(app: String?, action: String) async throws {
         var body: [String: Any] = ["action": action, "at": iso.string(from: Date())]
         if let app, !app.trimmingCharacters(in: .whitespaces).isEmpty { body["app"] = app }
-        return try await call("api/phone/app-use", body: body, label: "App \(action)")
+        let data = try JSONSerialization.data(withJSONObject: body)
+        do {
+            await flushQueue()
+            let (responseData, status) = try await send("api/phone/app-use", body: data)
+            guard (200..<300).contains(status) else {
+                let message = (try? JSONDecoder().decode(ServerError.self, from: responseData))?.error
+                throw AucostoAPIError.server(message ?? "Aucosto couldn't log that (\(status)).")
+            }
+        } catch let error where isOffline(error) {
+            var queue = DeviceStore.loadQueue()
+            queue.append(PendingCall(path: "api/phone/app-use", body: data, queuedAt: Date(), label: "App \(action)"))
+            DeviceStore.saveQueue(queue)
+            throw AucostoAPIError.queued
+        }
+    }
+
+    private struct ServerError: Decodable {
+        let error: String?
     }
 
     /// Share sheet: `kind` task | person | note, with `text` (and `person`).

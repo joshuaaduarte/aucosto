@@ -224,7 +224,7 @@ struct LogAppUseIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         do {
-            _ = try await AucostoAPI.logAppUse(app: app, action: action.rawValue)
+            try await AucostoAPI.logAppUse(app: app, action: action.rawValue)
         } catch AucostoAPIError.queued {
             // Offline: saved with its time, sent on the next connection.
         }
