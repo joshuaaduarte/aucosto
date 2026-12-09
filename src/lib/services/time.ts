@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
 import { scheduleTimerSurfaceSync } from "@/lib/services/timer-surfaces";
+import { schedulePeopleLink } from "@/lib/services/people-link-schedule";
 import { inferEntryProjectId } from "@/lib/project-link";
 import type { DoItem, Habit, TimeEntry } from "@/generated/prisma/client";
 
@@ -232,6 +233,8 @@ export async function createPastEntry(
     refId: entry.id,
     meta: { label: entry.label, category: entry.category },
   });
+  // People it names get a contact row (after the response; never blocks this).
+  schedulePeopleLink(userId, { kind: "time", id: entry.id });
   return entry;
 }
 
@@ -263,6 +266,7 @@ export async function startEntry(
   }
   // One transaction, serialized per user with an advisory lock, so two quick
   // taps can't each stop "the" running timer and both create a new one.
+  const stoppedIds: string[] = [];
   const entry = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"time:" + userId}))`;
     await assertOwnedLinks(tx, userId, input);
@@ -279,6 +283,7 @@ export async function startEntry(
         Math.max(prev.startedAt.getTime(), Math.min(startedAt.getTime(), now.getTime())),
       );
       await tx.timeEntry.update({ where: { id: prev.id }, data: { endedAt } });
+      stoppedIds.push(prev.id);
     }
     return tx.timeEntry.create({
       data: {
@@ -299,6 +304,7 @@ export async function startEntry(
     refId: entry.id,
     meta: { label: entry.label, category: entry.category, doItemId: entry.doItemId, habitId: entry.habitId },
   });
+  for (const id of stoppedIds) schedulePeopleLink(userId, { kind: "time", id });
   // iPhone lock screen + widgets (no-op without the app).
   scheduleTimerSurfaceSync(userId);
   return entry;
@@ -370,6 +376,8 @@ export async function updateEntry(
     meta: { label: entry.label, category: entry.category },
   });
   if (!entry.endedAt || !existing.endedAt) scheduleTimerSurfaceSync(userId);
+  // Finished (now or already): link anyone it names. Sources already linked are skipped.
+  if (entry.endedAt) schedulePeopleLink(userId, { kind: "time", id: entry.id });
   return entry;
 }
 
@@ -408,10 +416,15 @@ export async function stopRunning(
       throw new Error("Stop time can't be before the timer started.");
     }
   }
+  const stopping = await prisma.timeEntry.findMany({
+    where: { userId, endedAt: null },
+    select: { id: true },
+  });
   const { count } = await prisma.timeEntry.updateMany({
     where: { userId, endedAt: null },
     data: { endedAt: stoppedAt },
   });
+  for (const { id } of stopping) schedulePeopleLink(userId, { kind: "time", id });
   if (count > 0) {
     await recordEvent({
       userId,

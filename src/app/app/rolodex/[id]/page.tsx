@@ -16,13 +16,14 @@ import { InteractionTimeline } from "./_interaction-timeline";
 import { RelationshipsSection } from "./_relationships-section";
 import { InsightsSection } from "./_insights-section";
 import { KeepInTouchControl } from "./_keep-in-touch";
-import { listLastContacts, loadKeepInTouch } from "@/lib/services/rolodex-reminders";
+import { listLastContacts, loadKeepInTouch, loadLearnedRhythms } from "@/lib/services/rolodex-reminders";
 import { listGifts } from "@/lib/services/rolodex-gifts";
 import {
   daysAwayLabel,
   daysUntilBirthday,
   formatBirthday as formatBirthdayUtc,
   lastContactLabel,
+  rhythmLabel,
 } from "@/lib/rolodex-reminders";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +66,7 @@ export default async function PersonDetailPage({
   if (!person) notFound();
 
 
-  const [linkedCalendar, linkedTime, personInsights, relations, allPersons, workContexts, keep, lastContacts, allGifts] =
+  const [linkedCalendar, linkedTime, personInsights, relations, allPersons, workContexts, keep, lastContacts, allGifts, learned] =
     await Promise.all([
       getLinkedCalendarItems(userId, id).catch(() => []),
       getLinkedTimeEntries(userId, id).catch(() => []),
@@ -76,7 +77,13 @@ export default async function PersonDetailPage({
       loadKeepInTouch(userId),
       listLastContacts(userId).catch(() => new Map<string, string>()),
       listGifts(userId),
+      loadLearnedRhythms(userId, new Date()),
     ]);
+  // Learned from contact history; a set cadence (or Off) always wins.
+  const learnedRhythm = keep.setAt.has(id) ? null : (learned.rhythms.get(id) ?? null);
+  const learnedText = learnedRhythm
+    ? `Usually ${rhythmLabel(learnedRhythm.usualGapDays)}`
+    : null;
   const lastContactAt = lastContacts.get(id) ?? null;
   const daysSinceContact = lastContactAt
     ? Math.max(0, Math.floor((startOfDayMs(new Date()) - startOfDayMs(new Date(lastContactAt))) / 86_400_000))
@@ -134,6 +141,7 @@ export default async function PersonDetailPage({
             personId={id}
             days={keep.cadences.get(id) ?? null}
             lastContact={lastContactLabel(daysSinceContact)}
+            learned={learnedText}
           />
         ) : null}
       </div>

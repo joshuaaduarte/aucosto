@@ -452,6 +452,13 @@ export const SetKeepInTouchInput = z.object({
   days: z.number().int().min(1).max(365).nullable(),
 });
 
+export const RelinkPeopleInput = z.object({
+  /** How far back to scan, in days (default 30, max 120). */
+  days: z.number().int().min(1).max(120).default(30),
+  /** true: only report what would be linked; nothing is written. */
+  preview: z.boolean().default(false),
+});
+
 export const AddGiftToListInput = z.object({
   occasion: z.string().trim().min(1).max(80),
   personName: z.string().min(1),
@@ -513,6 +520,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   add_person_followup: AddPersonFollowupInput,
   add_gift_idea: AddGiftIdeaInput,
   set_keep_in_touch: SetKeepInTouchInput,
+  relink_people: RelinkPeopleInput,
   add_gift_to_list: AddGiftToListInput,
   update_gift: UpdateGiftInput,
 };

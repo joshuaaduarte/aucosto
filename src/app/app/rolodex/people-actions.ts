@@ -12,8 +12,16 @@ import {
   createPerson,
   findPersonByName,
   getPerson,
+  listPersons,
 } from "@/lib/services/rolodex";
-import { setKeepInTouch } from "@/lib/services/rolodex-reminders";
+import { setKeepInTouch, snoozeLearnedNudge } from "@/lib/services/rolodex-reminders";
+import {
+  dismissMentionName,
+  removeAutomaticInteraction,
+  unresolvedMentionGroup,
+} from "@/lib/services/rolodex-autolink";
+import { resolveMentionsToPerson } from "@/lib/people-linking";
+import { exactMentionMatches } from "@/lib/person-names";
 import {
   addGift,
   getGift,
@@ -56,6 +64,93 @@ export async function setKeepInTouchAction(personId: string, days: number | null
     await setKeepInTouch(userId, person.id, parsed.data.days, person.displayName);
     revalidatePeople(person.id);
     return { ok: true };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not save that.") };
+  }
+}
+
+/** "Not now" on a learned keep-in-touch nudge: quiet for 30 days. */
+export async function snoozeLearnedNudgeAction(personId: string): Promise<Result> {
+  const parsed = z.string().min(1).max(100).safeParse(personId);
+  if (!parsed.success) return { ok: false, error: "Unknown person." };
+  try {
+    const userId = await resolveActiveUserId();
+    const person = await getPerson(userId, parsed.data);
+    if (!person) return { ok: false, error: "That person isn't in your Rolodex." };
+    await snoozeLearnedNudge(userId, person.id, person.displayName);
+    revalidatePeople(person.id);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not save that.") };
+  }
+}
+
+// ── Automatic contact ─────────────────────────────────────────────────────
+
+/** Remove a row the app added on its own. The same source won't add it again. */
+export async function removeAutoInteractionAction(interactionId: string): Promise<Result> {
+  const parsed = z.string().min(1).max(100).safeParse(interactionId);
+  if (!parsed.success) return { ok: false, error: "Unknown entry." };
+  try {
+    const userId = await resolveActiveUserId();
+    const removed = await removeAutomaticInteraction(userId, parsed.data);
+    if (!removed) return { ok: false, error: "Only entries added automatically can be removed here." };
+    revalidatePeople(removed.personId);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not remove that.") };
+  }
+}
+
+// ── Names that came up in @mentions ───────────────────────────────────────
+
+const mentionNameSchema = z.string().trim().min(1).max(200);
+
+/**
+ * "Kareem came up 3 times. Add": adds Kareem (or uses the one person with
+ * exactly that name) and links every mention of the name, with the
+ * interaction each one stands for.
+ */
+export async function addPersonFromMentionNameAction(
+  name: string,
+): Promise<Result<{ personId: string; name: string; linked: number }>> {
+  const parsed = mentionNameSchema.safeParse(name);
+  if (!parsed.success) return { ok: false, error: "Missing name." };
+  try {
+    const userId = await resolveActiveUserId();
+    const group = await unresolvedMentionGroup(userId, parsed.data);
+    if (!group) return { ok: false, error: "Nothing left to link for that name." };
+    const existing = exactMentionMatches(
+      group.name,
+      (await listPersons(userId)).map((p) => ({ ...p, hasHistory: !!p.lastInteractionAt })),
+    );
+    const [firstName, ...rest] = group.name.split(/\s+/);
+    const personId =
+      existing.length === 1
+        ? existing[0]!.id
+        : await createPerson(userId, {
+            displayName: group.name,
+            firstName: firstName || null,
+            lastName: rest.join(" ") || null,
+            contactKind: "person",
+          });
+    const linked = await resolveMentionsToPerson(userId, group.mentionIds, personId);
+    revalidatePeople(personId);
+    return { ok: true, personId, name: group.name, linked };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not add them.") };
+  }
+}
+
+/** "Not a person": stop asking about this name. */
+export async function dismissMentionNameAction(name: string): Promise<Result<{ dismissed: number }>> {
+  const parsed = mentionNameSchema.safeParse(name);
+  if (!parsed.success) return { ok: false, error: "Missing name." };
+  try {
+    const userId = await resolveActiveUserId();
+    const dismissed = await dismissMentionName(userId, parsed.data);
+    revalidatePeople();
+    return { ok: true, dismissed };
   } catch (error) {
     return { ok: false, error: message(error, "Could not save that.") };
   }

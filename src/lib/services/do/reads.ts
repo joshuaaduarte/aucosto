@@ -295,3 +295,31 @@ export async function countDoTasksByProject(
   }
   return map;
 }
+
+export type DoItemText = {
+  id: string;
+  title: string;
+  notes: string | null;
+  status: string;
+  completedAt: Date | null;
+};
+
+/** One task's words and whether it's done (people linking reads this). */
+export async function getDoItemText(userId: string, id: string): Promise<DoItemText | null> {
+  requireCan(userId, "do", "read");
+  return prisma.doItem.findFirst({
+    where: { userId, id },
+    select: { id: true, title: true, notes: true, status: true, completedAt: true },
+  });
+}
+
+/** Tasks completed since a moment, newest first. */
+export async function listCompletedDoItemsSince(userId: string, since: Date): Promise<DoItemText[]> {
+  requireCan(userId, "do", "read");
+  return prisma.doItem.findMany({
+    where: { userId, status: "done", completedAt: { gte: since } },
+    select: { id: true, title: true, notes: true, status: true, completedAt: true },
+    orderBy: { completedAt: "desc" },
+    take: 2000,
+  });
+}

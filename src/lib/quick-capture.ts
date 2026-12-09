@@ -228,7 +228,10 @@ export function peopleToOffer<T extends { name: string; lastAt: string | null }>
     .sort((a, b) => {
       const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
       const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
-      return aStarts - bStarts || a.name.localeCompare(b.name);
+      // People you've been in touch with come before the rest of your contacts.
+      const aSeen = a.lastAt ? 0 : 1;
+      const bSeen = b.lastAt ? 0 : 1;
+      return aStarts - bStarts || aSeen - bSeen || a.name.localeCompare(b.name);
     })
     .slice(0, limit);
 }

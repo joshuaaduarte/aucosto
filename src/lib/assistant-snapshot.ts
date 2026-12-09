@@ -201,6 +201,8 @@ export type AssistantSnapshot = {
         cadenceDays: number;
         daysSince: number | null;
         overdueBy: number;
+        /** True when no cadence was set: cadenceDays is the usual gap learned from contact history. */
+        learned: boolean;
       }>;
     };
 
@@ -583,12 +585,13 @@ export async function buildAssistantSnapshot(
       unresolvedMentionCount: unresolvedMentions.length,
       keepInTouchDue: keepInTouch
         .filter((status) => status.overdueBy >= 0)
-        .map(({ personId, name, cadenceDays, daysSince, overdueBy }) => ({
+        .map(({ personId, name, cadenceDays, daysSince, overdueBy, learned }) => ({
           personId,
           name,
           cadenceDays,
           daysSince,
           overdueBy,
+          learned: !!learned,
         })),
     },
 

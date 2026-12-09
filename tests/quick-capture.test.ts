@@ -149,6 +149,14 @@ describe("peopleToOffer", () => {
     expect(peopleToOffer(people, "").map((p) => p.name)).toEqual(["Ana", "Sam Lee", "Bea Samson"]);
     expect(peopleToOffer(people, "sam").map((p) => p.name)).toEqual(["Sam Lee", "Bea Samson"]);
   });
+
+  it("puts people you've been in touch with before the rest", () => {
+    const list = [
+      { name: "Chris Allen", lastAt: null },
+      { name: "Chris Moreno", lastAt: "2026-11-01" },
+    ];
+    expect(peopleToOffer(list, "chris").map((p) => p.name)).toEqual(["Chris Moreno", "Chris Allen"]);
+  });
 });
 
 describe("event clock helpers", () => {

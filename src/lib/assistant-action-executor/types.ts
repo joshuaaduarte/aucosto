@@ -40,6 +40,8 @@ export interface ExecuteResult {
    * nothing is silently dropped.
    */
   entries?: LogTimeEntryBatchResult[];
+  /** Structured counts for report-style actions (relink_people). */
+  details?: Record<string, unknown>;
 }
 
 /** Per-entry outcome for a batch time-entry write, in input order. */

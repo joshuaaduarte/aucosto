@@ -318,6 +318,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description: "Set how often to keep in touch with a contact (days), or turn it off with null",
   },
+  relink_people: {
+    action: "relink_people",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Catch-up: link Rolodex people named in finished time entries, done blocks and completed tasks from the last `days` days (default 30, max 120), and resolve old @mentions that now match one person. `preview: true` only reports. Safe to run twice.",
+  },
   add_gift_to_list: {
     action: "add_gift_to_list",
     risk: "low",

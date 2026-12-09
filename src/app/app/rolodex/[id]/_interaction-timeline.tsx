@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import type { RolodexInteraction } from "@/lib/services/rolodex";
 import { addInteractionAction, updateFollowUpAction } from "../actions";
+import { removeAutoInteractionAction } from "../people-actions";
+import { categoryColor } from "@/lib/time-categories";
 
 const SOURCE_META: Record<string, { label: string; color: string; getHref: (id: string) => string | null }> = {
   time:       { label: "Time entry",  color: "#10b981", getHref: () => "/app/time" },
@@ -13,6 +15,9 @@ const SOURCE_META: Record<string, { label: string; color: string; getHref: (id: 
   do:         { label: "Task",        color: "#14b8a6", getHref: () => "/app/do" },
   manual:     { label: "Manual",      color: "#9ca3af", getHref: () => null },
   assistant:  { label: "Assistant",   color: "#6366f1", getHref: () => null },
+  // Added on its own from a finished time entry, task or block that named
+  // them. sourceRecordId is the local day, not a record, so no link.
+  auto:       { label: "From your day", color: categoryColor("people"), getHref: () => null },
 };
 
 const BODY_PREVIEW_CHARS = 220;
@@ -93,6 +98,8 @@ export function InteractionTimeline({
   const [expandedBodies, setExpandedBodies] = useState<Set<string>>(new Set());
   const [showAddForm, setShowAddForm] = useState(false);
   const [doneOptimistic, setDoneOptimistic] = useState<Set<string>>(new Set());
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   const [title, setTitle] = useState("");
@@ -109,6 +116,22 @@ export function InteractionTimeline({
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
+    });
+  }
+
+  function handleRemove(interactionId: string) {
+    setRemoveError(null);
+    setRemoved((prev) => new Set(prev).add(interactionId));
+    startTransition(async () => {
+      const result = await removeAutoInteractionAction(interactionId);
+      if (!result.ok) {
+        setRemoved((prev) => {
+          const next = new Set(prev);
+          next.delete(interactionId);
+          return next;
+        });
+        setRemoveError(result.error);
+      }
     });
   }
 
@@ -148,7 +171,7 @@ export function InteractionTimeline({
     }
   }
 
-  const grouped = groupByMonth(interactions);
+  const grouped = groupByMonth(interactions.filter((i) => !removed.has(i.id)));
 
   return (
     <section className="fade-in-delay-2 space-y-4">
@@ -265,6 +288,12 @@ export function InteractionTimeline({
         </form>
       )}
 
+      {removeError ? (
+        <p role="alert" className="text-[0.8125rem]" style={{ color: "var(--attention)" }}>
+          {removeError}
+        </p>
+      ) : null}
+
       {interactions.length === 0 && !showAddForm && (
         <div
           className="rounded-xl p-6 text-center"
@@ -305,6 +334,7 @@ export function InteractionTimeline({
                   : interaction.body
                 : null;
               const isFollowUpDone = doneOptimistic.has(interaction.id);
+              const isAuto = interaction.sourceTool === "auto";
               const showFollowUp = interaction.followUpNeeded && !isFollowUpDone;
 
               return (
@@ -363,6 +393,22 @@ export function InteractionTimeline({
                           {isExpanded ? "Show less" : "Show more"}
                         </button>
                       )}
+                    </div>
+                  )}
+
+                  {isAuto && (
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                        Added automatically
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemove(interaction.id)}
+                        className="btn-ghost px-2 py-0.5 text-[0.75rem] font-medium"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Remove
+                      </button>
                     </div>
                   )}
 
