@@ -397,7 +397,8 @@ export function dayLabel(key: DayKey, todayKey: DayKey): string {
 export function dueLabel(dueOn: DayKey, todayKey: DayKey): string {
   const diff = daysBetween(todayKey, dueOn);
   if (diff < 0) return `overdue ${-diff} day${diff === -1 ? "" : "s"}`;
-  return `due ${dayLabel(dueOn, todayKey).replace(/^T/, "t")}`;
+  const label = dayLabel(dueOn, todayKey);
+  return `due ${label === "Today" || label === "Tomorrow" ? label.toLowerCase() : label}`;
 }
 
 /** "every week", "every 2 weeks", "every Sat". */

@@ -175,6 +175,8 @@ describe("labels", () => {
   });
   it("names deadlines", () => {
     expect(dueLabel("2026-12-11", today)).toBe("due Fri");
+    expect(dueLabel("2026-12-10", today)).toBe("due tomorrow");
+    expect(dueLabel("2026-12-10", "2026-12-08")).toBe("due Thu");
     expect(dueLabel(today, today)).toBe("due today");
     expect(dueLabel("2026-12-19", today)).toBe("due Dec 19");
     expect(dueLabel("2026-12-07", today)).toBe("overdue 2 days");

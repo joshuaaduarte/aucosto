@@ -228,7 +228,10 @@ export async function executeCreateTask(
     ok: true,
     recordId: item.id,
     recordType: "DoItem",
-    summary: `Created task "${item.title}" in [${item.lane}]`,
+    summary:
+      item.effectiveLane !== item.lane
+        ? `Created task "${item.title}" in [${item.lane}] (shows in [${item.effectiveLane}]${item.startOn ? ` from ${item.startOn}` : ""}${item.dueOn ? `, due ${item.dueOn}` : ""})`
+        : `Created task "${item.title}" in [${item.lane}]${item.dueOn ? ` (due ${item.dueOn})` : ""}${item.repeat ? ` (${item.repeat})` : ""}`,
   };
 }
 
