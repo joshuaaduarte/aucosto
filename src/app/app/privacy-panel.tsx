@@ -25,82 +25,58 @@ export function PrivacyPanel({
   const [demoPending, startDemoTransition] = useTransition();
   const [demoMessage, setDemoMessage] = useState<PrivacyState>(initialState);
 
+  const muted = { color: "var(--text-muted)" } as const;
+  const okStyle = { color: "var(--text)" } as const;
+  const errorStyle = { color: "var(--accent-strong)" } as const;
+
+  // Plain styling to match the rest of Settings; it sits inside a
+  // collapsed "Privacy and demo workspace" row.
   return (
-    <section className="rule-t rule-b border-ink py-8">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
-        <div>
-          <p className="font-mono text-[0.6875rem] uppercase tracking-[0.28em] text-ink-fade">
-            ❦ The Editorial Office ❦
-          </p>
-          <h2 className="mt-2 font-display text-3xl font-medium italic tracking-[-0.02em] text-ink">
-            Privacy and the demonstration edition.
-          </h2>
-        </div>
-        {isDemoMode ? (
-          <span className="font-mono text-[0.6875rem] uppercase tracking-[0.22em] text-oxblood">
-            ❦ Demonstration mode is on ❦
-          </span>
-        ) : null}
-      </header>
-
-      <form action={settingsAction} className="mt-8 space-y-7">
-        <div className="rule-t border-ink/30 pt-5">
-          <label className="flex items-baseline gap-4">
-            <input
-              type="checkbox"
-              name="financeVisible"
-              defaultChecked={financeVisible}
-              className="mt-1 accent-oxblood"
-            />
-            <span>
-              <span className="block font-display text-lg italic text-ink">
-                Print the Ledger in the daily edition
-              </span>
-              <span className="mt-1 block font-serif text-sm italic leading-relaxed text-ink-fade">
-                With this off, finance is removed from the navigation, the
-                hub, and any direct route, until you reinstate it.
-              </span>
+    <div className="space-y-6">
+      <form action={settingsAction} className="space-y-3">
+        <label className="flex min-h-[2.5rem] items-start gap-3">
+          <input
+            type="checkbox"
+            name="financeVisible"
+            defaultChecked={financeVisible}
+            className="mt-1"
+          />
+          <span className="min-w-0">
+            <span className="block text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+              Show Money
             </span>
-          </label>
-        </div>
-
-        <div className="rule-t border-ink/30 pt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="font-serif text-sm italic text-ink-fade">
+            <span className="block text-[0.8125rem]" style={muted}>
+              With this off, Money is removed from the navigation, Today and its own pages until
+              you turn it back on.
+            </span>
+          </span>
+        </label>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[0.8125rem]" style={muted} role="status">
             {settingsState?.ok === true ? (
-              <span className="text-verdigris">{settingsState.message}</span>
+              <span style={okStyle}>{settingsState.message}</span>
             ) : settingsState?.ok === false ? (
-              <span className="text-oxblood">{settingsState.error}</span>
+              <span style={errorStyle}>{settingsState.error}</span>
             ) : (
-              "Changes take effect upon saving."
+              "Changes apply when you save."
             )}
           </p>
-          <button
-            type="submit"
-            disabled={settingsPending}
-            className="btn-ink w-full sm:w-auto"
-          >
-            {settingsPending ? "Setting…" : "Set privacy preferences  ✎"}
+          <button type="submit" disabled={settingsPending} className="btn-ink w-full sm:w-auto">
+            {settingsPending ? "Saving…" : "Save"}
           </button>
         </div>
       </form>
 
-      <div className="rule-t border-ink/30 mt-10 pt-5">
-        <header className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
-          <div>
-            <p className="font-mono text-[0.6875rem] uppercase tracking-[0.22em] text-ink-fade">
-              The Demonstration Edition
-            </p>
-            <h3 className="mt-1 font-display text-xl italic text-ink">
-              A safe workspace, set in fixtures.
-            </h3>
-            <p className="mt-1 max-w-2xl font-serif text-sm italic leading-relaxed text-ink-fade">
-              Switch into seeded fixtures so the columns can be shown without
-              exposing your true figures.
-            </p>
-          </div>
-        </header>
-
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+      <div className="space-y-3 border-t pt-4" style={{ borderColor: "var(--border-faint)" }}>
+        <div>
+          <p className="text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+            Demo workspace{isDemoMode ? " (on)" : ""}
+          </p>
+          <p className="text-[0.8125rem]" style={muted}>
+            Switch to sample data so you can show the app without showing your real numbers.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {isDemoMode ? (
             <>
               <button
@@ -113,7 +89,7 @@ export function PrivacyPanel({
                 }
                 className="btn-ghost w-full sm:w-auto"
               >
-                Return to true figures
+                Back to my real data
               </button>
               <button
                 type="button"
@@ -125,7 +101,7 @@ export function PrivacyPanel({
                 }
                 className="btn-ink w-full sm:w-auto"
               >
-                Reset the fixtures  ↺
+                Reset the sample data
               </button>
             </>
           ) : (
@@ -139,20 +115,20 @@ export function PrivacyPanel({
               }
               className="btn-ink w-full sm:w-auto"
             >
-              Enter the demonstration edition  →
+              Turn on the demo workspace
             </button>
           )}
         </div>
-        <p className="mt-4 font-serif text-sm italic text-ink-fade">
+        <p className="text-[0.8125rem]" style={muted} role="status">
           {demoMessage?.ok === true ? (
-            <span className="text-verdigris">{demoMessage.message}</span>
+            <span style={okStyle}>{demoMessage.message}</span>
           ) : demoMessage?.ok === false ? (
-            <span className="text-oxblood">{demoMessage.error}</span>
+            <span style={errorStyle}>{demoMessage.error}</span>
           ) : (
-            "The demonstration workspace is isolated from your true time and finance data."
+            "The demo workspace is kept apart from your real time and money data."
           )}
         </p>
       </div>
-    </section>
+    </div>
   );
 }

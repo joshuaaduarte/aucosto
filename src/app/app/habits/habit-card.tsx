@@ -35,12 +35,15 @@ export function DoneHabitChip({ habit }: { habit: HabitSummary }) {
       <button
         type="button"
         onClick={() => setDetailOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.75rem] font-medium transition-colors hover:bg-bg-hover"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.75rem] font-medium transition-colors hover:bg-bg-hover"
         style={{ background: "var(--bg-tint)", color: "var(--text-muted)" }}
         title="Tap to view, edit, or undo today's log"
       >
-        {emoji ? `${emoji} ` : ""}
-        {rest} ✓
+        <span className="min-w-0 truncate">
+          {emoji ? `${emoji} ` : ""}
+          {rest}
+        </span>{" "}
+        ✓
       </button>
       {detailOpen ? (
         <HabitDetailModal habit={habit} onClose={() => setDetailOpen(false)} />

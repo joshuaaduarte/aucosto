@@ -44,10 +44,14 @@ export type StaleNotice = {
 
 /** Feeds refresh on page view and by a daily cron, so two days means broken. */
 export const CALENDAR_STALE_HOURS = 48;
-/** The Health Shortcut runs daily. */
+/** Health syncs each time Aucosto opens on the iPhone, so two quiet days means a gap. */
 export const HEALTH_STALE_DAYS = 2;
 /** Spending is logged as it happens; a working week of silence is a gap. */
 export const MONEY_STALE_DAYS = 5;
+
+/** Where Health access lives when the app opens but nothing comes through. */
+const HEALTH_ACCESS_HINT =
+  "If nothing arrives, check iPhone Settings → Health → Data Access → Aucosto.";
 
 function startOfDay(date: Date): number {
   const value = new Date(date);
@@ -78,7 +82,7 @@ export function deriveStaleData(input: FreshnessInput): StaleNotice[] {
         key: `calendar:${feed.name}`,
         title: `${feed.name} calendar stopped updating`,
         detail: "The link could not be read, so new events are not showing.",
-        href: "/app/settings",
+        href: "/app/settings#calendars",
         action: "Check the link",
       });
       continue;
@@ -105,17 +109,17 @@ export function deriveStaleData(input: FreshnessInput): StaleNotice[] {
       notices.push({
         key: "health",
         title: "No Apple Health data has arrived yet",
-        detail: `${habits}. The iPhone Shortcut has not run.`,
+        detail: `${habits}. Open Aucosto on your iPhone to sync it. ${HEALTH_ACCESS_HINT}`,
         href: "/app/habits",
-        action: "Open Habits",
+        action: "See linked habits",
       });
     } else if (daysSince(last, now) >= HEALTH_STALE_DAYS) {
       notices.push({
         key: "health",
         title: "Apple Health data stopped arriving",
-        detail: `Last sync ${since(last, now)}. ${habits}.`,
+        detail: `Last sync ${since(last, now)}. ${habits}. Opening Aucosto on your iPhone syncs it. ${HEALTH_ACCESS_HINT}`,
         href: "/app/habits",
-        action: "Open Habits",
+        action: "See linked habits",
       });
     }
   }

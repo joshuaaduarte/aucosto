@@ -59,7 +59,8 @@ import { CapturedTodaySection } from "./captured-today";
 import { DurationsSection, pickDurationRows } from "./durations-section";
 import { getLearnedDurations, getRunningTimerCheck } from "@/lib/services/time-durations";
 import { timerCheckLine } from "@/lib/learned-durations";
-import { getPhoneDaySummary } from "@/lib/services/phone";
+import { getPhoneDaySummary, summarizeAppUse } from "@/lib/services/phone";
+import { headers } from "next/headers";
 import { PhoneTimeSection } from "./phone-time-section";
 
 export const dynamic = "force-dynamic";
@@ -334,7 +335,15 @@ export default async function TimePage() {
     (entry) => clippedDurationMs(entry, todayStart, tomorrow, now) > 0,
   );
   if (running && !todayEntries.some((entry) => entry.id === running.id)) todayEntries.push(running);
-  const phoneToday = await getPhoneDaySummary(userId, todayEntries, todayStart, tomorrow, now);
+  const [phoneToday, appUse] = await Promise.all([
+    getPhoneDaySummary(userId, todayEntries, todayStart, tomorrow, now),
+    summarizeAppUse(userId, now),
+  ]);
+  // The Shortcuts URL shown in the app use setup (same as Settings builds).
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "aucosto.com";
+  const proto = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  const appUseEndpoint = `${proto}://${host}/api/phone/app-use`;
   const closedTodayCount = windowEntries.filter(
     (entry) => entry.endedAt && entry.startedAt >= todayStart,
   ).length;
@@ -790,7 +799,8 @@ export default async function TimePage() {
         />
       </section>
 
-      {phoneToday ? <PhoneTimeSection summary={phoneToday} /> : null}
+      {/* Phone: app time today (or the offer to set it up) and places */}
+      <PhoneTimeSection summary={phoneToday} appUse={appUse} endpoint={appUseEndpoint} />
 
       {/* 8-week trend strip */}
       {weeklySpark.values.some((value) => value > 0) ? (

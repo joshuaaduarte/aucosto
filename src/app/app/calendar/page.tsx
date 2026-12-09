@@ -1,3 +1,4 @@
+import { PhoneCalendarsOffer } from "./_components/phone-calendars-offer";
 import {
   getRunningEntry,
   listCompletedSince,
@@ -394,6 +395,8 @@ export default async function CalendarPage({
         slippedCount={buckets.needsAttention.length}
         nextItem={nextItem}
       />
+
+      <PhoneCalendarsOffer />
 
       <SignalsSection signals={signals} />
 

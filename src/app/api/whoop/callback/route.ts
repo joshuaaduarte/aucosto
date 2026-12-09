@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 function settingsRedirect(request: Request, flag: string): NextResponse {
   return NextResponse.redirect(
-    new URL(`/app/settings?whoop=${flag}`, request.url),
+    new URL(`/app/settings?whoop=${flag}#whoop`, request.url),
   );
 }
 

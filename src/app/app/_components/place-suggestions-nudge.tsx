@@ -1,80 +1,144 @@
 "use client";
 
-// One line on Today, inside the iPhone app only, when the phone has found
-// places worth saving (Home after a night, Work after a workday, spots you
-// keep going back to). Worked out on the phone from the stays iOS noticed
-// (src/lib/place-suggestions.ts); nothing is sent to the server. Links to
-// Settings → This iPhone → Places, where each one is added with a tap.
+// Places worth saving, on Today, inside the iPhone app only: Home after a
+// night, Work after a workday, spots you keep going back to. Worked out on
+// the phone from the stays iOS noticed (src/lib/place-suggestions.ts);
+// nothing is sent to the server. Each one is added or put off right here;
+// renaming and removing stay in Settings → This iPhone → Places.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { suggestPlaces } from "@/lib/place-suggestions";
+import { useRouter } from "next/navigation";
+import { suggestionDetail } from "@/lib/place-suggestions";
+import {
+  PHONE_SETUP_EVENT,
+  announceSetupChange,
+  dismissPlaceSuggestion,
+  loadPlaceSuggestions,
+  savePlaceSuggestion,
+  type NamedPlaceSuggestion,
+} from "./phone-actions";
 
-type NativeWindow = Window & { Capacitor?: { isNativePlatform?: () => boolean } };
-
-const DISMISSED_KEY = "aucosto.places.dismissed";
+function kindLine(item: NamedPlaceSuggestion) {
+  return item.kind === "home"
+    ? "Where you spend your nights"
+    : item.kind === "work"
+      ? "Where you spend weekdays"
+      : "You keep coming back here";
+}
 
 export function PlaceSuggestionsNudge() {
-  const [names, setNames] = useState<string[]>([]);
+  const router = useRouter();
+  const [items, setItems] = useState<NamedPlaceSuggestion[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!(window as NativeWindow).Capacitor?.isNativePlatform?.()) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const { getBridge } = await import("@/lib/native/bridge");
-        const bridge = getBridge();
-        if (!bridge) return;
-        const places = await bridge.placesStatus();
-        if (places.status !== "always") return;
-        const { visits } = await bridge.placeVisits();
-        let dismissed: string[] = [];
-        try {
-          dismissed = JSON.parse(window.localStorage.getItem(DISMISSED_KEY) ?? "[]") as string[];
-        } catch {
-          dismissed = [];
-        }
-        const found = suggestPlaces({
-          stays: visits.map((visit) => ({
-            latitude: visit.latitude,
-            longitude: visit.longitude,
-            arrivedAt: new Date(visit.arrivedAt),
-            departedAt: visit.departedAt ? new Date(visit.departedAt) : null,
-            saved: visit.saved,
-          })),
-          now: new Date(),
-          savedNames: places.places.map((place) => place.name),
-          dismissed,
-          limit: Math.max(0, Math.min(5, places.max - places.places.length)),
-        });
-        if (!cancelled) setNames(found.map((item) => item.name ?? "a place you go to"));
-      } catch {
-        // An older app build has no places: show nothing.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const load = useCallback(async () => {
+    try {
+      setItems(await loadPlaceSuggestions());
+    } catch {
+      // An older app build has no places: show nothing.
+      setItems([]);
+    }
   }, []);
 
-  if (names.length === 0) return null;
-  const known = names.filter((name) => name === "Home" || name === "Work");
-  const others = names.length - known.length;
-  const what = [...known, ...(others > 0 ? [others === 1 ? "a place you go to" : `${others} places you go to`] : [])];
-  const list = what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what.at(-1)}` : what[0];
+  useEffect(() => {
+    // Reads the phone's stays on mount (and after places are allowed on
+    // Today); the setter runs after an await.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+    const reload = () => void load();
+    window.addEventListener(PHONE_SETUP_EVENT, reload);
+    return () => window.removeEventListener(PHONE_SETUP_EVENT, reload);
+  }, [load]);
+
+  if (items.length === 0 && !message) return null;
+
+  const add = async (item: NamedPlaceSuggestion) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await savePlaceSuggestion(item);
+      setMessage(result.message);
+      setItems((current) => current.filter((other) => other.key !== item.key));
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "That didn't work.");
+    } finally {
+      setBusy(false);
+      announceSetupChange();
+    }
+  };
+
+  const notNow = (item: NamedPlaceSuggestion) => {
+    dismissPlaceSuggestion(item.key);
+    setItems((current) => current.filter((other) => other.key !== item.key));
+  };
 
   return (
-    <Link
-      href="/app/settings#iphone"
-      className="fade-in-delay-1 flex items-center justify-between gap-3 rounded-lg border px-4 py-3"
-      style={{ background: "var(--bg-page)", borderColor: "var(--border-faint)" }}
+    <section
+      id="place-suggestions"
+      aria-label="Places to save"
+      className="fade-in-delay-1 rounded-lg border px-4 py-3"
+      style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
     >
-      <span className="min-w-0 text-[0.875rem]" style={{ color: "var(--text)" }}>
-        Your phone found {list}. Save {names.length === 1 ? "it" : "them"} so timers start and stop by themselves.
-      </span>
-      <span className="shrink-0 text-[0.8125rem] font-medium" style={{ color: "var(--text-muted)" }}>
-        Review
-      </span>
-    </Link>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+          Places your phone found
+        </p>
+        <Link href="/app/settings#places" className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+          Rename or manage
+        </Link>
+      </div>
+      {items.length > 0 ? (
+        <>
+          <p className="mt-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+            Save {items.length === 1 ? "it" : "them"} so timers start and stop by themselves.
+          </p>
+          <ul className="mt-1 divide-y" style={{ borderColor: "var(--border-faint)" }}>
+            {items.map((item) => (
+              <li
+                key={item.key}
+                data-place-key={item.key}
+                className="flex items-center justify-between gap-3 py-2"
+                style={{ borderColor: "var(--border-faint)" }}
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+                    {item.label}
+                  </p>
+                  <p className="truncate text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                    {kindLine(item)} · {suggestionDetail(item)}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1.5">
+                  <button
+                    type="button"
+                    className="btn-ink h-8 px-2.5 text-[0.78rem]"
+                    disabled={busy}
+                    onClick={() => void add(item)}
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost h-8 px-2.5 text-[0.78rem]"
+                    disabled={busy}
+                    onClick={() => notNow(item)}
+                  >
+                    Not now
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {message ? (
+        <p className="mt-1.5 text-[0.8125rem]" role="status" style={{ color: "var(--text-muted)" }}>
+          {message}
+        </p>
+      ) : null}
+    </section>
   );
 }

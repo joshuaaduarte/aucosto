@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { getViewerContext } from "@/lib/viewer-context";
 import {
   getHouseholdMembership,
@@ -16,15 +17,37 @@ import { PrivacyPanel } from "../privacy-panel";
 import { LocationPanel } from "./location-panel";
 import { PhoneAppUsePanel } from "./phone-app-use-panel";
 import { summarizeAppUse } from "@/lib/services/phone";
-import { headers } from "next/headers";
 import { NotificationsPanel } from "./notifications-panel";
 import { WhoopPanel } from "./whoop-panel";
 import { CalendarFeedsPanel } from "./calendar-feeds-panel";
 import { RestDaysPanel } from "./rest-days-panel";
 import { IphonePanel } from "./iphone-panel";
+import { SettingsGroup, SettingsRow } from "./settings-row";
+import { SettingsHashOpener } from "./settings-hash-opener";
 import { REST_DAYS_MAX_AHEAD, streakDayKey, upcomingRestDays } from "@/lib/app-streak";
 import { listRestDays } from "@/lib/services/streaks";
 import { listCalendarFeeds } from "@/lib/services/calendar-feeds";
+import { isNativeAppUserAgent } from "@/lib/native-app";
+import {
+  calendarsStatus,
+  householdStatus,
+  passwordStatus,
+  phoneAppUseStatus,
+  privacyStatus,
+  restDaysStatus,
+  whoopStatus,
+} from "@/lib/settings-status";
+
+// Settings: a short list of things you can change, in four groups (You, This
+// iPhone, Connections, Advanced). Every row is collapsed to its name and a
+// one-line status and opens in place; /app/settings#<anchor> opens the row it
+// names (SettingsHashOpener). Inside the iPhone app the phone's group comes
+// first and the browser-only panels (web push, browser check-ins) are hidden.
+//
+// Anchors: #household #rest-days #password | #iphone #phone-notifications
+// #lock-screen-timer #phone-calendars #phone-contacts #motion #places
+// #phone-apps #linked-phones | #calendars #whoop | #finance #notifications
+// #location #assistant
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +61,7 @@ export default async function SettingsPage({
 
   const isPartner = context?.role === "partner";
   const whoopConfigured = !isPartner && getWhoopConfig().enabled;
-  const whoopStatus =
+  const whoopState =
     context && whoopConfigured
       ? await getWhoopStatus(context.effectiveUserId)
       : { connected: false, lastSyncedAt: null, since: null };
@@ -50,15 +73,180 @@ export default async function SettingsPage({
   const now = new Date();
   const appUse = context && !isPartner ? await summarizeAppUse(context.effectiveUserId, now) : null;
   const requestHeaders = await headers();
+  const native = isNativeAppUserAgent(requestHeaders.get("user-agent"));
   const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "aucosto.com";
   const proto = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const appUseEndpoint = `${proto}://${host}/api/phone/app-use`;
   const restDays = context ? await listRestDays(context.effectiveUserId, now) : new Set<string>();
+  const upcoming = upcomingRestDays(restDays, now);
   const maxRestDay = new Date(now);
   maxRestDay.setDate(maxRestDay.getDate() + REST_DAYS_MAX_AHEAD);
 
+  const you = (
+    <SettingsGroup title="You">
+      {household ? (
+        <SettingsRow
+          id="household"
+          title="Household"
+          status={householdStatus({
+            ready: household.ready,
+            isDemoMode: household.isDemoMode,
+            household: household.household,
+            viewerUserId: household.viewerUserId,
+            members: household.members,
+            pendingInvites: household.invites.filter((invite) => invite.status === "valid").length,
+          })}
+        >
+          <p className="mb-4 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+            Who shares Money and Home with you.
+          </p>
+          <HouseholdPanel data={household} />
+        </SettingsRow>
+      ) : null}
+      <SettingsRow id="rest-days" title="Rest days" status={restDaysStatus(upcoming)}>
+        <RestDaysPanel
+          todayKey={streakDayKey(now)}
+          maxKey={streakDayKey(maxRestDay)}
+          upcoming={upcoming}
+        />
+      </SettingsRow>
+      <SettingsRow id="password" title="Sign-in" status={passwordStatus(passwordSet)}>
+        <PasswordPanel hasPassword={passwordSet} />
+      </SettingsRow>
+    </SettingsGroup>
+  );
+
+  const iphone = (
+    <SettingsGroup
+      id="iphone"
+      title="This iPhone"
+      intro={
+        native
+          ? null
+          : isPartner
+            ? "Open Aucosto on your iPhone to turn on its notifications and the lock-screen timer."
+            : "Open Aucosto on your iPhone for its notifications, calendars, contacts, drives and places."
+      }
+    >
+      <IphonePanel
+        isPartner={isPartner}
+        nativeHint={native}
+        phoneAppUse={
+          appUse
+            ? {
+                status: phoneAppUseStatus(
+                  appUse.lastReceivedAt ? new Date(appUse.lastReceivedAt) : null,
+                  now,
+                ),
+                content: <PhoneAppUsePanel initial={appUse} endpoint={appUseEndpoint} />,
+              }
+            : null
+        }
+      />
+    </SettingsGroup>
+  );
+
+  const connections = isPartner ? null : (
+    <SettingsGroup title="Connections">
+      <SettingsRow id="calendars" title="Calendars" status={calendarsStatus(calendarFeeds)}>
+        <p className="mb-4 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          Show your Google or Outlook calendar here with its private iCal link.
+        </p>
+        <CalendarFeedsPanel
+          feeds={
+            calendarFeeds === null
+              ? null
+              : calendarFeeds.map((feed) => ({
+                  id: feed.id,
+                  name: feed.name,
+                  host: feed.host,
+                  lastSyncedAt: feed.lastSyncedAt?.toISOString() ?? null,
+                  lastError: feed.lastError,
+                  eventCount: feed.eventCount,
+                }))
+          }
+        />
+      </SettingsRow>
+      <SettingsRow
+        id="whoop"
+        title="Whoop"
+        status={whoopStatus({ configured: whoopConfigured, connected: whoopState.connected })}
+      >
+        <WhoopPanel
+          configured={whoopConfigured}
+          connected={whoopState.connected}
+          lastSyncedAt={whoopState.lastSyncedAt?.toISOString() ?? null}
+          flag={whoopFlag ?? null}
+        />
+      </SettingsRow>
+    </SettingsGroup>
+  );
+
+  // Inside the app the phone's own notifications and places replace the
+  // browser's, so a partner in the app has nothing here.
+  const advancedRows = [
+    isPartner ? null : (
+      <SettingsRow
+        key="finance"
+        id="finance"
+        title="Privacy and demo workspace"
+        status={privacyStatus({
+          financeVisible: context?.financeVisible ?? false,
+          isDemoMode: context?.isDemoMode ?? false,
+        })}
+      >
+        <PrivacyPanel
+          financeVisible={context?.financeVisible ?? false}
+          isDemoMode={context?.isDemoMode ?? false}
+        />
+      </SettingsRow>
+    ),
+    native ? null : (
+      <SettingsRow
+        key="notifications"
+        id="notifications"
+        title="Browser notifications"
+        status="Nudges in this browser"
+      >
+        <p className="mb-4 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          Morning plan, two quick time check-ins and an evening wrap-up, on this device.
+        </p>
+        <NotificationsPanel />
+      </SettingsRow>
+    ),
+    native || isPartner ? null : (
+      <SettingsRow
+        key="location"
+        id="location"
+        title="Browser location check-ins"
+        status="Check in from this browser"
+      >
+        <LocationPanel />
+      </SettingsRow>
+    ),
+    isPartner ? null : (
+      <SettingsRow
+        key="assistant"
+        id="assistant"
+        title="Assistant"
+        status="What connected agents can see and do"
+      >
+        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          The snapshot agents read, the actions they can take, and a log of everything they did.
+        </p>
+        <Link href="/app/assistant" className="btn-ghost mt-3 inline-flex">
+          Open the assistant panel →
+        </Link>
+      </SettingsRow>
+    ),
+  ].filter(Boolean);
+
+  const advanced =
+    advancedRows.length > 0 ? <SettingsGroup title="Advanced">{advancedRows}</SettingsGroup> : null;
+
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
+      <SettingsHashOpener />
       <header className="fade-in flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p
@@ -78,213 +266,25 @@ export default async function SettingsPage({
           className="text-[0.8125rem] sm:max-w-[38rem] sm:text-right"
           style={{ color: "var(--text-muted)" }}
         >
-          {isPartner
-            ? "Your household, sign-in and notifications."
-            : "Household, sign-in, privacy and demo workspace controls."}
+          Change how things work here. Anything you need day to day is also offered where you
+          use it.
         </p>
       </header>
 
-      {household ? (
-        <Section id="household" eyebrow="Household" title="Who shares Money and Home with you.">
-          <HouseholdPanel data={household} />
-        </Section>
-      ) : null}
-
-      <Section id="rest-days" eyebrow="Rest days" title="Time off that doesn't cost your streak.">
-        <RestDaysPanel
-          todayKey={streakDayKey(now)}
-          maxKey={streakDayKey(maxRestDay)}
-          upcoming={upcomingRestDays(restDays, now)}
-        />
-      </Section>
-
-      <Section id="password" eyebrow="Sign-in" title="Your password.">
-        <PasswordPanel hasPassword={passwordSet} />
-      </Section>
-
-      {isPartner ? null : (
-      <section
-        id="finance"
-        className="rounded-md border p-5"
-        style={{
-          borderColor: "var(--border-soft)",
-          background: "var(--bg-page)",
-        }}
-      >
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
-          Controls
-        </p>
-        <h2
-          className="mt-1 text-[1rem] font-semibold tracking-tight"
-          style={{ color: "var(--text)" }}
-        >
-          Manage what shows up in your workspace.
-        </h2>
-        <div className="mt-4">
-          <PrivacyPanel
-            financeVisible={context?.financeVisible ?? false}
-            isDemoMode={context?.isDemoMode ?? false}
-          />
-        </div>
-      </section>
+      {native ? (
+        <>
+          {iphone}
+          {you}
+        </>
+      ) : (
+        <>
+          {you}
+          {iphone}
+        </>
       )}
-
-      {isPartner ? null : (
-        <Section id="calendars" eyebrow="Calendars" title="Show your Google or Outlook calendar here.">
-          <CalendarFeedsPanel
-            feeds={
-              calendarFeeds === null
-                ? null
-                : calendarFeeds.map((feed) => ({
-                    id: feed.id,
-                    name: feed.name,
-                    host: feed.host,
-                    lastSyncedAt: feed.lastSyncedAt?.toISOString() ?? null,
-                    lastError: feed.lastError,
-                    eventCount: feed.eventCount,
-                  }))
-            }
-          />
-        </Section>
-      )}
-
-      <section
-        id="notifications"
-        className="rounded-md border p-5"
-        style={{
-          borderColor: "var(--border-soft)",
-          background: "var(--bg-page)",
-        }}
-      >
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
-          Notifications
-        </p>
-        <h2
-          className="mt-1 text-[1rem] font-semibold tracking-tight"
-          style={{ color: "var(--text)" }}
-        >
-          Nudges on this device: morning plan, two quick time check-ins, evening wrap-up.
-        </h2>
-        <div className="mt-4">
-          <NotificationsPanel />
-        </div>
-      </section>
-
-      <Section id="iphone" eyebrow="This iPhone" title="Widgets, the lock-screen timer, phone calendars and contacts.">
-        <IphonePanel isPartner={isPartner} />
-      </Section>
-
-      {isPartner ? null : (
-      <>
-      <section
-        id="location"
-        className="rounded-md border p-5"
-        style={{
-          borderColor: "var(--border-soft)",
-          background: "var(--bg-page)",
-        }}
-      >
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
-          Location
-        </p>
-        <h2
-          className="mt-1 text-[1rem] font-semibold tracking-tight"
-          style={{ color: "var(--text)" }}
-        >
-          Foreground check-ins from this browser.
-        </h2>
-        <div className="mt-4">
-          <LocationPanel />
-        </div>
-      </section>
-
-      {appUse ? (
-        <Section id="phone-apps" eyebrow="Phone app use" title="See which apps fill your day.">
-          <PhoneAppUsePanel initial={appUse} endpoint={appUseEndpoint} />
-        </Section>
-      ) : null}
-
-      <section
-        id="whoop"
-        className="rounded-md border p-5"
-        style={{
-          borderColor: "var(--border-soft)",
-          background: "var(--bg-page)",
-        }}
-      >
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
-          Whoop
-        </p>
-        <h2
-          className="mt-1 text-[1rem] font-semibold tracking-tight"
-          style={{ color: "var(--text)" }}
-        >
-          Auto-fill the morning check-in from your Whoop.
-        </h2>
-        <div className="mt-4">
-          <WhoopPanel
-            configured={whoopConfigured}
-            connected={whoopStatus.connected}
-            lastSyncedAt={whoopStatus.lastSyncedAt?.toISOString() ?? null}
-            flag={whoopFlag ?? null}
-          />
-        </div>
-      </section>
-
-      <Section id="assistant" eyebrow="Assistant" title="What connected agents can see and do.">
-        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          The snapshot agents read, the actions they can take, and a log of everything they did.
-        </p>
-        <Link href="/app/assistant" className="btn-ghost mt-3 inline-flex">
-          Open the assistant panel →
-        </Link>
-      </Section>
-      </>
-      )}
+      {connections}
+      {advanced}
     </div>
-  );
-}
-
-function Section({
-  id,
-  eyebrow,
-  title,
-  children,
-}: {
-  id: string;
-  eyebrow: string;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section
-      id={id}
-      className="rounded-md border p-5"
-      style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
-    >
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
-        {eyebrow}
-      </p>
-      <h2 className="mt-1 text-[1rem] font-semibold tracking-tight" style={{ color: "var(--text)" }}>
-        {title}
-      </h2>
-      <div className="mt-4">{children}</div>
-    </section>
   );
 }
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { resolveActiveUserId } from "@/lib/viewer-context";
+import { PhoneContactsOffer } from "./phone-contacts-offer";
 import {
   listPersons,
   listUnresolvedMentions,
@@ -234,6 +235,8 @@ export default async function RolodexPage({
           </Link>
         </div>
       </header>
+
+      <PhoneContactsOffer />
 
       {/* Mobile-only compact attention strip: follow-ups due + birthdays.
           The full panel below is desktop-only, and Josh lives on the phone —
