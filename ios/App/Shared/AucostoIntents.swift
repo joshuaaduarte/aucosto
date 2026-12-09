@@ -223,11 +223,92 @@ struct LogAppUseIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
+        let name = app?.trimmingCharacters(in: .whitespaces) ?? ""
+        if action == .opened && name.isEmpty {
+            throw AucostoAPIError.server("Fill in App on the Log app use action (for example Instagram).")
+        }
         do {
-            _ = try await AucostoAPI.logAppUse(app: app, action: action.rawValue)
+            try await AucostoAPI.logAppUse(app: app, action: action.rawValue)
         } catch AucostoAPIError.queued {
             // Offline: saved with its time, sent on the next connection.
         }
+        return .result()
+    }
+}
+
+// MARK: Phone app use, one tap per app
+
+/// The apps people usually want to watch. Each case becomes its own
+/// ready-made Shortcuts tile ("Log Instagram opened"), so an automation needs
+/// no fields filled in. Anything else: use the full "Log app use" action.
+enum TrackedApp: String, AppEnum {
+    case instagram, youtube, tiktok, linkedin, x, reddit, facebook, snapchat, threads, netflix
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "App"
+    static var caseDisplayRepresentations: [TrackedApp: DisplayRepresentation] = [
+        .instagram: "Instagram",
+        .youtube: "YouTube",
+        .tiktok: "TikTok",
+        .linkedin: "LinkedIn",
+        .x: "X",
+        .reddit: "Reddit",
+        .facebook: "Facebook",
+        .snapchat: "Snapchat",
+        .threads: "Threads",
+        .netflix: "Netflix",
+    ]
+
+    /// The name sent to Aucosto (and shown on the Settings page).
+    var name: String {
+        switch self {
+        case .instagram: return "Instagram"
+        case .youtube: return "YouTube"
+        case .tiktok: return "TikTok"
+        case .linkedin: return "LinkedIn"
+        case .x: return "X"
+        case .reddit: return "Reddit"
+        case .facebook: return "Facebook"
+        case .snapchat: return "Snapchat"
+        case .threads: return "Threads"
+        case .netflix: return "Netflix"
+        }
+    }
+}
+
+/// "When Instagram is opened → Log Instagram opened."
+struct LogAppOpenedIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log app opened"
+    static var description = IntentDescription("Tells Aucosto this app was just opened.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "App", default: .instagram)
+    var app: TrackedApp
+
+    init() {}
+    init(app: TrackedApp) { self.app = app }
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log \(\.$app) opened")
+    }
+
+    func perform() async throws -> some IntentResult {
+        do {
+            try await AucostoAPI.logAppUse(app: app.name, action: AppUseAction.opened.rawValue)
+        } catch AucostoAPIError.queued {}
+        return .result()
+    }
+}
+
+/// One shared "When Instagram, YouTube… is closed → Log app closed".
+struct LogAppClosedIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log app closed"
+    static var description = IntentDescription("Tells Aucosto you left the app you had open.")
+    static var openAppWhenRun = false
+
+    func perform() async throws -> some IntentResult {
+        do {
+            try await AucostoAPI.logAppUse(app: nil, action: AppUseAction.closed.rawValue)
+        } catch AucostoAPIError.queued {}
         return .result()
     }
 }

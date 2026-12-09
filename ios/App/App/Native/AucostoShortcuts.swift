@@ -1,6 +1,9 @@
 // Siri phrases and the actions offered in Shortcuts, Spotlight and the Action
 // button picker. iOS allows one AppShortcutsProvider per app: add new phrases
-// here (e.g. the "Log app use" action) rather than making another.
+// here rather than making another. App use: "Log <app> opened" is one tile per
+// TrackedApp (the phrase's parameter), and "Log app closed" covers every app,
+// so automations need no fields. The free-text "Log app use" action is not a
+// tile: a tile can't carry its App/Event, so it would always send nothing.
 
 import AppIntents
 
@@ -49,10 +52,16 @@ struct AucostoShortcuts: AppShortcutsProvider {
             systemImageName: "plus.circle"
         )
         AppShortcut(
-            intent: LogAppUseIntent(),
-            phrases: ["Log app use in \(.applicationName)"],
-            shortTitle: "Log app use",
-            systemImageName: "apps.iphone"
+            intent: LogAppOpenedIntent(),
+            phrases: ["Log \(\.$app) opened in \(.applicationName)"],
+            shortTitle: "Log app opened",
+            systemImageName: "arrow.up.forward.app"
+        )
+        AppShortcut(
+            intent: LogAppClosedIntent(),
+            phrases: ["Log app closed in \(.applicationName)"],
+            shortTitle: "Log app closed",
+            systemImageName: "xmark.app"
         )
     }
 }

@@ -59,6 +59,8 @@ import { CapturedTodaySection } from "./captured-today";
 import { DurationsSection, pickDurationRows } from "./durations-section";
 import { getLearnedDurations, getRunningTimerCheck } from "@/lib/services/time-durations";
 import { timerCheckLine } from "@/lib/learned-durations";
+import { getPhoneDaySummary } from "@/lib/services/phone";
+import { PhoneTimeSection } from "./phone-time-section";
 
 export const dynamic = "force-dynamic";
 
@@ -326,6 +328,13 @@ export default async function TimePage() {
     ),
     { now },
   );
+  // Phone app time today, and how much landed inside tracked time. Null (and
+  // hidden) until the phone has sent its first app signal.
+  const todayEntries = windowEntries.filter(
+    (entry) => clippedDurationMs(entry, todayStart, tomorrow, now) > 0,
+  );
+  if (running && !todayEntries.some((entry) => entry.id === running.id)) todayEntries.push(running);
+  const phoneToday = await getPhoneDaySummary(userId, todayEntries, todayStart, tomorrow, now);
   const closedTodayCount = windowEntries.filter(
     (entry) => entry.endedAt && entry.startedAt >= todayStart,
   ).length;
@@ -780,6 +789,8 @@ export default async function TimePage() {
           hint="of waking hours today"
         />
       </section>
+
+      {phoneToday ? <PhoneTimeSection summary={phoneToday} /> : null}
 
       {/* 8-week trend strip */}
       {weeklySpark.values.some((value) => value > 0) ? (

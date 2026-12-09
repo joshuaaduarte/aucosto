@@ -15,6 +15,7 @@
 // today's minutes per app.
 
 import { NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
 import { z } from "zod";
 import { bearerMatches } from "@/lib/bearer";
 import { isOwnerViewer, resolveDeviceViewer } from "@/lib/device-auth";
@@ -33,6 +34,18 @@ const bodySchema = z.object({
 });
 
 type Resolved = { userId: string } | { error: string; status: number };
+
+/** Shortcuts only shows a generic error, so say in the logs why a signal was turned down. */
+function reject(error: string, status: number, via: string, extra: Record<string, unknown> = {}) {
+  logger.warn({ route: "phone/app-use", status, via, error, ...extra }, "app-use signal rejected");
+  return NextResponse.json({ error }, { status });
+}
+
+function authVia(request: Request): string {
+  const authorization = request.headers.get("authorization");
+  if (deviceTokenFromHeader(authorization)) return "device";
+  return authorization ? "bearer" : "session";
+}
 
 async function resolveUser(request: Request): Promise<Resolved> {
   const authorization = request.headers.get("authorization");
@@ -62,26 +75,31 @@ async function resolveUser(request: Request): Promise<Resolved> {
 }
 
 export async function POST(request: Request) {
+  const via = authVia(request);
   const resolved = await resolveUser(request);
-  if ("error" in resolved) {
-    return NextResponse.json({ error: resolved.error }, { status: resolved.status });
-  }
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  if ("error" in resolved) return reject(resolved.error, resolved.status, via);
+  const raw = await request.json().catch(() => null);
+  const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    return reject("Invalid request body.", 400, via, {
+      keys: raw && typeof raw === "object" ? Object.keys(raw) : typeof raw,
+      issues: parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
+    });
   }
   const app = parsed.data.app?.trim() || null;
   if (parsed.data.action === "opened" && !app) {
-    return NextResponse.json({ error: "Say which app was opened." }, { status: 400 });
+    return reject(
+      "Say which app was opened: fill in App on the Log app use action (for example Instagram).",
+      400,
+      via,
+    );
   }
   const result = await recordAppUse(resolved.userId, {
     app,
     action: parsed.data.action,
     at: parsed.data.at ? new Date(parsed.data.at) : undefined,
   });
-  if (!result.ok) {
-    return NextResponse.json({ error: "Too many app signals this hour." }, { status: 429 });
-  }
+  if (!result.ok) return reject("Too many app signals this hour.", 429, via);
   return NextResponse.json({ ok: true }, { status: 201 });
 }
 

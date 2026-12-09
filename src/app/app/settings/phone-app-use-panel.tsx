@@ -95,21 +95,29 @@ export function PhoneAppUsePanel({
             choose <b>Run Immediately</b>.
           </li>
           <li>
-            Add the action <b>Get Contents of URL</b>. Set the URL below, Method <b>POST</b>, a
-            header <code>Authorization</code> = <code>Bearer</code> plus your location Shortcut
-            secret, and Request Body <b>JSON</b> with <code>app</code> = the app&apos;s name and{" "}
-            <code>action</code> = <code>opened</code>.
+            Add an action, search <b>Aucosto</b>, and tap the ready-made one for that app, e.g.{" "}
+            <b>Log Instagram opened</b>. Nothing to fill in. (Not in the list? Use{" "}
+            <b>Log app use</b> and type the app&apos;s name in App.)
           </li>
           <li>
             Repeat steps 1–3 for each app you care about (duplicating the automation is quickest).
           </li>
           <li>
             Make <b>one more</b> automation: App → select <b>all</b> those apps → tick only{" "}
-            <b>Is Closed</b> → same action, but the body is just <code>action</code> ={" "}
-            <code>closed</code>. One close covers every app.
+            <b>Is Closed</b> → Run Immediately → <b>Log app closed</b>. One close covers every
+            app.
           </li>
-          <li>Open one of the apps, close it, and watch it show up below.</li>
+          <li>
+            Open one of the apps, close it, and watch it show up below. To see an error, open the
+            automation in Shortcuts and tap ▶.
+          </li>
         </ol>
+        <p className="mt-3">
+          No Aucosto iPhone app? Use <b>Get Contents of URL</b> instead of Log app use: the URL
+          below, Method <b>POST</b>, a header <code>Authorization</code> = <code>Bearer</code> plus
+          your location Shortcut secret, and Request Body <b>JSON</b> with <code>app</code> and{" "}
+          <code>action</code> (<code>opened</code> or <code>closed</code>).
+        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className="btn-ghost" onClick={() => copy("url", endpoint)}>
             {copied === "url" ? "Copied" : "Copy URL"}
@@ -121,10 +129,6 @@ export function PhoneAppUsePanel({
             {copied === "closed" ? "Copied" : "Copy “closed” body"}
           </button>
         </div>
-        <p className="mt-2 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-          A built-in “Log app use” action for Shortcuts is coming in an iPhone app update. It will
-          replace the URL step and won&apos;t need the secret.
-        </p>
       </div>
 
       <div>
