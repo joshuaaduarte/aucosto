@@ -73,7 +73,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Aucosto uses your location once, when you tap Save, to remember a place like Home or Office. The location stays on this iPhone.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Aucosto notices when you arrive at or leave the places you saved, to start and stop timers for you. Only the place's name is sent, never where it is.</string>
+	<string>Aucosto notices when you arrive at or leave the places you saved, to start and stop timers for you, and suggests places you stay at often. Only a saved place's name is sent, never where it is.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Aucosto reads your sleep, steps, workouts and mindful minutes to fill in your habits and suggest your wake time. Only daily totals are sent to your Aucosto account.</string>
 	<key>NSHealthUpdateUsageDescription</key>

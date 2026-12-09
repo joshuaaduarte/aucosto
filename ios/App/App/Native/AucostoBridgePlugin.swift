@@ -41,6 +41,9 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "updatePlace", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "removePlace", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncPlaces", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "placeVisits", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "savePlaceAt", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "describePlace", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "todayCache", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pending", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "queueTimer", returnType: CAPPluginReturnPromise),
@@ -274,6 +277,43 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             PhonePlaces.shared.remove(id: id)
             call.resolve(self.placesPayload())
+        }
+    }
+
+    /// Stays iOS noticed, for suggesting places. They stay in the web view.
+    @objc func placeVisits(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["visits": PhonePlaces.shared.visitsJSON]) }
+    }
+
+    /// Saves a suggested spot under `name`.
+    @objc func savePlaceAt(_ call: CAPPluginCall) {
+        guard let name = call.getString("name")?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
+              let latitude = call.getDouble("latitude"), let longitude = call.getDouble("longitude") else {
+            call.reject("name, latitude and longitude are required")
+            return
+        }
+        let startsLabel = call.getString("startsLabel")
+        let startsCategory = call.getString("startsCategory")
+        DispatchQueue.main.async {
+            switch PhonePlaces.shared.saveAt(name: name, latitude: latitude, longitude: longitude,
+                                             startsLabel: startsLabel, startsCategory: startsCategory) {
+            case .success:
+                call.resolve(self.placesPayload())
+            case .failure(let error):
+                call.reject(error.localizedDescription)
+            }
+        }
+    }
+
+    @objc func describePlace(_ call: CAPPluginCall) {
+        guard let latitude = call.getDouble("latitude"), let longitude = call.getDouble("longitude") else {
+            call.reject("latitude and longitude are required")
+            return
+        }
+        DispatchQueue.main.async {
+            PhonePlaces.shared.describe(latitude: latitude, longitude: longitude) { name in
+                call.resolve(["name": name ?? NSNull()])
+            }
         }
     }
 

@@ -46,6 +46,14 @@ private struct PendingCrossing: Codable {
     let at: Date
 }
 
+/// A stay iOS noticed (CLVisit). Kept on the phone to suggest places to save.
+private struct StoredVisit: Codable {
+    let latitude: Double
+    let longitude: Double
+    let arrivedAt: Date
+    var departedAt: Date?
+}
+
 private struct PhoneSyncResponse: Decodable {
     let ok: Bool
     let lines: [String]?
@@ -57,6 +65,11 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
     static let maxPlaces = 18
     private static let placesKey = "aucosto.places"
     private static let queueKey = "aucosto.places.crossings"
+    private static let visitsKey = "aucosto.places.visits"
+    private static let visitDays: TimeInterval = 45 * 24 * 60 * 60
+    private let geocoder = CLGeocoder()
+    /// Places just saved from a suggestion: are you there right now?
+    private var awaitingState = Set<String>()
     private static let defaultRadius: CLLocationDistance = 120
     private static let iso: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -142,6 +155,9 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
             manager.stopMonitoring(for: region)
         }
         guard manager.authorizationStatus == .authorizedAlways else { return }
+        // Stays anywhere, saved or not: what suggestions are made from, and
+        // one more wake-up for the catch-up.
+        manager.startMonitoringVisits()
         for place in wanted {
             let region = CLCircularRegion(
                 center: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
@@ -189,6 +205,39 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
             }
         }
         manager.requestLocation()
+    }
+
+    /// Save a suggested spot (coordinates the phone already had) under `name`.
+    func saveAt(name: String, latitude: Double, longitude: Double, startsLabel: String?, startsCategory: String?) -> Result<SavedPlace, Error> {
+        var all = places
+        let existing = all.firstIndex { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        if existing == nil, all.count >= Self.maxPlaces {
+            return .failure(NSError(domain: "Aucosto", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "That's the most places iOS lets one app watch. Remove one first.",
+            ]))
+        }
+        let place = SavedPlace(
+            id: existing.map { all[$0].id } ?? UUID().uuidString,
+            name: name,
+            latitude: latitude,
+            longitude: longitude,
+            radius: 150,
+            startsLabel: startsLabel,
+            startsCategory: startsCategory
+        )
+        if let existing { all[existing] = place } else { all.append(place) }
+        save(all)
+        // No "entered" event comes for a region you're already inside: ask.
+        if let region = manager.monitoredRegions.first(where: { $0.identifier == place.id }) {
+            awaitingState.insert(place.id)
+            manager.requestState(for: region)
+        }
+        return .success(place)
+    }
+
+    func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState, for region: CLRegion) {
+        guard awaitingState.remove(region.identifier) != nil, state == .inside else { return }
+        crossed(region, kind: "arrive")
     }
 
     func update(id: String, startsLabel: String?, startsCategory: String?) {
@@ -245,6 +294,76 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
     private func record(place: String, kind: String) {
         queue = queue + [PendingCrossing(place: place, kind: kind, at: Date())]
         sync(completion: nil)
+    }
+
+    // MARK: Visits (for suggestions)
+
+    private var storedVisits: [StoredVisit] {
+        get {
+            guard let data = store.data(forKey: Self.visitsKey),
+                  let visits = try? JSONDecoder().decode([StoredVisit].self, from: data) else { return [] }
+            return visits
+        }
+        set {
+            let cutoff = Date().addingTimeInterval(-Self.visitDays)
+            let kept = newValue.filter { $0.arrivedAt > cutoff }.suffix(500)
+            if let data = try? JSONEncoder().encode(Array(kept)) { store.set(data, forKey: Self.visitsKey) }
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
+        // iOS reports a stay twice: on arrival (no departure yet) and when you
+        // leave. An arrival it didn't catch comes as the distant past.
+        guard visit.horizontalAccuracy >= 0, visit.horizontalAccuracy <= 250 else { return }
+        let departed: Date? = visit.departureDate == .distantFuture ? nil : visit.departureDate
+        let arrived = visit.arrivalDate == .distantPast
+            ? (departed ?? Date()).addingTimeInterval(-10 * 60)
+            : visit.arrivalDate
+        var all = storedVisits
+        if let index = all.firstIndex(where: {
+            $0.departedAt == nil &&
+                CLLocation(latitude: $0.latitude, longitude: $0.longitude)
+                    .distance(from: CLLocation(latitude: visit.coordinate.latitude, longitude: visit.coordinate.longitude)) < 200
+        }) {
+            all[index].departedAt = departed
+        } else {
+            all.append(StoredVisit(
+                latitude: visit.coordinate.latitude,
+                longitude: visit.coordinate.longitude,
+                arrivedAt: arrived,
+                departedAt: departed
+            ))
+        }
+        storedVisits = all
+        sync(completion: nil)
+    }
+
+    /// Stays for the settings screen, which groups them into suggestions on
+    /// the phone (src/lib/place-suggestions.ts). `saved` marks a stay at a
+    /// place that's already saved. Never sent to the server.
+    var visitsJSON: [[String: Any]] {
+        let saved = places
+        return storedVisits.map { visit in
+            let here = CLLocation(latitude: visit.latitude, longitude: visit.longitude)
+            var out: [String: Any] = [
+                "latitude": visit.latitude,
+                "longitude": visit.longitude,
+                "arrivedAt": Self.iso.string(from: visit.arrivedAt),
+                "saved": saved.contains {
+                    here.distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) <= max($0.radius, 150)
+                },
+            ]
+            if let departedAt = visit.departedAt { out["departedAt"] = Self.iso.string(from: departedAt) }
+            return out
+        }
+    }
+
+    /// A short human name for a spot ("Starbucks", "Mowry Ave"), from Apple's geocoder.
+    func describe(latitude: Double, longitude: Double, completion: @escaping (String?) -> Void) {
+        geocoder.reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude)) { placemarks, _ in
+            let mark = placemarks?.first
+            completion(mark?.areasOfInterest?.first ?? mark?.thoroughfare ?? mark?.name ?? mark?.locality)
+        }
     }
 
     // MARK: Sync

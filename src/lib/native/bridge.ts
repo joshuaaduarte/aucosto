@@ -49,6 +49,15 @@ export interface AucostoBridgePlugin {
   updatePlace(options: { id: string; startsLabel?: string; startsCategory?: string }): Promise<PlacesState>;
   removePlace(options: { id: string }): Promise<PlacesState>;
   syncPlaces(): Promise<{ ok: boolean }>;
+  placeVisits(): Promise<{ visits: PhoneVisit[] }>;
+  savePlaceAt(options: {
+    name: string;
+    latitude: number;
+    longitude: number;
+    startsLabel?: string;
+    startsCategory?: string;
+  }): Promise<PlacesState>;
+  describePlace(options: { latitude: number; longitude: number }): Promise<{ name: string | null }>;
   todayCache(): Promise<{ today: unknown }>;
   pending(): Promise<{ taps: Array<{ label: string; at: string }> }>;
   queueTimer(options: { action: string }): Promise<{ ok: boolean; queued?: boolean; message?: string }>;
@@ -58,6 +67,8 @@ export type MotionStatus = "authorized" | "denied" | "notDetermined" | "unavaila
 
 /** A place saved on the phone. Where it is never leaves the phone. */
 export type SavedPlace = { id: string; name: string; startsLabel?: string; startsCategory?: string };
+/** A stay iOS noticed. Read in the web view only; never sent to the server. */
+export type PhoneVisit = { latitude: number; longitude: number; arrivedAt: string; departedAt?: string; saved: boolean };
 export type PlacesState = {
   status: "always" | "whenInUse" | "denied" | "notDetermined" | "unavailable";
   places: SavedPlace[];
