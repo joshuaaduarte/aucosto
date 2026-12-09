@@ -4,6 +4,7 @@ import {
   appUseTotals,
   normalizeAppName,
   type AppUseSignal,
+  phoneDaySummary,
 } from "@/lib/app-usage";
 
 const t = (hhmm: string) => new Date(`2026-12-08T${hhmm}:00-08:00`);
@@ -127,6 +128,57 @@ describe("appUseTotals", () => {
     );
     expect(appUseTotals(sessions, t("09:00"), t("10:00"))).toEqual([
       { app: "YouTube", minutes: 20, sessions: 1 },
+    ]);
+  });
+});
+
+describe("phoneDaySummary", () => {
+  const t = (hm: string) => new Date(`2026-12-08T${hm}:00`);
+  const from = t("00:00");
+  const to = new Date(from.getTime() + 86_400_000);
+  const sessions = appUseSessions(
+    [
+      { app: "Instagram", action: "opened", at: t("09:10") },
+      { app: null, action: "closed", at: t("09:22") },
+      { app: "YouTube", action: "opened", at: t("12:00") },
+      { app: null, action: "closed", at: t("12:30") },
+    ],
+    t("20:00"),
+  );
+
+  it("splits phone time into tracked and untracked", () => {
+    const summary = phoneDaySummary(
+      sessions,
+      [
+        { id: "a", label: "Dash", category: "dash", startedAt: t("09:00"), endedAt: t("10:00") },
+        { id: "b", label: "Lunch", category: "eating", startedAt: t("12:20"), endedAt: t("12:40") },
+      ],
+      from,
+      to,
+      t("20:00"),
+    );
+    expect(summary.totalMinutes).toBe(42);
+    expect(summary.duringTrackedMinutes).toBe(22);
+    expect(summary.duringEntries.map((e) => [e.label, e.minutes, e.apps[0]?.app])).toEqual([
+      ["Dash", 12, "Instagram"],
+      ["Lunch", 10, "YouTube"],
+    ]);
+    expect(summary.sessionCount).toBe(2);
+  });
+
+  it("counts a running timer up to now and skips entries with no phone time", () => {
+    const summary = phoneDaySummary(
+      sessions,
+      [
+        { id: "r", label: null, category: "work", startedAt: t("12:10"), endedAt: null },
+        { id: "q", label: "Read", category: "reading", startedAt: t("15:00"), endedAt: t("16:00") },
+      ],
+      from,
+      to,
+      t("12:15"),
+    );
+    expect(summary.duringEntries).toEqual([
+      expect.objectContaining({ entryId: "r", label: "work", minutes: 5 }),
     ]);
   });
 });

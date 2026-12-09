@@ -19,6 +19,7 @@ import { sumDurations } from "@/lib/time-summary";
 import { listCalendarItems } from "@/lib/services/calendar";
 import { listDoItems } from "@/lib/services/do";
 import { listRecentEvents } from "@/lib/services/events";
+import { getPhoneDaySummary } from "@/lib/services/phone";
 import { listHabits } from "@/lib/services/habits";
 import { listAccounts } from "@/lib/services/finance";
 import { boardSectionOf, type BoardSectionKey } from "@/lib/projects";
@@ -161,6 +162,18 @@ export type AssistantSnapshot = {
       }[];
 
       recentEvents: { label: string; tool: string; at: string }[];
+
+      /**
+       * Phone app time today (iPhone Shortcuts app automations), and the part
+       * of it that happened while a timer ran. Null until the phone has sent
+       * its first app signal.
+       */
+      phone: {
+        totalMinutes: number;
+        apps: { app: string; minutes: number }[];
+        duringTrackedMinutes: number;
+        duringEntries: { label: string; minutes: number; apps: string[] }[];
+      } | null;
     };
 
     yesterday: {
@@ -472,6 +485,26 @@ export async function buildAssistantSnapshot(
       };
     });
 
+  // ── today.phone ──────────────────────────────────────────────────────────
+  const phoneEntries = runningEntry ? [...todayCompletedEntries, runningEntry] : todayCompletedEntries;
+  const phoneSummary = await section("phone.today", null, () =>
+    getPhoneDaySummary(userId, phoneEntries, todayStart, tomorrowStart, now),
+  );
+  const phoneToday = phoneSummary
+    ? {
+        totalMinutes: phoneSummary.totalMinutes,
+        apps: phoneSummary.apps
+          .filter((a) => a.minutes > 0)
+          .map((a) => ({ app: a.app, minutes: a.minutes })),
+        duringTrackedMinutes: phoneSummary.duringTrackedMinutes,
+        duringEntries: phoneSummary.duringEntries.map((e) => ({
+          label: e.label,
+          minutes: e.minutes,
+          apps: e.apps.map((a) => a.app),
+        })),
+      }
+    : null;
+
   // ── today.recentEvents ───────────────────────────────────────────────────
   const recentEventRows = recentEvents.map((event) => ({
     label: describeEventType(event.type),
@@ -558,6 +591,7 @@ export async function buildAssistantSnapshot(
       },
       projects,
       recentEvents: recentEventRows,
+      phone: phoneToday,
     },
     yesterday: {
       trackedMinutes: yesterdayTrackedMinutes,

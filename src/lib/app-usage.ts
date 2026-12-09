@@ -123,3 +123,83 @@ export function appUseTotals(sessions: AppUseSession[], from: Date, to: Date): A
 function sameApp(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
+
+// ── Phone time inside tracked time ─────────────────────────────────────────
+
+export type PhoneEntryLike = {
+  id: string;
+  label: string | null;
+  category: string | null;
+  startedAt: Date;
+  endedAt: Date | null;
+};
+
+export type PhoneDuringEntry = {
+  entryId: string;
+  label: string;
+  category: string | null;
+  minutes: number;
+  /** Apps used during this entry, most minutes first. */
+  apps: AppUseTotal[];
+};
+
+export type PhoneDaySummary = {
+  /** All phone app time in the window. */
+  totalMinutes: number;
+  apps: AppUseTotal[];
+  /** The part of it that happened while a timer was running. */
+  duringTrackedMinutes: number;
+  /** Entries with at least a minute of phone time, most first. */
+  duringEntries: PhoneDuringEntry[];
+  sessionCount: number;
+};
+
+/**
+ * The day's phone time, and how much of it landed inside tracked time (a
+ * "focus" timer with Instagram open is the accountability signal). Entries
+ * can't overlap each other in practice; if they do, each counts its own share.
+ */
+export function phoneDaySummary(
+  sessions: AppUseSession[],
+  entries: PhoneEntryLike[],
+  from: Date,
+  to: Date,
+  now: Date,
+): PhoneDaySummary {
+  const apps = appUseTotals(sessions, from, to);
+  const totalMinutes = apps.reduce((sum, a) => sum + a.minutes, 0);
+  const inWindow = sessions.filter((s) => s.end > from && s.start < to);
+
+  const duringEntries: PhoneDuringEntry[] = [];
+  let duringMs = 0;
+  for (const entry of entries) {
+    const entryStart = Math.max(entry.startedAt.getTime(), from.getTime());
+    const entryEnd = Math.min((entry.endedAt ?? now).getTime(), to.getTime());
+    if (entryEnd <= entryStart) continue;
+    const entryApps = appUseTotals(inWindow, new Date(entryStart), new Date(entryEnd));
+    const ms = inWindow.reduce((sum, s) => {
+      const start = Math.max(s.start.getTime(), entryStart);
+      const end = Math.min(s.end.getTime(), entryEnd);
+      return end > start ? sum + (end - start) : sum;
+    }, 0);
+    duringMs += ms;
+    const minutes = Math.round(ms / 60_000);
+    if (minutes < 1) continue;
+    duringEntries.push({
+      entryId: entry.id,
+      label: entry.label?.trim() || entry.category || "Untitled",
+      category: entry.category,
+      minutes,
+      apps: entryApps.filter((a) => a.minutes > 0),
+    });
+  }
+  duringEntries.sort((a, b) => b.minutes - a.minutes);
+
+  return {
+    totalMinutes,
+    apps,
+    duringTrackedMinutes: Math.round(duringMs / 60_000),
+    duringEntries,
+    sessionCount: inWindow.length,
+  };
+}

@@ -9,10 +9,13 @@ import { countEventsSince, listEventsByTool, recordEvent } from "@/lib/services/
 import {
   appUseSessions,
   appUseTotals,
+  phoneDaySummary,
   normalizeAppName,
   type AppUseAction,
   type AppUseSignal,
   type AppUseTotal,
+  type PhoneDaySummary,
+  type PhoneEntryLike,
 } from "@/lib/app-usage";
 
 export const PHONE_APP_OPENED_EVENT = "phone.app_opened";
@@ -93,4 +96,21 @@ export async function summarizeAppUse(userId: string, now: Date = new Date()): P
     todayMinutes: today.reduce((sum, t) => sum + t.minutes, 0),
     lastReceivedAt: records[0]?.receivedAt.toISOString() ?? null,
   };
+}
+
+/**
+ * A day's phone time and the part of it that fell inside tracked time, for
+ * the Time page and the assistant snapshot. Null when no phone signal has
+ * ever arrived (feature not set up), so callers can hide it. Never throws.
+ */
+export async function getPhoneDaySummary(
+  userId: string,
+  entries: PhoneEntryLike[],
+  from: Date,
+  to: Date,
+  now: Date = new Date(),
+): Promise<PhoneDaySummary | null> {
+  const records = await listRecentAppUse(userId, 1000);
+  if (records.length === 0) return null;
+  return phoneDaySummary(appUseSessions(records, now), entries, from, to, now);
 }

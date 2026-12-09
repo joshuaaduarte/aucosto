@@ -50,3 +50,13 @@ Rejected signals are logged as `app-use signal rejected` with the reason.
 
 Known iOS quirk: since iOS 18, locking the phone can fire "Is Closed", which
 is fine here because it ends the session.
+
+## Where it shows
+
+- Settings → Phone app use: setup, the latest signals, today's minutes per app.
+- Time page, **Phone today** card: minutes per app, and how much of it happened
+  while a timer ran, per entry ("12m on the phone during Dash (Instagram)").
+  Pure math: `phoneDaySummary` in `src/lib/app-usage.ts`; read via
+  `getPhoneDaySummary` in `src/lib/services/phone.ts`. Hidden until the first
+  signal arrives.
+- Assistant snapshot: `facts.today.phone` (same numbers) for the evening wrap-up.
