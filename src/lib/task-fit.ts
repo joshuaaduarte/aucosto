@@ -26,6 +26,8 @@ export type FitTask = {
 
 export type FitCandidate = FitTask & {
   lane: string;
+  /** Lane after task dates are applied (a task whose day has come reads as today). */
+  effectiveLane?: string | null;
   status: string;
 };
 
@@ -70,7 +72,7 @@ export function tasksToFit<T extends FitCandidate>(
 ): T[] {
   return items.filter(
     (item) =>
-      item.lane === "today" &&
+      (item.effectiveLane ?? item.lane) === "today" &&
       item.status !== "done" &&
       item.status !== "waiting" &&
       !alreadyPlannedTaskIds.has(item.id),

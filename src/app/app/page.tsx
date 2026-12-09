@@ -64,7 +64,7 @@ import { ConfirmEventsCard } from "./_components/confirm-events-card";
 import { EveningCheckIn } from "./_components/evening-check-in";
 import { loadConfirmRows } from "./_components/confirm-events-data";
 import { loadCloseoutOffers } from "@/lib/services/do/closeout";
-import { loadTidyNotice } from "@/lib/services/do/tidy";
+import { loadTidyNotice, runDailyTaskSink } from "@/lib/services/do/tidy";
 import { TidyTasksCard } from "./_components/tidy-tasks-card";
 import { StaleDataCard } from "./_components/stale-data-card";
 import { WeeklyReviewCard } from "./_components/weekly-review-card";
@@ -188,6 +188,15 @@ export default async function HubPage() {
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const confirmRows =
     userId && context?.role !== "partner" ? await loadConfirmRows(userId, now) : [];
+  // The stale-task sink also runs from the morning cron, but that only covers
+  // people with notifications on. Opening the hub runs it too, at most once a
+  // day, and a failure here must never break the page.
+  if (userId && context?.role !== "partner") {
+    await runDailyTaskSink(userId, now).catch((error) => {
+      console.error("[hub] daily task sink failed", error);
+      return 0;
+    });
+  }
   const [taskCloseRows, tidyNotice] =
     userId && context?.role !== "partner"
       ? await Promise.all([loadCloseoutOffers(userId, now), loadTidyNotice(userId, now)])
