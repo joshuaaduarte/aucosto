@@ -95,17 +95,17 @@ export function PhoneAppUsePanel({
             choose <b>Run Immediately</b>.
           </li>
           <li>
-            Search actions for <b>Log app use</b> and pick the one under <b>Aucosto</b> that reads
-            “Log <b>App</b> <b>Opened</b>” (not the big tile). Tap <b>App</b> and type the app&apos;s
-            name (Instagram); leave Event on <b>Opened</b>.
+            Add an action, search <b>Aucosto</b>, and tap the ready-made one for that app, e.g.{" "}
+            <b>Log Instagram opened</b>. Nothing to fill in. (Not in the list? Use{" "}
+            <b>Log app use</b> and type the app&apos;s name in App.)
           </li>
           <li>
             Repeat steps 1–3 for each app you care about (duplicating the automation is quickest).
           </li>
           <li>
             Make <b>one more</b> automation: App → select <b>all</b> those apps → tick only{" "}
-            <b>Is Closed</b> → Run Immediately → <b>Log app use</b> with App left <b>empty</b> and
-            Event <b>Closed</b>. One close covers every app.
+            <b>Is Closed</b> → Run Immediately → <b>Log app closed</b>. One close covers every
+            app.
           </li>
           <li>
             Open one of the apps, close it, and watch it show up below. To see an error, open the

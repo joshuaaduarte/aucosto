@@ -35,12 +35,18 @@ Settings → Phone app use walks through it: one "Is Opened" automation per app
 **Run Immediately**. The panel polls every 10 s while visible, so signals show
 up while you set it up.
 
-With the iPhone app installed, use its **Log app use** action instead of "Get
-Contents of URL" (`LogAppUseIntent` in `ios/App/Shared/AucostoIntents.swift`,
-listed in `ios/App/App/Native/AucostoShortcuts.swift`, the app's single
-AppShortcutsProvider). It posts the same body with the app's device token, so
-no secret is pasted into Shortcuts, and offline taps are sent later with their
-time.
+With the iPhone app installed, use its ready-made tiles instead of "Get
+Contents of URL": **Log Instagram opened** (one per `TrackedApp` case: Instagram,
+YouTube, TikTok, LinkedIn, X, Reddit, Facebook, Snapchat, Threads, Netflix) and
+**Log app closed** for the shared close automation. They need no fields, post
+with the app's device token (no secret in Shortcuts), and offline runs are sent
+later with their time. Intents live in `ios/App/Shared/AucostoIntents.swift`
+and are listed in `ios/App/App/Native/AucostoShortcuts.swift` (the app's single
+AppShortcutsProvider). For any other app, the full **Log app use** action takes a
+typed App + Event; it is deliberately not a tile, because a tile can't carry
+those fields (it sent `{action: "opened"}` with no app and was rejected).
+
+Rejected signals are logged as `app-use signal rejected` with the reason.
 
 Known iOS quirk: since iOS 18, locking the phone can fire "Is Closed", which
 is fine here because it ends the session.
