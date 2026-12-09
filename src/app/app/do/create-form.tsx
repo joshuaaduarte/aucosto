@@ -6,6 +6,7 @@ import { DO_BUCKET_SUGGESTIONS, DO_LANE_LABELS, DO_LANES } from "@/lib/do";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { createDoItemAction, type DoState } from "./actions";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
+import { TaskDateChips, TaskDateFields, useTaskDateParse } from "./task-date-preview";
 
 const initialState: DoState = undefined;
 
@@ -35,6 +36,7 @@ export function DoCreateForm({
   const [bucket, setBucket] = useState("");
   const [projectId, setProjectId] = useState("");
   const [notes, setNotes] = useState("");
+  const dates = useTaskDateParse(title);
 
   useEffect(() => {
     if (pending) {
@@ -158,13 +160,14 @@ export function DoCreateForm({
                 </label>
                 <input
                   id="do-title"
-                  name="title"
                   required
-                  placeholder="Follow up with florist, sketch homepage concept, long run"
+                  placeholder="Call the florist fri, buy gifts by Dec 19, call parents every week"
                   className="field"
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                 />
+                <TaskDateFields result={dates.result} />
+                <TaskDateChips parsed={dates.parsed} onTurnOff={dates.turnOff} />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-[1fr_140px]">

@@ -8,6 +8,8 @@ import { getHouseholdMembership } from "@/lib/household";
 import { withViewer } from "@/lib/server-action";
 import { getAudit, markAuditUndone, restoreAuditExecuted } from "@/lib/services/assistant-audit";
 import { deleteCalendarItem } from "@/lib/services/calendar";
+import { undoDayDraft } from "@/lib/services/day-draft";
+import { undoTaskFit } from "@/lib/services/task-fit";
 import { deleteDoItem } from "@/lib/services/do";
 import { archiveHabit, removeLatestHabitEntryCreatedBetween, unmergeHabit } from "@/lib/services/habits";
 import { removeHomeListItemsAddedSince } from "@/lib/services/home";
@@ -51,6 +53,10 @@ export async function undoAgentActionAction(
         await archiveHabit(userId, recordId, audit.normalizedInput.reopen === true);
       } else if (kind === "habit_merge") {
         await unmergeHabit(userId, recordId);
+      } else if (kind === "task_fit") {
+        await undoTaskFit(userId, recordId);
+      } else if (kind === "day_draft") {
+        await undoDayDraft(userId, recordId);
       } else {
         const membership = await getHouseholdMembership(userId);
         const homeUserId = membership && !membership.removed ? membership.dataUserId : userId;

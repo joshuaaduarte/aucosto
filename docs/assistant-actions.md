@@ -50,6 +50,12 @@ Full context read — facts, signals, briefing, and user metadata. No write.
 }
 ```
 
+`facts.today.calendar.items[].done` is true when the block was marked done
+**or** has at least one finished time entry linked to it
+(`calendarEventId`); `workedMinutes` is that linked time. Blocks close
+themselves this way without their `status` changing, so a task block's task
+is never completed for you.
+
 ---
 
 ### `GET /api/assistant/capabilities`
@@ -210,12 +216,24 @@ use this when you need IDs (e.g. `complete_task` and `update_task` require
       "notes": "draft first",
       "completedAt": null,
       "createdAt": "2024-06-23T10:00:00.000Z",
-      "updatedAt": "2024-06-24T10:00:00.000Z"
+      "updatedAt": "2024-06-24T10:00:00.000Z",
+      "startOn": null,
+      "dueOn": "2024-06-28",
+      "repeat": null,
+      "effectiveLane": "next"
     }
   ],
   "count": 1
 }
 ```
+
+`startOn` / `dueOn` are local days (`YYYY-MM-DD`), `repeat` is plain words
+(`"every week"`, `"every 3 days"`, `"every saturday"`). `effectiveLane` is
+where the task shows today: a future `startOn` makes it `upcoming` (hidden
+until that day), a `startOn` that has come or a `dueOn` within 2 days (or
+missed) makes it `today`, otherwise it is the stored `lane`. The snapshot's
+`today.tasks.open` rows carry the same four fields plus `id`. Dates live in
+the event log (`do.dates_set`), not on the task row.
 
 ### `GET /api/assistant/habits`
 List habits with IDs, streaks, and today's completion state.
@@ -285,7 +303,9 @@ Defaults: `from` = now, `to` = from + 7 days.
       "allDay": false,
       "location": "Home office",
       "notes": null,
-      "sourceTool": "do"
+      "sourceTool": "do",
+      "done": true,
+      "workedMinutes": 42
     }
   ],
   "count": 1
@@ -330,11 +350,14 @@ Read-only Rolodex lookups (MCP: `assistant_list_people`, `assistant_get_person`,
 
 - `people?q=&relationship=&limit=`: everyone with relationship, organization,
   birthday (`MM-DD`) and `daysUntilBirthday`, last contact (latest
-  interaction, linked time entry or @mention), and keep-in-touch cadence and
-  overdue days.
+  interaction, linked time entry or @mention), keep-in-touch cadence and
+  overdue days, plus `learnedRhythmDays` (usual days between contacts, from
+  3+ contact days in the last year) and `learnedNudgeDue` (no cadence set, it
+  has been at least max(2 x the usual gap, 14) days, not snoozed).
 - `person?id=` or `person?name=<exact display name>`: one profile with notes,
   preferences, sensitivities, gift ideas, gift-list entries, open follow-ups,
-  the 20 latest interactions, recent time together and relations. 404 with
+  the 20 latest interactions (`automatic: true` on rows the app added from a
+  finished time entry, task or block), recent time together and relations. 404 with
   `candidates` when the name is ambiguous or unknown.
 - `gifts`: gift lists per occasion with budget, planned and bought totals
   (cents) and each gift's `giftId` (for `update_gift`).
@@ -388,8 +411,8 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
-- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
+- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
 ---
@@ -415,6 +438,35 @@ Preview text:
 Create task: Spend 30 minutes on Aucosto actions
 Project: Aucosto
 Lane: today
+```
+
+### Task dates (create_task / update_task)
+Both take optional `startOn` and `dueOn` (local `YYYY-MM-DD`) and `repeat`
+(`"every day"`, `"every week"`, `"every 2 weeks"`, `"every month"`,
+`"every 3 days"`, `"every saturday"`; `daily`/`weekly`/`monthly` work too).
+On `update_task`, `null` or `""` clears a field and an omitted field is left
+alone. Titles are never parsed for agents: pass the dates explicitly.
+```
+{ "action": "create_task",
+  "input": { "title": "Buy Texas gifts", "bucket": "next", "dueOn": "2026-12-19" } }
+{ "action": "update_task", "confirmed": true,
+  "input": { "taskId": "task_abc", "startOn": "2026-12-12", "repeat": "every week" } }
+```
+When a task with a `repeat` is completed (by any path), a fresh copy (same
+title, project, habit, bucket, lane, estimate, notes) is filed with `startOn`
+set to the next date, counted from the day it was done. Reopening the
+original takes the copy back if nobody has touched it.
+
+### Tidy tasks (low risk, no confirmation needed)
+`tidy_tasks` runs the daily stale-task sink now (it also runs once a day from
+the morning nudge cron): ready tasks untouched for 30+ days move Next → Later,
+90+ days Later → Someday. Dated, repeating, habit-linked, scheduled / in
+progress / waiting tasks and tasks of Now-board projects are skipped. Nothing
+is deleted or completed; the hub and the Do page show "N old tasks moved to
+Later." with Undo for a week. `{"preview": true}` lists the moves without
+making them. The response's `details.moves` is `[{id, title, from, to}]`.
+```
+{ "action": "tidy_tasks", "input": { "preview": true } }
 ```
 
 ### Create project (low risk, no confirmation needed)
@@ -511,10 +563,45 @@ POST /api/assistant/actions/execute
   durations (a block starts when the one before it usually ends). Blocks
   already on that day are skipped, so it's safe to run twice. Preview lists
   the blocks; with too little history it returns a "still learning" error.
+  Undo from the hub removes the drafted blocks (any with tracked time linked
+  to them stay).
 - `add_home_list_items` writes to the household's shared lists. `listName` is
   optional when there is exactly one list; a wrong name returns the valid names.
 - `log_habit.date` logs for a past local day (never the future). Omit for today.
 - All times are app-local, 24-hour.
+
+### Fit Today tasks into open time (medium risk)
+
+```json
+{ "action": "fit_tasks_into_day", "input": {} }
+{ "action": "fit_tasks_into_day", "input": { "date": "2026-12-10", "taskIds": ["t1", "t2"], "preview": true } }
+```
+
+Gives Today-lane tasks that have no block that day (open, not done or
+waiting) a slot in the day's open time. With `taskIds`, those tasks in that
+order instead (done/waiting/already-planned ones are skipped with a warning).
+
+- **Window:** today starts at now rounded up to the next 5 minutes (never
+  before 6:00); a future date starts at its first open time after 8:00; the
+  day ends at 20:30. Past dates are refused.
+- **Length:** the task's `estimatedMinutes`, else its learned usual length
+  (same title key as `/api/assistant/durations`), else 30 min; clamped 10–120.
+- **Placement:** first fit, in order, into gaps between busy time (calendar
+  blocks except cancelled/all-day, plus tracked and running time), 5 minutes
+  after anything busy. Never moves existing blocks, never overlaps, at most 6.
+- **Writes:** each placed task becomes a block with `sourceTool: "do"` and
+  `sourceRefId` = the task id (same as scheduling a task by hand, so the task
+  is marked `scheduled` and completing the block syncs back). One
+  `calendar.tasks_fitted` event records the batch.
+- **Preview** (`/actions/preview`, or `preview: true` on execute) shows the
+  proposed times and writes nothing. Preview's `normalizedInput.blocks` and
+  `normalizedInput.unplaced` (with `reason`: `no_room`, `day_over`, `limit`)
+  carry the details. Execute re-plans against the day as it is then.
+- **Result:** execute returns `recordId` (the batch id), `recordType:
+  "TaskFit"` and `details: { placed: [{ eventId, taskId, title, startsAt,
+  endsAt }], unplaced: [...] }`.
+- **Undo:** the hub's "Added for you today" row removes the batch's blocks
+  and puts each task's status back (blocks with tracked time stay).
 
 ### Suggest a purchase (low risk; logs nothing)
 
@@ -554,7 +641,9 @@ Everything an agent executes today shows on the hub under "Added for you
 today". Rows for `create_task`, `create_calendar_block`, `log_time_entry`,
 `log_habit` and `add_home_list_items` carry a one-tap Undo that removes what
 was created (`archive_habit` and `merge_habits` rows also carry one, which
-puts the habit back) and sets the audit row's status to `undone`. Set `source.actor`
+puts the habit back; `fit_tasks_into_day` and `draft_day_from_template`
+rows remove the blocks they added, keeping any with tracked time) and sets the
+audit row's status to `undone`. Set `source.actor`
 (e.g. `"claude"`) so the row says who filed it.
 
 ### Stop timer (medium risk — preview first, then confirm)
@@ -1040,6 +1129,7 @@ explicit `projectId`, which wins over `projectName` when both are given.
 | `add_person_followup` | low | Add a follow-up reminder for a contact. `followUpDate` must be `YYYY-MM-DD`. |
 | `add_gift_idea` | low | Add a gift idea for a contact. Warns if the idea is already saved for them. |
 | `set_keep_in_touch` | low | `{ personName, days }`: how often to be in touch (1-365 days); `days: null` turns it off. Stored as a `rolodex.keep_in_touch_set` event. Overdue people show in People on Today and in `snapshot.facts.rolodex.keepInTouchDue`. |
+| `relink_people` | medium | `{ days?: 1-120 (default 30), preview?: boolean }`: catch-up for automatic contact (below). Scans finished time entries, done blocks and completed tasks in the window, links the people they name, and resolves unresolved @mentions that now match exactly one person. `preview: true` (or the preview endpoint) reports counts and names without writing. Idempotent: sources already linked, or whose row was removed, are skipped. Result `details`: `{ scanned: { timeEntries, tasks, blocks }, links, people, mentionsResolved, mentionNames }`. |
 | `add_gift_to_list` | low | `{ occasion, personName, idea, priceCents? }`: add a gift to an occasion's list. Warns when it starts a new list or duplicates a gift. |
 | `update_gift` | low | `{ giftId, status?: "idea" \| "bought", priceCents?, idea? }`. Marking bought logs no money: use `suggest_purchase` so a person approves it. |
 
@@ -1047,6 +1137,34 @@ Person matching follows the same never-guess rules as projects (see §7):
 exact display-name match wins; a single close match returns a "did you mean"
 suggestion; zero matches point at `create_rolodex_person`; ambiguous matches
 list candidates.
+
+### Automatic contact (names without the @)
+
+When something has happened, the people it names get a Rolodex row on their
+own; no @ needed. Triggers: a time entry finishes (stop, swap, `log_time_entry`,
+`log_time_entries`, `edit_time_entry` with an end, "Did these happen?"), a task
+is completed, or a block is marked done. The entry's label and notes are read,
+plus the title and notes of a block it is linked to. Planned blocks and open
+tasks create nothing. Rules (pure, `src/lib/person-names.ts`):
+
+- A full name (two or more words) matches anywhere, any case.
+- A first name or nickname matches only capitalised and right after a cue
+  (`with`, `w/`, `call`, `text`, `email`, `meet`/`met`/`meeting`, `see`/`saw`,
+  `visit`, `1:1`, `catch up with`, `FaceTime`), including lists after a cue
+  ("with Ana and Troy"). Possessives ("Ana's birthday") never count.
+- A name must point to exactly one person; with a shared first name, the one
+  with contact history wins only if exactly one has history.
+- @mentions are left to the mention processor (they now also run for records
+  the assistant writes).
+
+Rows are `RolodexInteraction` with `sourceTool: "auto"` and `sourceRecordId`
+= the local day: at most one per person per day, later sources append a
+`From "<title>"` line. `occurredAt` is when it happened. Each linked source
+records a `rolodex.auto_linked` event (`refId` like `time:<id>`), so it never
+links the same person twice, even after the person removed the row (Remove on
+the person page). In the snapshot, `keepInTouchDue` rows carry
+`learned: true` when they come from the learned rhythm instead of a set
+cadence (`cadenceDays` is then the usual gap).
 
 ### Unresolved mentions in the snapshot
 

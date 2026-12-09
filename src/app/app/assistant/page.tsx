@@ -53,7 +53,7 @@ function SnapshotView({
   });
 
   const todayOpenPriorityCount = facts.today.tasks.open.filter(
-    (task) => task.lane === "today",
+    (task) => (task.effectiveLane ?? task.lane) === "today",
   ).length;
 
   return (

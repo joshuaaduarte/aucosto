@@ -16,7 +16,7 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     risk: "low",
     confirmationRequired: false,
     supported: true,
-    description: "Create a new task/do item",
+    description: "Create a new task/do item. Optional startOn / dueOn (YYYY-MM-DD local day) and repeat (\"every week\", \"every 3 days\", \"every saturday\")",
   },
   complete_task: {
     action: "complete_task",
@@ -30,7 +30,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     risk: "medium",
     confirmationRequired: true,
     supported: true,
-    description: "Update task title, lane, or project",
+    description: "Update task title, lane, project, or dates (startOn / dueOn as YYYY-MM-DD, repeat like \"every week\"; null clears)",
+  },
+  tidy_tasks: {
+    action: "tidy_tasks",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Run the daily stale-task sink now: ready tasks untouched 30+ days move Next → Later, 90+ days Later → Someday (skips dated, repeating, habit and Now-project tasks). preview: true only lists them. Undo is on the hub.",
   },
   create_calendar_block: {
     action: "create_calendar_block",
@@ -184,6 +191,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Draft a day (date YYYY-MM-DD, default tomorrow) from the usual day: blocks planned on at least 4 of the last 6 matching days (workday or weekend), at their usual time, sized by how long they really take. Adds tentative blocks; skips any already on that day. Preview shows the blocks first",
   },
+  fit_tasks_into_day: {
+    action: "fit_tasks_into_day",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Give Today tasks with no time a slot in a day's open time (date YYYY-MM-DD, default today; taskIds to pick tasks instead of the Today lane; preview: true to only look). Today starts at now (rounded up to 5 min); a future day starts at its first open time after 8:00; ends 20:30. Length: the task's estimate, else its usual length, else 30 min (10–120). First fit, 5 min after anything busy, never moves existing blocks, max 6. Adds task blocks (sourceTool do) and returns the placed blocks and the tasks that did not fit. Undo from the hub",
+  },
   log_wake_time: {
     action: "log_wake_time",
     risk: "low",
@@ -317,6 +332,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     confirmationRequired: false,
     supported: true,
     description: "Set how often to keep in touch with a contact (days), or turn it off with null",
+  },
+  relink_people: {
+    action: "relink_people",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Catch-up: link Rolodex people named in finished time entries, done blocks and completed tasks from the last `days` days (default 30, max 120), and resolve old @mentions that now match one person. `preview: true` only reports. Safe to run twice.",
   },
   add_gift_to_list: {
     action: "add_gift_to_list",

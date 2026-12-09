@@ -122,6 +122,12 @@ export type KeepInTouchStatus = {
   daysSince: number | null;
   /** Days past the cadence (0 = due today). Negative = not due yet. */
   overdueBy: number;
+  /**
+   * True for a rhythm learned from contact history (no cadence was set).
+   * Then cadenceDays is the usual gap and overdueBy counts from the nudge
+   * point, max(2 x usual gap, 14 days).
+   */
+  learned?: boolean;
 };
 
 /**
@@ -175,7 +181,15 @@ export function lastContactLabel(daysSince: number | null): string {
 export type PeopleReminder =
   | { kind: "birthday"; personId: string; name: string; daysUntil: number; giftCount: number }
   | { kind: "follow-up"; personId: string; name: string; title: string; overdueDays: number }
-  | { kind: "keep-in-touch"; personId: string; name: string; cadenceDays: number; daysSince: number | null };
+  | {
+      kind: "keep-in-touch";
+      personId: string;
+      name: string;
+      cadenceDays: number;
+      daysSince: number | null;
+      /** Learned from contact history, not set by hand. */
+      learned?: boolean;
+    };
 
 /** Birthdays shown on the hub within this many days. */
 export const HUB_BIRTHDAY_DAYS = 7;
@@ -222,13 +236,20 @@ export function buildPeopleReminders(input: {
     });
   }
   const busy = new Set(out.map((item) => item.personId));
-  for (const status of dueToKeepInTouch(input.keepInTouch).filter((s) => !busy.has(s.personId)).slice(0, 3)) {
+  const due = dueToKeepInTouch(input.keepInTouch).filter((s) => !busy.has(s.personId));
+  // Cadences set by hand first, then at most two learned ones.
+  const picked = [
+    ...due.filter((s) => !s.learned).slice(0, 3),
+    ...due.filter((s) => s.learned).slice(0, HUB_LEARNED_NUDGES),
+  ];
+  for (const status of picked) {
     out.push({
       kind: "keep-in-touch",
       personId: status.personId,
       name: status.name,
       cadenceDays: status.cadenceDays,
       daysSince: status.daysSince,
+      ...(status.learned ? { learned: true } : {}),
     });
   }
   return out;
@@ -251,5 +272,126 @@ export function peopleNudgeLine(reminders: PeopleReminder[]): string | null {
   );
   if (followUps.length === 1) parts.push(`Follow up with ${followUps[0]!.name}.`);
   else if (followUps.length > 1) parts.push(`Follow up with ${followUps.length} people.`);
+  // One learned rhythm at most, and only when there's room.
+  const learned = reminders.find(
+    (item): item is Extract<PeopleReminder, { kind: "keep-in-touch" }> => item.kind === "keep-in-touch" && !!item.learned,
+  );
+  if (learned && parts.length < 2) parts.push(`It has been a while since you talked to ${learned.name}.`);
   return parts.length > 0 ? parts.slice(0, 3).join(" ") : null;
+}
+
+// ── Learned rhythm (keep in touch with no setup) ──────────────────────────
+
+/** "Not now" on a learned nudge; meta-less, refId = personId. */
+export const LEARNED_SNOOZE_EVENT = "rolodex.learned_nudge_snoozed";
+export const LEARNED_SNOOZE_DAYS = 30;
+/** Learned nudges shown on the hub at once. */
+export const HUB_LEARNED_NUDGES = 2;
+/** Contact on at least this many different days in the last year. */
+export const LEARNED_MIN_DAYS = 3;
+const LEARNED_WINDOW_DAYS = 365;
+const LEARNED_FLOOR_DAYS = 14;
+
+export type LearnedRhythm = {
+  /** Median days between consecutive contact days. */
+  usualGapDays: number;
+  /** Days since the last contact when a nudge starts. */
+  thresholdDays: number;
+  daysSince: number;
+  contactDays: number;
+  due: boolean;
+};
+
+function dayNumber(key: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  if (!m) return null;
+  return Math.round(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() / 86_400_000);
+}
+
+/**
+ * The usual gap between contact days and whether it's been too long.
+ * `dayKeys` are local "YYYY-MM-DD" days with any contact, in any order.
+ * Null with fewer than three contact days in the last year. People seen
+ * almost daily (gap under 3 days) are due only after 14 days; everyone else
+ * after twice their usual gap, never under 14 days.
+ */
+export function learnedRhythm(dayKeys: Iterable<string>, now: Date): LearnedRhythm | null {
+  const today = Math.round(localMidnight(now).getTime() / 86_400_000);
+  const days = [...new Set([...dayKeys].map(dayNumber).filter((d): d is number => d !== null))]
+    .filter((d) => d <= today && today - d <= LEARNED_WINDOW_DAYS)
+    .sort((a, b) => a - b);
+  if (days.length < LEARNED_MIN_DAYS) return null;
+  const gaps = days.slice(1).map((d, i) => d - days[i]!).sort((a, b) => a - b);
+  const mid = Math.floor(gaps.length / 2);
+  const median = gaps.length % 2 ? gaps[mid]! : (gaps[mid - 1]! + gaps[mid]!) / 2;
+  const usualGapDays = Math.max(1, Math.round(median));
+  const thresholdDays = usualGapDays < 3 ? LEARNED_FLOOR_DAYS : Math.max(2 * usualGapDays, LEARNED_FLOOR_DAYS);
+  const daysSince = today - days[days.length - 1]!;
+  return { usualGapDays, thresholdDays, daysSince, contactDays: days.length, due: daysSince >= thresholdDays };
+}
+
+/** People whose learned nudge is snoozed ("Not now" in the last 30 days). */
+export function snoozedPeople(events: Array<{ refId: string | null; at: Date }>, now: Date): Set<string> {
+  const cutoff = now.getTime() - LEARNED_SNOOZE_DAYS * 86_400_000;
+  const out = new Set<string>();
+  for (const event of events) {
+    if (event.refId && event.at.getTime() > cutoff) out.add(event.refId);
+  }
+  return out;
+}
+
+function gapUnit(gapDays: number): { size: number; one: string; many: string } {
+  if (gapDays < 14) return { size: 1, one: "day", many: "days" };
+  if (gapDays < 60) return { size: 7, one: "week", many: "weeks" };
+  return { size: 30, one: "month", many: "months" };
+}
+
+/** "every 10 days", "every 2 weeks", "every month". */
+export function rhythmLabel(gapDays: number): string {
+  if (gapDays <= 1) return "every day";
+  const unit = gapUnit(gapDays);
+  const n = Math.max(1, Math.round(gapDays / unit.size));
+  return n === 1 ? `every ${unit.one}` : `every ${n} ${unit.many}`;
+}
+
+/** "You usually talk to Dustin every 10 days. It has been 30 days." */
+export function learnedNudgeText(name: string, gapDays: number, daysSince: number | null): string {
+  const first = `You usually talk to ${name} ${rhythmLabel(gapDays)}.`;
+  if (daysSince === null) return first;
+  // Same unit as the usual gap: "every 2 weeks. It has been 5 weeks."
+  const unit = gapUnit(gapDays);
+  const n = Math.max(1, Math.round(daysSince / unit.size));
+  return `${first} It has been ${n} ${n === 1 ? unit.one : unit.many}.`;
+}
+
+/**
+ * Learned keep-in-touch statuses, due ones only, most overdue first. A set
+ * cadence always wins, and a cadence turned Off means no learned nudge
+ * either. Snoozed people are left out.
+ */
+export function learnedKeepInTouchStatuses(input: {
+  people: Array<{ id: string; name: string }>;
+  contactDays: Map<string, string[]>;
+  /** People with any keep-in-touch setting (on or off). */
+  manual: Set<string>;
+  snoozed: Set<string>;
+  lastContacts?: Map<string, string>;
+  now: Date;
+}): KeepInTouchStatus[] {
+  const out: KeepInTouchStatus[] = [];
+  for (const person of input.people) {
+    if (input.manual.has(person.id) || input.snoozed.has(person.id)) continue;
+    const rhythm = learnedRhythm(input.contactDays.get(person.id) ?? [], input.now);
+    if (!rhythm || !rhythm.due) continue;
+    out.push({
+      personId: person.id,
+      name: person.name,
+      cadenceDays: rhythm.usualGapDays,
+      lastContactAt: input.lastContacts?.get(person.id) ?? null,
+      daysSince: rhythm.daysSince,
+      overdueBy: rhythm.daysSince - rhythm.thresholdDays,
+      learned: true,
+    });
+  }
+  return out.sort((a, b) => b.overdueBy - a.overdueBy);
 }

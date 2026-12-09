@@ -518,7 +518,7 @@ export default async function TimePage() {
 
   // Today's tasks: prefer the ones laned for today, fall back to suggestions.
   const todayLaneTasks = openTasks.filter(
-    (task) => task.lane === "today" && task.status !== "waiting",
+    (task) => task.effectiveLane === "today" && task.status !== "waiting",
   );
   const taskChoices = (
     todayLaneTasks.length > 0 ? todayLaneTasks : suggestedTasks

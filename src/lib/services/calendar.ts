@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
+import { schedulePeopleLink } from "@/lib/services/people-link-schedule";
 import {
   findLatestEvent,
   listEventsForRefs,
@@ -523,6 +524,10 @@ export async function updateCalendarItem(
     refId: item.id,
     meta: { title: item.title, status: item.status },
   });
+  // Marked done: it happened, so link anyone it names.
+  if (item.status === "done" && existing.status !== "done") {
+    schedulePeopleLink(userId, { kind: "block", id: item.id });
+  }
 
   return item;
 }

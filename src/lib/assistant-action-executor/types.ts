@@ -40,6 +40,8 @@ export interface ExecuteResult {
    * nothing is silently dropped.
    */
   entries?: LogTimeEntryBatchResult[];
+  /** Action-specific extra data returned to the agent (e.g. tidy_tasks moves). */
+  details?: Record<string, unknown>;
 }
 
 /** Per-entry outcome for a batch time-entry write, in input order. */

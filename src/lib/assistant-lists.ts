@@ -22,9 +22,11 @@ import {
   type PersonTimeSummary,
 } from "@/lib/services/time-people";
 import {
+  listBlockWork,
   listEntriesForCalendarEvents,
   localDayBounds,
 } from "@/lib/services/time-calendar";
+import { isBlockClosed, type BlockWork } from "@/lib/block-work";
 import {
   listReflectionsBetween,
   type DailyReflectionRecord,
@@ -103,6 +105,14 @@ export interface AssistantTaskRow {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Local "YYYY-MM-DD" it shows in Today (hidden under Upcoming before). */
+  startOn: string | null;
+  /** Deadline "YYYY-MM-DD"; within 2 days (or missed) puts it in Today. */
+  dueOn: string | null;
+  /** "every week", "every 3 days"…: done → a fresh copy waits for its next day. */
+  repeat: string | null;
+  /** Where it shows today: today | next | later | someday | upcoming. */
+  effectiveLane: string;
 }
 
 export interface AssistantHabitRow {
@@ -140,6 +150,10 @@ export interface AssistantCalendarRow {
   location: string | null;
   notes: string | null;
   sourceTool: string | null;
+  /** Marked done, or worked: finished time is linked to it (derived). */
+  done: boolean;
+  /** Finished time linked to the block, in minutes. */
+  workedMinutes: number;
 }
 
 // ── Serializers (pure) ──────────────────────────────────────────────────────
@@ -164,6 +178,10 @@ export function serializeTask(item: DoItemSummary): AssistantTaskRow {
     completedAt: iso(item.completedAt),
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
+    startOn: item.startOn ?? null,
+    dueOn: item.dueOn ?? null,
+    repeat: item.repeat ?? null,
+    effectiveLane: item.effectiveLane ?? item.lane,
   };
 }
 
@@ -197,6 +215,7 @@ export function serializeProject(project: BoardProjectCard): AssistantProjectRow
 
 export function serializeCalendarItem(
   item: CalendarOccurrence,
+  work?: BlockWork,
 ): AssistantCalendarRow {
   return {
     id: item.id,
@@ -209,6 +228,8 @@ export function serializeCalendarItem(
     location: item.location ?? null,
     notes: item.notes ?? null,
     sourceTool: item.sourceTool ?? null,
+    done: isBlockClosed(item.status, work),
+    workedMinutes: work?.workedMinutes ?? 0,
   };
 }
 
@@ -250,7 +271,11 @@ export async function fetchAssistantCalendar(
     from: query.from,
     to: query.to,
   });
-  return { items: items.map(serializeCalendarItem), count: items.length };
+  const work = await listBlockWork(userId, items);
+  return {
+    items: items.map((item) => serializeCalendarItem(item, work.get(item.id))),
+    count: items.length,
+  };
 }
 
 const MAX_PEOPLE_TIME_RANGE_DAYS = 90;

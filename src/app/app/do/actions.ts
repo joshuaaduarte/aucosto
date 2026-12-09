@@ -33,6 +33,19 @@ const doSchema = z.object({
 
 export type DoState = { error?: string } | undefined;
 
+/**
+ * Date fields from a form: undefined when the field isn't on the form,
+ * null when it is empty (clears it). The service validates the values.
+ */
+function dateFields(formData: FormData) {
+  const read = (key: string) => {
+    if (!formData.has(key)) return undefined;
+    const value = String(formData.get(key) ?? "").trim();
+    return value ? value.slice(0, 40) : null;
+  };
+  return { startOn: read("startOn"), dueOn: read("dueOn"), repeat: read("repeat") };
+}
+
 function revalidateDo() {
   revalidatePath("/app");
   revalidatePath("/app/do");
@@ -72,7 +85,12 @@ export async function createDoItemAction(
     return { error: parsed.error.issues[0]?.message ?? "Invalid task." };
   }
 
-  const item = await createDoItem(userId, parsed.data);
+  let item;
+  try {
+    item = await createDoItem(userId, { ...parsed.data, ...dateFields(formData) });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not add the task." };
+  }
   if (parsed.data.notes) {
     try {
       await processMentions(
@@ -107,7 +125,7 @@ export async function updateDoItemAction(formData: FormData) {
     throw new Error(parsed.error.issues[0]?.message ?? "Invalid task.");
   }
 
-  const updated = await updateDoItem(userId, id, parsed.data);
+  const updated = await updateDoItem(userId, id, { ...parsed.data, ...dateFields(formData) });
   if (updated && parsed.data.notes) {
     try {
       await processMentions(
@@ -234,4 +252,28 @@ export async function scheduleDoItemAction(
 
   revalidateDo();
   return undefined;
+}
+
+const DatesPatch = z.object({
+  startOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  repeat: z.string().max(40).nullable().optional(),
+});
+
+/** Snooze ("Tomorrow", "This weekend", "Next week") or clear a task's date. */
+export async function setDoItemDatesAction(
+  id: string,
+  patch: z.input<typeof DatesPatch>,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = DatesPatch.safeParse(patch);
+  if (!parsed.success || !id) return { ok: false, error: "That date doesn't look right." };
+  try {
+    const userId = await resolveActiveUserId();
+    const updated = await updateDoItem(userId, id, parsed.data);
+    if (!updated) return { ok: false, error: "That task is gone." };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Could not change the date." };
+  }
+  revalidateDo();
+  return { ok: true };
 }

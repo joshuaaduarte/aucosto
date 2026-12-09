@@ -144,3 +144,39 @@ describe("calendar derive helpers", () => {
     expect(signals[0]?.title).toContain("Timer is already live");
   });
 });
+
+describe("deriveTodayBuckets with linked time", () => {
+  const at = (hhmm: string) => new Date(`2026-12-09T${hhmm}:00`);
+  const block = (id: string, start: string, end: string) =>
+    ({
+      id,
+      title: id,
+      kind: "block",
+      status: "confirmed",
+      startsAt: at(start),
+      endsAt: at(end),
+    }) as unknown as import("@/generated/prisma/client").CalendarItem;
+
+  it("drops worked blocks from needs-attention and upcoming, and puts running ones in now", () => {
+    const work = new Map([
+      ["past-worked", { workedMinutes: 40, finishedCount: 1, firstStartedAt: at("08:05"), running: false }],
+      ["later-worked", { workedMinutes: 20, finishedCount: 1, firstStartedAt: at("10:00"), running: false }],
+      ["later-running", { workedMinutes: 0, finishedCount: 0, firstStartedAt: at("10:30"), running: true }],
+    ]);
+    const buckets = deriveTodayBuckets(
+      [
+        block("past-worked", "08:00", "09:00"),
+        block("past-missed", "09:00", "09:30"),
+        block("later-worked", "14:00", "15:00"),
+        block("later-running", "16:00", "17:00"),
+        block("later-open", "18:00", "19:00"),
+      ],
+      at("11:00"),
+      work,
+    );
+    expect(buckets.needsAttention.map((item) => item.id)).toEqual(["past-missed"]);
+    expect(buckets.now.map((item) => item.id)).toEqual(["later-running"]);
+    expect(buckets.next.map((item) => item.id)).toEqual(["later-open"]);
+    expect(buckets.later).toEqual([]);
+  });
+});

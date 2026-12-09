@@ -2,7 +2,7 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
-import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeDraftDayFromTemplate, executeLockDayPlan, executeUpdateCalendarEvent, previewCreateCalendarBlock, previewDeleteCalendarEvent, previewDraftDayFromTemplate, previewLockDayPlan, previewUpdateCalendarEvent } from "./calendar";
+import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeDraftDayFromTemplate, executeFitTasksIntoDay, previewFitTasksIntoDay, executeLockDayPlan, executeUpdateCalendarEvent, previewCreateCalendarBlock, previewDeleteCalendarEvent, previewDraftDayFromTemplate, previewLockDayPlan, previewUpdateCalendarEvent } from "./calendar";
 import {
   executeArchiveHabit,
   executeCreateHabit,
@@ -26,14 +26,16 @@ import { executeAddReflection, previewAddReflection } from "./reflect";
 import { executeAddGiftIdea, executeAddPersonFollowup, executeAddRolodexInteraction, executeCreateRolodexPerson, executeUpdateRolodexPerson, previewAddGiftIdea, previewAddPersonFollowup, previewAddRolodexInteraction, previewCreateRolodexPerson, previewUpdateRolodexPerson } from "./rolodex";
 import {
   executeAddGiftToList,
+  executeRelinkPeople,
   executeSetKeepInTouch,
   executeUpdateGift,
   previewAddGiftToList,
+  previewRelinkPeople,
   previewSetKeepInTouch,
   previewUpdateGift,
 } from "./people";
 import { err, err2 } from "./shared";
-import { executeCompleteTask, executeCreateTask, executeUpdateTask, previewCompleteTask, previewCreateTask, previewUpdateTask } from "./tasks";
+import { executeCompleteTask, executeCreateTask, executeTidyTasks, executeUpdateTask, previewCompleteTask, previewCreateTask, previewTidyTasks, previewUpdateTask } from "./tasks";
 import { executeDeleteTimeEntry, executeEditTimeEntry, executeLogTimeEntries, executeLogTimeEntry, previewDeleteTimeEntry, previewEditTimeEntry, previewLogTimeEntries, previewLogTimeEntry } from "./time-entries";
 import { executeStartTimer, executeStopTimer, executeSwapTimer, previewStartTimer, previewStopTimer, previewSwapTimer } from "./time-timers";
 import { ExecuteResult, PreviewResult } from "./types";
@@ -50,11 +52,13 @@ const PREVIEWS: Record<
   create_task: previewCreateTask,
   complete_task: previewCompleteTask,
   update_task: previewUpdateTask,
+  tidy_tasks: previewTidyTasks,
   create_calendar_block: previewCreateCalendarBlock,
   update_calendar_event: previewUpdateCalendarEvent,
   delete_calendar_event: previewDeleteCalendarEvent,
   lock_day_plan: previewLockDayPlan,
   draft_day_from_template: previewDraftDayFromTemplate,
+  fit_tasks_into_day: previewFitTasksIntoDay,
   start_timer: previewStartTimer,
   stop_timer: previewStopTimer,
   swap_timer: previewSwapTimer,
@@ -85,6 +89,7 @@ const PREVIEWS: Record<
   add_person_followup: previewAddPersonFollowup,
   add_gift_idea: previewAddGiftIdea,
   set_keep_in_touch: previewSetKeepInTouch,
+  relink_people: previewRelinkPeople,
   add_gift_to_list: previewAddGiftToList,
   update_gift: previewUpdateGift,
   // home + rhythms
@@ -102,11 +107,13 @@ const EXECUTES: Record<
   create_task: executeCreateTask,
   complete_task: executeCompleteTask,
   update_task: executeUpdateTask,
+  tidy_tasks: executeTidyTasks,
   create_calendar_block: executeCreateCalendarBlock,
   update_calendar_event: executeUpdateCalendarEvent,
   delete_calendar_event: executeDeleteCalendarEvent,
   lock_day_plan: executeLockDayPlan,
   draft_day_from_template: executeDraftDayFromTemplate,
+  fit_tasks_into_day: executeFitTasksIntoDay,
   start_timer: executeStartTimer,
   stop_timer: executeStopTimer,
   swap_timer: executeSwapTimer,
@@ -137,6 +144,7 @@ const EXECUTES: Record<
   add_person_followup: executeAddPersonFollowup,
   add_gift_idea: executeAddGiftIdea,
   set_keep_in_touch: executeSetKeepInTouch,
+  relink_people: executeRelinkPeople,
   add_gift_to_list: executeAddGiftToList,
   update_gift: executeUpdateGift,
   // home + rhythms

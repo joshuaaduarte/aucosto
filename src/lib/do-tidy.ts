@@ -1,0 +1,94 @@
+// Stale tasks sink: a ready task nobody has touched in a month moves from
+// Next to Later, and one untouched for three months moves from Later to
+// Someday. Nothing is deleted or completed; the hub shows every batch with
+// Undo for a week. Pure: the service (services/do/tidy.ts) applies the moves.
+
+export const TIDIED_EVENT = "do.tidied";
+export const TIDY_UNDONE_EVENT = "do.tidy_undone";
+export const TIDY_DISMISSED_EVENT = "do.tidy_dismissed";
+
+export const NEXT_TO_LATER_DAYS = 30;
+export const LATER_TO_SOMEDAY_DAYS = 90;
+/** How long the "moved to Later" line stays on the hub and Do page. */
+export const TIDY_NOTICE_DAYS = 7;
+
+export type TidyLane = "next" | "later" | "someday";
+export type TidyMove = { id: string; from: TidyLane; to: TidyLane };
+
+export type TidyTask = {
+  id: string;
+  lane: string;
+  status: string;
+  updatedAt: Date;
+  lastWorkedAt: Date | null;
+  createdAt: Date;
+  habitId: string | null;
+  projectId: string | null;
+  startOn?: string | null;
+  dueOn?: string | null;
+  repeat?: string | null;
+};
+
+const DAY_MS = 86_400_000;
+
+/** The last time anyone touched the task. */
+export function lastTouched(task: Pick<TidyTask, "updatedAt" | "lastWorkedAt" | "createdAt">): Date {
+  return [task.updatedAt, task.lastWorkedAt, task.createdAt]
+    .filter((date): date is Date => date instanceof Date)
+    .reduce((latest, date) => (date > latest ? date : latest));
+}
+
+/**
+ * The moves the sink would make now. Skips anything with a date or repeat,
+ * habit tasks, tasks that are scheduled / in progress / waiting, and tasks
+ * whose project is on the Now board.
+ */
+export function staleMoves(
+  tasks: TidyTask[],
+  now: Date,
+  options: { nowProjectIds?: ReadonlySet<string> } = {},
+): TidyMove[] {
+  const moves: TidyMove[] = [];
+  for (const task of tasks) {
+    if (task.status !== "ready" && task.status !== "open") continue;
+    if (task.startOn || task.dueOn || task.repeat) continue;
+    if (task.habitId) continue;
+    if (task.projectId && options.nowProjectIds?.has(task.projectId)) continue;
+    const idleDays = (now.getTime() - lastTouched(task).getTime()) / DAY_MS;
+    if (task.lane === "next" && idleDays >= NEXT_TO_LATER_DAYS) {
+      moves.push({ id: task.id, from: "next", to: "later" });
+    } else if (task.lane === "later" && idleDays >= LATER_TO_SOMEDAY_DAYS) {
+      moves.push({ id: task.id, from: "later", to: "someday" });
+    }
+  }
+  return moves;
+}
+
+/** Moves stored in a `do.tidied` event's meta (bad rows are dropped). */
+export function movesFromMeta(meta: unknown): TidyMove[] {
+  const raw = meta && typeof meta === "object" ? (meta as Record<string, unknown>).moves : null;
+  if (!Array.isArray(raw)) return [];
+  const lanes = new Set(["next", "later", "someday"]);
+  return raw.flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const { id, from, to } = row as Record<string, unknown>;
+    if (typeof id !== "string" || !lanes.has(String(from)) || !lanes.has(String(to))) return [];
+    return [{ id, from: from as TidyLane, to: to as TidyLane }];
+  });
+}
+
+const LANE_WORD: Record<TidyLane, string> = { next: "Next", later: "Later", someday: "Someday" };
+
+/** "12 old tasks moved to Later." / "9 old tasks moved to Later and 3 to Someday." */
+export function tidyHeadline(moves: Array<Pick<TidyMove, "to">>): string {
+  const toLater = moves.filter((move) => move.to === "later").length;
+  const toSomeday = moves.filter((move) => move.to === "someday").length;
+  const noun = (count: number) => `${count} old task${count === 1 ? "" : "s"}`;
+  if (toLater > 0 && toSomeday > 0) return `${noun(toLater)} moved to Later and ${toSomeday} to Someday.`;
+  if (toSomeday > 0) return `${noun(toSomeday)} moved to Someday.`;
+  return `${noun(toLater)} moved to Later.`;
+}
+
+export function laneWord(lane: TidyLane): string {
+  return LANE_WORD[lane];
+}

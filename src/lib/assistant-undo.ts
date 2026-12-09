@@ -9,12 +9,16 @@ export type AgentUndoKind =
   | "habit"
   | "home_items"
   | "habit_archive"
-  | "habit_merge";
+  | "habit_merge"
+  | "task_fit"
+  | "day_draft";
 
 /**
  * Only actions that created exactly one new thing (or one batch of list
  * items) can be undone by removing it, plus habit archives and merges, which
- * keep everything they touched and can be put back. Other edits,
+ * keep everything they touched and can be put back, and the two day-shaping
+ * batches (fit_tasks_into_day, draft_day_from_template), which remove the
+ * blocks they added. Other edits,
  * completions, timers and reflections are shown without an undo.
  */
 const UNDO_BY_ACTION: Record<string, AgentUndoKind> = {
@@ -25,6 +29,8 @@ const UNDO_BY_ACTION: Record<string, AgentUndoKind> = {
   add_home_list_items: "home_items",
   archive_habit: "habit_archive",
   merge_habits: "habit_merge",
+  fit_tasks_into_day: "task_fit",
+  draft_day_from_template: "day_draft",
 };
 
 export function agentUndoKind(audit: {

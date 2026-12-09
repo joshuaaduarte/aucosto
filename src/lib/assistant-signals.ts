@@ -43,7 +43,7 @@ export type SignalFacts = {
       totalTrackedMinutes: number;
     };
     tasks: {
-      open: { title: string; lane: string }[];
+      open: { title: string; lane: string; effectiveLane?: string }[];
     };
     habits: {
       items: { name: string; done: boolean; streak: number; scheduledToday: boolean }[];
@@ -124,7 +124,7 @@ type BriefingFacts = {
       runningTimer: { category: string | null; elapsedMinutes?: number } | null;
     };
     tasks: {
-      open: { title: string; lane: string }[];
+      open: { title: string; lane: string; effectiveLane?: string }[];
     };
     habits: {
       items: { name: string; done: boolean; streak: number; scheduledToday: boolean }[];
@@ -158,7 +158,7 @@ export function computeSignals(facts: SignalFacts, nowMinutes: number): Signals 
 
   const crowdedDay = facts.today.calendar.totalScheduledMinutes > 300;
 
-  const todayLaneTasks = facts.today.tasks.open.filter((t) => t.lane === "today");
+  const todayLaneTasks = facts.today.tasks.open.filter((t) => (t.effectiveLane ?? t.lane) === "today");
   const needsPlan =
     openDay && (facts.today.tasks.open.length === 0 || todayLaneTasks.length === 0);
 
@@ -392,7 +392,7 @@ export function computeBriefing(
   const prioritySeeds: PrioritySeed[] = [];
 
   for (const task of facts.today.tasks.open) {
-    if (task.lane === "today" && prioritySeeds.length < 3) {
+    if ((task.effectiveLane ?? task.lane) === "today" && prioritySeeds.length < 3) {
       prioritySeeds.push({
         label: task.title,
         reason: "task in today lane",
@@ -424,7 +424,7 @@ export function computeBriefing(
   // ── reminderSeeds ─────────────────────────────────────────────────────────
   const reminderSeeds: string[] = [];
   for (const task of facts.today.tasks.open) {
-    if (task.lane === "today" && reminderSeeds.length < 2) reminderSeeds.push(task.title);
+    if ((task.effectiveLane ?? task.lane) === "today" && reminderSeeds.length < 2) reminderSeeds.push(task.title);
   }
   for (const habit of facts.today.habits.items) {
     if (!habit.done && habit.scheduledToday && habit.streak > 3 && reminderSeeds.length < 2) {

@@ -17,6 +17,8 @@ import { habitWeekConsistency } from "@/lib/habits";
 import { startOfToday } from "@/lib/time";
 import { sumDurations } from "@/lib/time-summary";
 import { listCalendarItems } from "@/lib/services/calendar";
+import { listBlockWork } from "@/lib/services/time-calendar";
+import { isBlockClosed, type BlockWork } from "@/lib/block-work";
 import { listDoItems } from "@/lib/services/do";
 import { listRecentEvents } from "@/lib/services/events";
 import { listHabits } from "@/lib/services/habits";
@@ -79,7 +81,10 @@ export type AssistantSnapshot = {
           startTime: string;
           endTime: string;
           durationMinutes: number;
+          /** Marked done, or worked: finished time is linked to it. */
           done: boolean;
+          /** Finished time linked to the block (TimeEntry.calendarEventId). */
+          workedMinutes: number;
           type: string;
         }[];
         totalScheduledMinutes: number;
@@ -119,7 +124,17 @@ export type AssistantSnapshot = {
       };
 
       tasks: {
-        open: { title: string; lane: string; projectName: string | null }[];
+        open: {
+          id?: string;
+          title: string;
+          lane: string;
+          projectName: string | null;
+          /** Where it shows today: the lane moved by its dates ("upcoming" = waiting for startOn). */
+          effectiveLane?: string;
+          startOn?: string | null;
+          dueOn?: string | null;
+          repeat?: string | null;
+        }[];
         completedCount: number;
         openCount: number;
       };
@@ -201,6 +216,8 @@ export type AssistantSnapshot = {
         cadenceDays: number;
         daysSince: number | null;
         overdueBy: number;
+        /** True when no cadence was set: cadenceDays is the usual gap learned from contact history. */
+        learned: boolean;
       }>;
     };
 
@@ -353,12 +370,18 @@ export async function buildAssistantSnapshot(
   const displayName = userRecord?.name ?? "Joshua";
 
   // ── today.calendar ──────────────────────────────────────────────────────
+  // Blocks close themselves: finished linked time counts a block done
+  // (derived, never written to CalendarItem.status).
+  const blockWork = await section("calendar.work", new Map<string, BlockWork>(), () =>
+    listBlockWork(userId, todayCalendarItems),
+  );
   const calendarItems = todayCalendarItems.map((item) => ({
     title: item.title,
     startTime: toHHMM(item.startsAt),
     endTime: toHHMM(item.endsAt),
     durationMinutes: minutesBetween(item.startsAt, item.endsAt),
-    done: item.status === "done",
+    done: isBlockClosed(item.status, blockWork.get(item.id)),
+    workedMinutes: blockWork.get(item.id)?.workedMinutes ?? 0,
     type: calendarItemType(item.sourceTool),
   }));
   const totalScheduledMinutes = calendarItems.reduce(
@@ -367,7 +390,7 @@ export async function buildAssistantSnapshot(
   );
 
   const nextCalendarItem = todayCalendarItems
-    .filter((item) => item.startsAt > now && item.status !== "done")
+    .filter((item) => item.startsAt > now && !isBlockClosed(item.status, blockWork.get(item.id)))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0];
   const nextEvent = nextCalendarItem
     ? {
@@ -418,9 +441,14 @@ export async function buildAssistantSnapshot(
   // ── today.tasks ─────────────────────────────────────────────────────────
   const openDoItems = allDoItems.filter((item) => item.status !== "done");
   const openTasks = openDoItems.map((item) => ({
+    id: item.id,
     title: item.title,
     lane: item.lane,
     projectName: item.projectName,
+    effectiveLane: item.effectiveLane,
+    startOn: item.startOn,
+    dueOn: item.dueOn,
+    repeat: item.repeat,
   }));
   const completedTasksCount = allDoItems.filter(
     (item) => item.completedAt && dayKey(item.completedAt) === todayKey,
@@ -583,12 +611,13 @@ export async function buildAssistantSnapshot(
       unresolvedMentionCount: unresolvedMentions.length,
       keepInTouchDue: keepInTouch
         .filter((status) => status.overdueBy >= 0)
-        .map(({ personId, name, cadenceDays, daysSince, overdueBy }) => ({
+        .map(({ personId, name, cadenceDays, daysSince, overdueBy, learned }) => ({
           personId,
           name,
           cadenceDays,
           daysSince,
           overdueBy,
+          learned: !!learned,
         })),
     },
 

@@ -5,7 +5,10 @@ import "server-only";
 import { createCalendarItem, getCalendarItem, updateCalendarItem, deleteCalendarItem, lockDayPlan } from "@/lib/services/calendar";
 import { draftLengthLabel, templateLearningLine } from "@/lib/day-template";
 import { draftDayFromTemplate, getDayDraft } from "@/lib/services/day-draft";
-import { CreateCalendarBlockInput, DeleteCalendarEventInput, DraftDayFromTemplateInput, LockDayPlanInput, UpdateCalendarEventInput } from "./schemas";
+import { addTaskFitBlocks, getTaskFitPlan } from "@/lib/services/task-fit";
+import { unplacedReasonText } from "@/lib/task-fit";
+import { formatMinutes } from "@/lib/learned-durations";
+import { CreateCalendarBlockInput, DeleteCalendarEventInput, DraftDayFromTemplateInput, FitTasksIntoDayInput, LockDayPlanInput, UpdateCalendarEventInput } from "./schemas";
 import { err, err2, idNotFound, localDatePart, localTimePart, parseLocalDateTimeStrict, resolveOptionalProject, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
@@ -295,5 +298,121 @@ export async function executeDraftDayFromTemplate(
     recordId: result.day,
     recordType: "DayDraft",
     summary: `Drafted ${result.created.length} blocks on ${result.day} from your usual day`,
+  };
+}
+
+// ── fit_tasks_into_day ─────────────────────────────────────────────────────
+
+const SKIP_TEXT = {
+  not_found: "not found",
+  not_open: "done or waiting",
+  already_planned: "already has a block that day",
+} as const;
+
+export async function previewFitTasksIntoDay(
+  userId: string,
+  raw: unknown,
+): Promise<PreviewResult> {
+  const parsed = FitTasksIntoDayInput.safeParse(raw ?? {});
+  if (!parsed.success) return zodErr(parsed.error);
+  const now = new Date();
+  const date = parsed.data.date ?? localDatePart(now);
+  const day = parseLocalDateTimeStrict(date, "12:00");
+  if (!day.ok) return err(`Invalid date: ${day.error}`);
+  if (date < localDatePart(now)) return err(`${date} is in the past. Nothing to fit.`);
+  const plan = await getTaskFitPlan(userId, day.date, now, {
+    taskIds: parsed.data.taskIds,
+    strict: true,
+  });
+  const warnings = plan.skipped.map((skip) => `Task ${skip.taskId} skipped: ${SKIP_TEXT[skip.reason]}`);
+  const unplaced = plan.unplaced.map((task) => ({
+    taskId: task.taskId,
+    title: task.title,
+    minutes: task.minutes,
+    reason: task.reason,
+    reasonText: unplacedReasonText(task.reason),
+  }));
+  if (plan.placed.length === 0) {
+    const why =
+      plan.candidateCount === 0
+        ? parsed.data.taskIds
+          ? "None of those tasks can be placed."
+          : `No Today tasks without time on ${date}.`
+        : `No open time on ${date} for ${plan.candidateCount} task${plan.candidateCount === 1 ? "" : "s"}.`;
+    return { ...err(why), warnings };
+  }
+  const lines = [...plan.placed]
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .map(
+    (block) =>
+      `${localTimePart(block.startsAt)}–${localTimePart(block.endsAt)} ${block.title} (${formatMinutes(block.minutes)}, ${block.source === "estimate" ? "your estimate" : block.source === "history" ? "usual length" : "default length"})`,
+  );
+  const notFit = unplaced.map((task) => `${task.title}: ${task.reasonText}`);
+  return {
+    ok: true,
+    previewText: `${parsed.data.preview ? "Preview only. " : ""}Fit ${plan.placed.length} task${plan.placed.length === 1 ? "" : "s"} into ${date}:\n${lines.join("\n")}${notFit.length ? `\nDid not fit:\n${notFit.join("\n")}` : ""}`,
+    normalizedInput: {
+      date,
+      dayIso: day.date.toISOString(),
+      preview: parsed.data.preview === true,
+      blocks: plan.placed.map((block) => ({
+        taskId: block.taskId,
+        title: block.title,
+        startsAt: block.startsAt.toISOString(),
+        endsAt: block.endsAt.toISOString(),
+        minutes: block.minutes,
+        lengthFrom: block.source,
+      })),
+      unplaced,
+    },
+    warnings,
+  };
+}
+
+export async function executeFitTasksIntoDay(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  const blocks = (Array.isArray(n.blocks) ? n.blocks : []) as Array<{
+    taskId: string;
+    title: string;
+    startsAt: string;
+    endsAt: string;
+  }>;
+  if (n.preview === true) {
+    return {
+      ok: true,
+      recordId: null,
+      recordType: "TaskFitPreview",
+      summary: `Preview only, nothing added: ${blocks.length} task${blocks.length === 1 ? "" : "s"} would fit on ${String(n.date)}`,
+      details: { placed: blocks, unplaced: n.unplaced ?? [] },
+    };
+  }
+  const result = await addTaskFitBlocks(
+    userId,
+    new Date(String(n.dayIso)),
+    blocks.map((block) => ({
+      taskId: block.taskId,
+      startsAt: new Date(block.startsAt),
+      endsAt: new Date(block.endsAt),
+    })),
+  );
+  return {
+    ok: true,
+    recordId: result.batchId,
+    recordType: "TaskFit",
+    summary: `Fit ${result.created.length} Today task${result.created.length === 1 ? "" : "s"} into ${result.day}: ${result.created
+      .map((block) => `${localTimePart(block.startsAt)} ${block.title}`)
+      .join(", ")}`,
+    details: {
+      placed: result.created.map((block) => ({
+        eventId: block.id,
+        taskId: block.taskId,
+        title: block.title,
+        startsAt: block.startsAt.toISOString(),
+        endsAt: block.endsAt.toISOString(),
+      })),
+      unplaced: n.unplaced ?? [],
+    },
   };
 }

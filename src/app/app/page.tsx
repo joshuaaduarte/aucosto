@@ -53,12 +53,19 @@ import { ReflectSection } from "./_components/reflect-section";
 import { HubMore } from "./_components/hub-more";
 import { ReturnCard } from "./_components/return-card";
 import { TodayPlanCard, type HubPlanBlock } from "./_components/today-plan-card";
+import { toFitTasksView } from "./_components/fit-tasks-view";
+import { listBlockWork } from "@/lib/services/time-calendar";
+import { getTaskFitPlan } from "@/lib/services/task-fit";
+import { blockDisplayState, blockWorkLabel, type BlockWork } from "@/lib/block-work";
 import { WorkspaceSection } from "./_components/workspace-section";
 import { after } from "next/server";
 import { syncStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { ConfirmEventsCard } from "./_components/confirm-events-card";
 import { EveningCheckIn } from "./_components/evening-check-in";
 import { loadConfirmRows } from "./_components/confirm-events-data";
+import { loadCloseoutOffers } from "@/lib/services/do/closeout";
+import { loadTidyNotice, runDailyTaskSink } from "@/lib/services/do/tidy";
+import { TidyTasksCard } from "./_components/tidy-tasks-card";
 import { StaleDataCard } from "./_components/stale-data-card";
 import { WeeklyReviewCard } from "./_components/weekly-review-card";
 import { listSavedReviews } from "@/lib/services/review";
@@ -73,6 +80,7 @@ import { loadAppStreak } from "./_components/app-streak-data";
 import { StreakLine } from "./_components/streak-line";
 import { PeopleCard } from "./_components/people-card";
 import { loadPeopleReminders } from "@/lib/services/rolodex-reminders";
+import { loadPeopleCardExtras } from "@/lib/services/rolodex-autolink";
 import { deriveDailyDigest } from "./_lib/daily-digest";
 import { deriveHubPrompts } from "./_lib/hub-prompts";
 import { buildTodayTimeline, pickNowCards } from "./_lib/hub-now";
@@ -181,6 +189,19 @@ export default async function HubPage() {
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const confirmRows =
     userId && context?.role !== "partner" ? await loadConfirmRows(userId, now) : [];
+  // The stale-task sink also runs from the morning cron, but that only covers
+  // people with notifications on. Opening the hub runs it too, at most once a
+  // day, and a failure here must never break the page.
+  if (userId && context?.role !== "partner") {
+    await runDailyTaskSink(userId, now).catch((error) => {
+      console.error("[hub] daily task sink failed", error);
+      return 0;
+    });
+  }
+  const [taskCloseRows, tidyNotice] =
+    userId && context?.role !== "partner"
+      ? await Promise.all([loadCloseoutOffers(userId, now), loadTidyNotice(userId, now)])
+      : [[], null];
   const agentAddedRows =
     userId && context?.role !== "partner" ? await loadAgentAddedRows(userId, startOfToday()) : [];
   const phoneChangeRows =
@@ -204,8 +225,10 @@ export default async function HubPage() {
     context && context.role !== "partner" ? await loadAppStreak(context, now) : null;
   // Birthdays this week, follow-ups due, people it's been too long with.
   // Owner only: the Rolodex isn't part of a partner's app.
-  const peopleReminders =
-    userId && context?.role !== "partner" ? await loadPeopleReminders(userId, now) : [];
+  const [peopleReminders, peopleExtras] =
+    userId && context?.role !== "partner"
+      ? await Promise.all([loadPeopleReminders(userId, now), loadPeopleCardExtras(userId, now)])
+      : [[], { topMention: null, todayNames: [] }];
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
   const reviewOutcomes =
     reviewState?.kind === "priorities" ? priorityOutcomes(reviewState.review, allTasks) : [];
@@ -376,9 +399,32 @@ export default async function HubPage() {
         listCalendarItems(userId, { from: startOfPlanDay(now), to: startOfPlanDay(now, 1) }).catch(() => []),
       ])
     : [null, [], []];
+  // Blocks close themselves: finished time linked to a block counts it done
+  // (derived here, never written). Cosmetic: an empty map on failure.
+  const [blockWork, fitPlan] = userId
+    ? await Promise.all([
+        listBlockWork(userId, todayEvents).catch(() => new Map<string, BlockWork>()),
+        getTaskFitPlan(userId, now, now),
+      ])
+    : [new Map<string, BlockWork>(), null];
+  const hubWork = new Map(
+    todayEvents.map((item) => {
+      const work = blockWork.get(item.id);
+      const state = blockDisplayState(item.status, work);
+      return [
+        item.id,
+        {
+          done: state === "done" || state === "worked",
+          inProgress: state === "in_progress",
+          label: blockWorkLabel(item, work),
+        },
+      ] as const;
+    }),
+  );
   const hubPlanBlocks: HubPlanBlock[] = buildTodayTimeline({
     planBlocks: todayPlan,
     events: todayEvents,
+    work: hubWork,
     now,
     formatTime: (date) =>
       date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone }),
@@ -548,6 +594,7 @@ export default async function HubPage() {
           blocks={hubPlanBlocks}
           runningLabel={runningEntry?.label ?? null}
           canPlanToday={canPlanToday}
+          fit={fitPlan ? toFitTasksView(fitPlan) : null}
         />
       ) : null}
 
@@ -560,12 +607,24 @@ export default async function HubPage() {
         }
       />
 
-      <PeopleCard reminders={peopleReminders} />
+      <PeopleCard reminders={peopleReminders} extras={peopleExtras} />
 
       <PlaceSuggestionsNudge />
       {phoneChangeRows.length > 0 ? <PhoneChangesCard rows={phoneChangeRows} /> : null}
 
-      {confirmRows.length > 0 ? <ConfirmEventsCard rows={confirmRows} /> : null}
+      {confirmRows.length > 0 || taskCloseRows.length > 0 ? (
+        <ConfirmEventsCard
+          rows={confirmRows}
+          taskRows={taskCloseRows.map((offer) => ({
+            taskId: offer.taskId,
+            taskTitle: offer.taskTitle,
+            trackedLabel: offer.trackedLabel,
+            minutes: offer.minutes,
+          }))}
+        />
+      ) : null}
+
+      {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} /> : null}
 
       {agentAddedRows.length > 0 ? <AgentAddedCard rows={agentAddedRows} /> : null}
 

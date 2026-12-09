@@ -7,7 +7,9 @@ import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import type { DoStatus } from "@/lib/do";
 import type { LinkedDoTaskRow, ProjectTaskCounts } from "@/lib/projects";
+import { localDayKey } from "@/lib/do-dates";
 import { type DoItemSummary, summarize } from "./shared";
+import { loadDoDates } from "./dates";
 
 function laneRank(lane: string) {
   switch (lane) {
@@ -19,6 +21,8 @@ function laneRank(lane: string) {
       return 2;
     case "someday":
       return 3;
+    case "upcoming":
+      return 4;
     default:
       return 99;
   }
@@ -50,7 +54,7 @@ function scoreSuggestedTask(
   const estimate = item.estimatedMinutes ?? 30;
   let score = 0;
 
-  switch (item.lane) {
+  switch (item.effectiveLane) {
     case "today":
       score += 40;
       break;
@@ -87,7 +91,7 @@ function scoreSuggestedTask(
     score += Math.min(16, Math.round(item.trackedMinutes / 15) * 2);
   }
 
-  if (item.scheduledMinutes === 0 && item.lane === "today") {
+  if (item.scheduledMinutes === 0 && item.effectiveLane === "today") {
     score += 10;
   }
 
@@ -196,6 +200,8 @@ export async function listDoItems(
     }
   }
 
+  const dates = await loadDoDates(userId);
+  const todayKey = localDayKey(new Date());
   return items
     .map((item) => {
       const schedule = scheduleMap.get(item.id);
@@ -203,13 +209,15 @@ export async function listDoItems(
         item,
         schedule?.scheduledMinutes ?? 0,
         schedule?.scheduledCount ?? 0,
+        dates.get(item.id),
+        todayKey,
       );
     })
     .sort((a, b) => {
       if (a.status !== b.status) {
         return statusRank(a.status) - statusRank(b.status);
       }
-      const laneDelta = laneRank(a.lane) - laneRank(b.lane);
+      const laneDelta = laneRank(a.effectiveLane) - laneRank(b.effectiveLane);
       if (laneDelta !== 0) return laneDelta;
       return b.updatedAt.getTime() - a.updatedAt.getTime();
     });
@@ -221,7 +229,12 @@ export async function listSuggestedDoItems(
 ): Promise<DoItemSummary[]> {
   const items = await listDoItems(userId, { includeDone: false });
   return items
-    .filter((item) => item.status !== "waiting" && item.status !== "done")
+    .filter(
+      (item) =>
+        item.status !== "waiting" &&
+        item.status !== "done" &&
+        item.effectiveLane !== "upcoming",
+    )
     .sort((a, b) => {
       const scoreDelta =
         scoreSuggestedTask(b, options) - scoreSuggestedTask(a, options);
@@ -294,4 +307,32 @@ export async function countDoTasksByProject(
     map.set(row.projectId, current);
   }
   return map;
+}
+
+export type DoItemText = {
+  id: string;
+  title: string;
+  notes: string | null;
+  status: string;
+  completedAt: Date | null;
+};
+
+/** One task's words and whether it's done (people linking reads this). */
+export async function getDoItemText(userId: string, id: string): Promise<DoItemText | null> {
+  requireCan(userId, "do", "read");
+  return prisma.doItem.findFirst({
+    where: { userId, id },
+    select: { id: true, title: true, notes: true, status: true, completedAt: true },
+  });
+}
+
+/** Tasks completed since a moment, newest first. */
+export async function listCompletedDoItemsSince(userId: string, since: Date): Promise<DoItemText[]> {
+  requireCan(userId, "do", "read");
+  return prisma.doItem.findMany({
+    where: { userId, status: "done", completedAt: { gte: since } },
+    select: { id: true, title: true, notes: true, status: true, completedAt: true },
+    orderBy: { completedAt: "desc" },
+    take: 2000,
+  });
 }

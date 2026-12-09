@@ -190,7 +190,7 @@ async function loadOwnerLists(userId: string) {
     listHabitPreferences(userId).catch(() => new Map()),
   ]);
   const tasks = items
-    .filter((item) => item.lane === "today" && item.status !== "done")
+    .filter((item) => item.effectiveLane === "today" && item.status !== "done")
     .slice(0, 5)
     .map((item) => ({ id: item.id, title: item.title }));
   const due = habits.filter((habit) => habit.dueToday);

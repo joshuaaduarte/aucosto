@@ -8,6 +8,8 @@
 //
 // No DB access — tested in tests/confirm-events.test.ts.
 
+import { localDayKey } from "@/lib/plan-baseline";
+
 export type ConfirmableEvent = {
   /** Occurrence id (virtual "parent::iso" for recurring native blocks). */
   id: string;
@@ -73,15 +75,24 @@ export function pendingConfirmations(input: {
 
     let linked = false;
     let coveredMs = 0;
+    // A recurring occurrence shares its backing id with every other
+    // occurrence, so only time linked on its own day counts for it.
+    const recurring = event.id !== event.backingId;
+    const dayKey = localDayKey(event.startsAt);
     for (const entry of input.entries) {
+      if (
+        entry.calendarEventId === event.backingId &&
+        (!recurring || localDayKey(entry.startedAt) === dayKey)
+      ) {
+        // Tracked time linked to the block already says it happened, even
+        // when it ran at another time of day.
+        linked = true;
+        break;
+      }
       const entryStart = entry.startedAt.getTime();
       const entryEnd = (entry.endedAt ?? input.now).getTime();
       const overlap = overlapMs(start, end, entryStart, entryEnd);
       if (overlap <= 0) continue;
-      if (entry.calendarEventId === event.backingId) {
-        linked = true;
-        break;
-      }
       coveredMs += overlap;
     }
     if (linked || coveredMs >= durationMs / 2) continue;

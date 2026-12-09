@@ -143,6 +143,26 @@ describe("serializeTask", () => {
       completedAt: null,
       createdAt: "2026-10-13T10:00:00.000Z",
       updatedAt: "2026-10-14T10:00:00.000Z",
+      startOn: null,
+      dueOn: null,
+      repeat: null,
+      effectiveLane: "next",
+    });
+  });
+
+  it("carries dates and where the task shows today", () => {
+    const row = serializeTask({
+      ...baseTask,
+      startOn: "2026-12-12",
+      dueOn: "2026-12-19",
+      repeat: "every week",
+      effectiveLane: "upcoming",
+    } as DoItemSummary);
+    expect(row).toMatchObject({
+      startOn: "2026-12-12",
+      dueOn: "2026-12-19",
+      repeat: "every week",
+      effectiveLane: "upcoming",
     });
   });
 });
@@ -232,6 +252,32 @@ describe("serializeCalendarItem", () => {
       location: "Home office",
       notes: null,
       sourceTool: "do",
+      done: false,
+      workedMinutes: 0,
     });
+  });
+
+  it("reads a block with finished linked time as done", () => {
+    const item = {
+      id: "c1",
+      title: "Deep work",
+      kind: "block",
+      status: "confirmed",
+      startsAt: new Date("2026-10-15T16:00:00.000Z"),
+      endsAt: new Date("2026-10-15T18:00:00.000Z"),
+      allDay: false,
+      location: null,
+      notes: null,
+      sourceTool: null,
+    } as unknown as CalendarOccurrence;
+    const row = serializeCalendarItem(item, {
+      workedMinutes: 42,
+      finishedCount: 1,
+      firstStartedAt: null,
+      running: false,
+    });
+    expect(row.done).toBe(true);
+    expect(row.status).toBe("confirmed");
+    expect(row.workedMinutes).toBe(42);
   });
 });

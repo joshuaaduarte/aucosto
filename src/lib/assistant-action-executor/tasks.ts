@@ -3,9 +3,28 @@
 
 import "server-only";
 import { createDoItem, updateDoItem, getDoItemSummary } from "@/lib/services/do";
-import { CompleteTaskInput, CreateTaskInput, UpdateTaskInput } from "./schemas";
+import { mergeDates, type TaskDatesPatch } from "@/lib/services/do/dates";
+import { previewTaskSink, runTaskSink } from "@/lib/services/do/tidy";
+import { NO_DATES, dayLabel, dueLabel, effectiveLane, repeatLabel, todayKeyNow, type TaskDates } from "@/lib/do-dates";
+import { laneWord, tidyHeadline } from "@/lib/do-tidy";
+import { CompleteTaskInput, CreateTaskInput, TidyTasksInput, UpdateTaskInput } from "./schemas";
 import { err, err2, idNotFound, resolveProjectByName, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
+
+/** The date fields an agent sent, "" read as null (clear). */
+function datesPatchFrom(input: { startOn?: string | null; dueOn?: string | null; repeat?: string | null }): TaskDatesPatch {
+  const read = (value: string | null | undefined) => (value === undefined ? undefined : value ? value : null);
+  return { startOn: read(input.startOn), dueOn: read(input.dueOn), repeat: read(input.repeat) };
+}
+
+function datesLines(dates: TaskDates): string[] {
+  const today = todayKeyNow();
+  return [
+    dates.startOn ? `When: ${dayLabel(dates.startOn, today)} (${dates.startOn})` : null,
+    dates.dueOn ? `Deadline: ${dueLabel(dates.dueOn, today)} (${dates.dueOn})` : null,
+    dates.repeat ? `Repeats: ${repeatLabel(dates.repeat)}` : null,
+  ].filter((line): line is string => Boolean(line));
+}
 
 export async function previewCreateTask(
   userId: string,
@@ -40,11 +59,20 @@ export async function previewCreateTask(
 
   // "backlog" → "someday" (no backlog lane in the service)
   const lane = bucket === "backlog" ? "someday" : bucket;
-  const normalizedInput: Record<string, unknown> = { title, lane, projectId, notes: notes ?? null };
+  let dates: TaskDates;
+  try {
+    dates = mergeDates(NO_DATES, datesPatchFrom(parsed.data));
+  } catch (error) {
+    return err(error instanceof Error ? error.message : String(error));
+  }
+  const normalizedInput: Record<string, unknown> = { title, lane, projectId, notes: notes ?? null, ...dates };
 
   const lines: string[] = [`Create task: ${title}`];
   if (resolvedProjectName) lines.push(`Project: ${resolvedProjectName}`);
   lines.push(`Lane: ${lane}`);
+  lines.push(...datesLines(dates));
+  const shows = effectiveLane({ lane, status: "ready", ...dates }, todayKeyNow());
+  if (shows !== lane) lines.push(`Shows in: ${shows}`);
 
   return {
     ok: true,
@@ -95,6 +123,7 @@ export async function previewUpdateTask(
   }
   const { taskId, title, bucket, projectName } = parsed.data;
   const task = await getDoItemSummary(userId, taskId);
+  const datesPatch = datesPatchFrom(parsed.data);
   if (!task) {
     return err(
       idNotFound(
@@ -140,7 +169,21 @@ export async function previewUpdateTask(
   if (bucket !== undefined) normalizedInput.lane = bucket;
   if (projectId !== undefined) normalizedInput.projectId = projectId;
 
+  const currentDates: TaskDates = { startOn: task.startOn, dueOn: task.dueOn, repeat: task.repeat };
+  let nextDates: TaskDates;
+  try {
+    nextDates = mergeDates(currentDates, datesPatch);
+  } catch (error) {
+    return err(error instanceof Error ? error.message : String(error));
+  }
+
   const changes: string[] = [];
+  for (const key of ["startOn", "dueOn", "repeat"] as const) {
+    if (nextDates[key] !== currentDates[key]) {
+      normalizedInput[key] = nextDates[key];
+      changes.push(`${key} → ${nextDates[key] ?? "none"}`);
+    }
+  }
   if (title !== undefined && title !== task.title) changes.push(`title → "${title}"`);
   if (bucket !== undefined && bucket !== task.lane) changes.push(`lane → [${bucket}]`);
   if (projectId !== undefined) {
@@ -156,7 +199,7 @@ export async function previewUpdateTask(
   }
   if (changes.length === 0) {
     return err(
-      "No changes specified — pass at least one of: title, bucket, projectName",
+      "No changes specified — pass at least one of: title, bucket, projectName, startOn, dueOn, repeat",
     );
   }
 
@@ -177,12 +220,18 @@ export async function executeCreateTask(
     lane: (n.lane as "today" | "next" | "later" | "someday") ?? "someday",
     projectId: n.projectId ? String(n.projectId) : null,
     notes: n.notes ? String(n.notes) : null,
+    startOn: (n.startOn as string | null | undefined) ?? null,
+    dueOn: (n.dueOn as string | null | undefined) ?? null,
+    repeat: (n.repeat as string | null | undefined) ?? null,
   });
   return {
     ok: true,
     recordId: item.id,
     recordType: "DoItem",
-    summary: `Created task "${item.title}" in [${item.lane}]`,
+    summary:
+      item.effectiveLane !== item.lane
+        ? `Created task "${item.title}" in [${item.lane}] (shows in [${item.effectiveLane}]${item.startOn ? ` from ${item.startOn}` : ""}${item.dueOn ? `, due ${item.dueOn}` : ""})`
+        : `Created task "${item.title}" in [${item.lane}]${item.dueOn ? ` (due ${item.dueOn})` : ""}${item.repeat ? ` (${item.repeat})` : ""}`,
   };
 }
 
@@ -209,6 +258,9 @@ export async function executeUpdateTask(
   if (n.lane !== undefined && n.lane !== null)
     patch.lane = n.lane as "today" | "next" | "later" | "someday";
   if ("projectId" in n) patch.projectId = n.projectId ? String(n.projectId) : null;
+  for (const key of ["startOn", "dueOn", "repeat"] as const) {
+    if (key in n) patch[key] = (n[key] as string | null) ?? null;
+  }
 
   const updated = await updateDoItem(userId, String(n.taskId), patch);
   if (!updated) return err2(`Task "${n.taskId}" not found`);
@@ -217,5 +269,55 @@ export async function executeUpdateTask(
     recordId: updated.id,
     recordType: "DoItem",
     summary: `Updated task "${updated.title}"`,
+  };
+}
+
+function describeMoves(moves: Array<{ title: string; from: "next" | "later" | "someday"; to: "next" | "later" | "someday" }>): string {
+  return moves
+    .slice(0, 40)
+    .map((move) => `- ${move.title} (${laneWord(move.from)} → ${laneWord(move.to)})`)
+    .join("\n");
+}
+
+export async function previewTidyTasks(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = TidyTasksInput.safeParse(raw ?? {});
+  if (!parsed.success) return zodErr(parsed.error);
+  const moves = await previewTaskSink(userId);
+  const text =
+    moves.length === 0
+      ? "No old tasks to move."
+      : `${tidyHeadline(moves).replace(" moved ", " would move ")}\n${describeMoves(moves)}`;
+  return {
+    ok: true,
+    previewText: text,
+    normalizedInput: { preview: parsed.data.preview === true },
+    warnings: [],
+  };
+}
+
+export async function executeTidyTasks(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  if (n.preview === true) {
+    const moves = await previewTaskSink(userId);
+    return {
+      ok: true,
+      recordId: null,
+      recordType: null,
+      summary:
+        moves.length === 0
+          ? "No old tasks to move."
+          : `Would move:\n${describeMoves(moves)}`,
+      details: { applied: false, moves: moves.map(({ id, title, from, to }) => ({ id, title, from, to })) },
+    };
+  }
+  const { moves, eventId } = await runTaskSink(userId, new Date(), { source: "agent" });
+  return {
+    ok: true,
+    recordId: eventId,
+    recordType: moves.length > 0 ? "DoTidy" : null,
+    summary:
+      moves.length === 0
+        ? "No old tasks to move."
+        : `${tidyHeadline(moves)} Undo is on the hub.\n${describeMoves(moves)}`,
+    details: { applied: true, moves: moves.map(({ id, title, from, to }) => ({ id, title, from, to })) },
   };
 }

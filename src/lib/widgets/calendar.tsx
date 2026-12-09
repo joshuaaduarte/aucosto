@@ -1,4 +1,6 @@
 import { listUpcomingCalendarItems } from "@/lib/services/calendar";
+import { listBlockWork } from "@/lib/services/time-calendar";
+import { isBlockClosed } from "@/lib/block-work";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { WidgetCard } from "./widget-card";
 
@@ -23,7 +25,13 @@ function formatWhen(date: Date) {
 
 export async function CalendarWidget() {
   const userId = await resolveActiveUserId();
-  const items = await listUpcomingCalendarItems(userId, { limit: 3 });
+  // Blocks already worked (finished time linked) or marked done aren't
+  // "next up" any more, even while their window is still open.
+  const upcoming = await listUpcomingCalendarItems(userId, { limit: 10 });
+  const work = await listBlockWork(userId, upcoming);
+  const items = upcoming
+    .filter((item) => !isBlockClosed(item.status, work.get(item.id)))
+    .slice(0, 3);
   const next = items[0] ?? null;
 
   return (

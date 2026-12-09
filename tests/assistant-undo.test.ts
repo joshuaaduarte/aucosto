@@ -10,6 +10,12 @@ describe("agentUndoKind", () => {
     expect(agentUndoKind({ ...base, action: "log_time_entry" })).toBe("time");
     expect(agentUndoKind({ ...base, action: "log_habit" })).toBe("habit");
     expect(agentUndoKind({ ...base, action: "add_home_list_items" })).toBe("home_items");
+    expect(agentUndoKind({ ...base, action: "fit_tasks_into_day" })).toBe("task_fit");
+    expect(agentUndoKind({ ...base, action: "draft_day_from_template" })).toBe("day_draft");
+  });
+
+  it("offers no undo for a fit_tasks_into_day dry run (no record)", () => {
+    expect(agentUndoKind({ action: "fit_tasks_into_day", status: "executed", resultRecordId: null })).toBeNull();
   });
 
   it("offers no undo for edits, completions, deletes or reflections", () => {

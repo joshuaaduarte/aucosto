@@ -50,6 +50,9 @@ vi.mock("@/lib/services/rolodex", () => ({
   getRecentlyMentioned: mocks.getRecentlyMentioned,
   listUnresolvedMentions: mocks.listUnresolvedMentions,
 }));
+vi.mock("@/lib/services/rolodex-reminders", () => ({
+  listKeepInTouchStatuses: async () => [],
+}));
 vi.mock("@/lib/services/captured-insights", () => ({
   listRecentInsights: mocks.listRecentInsights,
 }));

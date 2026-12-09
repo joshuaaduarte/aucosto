@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
 import { startEntry } from "@/lib/services/time";
+import { schedulePeopleLink } from "@/lib/services/people-link-schedule";
 import { listHabits, logHabitProgress } from "@/lib/services/habits";
 import {
   type DoLane,
@@ -17,7 +18,12 @@ import {
   parseMinutes,
 } from "@/lib/do";
 import type { TimeEntry } from "@/generated/prisma/client";
+import { NO_DATES, hasDates, localDayKey, nextRepeatDate, type TaskDates } from "@/lib/do-dates";
+import { findLatestEvent, listEventsForRefs } from "@/lib/services/events";
 import { type DoItemSummary, summarize } from "./shared";
+import { loadDoDatesFor, mergeDates, setDoItemDates } from "./dates";
+
+const REPEAT_SPAWNED_EVENT = "do.repeat_spawned";
 
 export type SaveDoItemInput = {
   title: string;
@@ -29,7 +35,21 @@ export type SaveDoItemInput = {
   estimatedMinutes?: number | null;
   actualMinutes?: number | null;
   notes?: string | null;
+  /** Local "YYYY-MM-DD" the task shows up in Today; null clears. */
+  startOn?: string | null;
+  /** Deadline "YYYY-MM-DD"; null clears. */
+  dueOn?: string | null;
+  /** "every week", "every 3 days"…; null clears. */
+  repeat?: string | null;
 };
+
+function datesPatch(input: Partial<SaveDoItemInput>) {
+  return { startOn: input.startOn, dueOn: input.dueOn, repeat: input.repeat };
+}
+
+function touchesDates(input: Partial<SaveDoItemInput>) {
+  return input.startOn !== undefined || input.dueOn !== undefined || input.repeat !== undefined;
+}
 
 function sanitizeTitle(title: string) {
   return title.trim();
@@ -58,6 +78,8 @@ export async function createDoItem(
   requireCan(userId, "do", "write");
   const title = sanitizeTitle(input.title);
   if (!title) throw new Error("Task title is required.");
+  // Validate dates before writing anything (throws on a bad day or repeat).
+  const wantedDates = mergeDates(NO_DATES, datesPatch(input));
   const projectId = input.projectId
     ? (
         await prisma.project.findFirst({
@@ -102,8 +124,13 @@ export async function createDoItem(
     refId: item.id,
     meta: { title: item.title, lane: item.lane, status: normalizeDoStatus(item.status) },
   });
+  if (item.status === "done") schedulePeopleLink(userId, { kind: "task", id: item.id });
 
-  return summarize(item, 0, 0);
+  const dates = hasDates(wantedDates)
+    ? await setDoItemDates(userId, item.id, wantedDates, { current: NO_DATES, title: item.title })
+    : NO_DATES;
+
+  return summarize(item, 0, 0, dates);
 }
 
 export async function updateDoItem(
@@ -121,6 +148,10 @@ export async function updateDoItem(
     },
   });
   if (!existing) return null;
+
+  const currentDates = (await loadDoDatesFor(userId, [id])).get(id) ?? NO_DATES;
+  // Validate before the row changes (throws on a bad day or repeat).
+  const wantedDates = touchesDates(input) ? mergeDates(currentDates, datesPatch(input)) : currentDates;
 
   const projectId =
     input.projectId === undefined
@@ -182,6 +213,22 @@ export async function updateDoItem(
       status: normalizeDoStatus(item.status),
     },
   });
+  // Completed just now: link anyone it names ("Call Dustin to check in").
+  if (item.status === "done" && existing.status !== "done") {
+    schedulePeopleLink(userId, { kind: "task", id: item.id });
+  }
+
+  const dates = touchesDates(input)
+    ? await setDoItemDates(userId, item.id, wantedDates, { current: currentDates, title: item.title })
+    : currentDates;
+
+  const wasDone = existing.status === "done";
+  const isDone = item.status === "done";
+  if (!wasDone && isDone && dates.repeat) {
+    await spawnNextRepeat(userId, item, dates);
+  } else if (wasDone && !isDone) {
+    await removeUntouchedRepeat(userId, item.id);
+  }
 
   const schedule = await prisma.calendarItem.findMany({
     where: {
@@ -208,7 +255,144 @@ export async function updateDoItem(
     );
   }, 0);
 
-  return summarize(item, scheduledMinutes, schedule.length);
+  return summarize(item, scheduledMinutes, schedule.length, dates);
+}
+
+/**
+ * A repeating task was done: file a fresh copy that waits for its next day
+ * (same title, project, habit, bucket, lane, estimate, notes and repeat).
+ */
+async function spawnNextRepeat(
+  userId: string,
+  item: {
+    id: string;
+    title: string;
+    projectId: string | null;
+    habitId: string | null;
+    bucket: string | null;
+    lane: string;
+    estimatedMinutes: number | null;
+    notes: string | null;
+  },
+  dates: TaskDates,
+): Promise<void> {
+  const todayKey = localDayKey(new Date());
+  const startOn = dates.repeat ? nextRepeatDate(dates.repeat, todayKey) : null;
+  if (!startOn) return;
+  // A deadline keeps its distance from the "when" (or lands on the new day).
+  let dueOn: string | null = null;
+  if (dates.dueOn) {
+    const offset = dates.startOn
+      ? Math.round((Date.parse(dates.dueOn) - Date.parse(dates.startOn)) / 86_400_000)
+      : 0;
+    const due = new Date(`${startOn}T12:00:00Z`);
+    due.setUTCDate(due.getUTCDate() + Math.max(0, offset));
+    dueOn = due.toISOString().slice(0, 10);
+  }
+  const copy = await prisma.doItem.create({
+    data: {
+      userId,
+      title: item.title,
+      projectId: item.projectId,
+      habitId: item.habitId,
+      bucket: item.bucket,
+      lane: sanitizeLane(item.lane),
+      status: "ready",
+      estimatedMinutes: item.estimatedMinutes,
+      notes: item.notes,
+    },
+  });
+  await setDoItemDates(
+    userId,
+    copy.id,
+    { startOn, dueOn, repeat: dates.repeat },
+    { current: NO_DATES, title: copy.title },
+  );
+  await recordEvent({
+    userId,
+    tool: "do",
+    type: REPEAT_SPAWNED_EVENT,
+    refId: item.id,
+    meta: { nextId: copy.id, startOn, title: item.title },
+  });
+}
+
+/**
+ * A repeating task was reopened: take back the copy its completion filed,
+ * as long as nobody has touched that copy (otherwise both stay).
+ */
+async function removeUntouchedRepeat(userId: string, id: string): Promise<void> {
+  try {
+    const spawned = await findLatestEvent(userId, REPEAT_SPAWNED_EVENT, id);
+    const nextId =
+      spawned?.meta && typeof spawned.meta === "object" && !Array.isArray(spawned.meta)
+        ? (spawned.meta as Record<string, unknown>).nextId
+        : null;
+    if (typeof nextId !== "string") return;
+    const copy = await prisma.doItem.findFirst({
+      where: { userId, id: nextId },
+      include: { timeEntries: { select: { id: true }, take: 1 } },
+    });
+    if (!copy) return;
+    const untouched =
+      copy.status === "ready" &&
+      copy.lastWorkedAt === null &&
+      copy.timeEntries.length === 0 &&
+      copy.updatedAt.getTime() - copy.createdAt.getTime() < 5_000;
+    if (!untouched) return;
+    const dateEvents = await listEventsForRefs(userId, "do.dates_set", [nextId]);
+    if (dateEvents.length > 1) return;
+    const scheduled = await prisma.calendarItem.count({
+      where: { userId, sourceTool: "do", sourceRefId: nextId },
+    });
+    if (scheduled > 0) return;
+    await prisma.doItem.deleteMany({ where: { userId, id: nextId } });
+    await recordEvent({
+      userId,
+      tool: "do",
+      type: "do.repeat_withdrawn",
+      refId: id,
+      meta: { nextId, title: copy.title },
+    });
+  } catch (error) {
+    // Reopening must still work; a leftover copy is visible and deletable.
+    console.error("[do] could not take back the repeat copy", error);
+  }
+}
+
+/**
+ * Move many tasks between lanes in one go (the stale-task sink and its
+ * undo). Only rows still in the `from` lane move, so a task the person
+ * already moved is left alone. Returns the ids that moved. The caller
+ * records one event for the batch.
+ */
+export async function moveDoItemLanes(
+  userId: string,
+  moves: Array<{ id: string; from: DoLane; to: DoLane }>,
+): Promise<string[]> {
+  requireCan(userId, "do", "write");
+  const moved: string[] = [];
+  const groups = new Map<string, { from: DoLane; to: DoLane; ids: string[] }>();
+  for (const move of moves) {
+    const key = `${move.from}>${move.to}`;
+    const group = groups.get(key) ?? { from: move.from, to: move.to, ids: [] };
+    group.ids.push(move.id);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    const rows = await prisma.doItem.findMany({
+      where: { userId, id: { in: group.ids }, lane: group.from, status: { not: "done" } },
+      select: { id: true },
+    });
+    if (rows.length === 0) continue;
+    const ids = rows.map((row) => row.id);
+    await prisma.doItem.updateMany({
+      where: { userId, id: { in: ids }, lane: group.from },
+      data: { lane: group.to },
+    });
+    moved.push(...ids);
+  }
+  return moved;
 }
 
 export async function deleteDoItem(userId: string, id: string): Promise<void> {

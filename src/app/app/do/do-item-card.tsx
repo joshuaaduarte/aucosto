@@ -13,9 +13,19 @@ import type { DoItemSummary } from "@/lib/services/do";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { categoryColor } from "@/lib/time-categories";
 import {
+  REPEAT_CHOICES,
+  dayLabel,
+  dueLabel,
+  repeatLabel,
+  snoozeChoices,
+  todayReason,
+} from "@/lib/do-dates";
+import { useRouter } from "next/navigation";
+import {
   completeDoItemAction,
   deleteDoItemAction,
   reopenDoItemAction,
+  setDoItemDatesAction,
   startDoItemTimerAction,
   updateDoItemAction,
 } from "./actions";
@@ -88,6 +98,89 @@ function DeleteTaskButton({ id }: { id: string }) {
     >
       Delete
     </button>
+  );
+}
+
+/** When / deadline / repeat chips, plus why it is in Today. */
+function DateChips({ item, todayKey }: { item: DoItemSummary; todayKey: string }) {
+  if (item.status === "done") return null;
+  const reason = todayReason(item, todayKey);
+  const chips: Array<{ key: string; text: string; strong?: boolean }> = [];
+  if (reason) chips.push({ key: "reason", text: reason, strong: true });
+  if (item.startOn && item.startOn > todayKey) chips.push({ key: "when", text: dayLabel(item.startOn, todayKey) });
+  if (item.dueOn && !(reason && reason === dueLabel(item.dueOn, todayKey))) {
+    chips.push({ key: "due", text: dueLabel(item.dueOn, todayKey) });
+  }
+  if (item.repeat) chips.push({ key: "repeat", text: repeatLabel(item.repeat) });
+  if (chips.length === 0) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {chips.map((chip) => (
+        <span
+          key={chip.key}
+          className="rounded-full border px-1.5 py-px text-[0.6875rem] leading-4"
+          data-testid={`task-chip-${chip.key}`}
+          style={{
+            borderColor: chip.strong ? "var(--attention)" : "var(--border-faint)",
+            color: chip.strong ? "var(--attention)" : "var(--text-muted)",
+          }}
+        >
+          {chip.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** One-tap snooze choices and "Clear date". */
+function SnoozeRow({ item, todayKey }: { item: DoItemSummary; todayKey: string }) {
+  const router = useRouter();
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = (patch: { startOn?: string | null; dueOn?: string | null; repeat?: string | null }, done: string) => {
+    setBusy(true);
+    setNote(null);
+    setDoItemDatesAction(item.id, patch)
+      .then((result) => {
+        setNote(result.ok ? done : result.error);
+        router.refresh();
+      })
+      .catch(() => setNote("Could not change the date."))
+      .finally(() => setBusy(false));
+  };
+  const hasAny = Boolean(item.startOn || item.dueOn);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+        Not now:
+      </span>
+      {snoozeChoices(todayKey).map((choice) => (
+        <button
+          key={choice.label}
+          type="button"
+          disabled={busy}
+          className="btn-ghost h-8 px-2.5 text-[0.75rem]"
+          onClick={() => run({ startOn: choice.startOn }, `Back on ${dayLabel(choice.startOn, todayKey)}.`)}
+        >
+          {choice.label}
+        </button>
+      ))}
+      {hasAny ? (
+        <button
+          type="button"
+          disabled={busy}
+          className="btn-ghost h-8 px-2.5 text-[0.75rem]"
+          onClick={() => run({ startOn: null, dueOn: null }, "Date cleared.")}
+        >
+          Clear date
+        </button>
+      ) : null}
+      {note ? (
+        <span className="text-[0.75rem]" role="status" style={{ color: "var(--text-muted)" }}>
+          {note}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -213,9 +306,15 @@ function CompletionModal({
 export function DoItemCard({
   item,
   projects,
+  todayKey,
+  learnedMinutes = null,
 }: {
   item: DoItemSummary;
   projects: Array<{ id: string; name: string }>;
+  /** Today's local day, from the server, so dates read the same on both sides. */
+  todayKey: string;
+  /** The usual length learned from tracked time, shown when there's no estimate. */
+  learnedMinutes?: number | null;
 }) {
   const [completeOpen, setCompleteOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -228,7 +327,11 @@ export function DoItemCard({
     item.projectName,
     item.habitTitle ? `From ${item.habitTitle}` : null,
     item.status !== "ready" && item.status !== "done" ? DO_STATUS_LABELS[item.status] : null,
-    item.estimatedMinutes ? `~${formatMinutes(item.estimatedMinutes)}` : null,
+    item.estimatedMinutes
+      ? `~${formatMinutes(item.estimatedMinutes)}`
+      : learnedMinutes && !done
+        ? `usually ${formatMinutes(learnedMinutes)} (learned)`
+        : null,
     item.scheduledMinutes > 0 ? `${formatMinutes(item.scheduledMinutes)} scheduled` : null,
     item.trackedMinutes > 0 ? `${formatMinutes(item.trackedMinutes)} tracked` : null,
     done && item.effectiveActualMinutes ? `took ${formatMinutes(item.effectiveActualMinutes)}` : null,
@@ -283,6 +386,7 @@ export function DoItemCard({
                 <span className="truncate">{meta.join(" · ")}</span>
               </span>
             ) : null}
+            <DateChips item={item} todayKey={todayKey} />
           </button>
 
           {!done ? (
@@ -332,6 +436,7 @@ export function DoItemCard({
               ) : null}
               <DeleteTaskButton id={item.id} />
             </div>
+            {!done ? <SnoozeRow item={item} todayKey={todayKey} /> : null}
             <form action={updateDoItemAction} className="space-y-3">
               <input type="hidden" name="id" value={item.id} />
               <div className="space-y-1.5">
@@ -442,6 +547,63 @@ export function DoItemCard({
                     defaultValue={item.actualMinutes ?? ""}
                     className="field"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label
+                    className="block text-[0.75rem] font-medium"
+                    htmlFor={`startOn-${item.id}`}
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Show in Today on
+                  </label>
+                  <input
+                    id={`startOn-${item.id}`}
+                    name="startOn"
+                    type="date"
+                    defaultValue={item.startOn ?? ""}
+                    className="field"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label
+                    className="block text-[0.75rem] font-medium"
+                    htmlFor={`dueOn-${item.id}`}
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Deadline
+                  </label>
+                  <input
+                    id={`dueOn-${item.id}`}
+                    name="dueOn"
+                    type="date"
+                    defaultValue={item.dueOn ?? ""}
+                    className="field"
+                  />
+                </div>
+                <div className="col-span-2 space-y-1.5 sm:col-span-1">
+                  <label
+                    className="block text-[0.75rem] font-medium"
+                    htmlFor={`repeat-${item.id}`}
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Repeat
+                  </label>
+                  <select
+                    id={`repeat-${item.id}`}
+                    name="repeat"
+                    defaultValue={item.repeat ?? ""}
+                    className="field"
+                  >
+                    <option value="">Does not repeat</option>
+                    {[...new Set([...(item.repeat ? [item.repeat] : []), ...REPEAT_CHOICES])].map((choice) => (
+                      <option key={choice} value={choice}>
+                        {repeatLabel(choice)}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

@@ -40,6 +40,7 @@ import { addFinanceEntry, addFinanceMove, deleteFinanceEntry } from "../finance/
 import { UndoToast, type UndoToastState } from "../finance/_components/undo-toast";
 import { addItems, completeTask, saveTask } from "../home/actions";
 import { createDoItemAction } from "../do/actions";
+import { TaskDateChips, useTaskDateParse } from "../do/task-date-preview";
 import { startEntry } from "../time/actions";
 import { createCalendarBlockAction } from "../calendar/actions";
 import { logHabitDone } from "../habits/actions";
@@ -929,18 +930,28 @@ function TaskPanel({ initialTitle, onDone }: { initialTitle?: string; onDone: (t
   const [lane, setLane] = useState<"today" | "next">("today");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const dates = useTaskDateParse(title);
   const submit = () => {
     if (!title.trim()) return;
+    const clean = dates.result;
     start(async () => {
       const form = new FormData();
-      form.set("title", title.trim());
+      form.set("title", clean.title);
       form.set("lane", lane);
+      if (clean.startOn) form.set("startOn", clean.startOn);
+      if (clean.dueOn) form.set("dueOn", clean.dueOn);
+      if (clean.repeat) form.set("repeat", clean.repeat);
       const result = await createDoItemAction(undefined, form);
       if (result && "error" in result && result.error) {
         setError(result.error);
         return;
       }
-      onDone({ id: Date.now(), message: `Added “${title.trim()}” to ${lane === "today" ? "today" : "next up"}` });
+      onDone({
+        id: Date.now(),
+        message: clean.startOn
+          ? `Added “${clean.title}”. It shows up in Today on its day.`
+          : `Added “${clean.title}” to ${lane === "today" ? "today" : "next up"}`,
+      });
     });
   };
   return (
@@ -960,6 +971,7 @@ function TaskPanel({ initialTitle, onDone }: { initialTitle?: string; onDone: (t
         enterKeyHint="done"
         className="field w-full"
       />
+      <TaskDateChips parsed={dates.parsed} onTurnOff={dates.turnOff} />
       <div className="flex items-center gap-1.5" role="radiogroup" aria-label="When">
         {(
           [

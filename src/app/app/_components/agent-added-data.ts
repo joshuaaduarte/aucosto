@@ -10,6 +10,8 @@ export type AgentAddedRow = {
   canUndo: boolean;
 };
 
+const QUIET_WITHOUT_RECORD = new Set(["fit_tasks_into_day", "relink_people", "tidy_tasks"]);
+
 /**
  * What agents (Claude and others) filed today, newest first, for the hub.
  * Cosmetic: never throws.
@@ -17,7 +19,11 @@ export type AgentAddedRow = {
 export async function loadAgentAddedRows(userId: string, since: Date): Promise<AgentAddedRow[]> {
   try {
     const audits = await listExecutedAuditsSince(userId, since, 30);
-    return audits.map((audit) => ({
+    // Dry runs and sweeps that created no single record (a fit preview, a
+    // people catch-up, a task tidy) have their own lines on the hub, or none.
+    return audits
+      .filter((audit) => !(QUIET_WITHOUT_RECORD.has(audit.action) && !audit.resultRecordId))
+      .map((audit) => ({
       id: audit.id,
       text: agentRowText(audit.previewText, audit.action),
       meta: `${agentActorLabel(audit.actor)} · ${new Date(audit.createdAt).toLocaleTimeString([], {

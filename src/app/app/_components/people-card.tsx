@@ -1,8 +1,19 @@
 import Link from "next/link";
-import { cadenceLabel, daysAwayLabel, lastContactLabel, type PeopleReminder } from "@/lib/rolodex-reminders";
+import {
+  cadenceLabel,
+  daysAwayLabel,
+  lastContactLabel,
+  learnedNudgeText,
+  type PeopleReminder,
+} from "@/lib/rolodex-reminders";
+import { joinNames } from "@/lib/person-names";
+import type { PeopleCardExtras } from "@/lib/services/rolodex-autolink";
+import { LearnedNudgeRow, MentionNameRow } from "./people-card-controls";
 
 // People on Today: birthdays this week, follow-ups due and anyone it's been
-// too long with (keep-in-touch). Renders nothing when there's nobody.
+// too long with (keep-in-touch, set by hand or learned from history), a name
+// that keeps coming up in @mentions, and one quiet line about who was logged
+// automatically today. Renders nothing when there's nothing.
 
 function line(item: PeopleReminder): { emoji: string; text: string; detail: string; href: string } {
   if (item.kind === "birthday") {
@@ -34,8 +45,15 @@ function line(item: PeopleReminder): { emoji: string; text: string; detail: stri
   };
 }
 
-export function PeopleCard({ reminders }: { reminders: PeopleReminder[] }) {
-  if (reminders.length === 0) return null;
+export function PeopleCard({
+  reminders,
+  extras = { topMention: null, todayNames: [] },
+}: {
+  reminders: PeopleReminder[];
+  extras?: PeopleCardExtras;
+}) {
+  const { topMention, todayNames } = extras;
+  if (reminders.length === 0 && !topMention && todayNames.length === 0) return null;
   return (
     <section
       aria-label="People"
@@ -52,6 +70,15 @@ export function PeopleCard({ reminders }: { reminders: PeopleReminder[] }) {
       </div>
       <ul className="mt-1.5 space-y-0.5">
         {reminders.slice(0, 6).map((item) => {
+          if (item.kind === "keep-in-touch" && item.learned) {
+            return (
+              <LearnedNudgeRow
+                key={`learned-${item.personId}`}
+                personId={item.personId}
+                text={learnedNudgeText(item.name, item.cadenceDays, item.daysSince)}
+              />
+            );
+          }
           const view = line(item);
           return (
             <li key={`${item.kind}-${item.personId}`}>
@@ -74,7 +101,14 @@ export function PeopleCard({ reminders }: { reminders: PeopleReminder[] }) {
             </li>
           );
         })}
+        {topMention ? <MentionNameRow name={topMention.name} count={topMention.count} /> : null}
       </ul>
+      {todayNames.length > 0 ? (
+        <p className="mt-1.5 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+          Logged contact with {joinNames(todayNames.slice(0, 4))}
+          {todayNames.length > 4 ? ` and ${todayNames.length - 4} more` : ""} today.
+        </p>
+      ) : null}
     </section>
   );
 }

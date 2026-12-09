@@ -100,6 +100,9 @@ const EVENT_LABELS: Record<string, string> = {
   "calendar.plan_baseline": "kept the original plan for a moved block",
   "calendar.day_locked": "locked the day's plan",
   "calendar.day_drafted": "drafted a day from your usual blocks",
+  "calendar.day_draft_undone": "took back a drafted day",
+  "calendar.tasks_fitted": "fit Today tasks into open time",
+  "calendar.tasks_fit_undone": "took back fitted task blocks",
   "calendar.completed": "completed a calendar block",
   "calendar.feed_added": "linked a calendar feed",
   "calendar.feed_removed": "removed a calendar feed",
@@ -114,6 +117,13 @@ const EVENT_LABELS: Record<string, string> = {
   "do.deleted": "deleted a do item",
   "do.bulk_deleted": "deleted a project's linked tasks",
   "do.timer_started": "started a timer from a do item",
+  "do.dates_set": "set a task's date",
+  "do.repeat_spawned": "filed the next copy of a repeating task",
+  "do.repeat_withdrawn": "took back a repeating task's next copy",
+  "do.tidied": "moved old tasks down a lane",
+  "do.tidy_undone": "moved old tasks back",
+  "do.tidy_dismissed": "dismissed the old-tasks note",
+  "do.closeout_dismissed": "kept a task open after tracked work",
 
   // habits
   "habit.created": "added a habit",
@@ -155,6 +165,10 @@ const EVENT_LABELS: Record<string, string> = {
   "rolodex.keep_in_touch_set": "Set how often to keep in touch",
   "rolodex.gift_saved": "Updated a gift list",
   "rolodex.gift_budget_set": "Set a gift budget",
+  "rolodex.auto_linked": "Logged contact from your day",
+  "rolodex.auto_link_removed": "Removed an automatic contact",
+  "rolodex.learned_nudge_snoozed": "Snoozed a keep-in-touch nudge",
+  "rolodex.mention_name_dismissed": "Marked a name as not a person",
 
   // insights
   "insight.captured": "captured an insight",

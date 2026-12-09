@@ -4,9 +4,12 @@
 // re-exported, except the DoItemSummary type.
 
 export type { DoItemSummary } from "./shared";
+export type { DoItemText } from "./reads";
 export {
   countDoTasksByProject,
   getDoItemSummary,
+  getDoItemText,
+  listCompletedDoItemsSince,
   listDoItems,
   listDoTasksByProject,
   listDoTasksForProject,
@@ -16,8 +19,10 @@ export {
   createDoItem,
   deleteDoItem,
   deleteDoItemsByProject,
+  moveDoItemLanes,
   reflectOnDoItemSession,
   startTimerForDoItem,
   updateDoItem,
   type SaveDoItemInput,
 } from "./mutations";
+export { loadDoDates, setDoItemDates, type TaskDatesPatch } from "./dates";
