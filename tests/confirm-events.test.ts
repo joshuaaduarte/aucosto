@@ -155,3 +155,27 @@ describe("confirmWindow", () => {
     ).toMatchObject({ ok: false });
   });
 });
+
+describe("pendingConfirmations with linked time", () => {
+  it("skips a block whose linked entry ran at another time that day", () => {
+    const pending = pendingConfirmations({
+      events: [event({ id: "b1" })],
+      entries: [{ startedAt: at("14:00"), endedAt: at("14:30"), calendarEventId: "b1" }],
+      skippedIds: new Set(),
+      now: at("18:00"),
+      since: at("00:00"),
+    });
+    expect(pending).toEqual([]);
+  });
+  it("still asks about a recurring occurrence linked only on another day", () => {
+    const id = `p1::${at("09:00").toISOString()}`;
+    const pending = pendingConfirmations({
+      events: [event({ id, backingId: "p1" })],
+      entries: [{ startedAt: at("09:00", "2026-11-08"), endedAt: at("09:30", "2026-11-08"), calendarEventId: "p1" }],
+      skippedIds: new Set(),
+      now: at("18:00"),
+      since: at("00:00", "2026-11-08"),
+    });
+    expect(pending.map((row) => row.id)).toEqual([id]);
+  });
+});

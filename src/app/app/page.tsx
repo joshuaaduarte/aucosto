@@ -53,6 +53,10 @@ import { ReflectSection } from "./_components/reflect-section";
 import { HubMore } from "./_components/hub-more";
 import { ReturnCard } from "./_components/return-card";
 import { TodayPlanCard, type HubPlanBlock } from "./_components/today-plan-card";
+import { toFitTasksView } from "./_components/fit-tasks-view";
+import { listBlockWork } from "@/lib/services/time-calendar";
+import { getTaskFitPlan } from "@/lib/services/task-fit";
+import { blockDisplayState, blockWorkLabel, type BlockWork } from "@/lib/block-work";
 import { WorkspaceSection } from "./_components/workspace-section";
 import { after } from "next/server";
 import { syncStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
@@ -382,9 +386,32 @@ export default async function HubPage() {
         listCalendarItems(userId, { from: startOfPlanDay(now), to: startOfPlanDay(now, 1) }).catch(() => []),
       ])
     : [null, [], []];
+  // Blocks close themselves: finished time linked to a block counts it done
+  // (derived here, never written). Cosmetic: an empty map on failure.
+  const [blockWork, fitPlan] = userId
+    ? await Promise.all([
+        listBlockWork(userId, todayEvents).catch(() => new Map<string, BlockWork>()),
+        getTaskFitPlan(userId, now, now),
+      ])
+    : [new Map<string, BlockWork>(), null];
+  const hubWork = new Map(
+    todayEvents.map((item) => {
+      const work = blockWork.get(item.id);
+      const state = blockDisplayState(item.status, work);
+      return [
+        item.id,
+        {
+          done: state === "done" || state === "worked",
+          inProgress: state === "in_progress",
+          label: blockWorkLabel(item, work),
+        },
+      ] as const;
+    }),
+  );
   const hubPlanBlocks: HubPlanBlock[] = buildTodayTimeline({
     planBlocks: todayPlan,
     events: todayEvents,
+    work: hubWork,
     now,
     formatTime: (date) =>
       date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone }),
@@ -554,6 +581,7 @@ export default async function HubPage() {
           blocks={hubPlanBlocks}
           runningLabel={runningEntry?.label ?? null}
           canPlanToday={canPlanToday}
+          fit={fitPlan ? toFitTasksView(fitPlan) : null}
         />
       ) : null}
 

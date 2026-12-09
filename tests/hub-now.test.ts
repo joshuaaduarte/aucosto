@@ -39,8 +39,28 @@ describe("buildTodayTimeline", () => {
       formatTime: (d) => `${d.getHours()}h`,
     });
     expect(rows).toEqual([
-      { id: "e1", title: "Dentist", timeLabel: "8h", past: true, kind: "event" },
-      { id: "p1", title: "Deep work", timeLabel: "9h", past: false, kind: "plan" },
+      { id: "e1", title: "Dentist", timeLabel: "8h", past: true, kind: "event", done: false, inProgress: false, workLabel: null },
+      { id: "p1", title: "Deep work", timeLabel: "9h", past: false, kind: "plan", done: false, inProgress: false, workLabel: null },
+    ]);
+  });
+
+  it("carries worked and running state from linked time", () => {
+    const rows = buildTodayTimeline({
+      planBlocks: [
+        { id: "p1", title: "Deep work", startsAt: at(9), endsAt: at(11) },
+        { id: "p2", title: "Email", startsAt: at(12), endsAt: at(13) },
+      ],
+      events: [],
+      now: at(10),
+      formatTime: (d) => `${d.getHours()}h`,
+      work: new Map([
+        ["p1", { done: true, inProgress: false, label: "42m of 2h" }],
+        ["p2", { done: false, inProgress: true, label: "On it now" }],
+      ]),
+    });
+    expect(rows.map((row) => [row.id, row.done, row.inProgress, row.workLabel])).toEqual([
+      ["p1", true, false, "42m of 2h"],
+      ["p2", false, true, "On it now"],
     ]);
   });
 });

@@ -13,6 +13,8 @@ import { useRouter } from "next/navigation";
 import { startPlannedBlockAction } from "../plan/actions";
 
 import type { TimelineItem } from "../_lib/hub-now";
+import { FitTasksCard } from "./fit-tasks-card";
+import type { FitTasksView } from "./fit-tasks-view";
 
 /** A plan block or a calendar event on today's timeline. */
 export type HubPlanBlock = TimelineItem;
@@ -21,10 +23,33 @@ export function TodayPlanCard({
   blocks,
   runningLabel,
   canPlanToday,
+  fit,
 }: {
   blocks: HubPlanBlock[];
   runningLabel: string | null;
   /** Before the late-day cutoff — an empty plan is still worth shaping. */
+  canPlanToday: boolean;
+  /** "N Today tasks have no time yet": proposed slots, or null. */
+  fit?: FitTasksView | null;
+}) {
+  // The fit line sits right under the plan, in the same spot whichever plan
+  // shape shows, so its Undo survives the refresh that adds the blocks.
+  const fitLine = fit && canPlanToday ? <FitTasksCard key={fit.day} plan={fit} variant="hub" /> : null;
+  return (
+    <div className="space-y-2">
+      <PlanBody blocks={blocks} runningLabel={runningLabel} canPlanToday={canPlanToday} />
+      {fitLine}
+    </div>
+  );
+}
+
+function PlanBody({
+  blocks,
+  runningLabel,
+  canPlanToday,
+}: {
+  blocks: HubPlanBlock[];
+  runningLabel: string | null;
   canPlanToday: boolean;
 }) {
   const router = useRouter();
@@ -73,6 +98,7 @@ export function TodayPlanCard({
     );
   }
 
+  const doneCount = blocks.filter((block) => block.done).length;
   return (
     <section
       className="fade-in rounded-lg border px-4 py-3"
@@ -88,6 +114,11 @@ export function TodayPlanCard({
           style={{ color: "var(--text-faint)" }}
         >
           Today
+          {doneCount > 0 ? (
+            <span className="ml-2 normal-case tracking-normal tabular">
+              {doneCount} of {blocks.length} done
+            </span>
+          ) : null}
         </p>
         <Link
           href="/app/plan"
@@ -100,8 +131,12 @@ export function TodayPlanCard({
 
       <ul className="mt-2 space-y-1">
         {blocks.map((block) => {
-          const running = block.kind === "plan" && runningLabel === block.title;
-          const isNext = !block.past && blocks.find((b) => !b.past)?.id === block.id;
+          const running =
+            block.inProgress || (block.kind === "plan" && runningLabel === block.title);
+          // Worked or done blocks are behind you, like ended ones.
+          const behind = block.past || block.done;
+          const isNext =
+            !behind && blocks.find((b) => !b.past && !b.done)?.id === block.id;
           return (
             <li key={block.id} className="flex items-center gap-3 py-1">
               <span
@@ -113,13 +148,20 @@ export function TodayPlanCard({
               <span
                 className="min-w-0 flex-1 truncate text-[0.875rem]"
                 style={{
-                  color: block.past ? "var(--text-faint)" : "var(--text)",
-                  textDecoration: block.past ? "line-through" : undefined,
+                  color: behind ? "var(--text-faint)" : "var(--text)",
+                  textDecoration: behind ? "line-through" : undefined,
                 }}
               >
                 {block.title}
               </span>
-              {block.kind === "event" ? (
+              {block.done ? (
+                <span
+                  className="shrink-0 text-[0.75rem] tabular"
+                  style={{ color: "var(--text-faint)" }}
+                >
+                  {block.workLabel ? `✓ ${block.workLabel}` : "✓ Done"}
+                </span>
+              ) : block.kind === "event" && !block.inProgress ? (
                 <Link
                   href="/app/calendar"
                   className="shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem]"

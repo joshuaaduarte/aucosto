@@ -20,6 +20,8 @@ export type TimelineBlock = {
   widthPct: number;
   running: boolean;
   muted: boolean;
+  /** Extra line for the hover card and tooltip (e.g. "started 8 min late"). */
+  note?: string | null;
 };
 
 export type TimelineHourMark = {
@@ -204,6 +206,15 @@ type PlannedInput = Pick<
   categoryId?: string | null;
   /** "Planned 9:00–10:00 AM" when the block moved after its plan locked. */
   plannedNote?: string | null;
+  /**
+   * Derived from linked time (src/lib/block-work.ts): "worked" reads like
+   * done, "in_progress" while a linked timer runs. Never stored.
+   */
+  workState?: "worked" | "in_progress" | null;
+  /** "42m of 1h", shown after the time range. */
+  workLabel?: string | null;
+  /** "started 8 min late", hover card / tooltip only. */
+  workNote?: string | null;
 };
 
 type ActualInput = Pick<
@@ -322,9 +333,14 @@ export function buildDayTimeline(
   ).map(({ data: item, ...placement }) => ({
     id: item.id,
     title: item.title,
-    detail: item.plannedNote
-      ? `${formatShort(item.startsAt)}–${formatShort(item.endsAt)} · ${item.plannedNote}`
-      : `${formatShort(item.startsAt)}–${formatShort(item.endsAt)}`,
+    detail: [
+      `${formatShort(item.startsAt)}–${formatShort(item.endsAt)}`,
+      item.workLabel ?? null,
+      item.plannedNote ?? null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    note: item.workNote ?? null,
     // An explicit category wins: tint the block to its TimeCategory color.
     // Otherwise fall back to the source-tool color language used app-wide:
     // task-sourced blocks "do", habit blocks "habit", native blocks "calendar".
@@ -338,8 +354,8 @@ export function buildDayTimeline(
             ? categoryColor("habit")
             : categoryColor("calendar")),
     ...placement,
-    running: false,
-    muted: item.status === "done",
+    running: item.workState === "in_progress",
+    muted: item.status === "done" || item.workState === "worked",
   }));
 
   const actual: TimelineBlock[] = layoutLane(

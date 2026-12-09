@@ -17,6 +17,8 @@ import { habitWeekConsistency } from "@/lib/habits";
 import { startOfToday } from "@/lib/time";
 import { sumDurations } from "@/lib/time-summary";
 import { listCalendarItems } from "@/lib/services/calendar";
+import { listBlockWork } from "@/lib/services/time-calendar";
+import { isBlockClosed, type BlockWork } from "@/lib/block-work";
 import { listDoItems } from "@/lib/services/do";
 import { listRecentEvents } from "@/lib/services/events";
 import { listHabits } from "@/lib/services/habits";
@@ -79,7 +81,10 @@ export type AssistantSnapshot = {
           startTime: string;
           endTime: string;
           durationMinutes: number;
+          /** Marked done, or worked: finished time is linked to it. */
           done: boolean;
+          /** Finished time linked to the block (TimeEntry.calendarEventId). */
+          workedMinutes: number;
           type: string;
         }[];
         totalScheduledMinutes: number;
@@ -363,12 +368,18 @@ export async function buildAssistantSnapshot(
   const displayName = userRecord?.name ?? "Joshua";
 
   // ── today.calendar ──────────────────────────────────────────────────────
+  // Blocks close themselves: finished linked time counts a block done
+  // (derived, never written to CalendarItem.status).
+  const blockWork = await section("calendar.work", new Map<string, BlockWork>(), () =>
+    listBlockWork(userId, todayCalendarItems),
+  );
   const calendarItems = todayCalendarItems.map((item) => ({
     title: item.title,
     startTime: toHHMM(item.startsAt),
     endTime: toHHMM(item.endsAt),
     durationMinutes: minutesBetween(item.startsAt, item.endsAt),
-    done: item.status === "done",
+    done: isBlockClosed(item.status, blockWork.get(item.id)),
+    workedMinutes: blockWork.get(item.id)?.workedMinutes ?? 0,
     type: calendarItemType(item.sourceTool),
   }));
   const totalScheduledMinutes = calendarItems.reduce(
@@ -377,7 +388,7 @@ export async function buildAssistantSnapshot(
   );
 
   const nextCalendarItem = todayCalendarItems
-    .filter((item) => item.startsAt > now && item.status !== "done")
+    .filter((item) => item.startsAt > now && !isBlockClosed(item.status, blockWork.get(item.id)))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0];
   const nextEvent = nextCalendarItem
     ? {

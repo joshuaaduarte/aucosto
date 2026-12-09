@@ -1,6 +1,7 @@
 import { daysUntil, formatUSDFromCents } from "@/lib/money";
 import { parseHabitDays } from "@/lib/habits";
 import { UNCATEGORIZED_COLOR, categoryColor } from "@/lib/time-categories";
+import { blockDisplayState, type BlockWork } from "@/lib/block-work";
 import type { DoItemSummary } from "@/lib/services/do";
 import type { HabitGhostInput } from "./timeline";
 import type {
@@ -219,28 +220,35 @@ export function formatCalendarTimeRange(
 export function deriveTodayBuckets(
   items: CalendarItem[],
   now: Date = new Date(),
+  /** Linked time per block (src/lib/block-work.ts): worked blocks are done. */
+  work?: Map<string, BlockWork>,
 ): CalendarTodayBuckets {
   const sorted = [...items].sort(
     (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
   );
   const currentTime = now.getTime();
-
-  const active = sorted.filter((item) => {
-    if (item.status === "done" || item.status === "cancelled") return false;
-    return (
-      item.startsAt.getTime() <= currentTime && item.endsAt.getTime() > currentTime
-    );
+  const state = (item: CalendarItem) => blockDisplayState(item.status, work?.get(item.id));
+  const open = sorted.filter((item) => {
+    if (item.status === "cancelled") return false;
+    const value = state(item);
+    return value === "open" || value === "in_progress";
   });
 
-  const needsAttention = sorted.filter((item) => {
-    if (item.status === "done" || item.status === "cancelled") return false;
-    return item.endsAt.getTime() <= currentTime;
-  });
+  // A running linked timer puts its block in "Now" whatever the clock says.
+  const active = open.filter(
+    (item) =>
+      state(item) === "in_progress" ||
+      (item.startsAt.getTime() <= currentTime && item.endsAt.getTime() > currentTime),
+  );
+  const activeIds = new Set(active.map((item) => item.id));
 
-  const upcoming = sorted.filter((item) => {
-    if (item.status === "done" || item.status === "cancelled") return false;
-    return item.startsAt.getTime() > currentTime;
-  });
+  const needsAttention = open.filter(
+    (item) => !activeIds.has(item.id) && item.endsAt.getTime() <= currentTime,
+  );
+
+  const upcoming = open.filter(
+    (item) => !activeIds.has(item.id) && item.startsAt.getTime() > currentTime,
+  );
 
   return {
     now: active,

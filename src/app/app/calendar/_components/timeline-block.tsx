@@ -155,7 +155,7 @@ export function TimelineBlockButton({
           borderLeftColor: block.color,
           opacity: block.muted ? 0.55 : 1,
         }}
-        title={`${block.title} · ${block.detail}`}
+        title={`${block.title} · ${block.detail}${block.note ? ` · ${block.note}` : ""}`}
       >
         {showTitle ? (
           <p
@@ -221,6 +221,11 @@ export function TimelineBlockButton({
               >
                 {block.detail}
               </p>
+              {block.note ? (
+                <p className="mt-0.5 text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
+                  {block.note}
+                </p>
+              ) : null}
               <p
                 className="mt-1 flex items-center gap-1.5 text-[0.6875rem]"
                 style={{ color: "var(--text-faint)" }}

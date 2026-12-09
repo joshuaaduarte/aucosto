@@ -36,7 +36,16 @@ export type TimelineItem = {
   past: boolean;
   /** "plan" blocks can start a timer; "event" rows link to the calendar. */
   kind: "plan" | "event";
+  /** Marked done, or worked (finished time is linked to it). */
+  done: boolean;
+  /** A linked timer is running on it. */
+  inProgress: boolean;
+  /** "42m of 1h" when time is linked to it. */
+  workLabel: string | null;
 };
+
+/** Derived block state from linked time (see src/lib/block-work.ts). */
+export type TimelineWork = { done: boolean; inProgress: boolean; label: string | null };
 
 type Timed = { id: string; title: string; startsAt: Date; endsAt: Date };
 
@@ -50,6 +59,8 @@ export function buildTodayTimeline(input: {
   events: Array<Timed & { allDay?: boolean }>;
   now: Date;
   formatTime: (date: Date) => string;
+  /** Per item id: done / in progress / "42m of 1h". Missing = open. */
+  work?: Map<string, TimelineWork>;
 }): TimelineItem[] {
   const planIds = new Set(input.planBlocks.map((b) => b.id));
   const rows = [
@@ -64,5 +75,8 @@ export function buildTodayTimeline(input: {
       timeLabel: input.formatTime(row.startsAt),
       past: row.endsAt < input.now,
       kind: row.kind,
+      done: input.work?.get(row.id)?.done ?? false,
+      inProgress: input.work?.get(row.id)?.inProgress ?? false,
+      workLabel: input.work?.get(row.id)?.label ?? null,
     }));
 }

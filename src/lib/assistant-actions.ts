@@ -191,6 +191,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Draft a day (date YYYY-MM-DD, default tomorrow) from the usual day: blocks planned on at least 4 of the last 6 matching days (workday or weekend), at their usual time, sized by how long they really take. Adds tentative blocks; skips any already on that day. Preview shows the blocks first",
   },
+  fit_tasks_into_day: {
+    action: "fit_tasks_into_day",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Give Today tasks with no time a slot in a day's open time (date YYYY-MM-DD, default today; taskIds to pick tasks instead of the Today lane; preview: true to only look). Today starts at now (rounded up to 5 min); a future day starts at its first open time after 8:00; ends 20:30. Length: the task's estimate, else its usual length, else 30 min (10–120). First fit, 5 min after anything busy, never moves existing blocks, max 6. Adds task blocks (sourceTool do) and returns the placed blocks and the tasks that did not fit. Undo from the hub",
+  },
   log_wake_time: {
     action: "log_wake_time",
     risk: "low",
