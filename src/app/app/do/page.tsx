@@ -16,6 +16,11 @@ import { listProjects } from "@/lib/services/projects";
 import { getWorkContextForDoItems } from "@/lib/services/work";
 import { estimationSparkline } from "@/lib/insights";
 import { Sparkline } from "../insights/_components/charts";
+import { todayKeyNow } from "@/lib/do-dates";
+import { findDurationStat } from "@/lib/learned-durations";
+import { getLearnedDurations } from "@/lib/services/time-durations";
+import { loadTidyNotice } from "@/lib/services/do/tidy";
+import { TidyTasksCard } from "../_components/tidy-tasks-card";
 import { DoCreateForm } from "./create-form";
 import { DoItemCard } from "./do-item-card";
 import { HabitTaskCard } from "./habit-task-card";
@@ -133,12 +138,18 @@ export default async function DoPage({
 }) {
   const { context: rawContext } = await searchParams;
   const userId = await resolveActiveUserId();
-  const [allItems, allHabitTasks, projects, workContext] = await Promise.all([
+  const [allItems, allHabitTasks, projects, workContext, durations, tidyNotice] = await Promise.all([
     listDoItems(userId, { includeDone: true }),
     listHabitTaskItems(userId),
     listProjects(userId),
     getWorkContextForDoItems(userId),
+    getLearnedDurations(userId),
+    loadTidyNotice(userId),
   ]);
+  const todayKey = todayKeyNow();
+  // The usual length learned from tracked time, for tasks with no estimate.
+  const learnedFor = (item: DoItemSummary) =>
+    item.estimatedMinutes ? null : (findDurationStat(durations, item.title)?.usualMinutes ?? null);
 
   // Optional work-context filter: work tasks are ordinary DoItems linked into
   // a Work workspace; the pills only appear once such links exist.
@@ -160,14 +171,19 @@ export default async function DoPage({
   // Recurring habit tasks are personal by nature — hide them in the work view.
   const habitTasks = context === "work" ? [] : allHabitTasks;
 
-  const activeItems = items.filter((item) => item.status !== "done");
+  const openItems = items.filter((item) => item.status !== "done");
+  // Tasks waiting for their day sit under Upcoming, out of the four lanes.
+  const upcomingItems = openItems
+    .filter((item) => item.effectiveLane === "upcoming")
+    .sort((a, b) => (a.startOn ?? "").localeCompare(b.startOn ?? ""));
+  const activeItems = openItems.filter((item) => item.effectiveLane !== "upcoming");
   const doneItems = items.filter((item) => item.status === "done");
   const activeFeedCount = activeItems.length + habitTasks.length;
   const byLane = Object.fromEntries(
     DO_LANES.map((lane) => [
       lane,
       {
-        tasks: activeItems.filter((item) => item.lane === lane),
+        tasks: activeItems.filter((item) => item.effectiveLane === lane),
         habits: habitTasks.filter((habit) => habit.taskLane === lane),
       },
     ]),
@@ -196,7 +212,7 @@ export default async function DoPage({
   ).length;
   const unscheduledTodayCount = activeItems.filter(
     (item) =>
-      item.lane === "today" &&
+      item.effectiveLane === "today" &&
       item.scheduledMinutes === 0 &&
       item.status !== "waiting",
   ).length;
@@ -273,6 +289,8 @@ export default async function DoPage({
         />
         </div>
       </header>
+
+      {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} /> : null}
 
       {workspaceName ? (
         <nav className="fade-in flex gap-1" aria-label="Task context">
@@ -365,7 +383,13 @@ export default async function DoPage({
                     <OverflowList
                       items={byLane[lane].tasks}
                       renderItem={(item) => (
-                        <DoItemCard key={item.id} item={item} projects={projects} />
+                        <DoItemCard
+                          key={item.id}
+                          item={item}
+                          projects={projects}
+                          todayKey={todayKey}
+                          learnedMinutes={learnedFor(item)}
+                        />
                       )}
                     />
                   </div>
@@ -376,6 +400,23 @@ export default async function DoPage({
         ))}
       </section>
       )}
+
+      {upcomingItems.length > 0 ? (
+        <SectionCard
+          eyebrow="Upcoming"
+          title="Waiting for their day."
+          collapsed
+          count={upcomingItems.length}
+        >
+          <OverflowList
+            items={upcomingItems}
+            initialCount={8}
+            renderItem={(item) => (
+              <DoItemCard key={item.id} item={item} projects={projects} todayKey={todayKey} />
+            )}
+          />
+        </SectionCard>
+      ) : null}
 
       {activeItems.length > 0 ? (
         <section className="space-y-3">
@@ -451,7 +492,13 @@ export default async function DoPage({
           <OverflowList
             items={doneItems}
             renderItem={(item) => (
-              <DoItemCard key={item.id} item={item} projects={projects} />
+              <DoItemCard
+                          key={item.id}
+                          item={item}
+                          projects={projects}
+                          todayKey={todayKey}
+                          learnedMinutes={learnedFor(item)}
+                        />
             )}
           />
         )}

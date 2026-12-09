@@ -12,8 +12,18 @@ import { wallClockWindow } from "@/lib/wall-clock";
 import {
   confirmEventAtTimesAction,
   confirmEventsAction,
+  confirmTaskCloseAction,
+  dismissTaskCloseAction,
   skipEventAction,
 } from "./confirm-events-actions";
+
+/** Tracked work that looks like an open Today task: "Done with …?" */
+export type TaskCloseRow = {
+  taskId: string;
+  taskTitle: string;
+  trackedLabel: string;
+  minutes: number;
+};
 
 export type ConfirmRow = {
   id: string;
@@ -134,16 +144,44 @@ function formatMinutes(minutes: number) {
   return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }
 
-export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
+export function ConfirmEventsCard({
+  rows,
+  taskRows = [],
+}: {
+  rows: ConfirmRow[];
+  taskRows?: TaskCloseRow[];
+}) {
   const router = useRouter();
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const [closedTasks, setClosedTasks] = useState<Set<string>>(() => new Set());
   const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   // No transition around the refresh: on the hub it never settles, which
   // left every other button disabled after the first tap.
 
   const visible = rows.filter((row) => !hidden.has(row.id));
-  if (visible.length === 0 && !note) return null;
+  const visibleTasks = taskRows.filter((row) => !closedTasks.has(row.taskId));
+  if (visible.length === 0 && visibleTasks.length === 0 && !note) return null;
+
+  const answerTask = (row: TaskCloseRow, done: boolean) => {
+    setClosedTasks((current) => new Set([...current, row.taskId]));
+    setNote(null);
+    (done ? confirmTaskCloseAction(row.taskId) : dismissTaskCloseAction(row.taskId))
+      .then((result) => {
+        if (!result.ok) {
+          setClosedTasks((current) => {
+            const next = new Set(current);
+            next.delete(row.taskId);
+            return next;
+          });
+          setNote(result.error);
+        } else {
+          setNote(done ? `Marked “${row.taskTitle}” done.` : "OK, it stays open.");
+        }
+        router.refresh();
+      })
+      .catch(() => setNote("Could not save that."));
+  };
 
   const hide = (ids: string[]) =>
     setHidden((current) => new Set([...current, ...ids]));
@@ -199,7 +237,9 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
             Did these happen?
           </p>
           <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-            Tap to log them as time. No timers needed.
+            {visible.length > 0
+              ? "Tap to log them as time. No timers needed."
+              : "You tracked time on these. Nothing closes until you say so."}
           </p>
         </div>
         {visible.length > 1 ? (
@@ -212,6 +252,33 @@ export function ConfirmEventsCard({ rows }: { rows: ConfirmRow[] }) {
           </button>
         ) : null}
       </div>
+
+      {visibleTasks.length > 0 ? (
+        <ul className="mt-3 divide-y" style={{ borderColor: "var(--border-faint)" }}>
+          {visibleTasks.map((row) => (
+            <li key={row.taskId} className="flex items-center justify-between gap-3 py-2" data-testid="task-close-row">
+              <p className="min-w-0 text-[0.875rem]" style={{ color: "var(--text)" }}>
+                <span style={{ color: "var(--text-muted)" }}>
+                  Tracked {formatMinutes(row.minutes)} on “{row.trackedLabel}”.
+                </span>{" "}
+                Done with “{row.taskTitle}”?
+              </p>
+              <div className="flex shrink-0 gap-1.5">
+                <button type="button" className="btn-ink h-8 px-3 text-[0.75rem]" onClick={() => answerTask(row, true)}>
+                  Done
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost h-8 px-2.5 text-[0.75rem]"
+                  onClick={() => answerTask(row, false)}
+                >
+                  Not yet
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {visible.length > 0 ? (
         <ul className="mt-3 divide-y" style={{ borderColor: "var(--border-faint)" }}>

@@ -59,6 +59,9 @@ import { syncStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { ConfirmEventsCard } from "./_components/confirm-events-card";
 import { EveningCheckIn } from "./_components/evening-check-in";
 import { loadConfirmRows } from "./_components/confirm-events-data";
+import { loadCloseoutOffers } from "@/lib/services/do/closeout";
+import { loadTidyNotice } from "@/lib/services/do/tidy";
+import { TidyTasksCard } from "./_components/tidy-tasks-card";
 import { StaleDataCard } from "./_components/stale-data-card";
 import { WeeklyReviewCard } from "./_components/weekly-review-card";
 import { listSavedReviews } from "@/lib/services/review";
@@ -180,6 +183,10 @@ export default async function HubPage() {
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const confirmRows =
     userId && context?.role !== "partner" ? await loadConfirmRows(userId, now) : [];
+  const [taskCloseRows, tidyNotice] =
+    userId && context?.role !== "partner"
+      ? await Promise.all([loadCloseoutOffers(userId, now), loadTidyNotice(userId, now)])
+      : [[], null];
   const agentAddedRows =
     userId && context?.role !== "partner" ? await loadAgentAddedRows(userId, startOfToday()) : [];
   const phoneChangeRows =
@@ -563,7 +570,19 @@ export default async function HubPage() {
 
       {phoneChangeRows.length > 0 ? <PhoneChangesCard rows={phoneChangeRows} /> : null}
 
-      {confirmRows.length > 0 ? <ConfirmEventsCard rows={confirmRows} /> : null}
+      {confirmRows.length > 0 || taskCloseRows.length > 0 ? (
+        <ConfirmEventsCard
+          rows={confirmRows}
+          taskRows={taskCloseRows.map((offer) => ({
+            taskId: offer.taskId,
+            taskTitle: offer.taskTitle,
+            trackedLabel: offer.trackedLabel,
+            minutes: offer.minutes,
+          }))}
+        />
+      ) : null}
+
+      {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} /> : null}
 
       {agentAddedRows.length > 0 ? <AgentAddedCard rows={agentAddedRows} /> : null}
 

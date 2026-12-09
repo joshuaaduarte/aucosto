@@ -33,6 +33,7 @@ import { LOG_NUDGE, shouldNudgeToLog, thirtyDaysBefore } from "@/lib/finance-ent
 import { listHomeTasks } from "@/lib/services/home";
 import { syncAllStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { runTimerChecks } from "@/lib/timer-overrun";
+import { runDailyTaskSink } from "@/lib/services/do/tidy";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +75,19 @@ export async function GET(request: Request) {
     sent += await sendHouseholdNudges(new Set(subscribed), now);
   }
 
+  // Once a day, old untouched tasks sink a lane (Next → Later → Someday).
+  // The hub shows the batch with Undo. Never allowed to break the sends.
+  let tasksTidied = 0;
+  if (slot === "morning") {
+    for (const userId of userIds) {
+      try {
+        tasksTidied += await runDailyTaskSink(userId, now);
+      } catch (error) {
+        console.error("[cron/nudges] task sink failed", { userId }, error);
+      }
+    }
+  }
+
   // Evening "anything to log today?" for people who log spending by hand.
   // Rides inside the owner's evening nudge when there is one (volume cap);
   // household partners get it on its own.
@@ -105,7 +119,7 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, slot, users: userIds.length, sent, skipped, timerChecks });
+  return NextResponse.json({ ok: true, slot, users: userIds.length, sent, skipped, timerChecks, tasksTidied });
 }
 
 /** Morning "Home today": due chores/maintenance + non-autopay bills due within 3 days. */

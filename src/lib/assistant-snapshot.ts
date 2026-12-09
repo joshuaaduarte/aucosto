@@ -119,7 +119,17 @@ export type AssistantSnapshot = {
       };
 
       tasks: {
-        open: { title: string; lane: string; projectName: string | null }[];
+        open: {
+          id?: string;
+          title: string;
+          lane: string;
+          projectName: string | null;
+          /** Where it shows today: the lane moved by its dates ("upcoming" = waiting for startOn). */
+          effectiveLane?: string;
+          startOn?: string | null;
+          dueOn?: string | null;
+          repeat?: string | null;
+        }[];
         completedCount: number;
         openCount: number;
       };
@@ -418,9 +428,14 @@ export async function buildAssistantSnapshot(
   // ── today.tasks ─────────────────────────────────────────────────────────
   const openDoItems = allDoItems.filter((item) => item.status !== "done");
   const openTasks = openDoItems.map((item) => ({
+    id: item.id,
     title: item.title,
     lane: item.lane,
     projectName: item.projectName,
+    effectiveLane: item.effectiveLane,
+    startOn: item.startOn,
+    dueOn: item.dueOn,
+    repeat: item.repeat,
   }));
   const completedTasksCount = allDoItems.filter(
     (item) => item.completedAt && dayKey(item.completedAt) === todayKey,

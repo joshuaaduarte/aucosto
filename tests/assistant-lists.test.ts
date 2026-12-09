@@ -143,6 +143,26 @@ describe("serializeTask", () => {
       completedAt: null,
       createdAt: "2026-10-13T10:00:00.000Z",
       updatedAt: "2026-10-14T10:00:00.000Z",
+      startOn: null,
+      dueOn: null,
+      repeat: null,
+      effectiveLane: "next",
+    });
+  });
+
+  it("carries dates and where the task shows today", () => {
+    const row = serializeTask({
+      ...baseTask,
+      startOn: "2026-12-12",
+      dueOn: "2026-12-19",
+      repeat: "every week",
+      effectiveLane: "upcoming",
+    } as DoItemSummary);
+    expect(row).toMatchObject({
+      startOn: "2026-12-12",
+      dueOn: "2026-12-19",
+      repeat: "every week",
+      effectiveLane: "upcoming",
     });
   });
 });

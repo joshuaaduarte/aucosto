@@ -210,12 +210,24 @@ use this when you need IDs (e.g. `complete_task` and `update_task` require
       "notes": "draft first",
       "completedAt": null,
       "createdAt": "2024-06-23T10:00:00.000Z",
-      "updatedAt": "2024-06-24T10:00:00.000Z"
+      "updatedAt": "2024-06-24T10:00:00.000Z",
+      "startOn": null,
+      "dueOn": "2024-06-28",
+      "repeat": null,
+      "effectiveLane": "next"
     }
   ],
   "count": 1
 }
 ```
+
+`startOn` / `dueOn` are local days (`YYYY-MM-DD`), `repeat` is plain words
+(`"every week"`, `"every 3 days"`, `"every saturday"`). `effectiveLane` is
+where the task shows today: a future `startOn` makes it `upcoming` (hidden
+until that day), a `startOn` that has come or a `dueOn` within 2 days (or
+missed) makes it `today`, otherwise it is the stored `lane`. The snapshot's
+`today.tasks.open` rows carry the same four fields plus `id`. Dates live in
+the event log (`do.dates_set`), not on the task row.
 
 ### `GET /api/assistant/habits`
 List habits with IDs, streaks, and today's completion state.
@@ -388,7 +400,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -415,6 +427,35 @@ Preview text:
 Create task: Spend 30 minutes on Aucosto actions
 Project: Aucosto
 Lane: today
+```
+
+### Task dates (create_task / update_task)
+Both take optional `startOn` and `dueOn` (local `YYYY-MM-DD`) and `repeat`
+(`"every day"`, `"every week"`, `"every 2 weeks"`, `"every month"`,
+`"every 3 days"`, `"every saturday"`; `daily`/`weekly`/`monthly` work too).
+On `update_task`, `null` or `""` clears a field and an omitted field is left
+alone. Titles are never parsed for agents: pass the dates explicitly.
+```
+{ "action": "create_task",
+  "input": { "title": "Buy Texas gifts", "bucket": "next", "dueOn": "2026-12-19" } }
+{ "action": "update_task", "confirmed": true,
+  "input": { "taskId": "task_abc", "startOn": "2026-12-12", "repeat": "every week" } }
+```
+When a task with a `repeat` is completed (by any path), a fresh copy (same
+title, project, habit, bucket, lane, estimate, notes) is filed with `startOn`
+set to the next date, counted from the day it was done. Reopening the
+original takes the copy back if nobody has touched it.
+
+### Tidy tasks (low risk, no confirmation needed)
+`tidy_tasks` runs the daily stale-task sink now (it also runs once a day from
+the morning nudge cron): ready tasks untouched for 30+ days move Next → Later,
+90+ days Later → Someday. Dated, repeating, habit-linked, scheduled / in
+progress / waiting tasks and tasks of Now-board projects are skipped. Nothing
+is deleted or completed; the hub and the Do page show "N old tasks moved to
+Later." with Undo for a week. `{"preview": true}` lists the moves without
+making them. The response's `details.moves` is `[{id, title, from, to}]`.
+```
+{ "action": "tidy_tasks", "input": { "preview": true } }
 ```
 
 ### Create project (low risk, no confirmation needed)

@@ -16,8 +16,10 @@ export {
   createDoItem,
   deleteDoItem,
   deleteDoItemsByProject,
+  moveDoItemLanes,
   reflectOnDoItemSession,
   startTimerForDoItem,
   updateDoItem,
   type SaveDoItemInput,
 } from "./mutations";
+export { loadDoDates, setDoItemDates, type TaskDatesPatch } from "./dates";

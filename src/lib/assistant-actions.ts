@@ -16,7 +16,7 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     risk: "low",
     confirmationRequired: false,
     supported: true,
-    description: "Create a new task/do item",
+    description: "Create a new task/do item. Optional startOn / dueOn (YYYY-MM-DD local day) and repeat (\"every week\", \"every 3 days\", \"every saturday\")",
   },
   complete_task: {
     action: "complete_task",
@@ -30,7 +30,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     risk: "medium",
     confirmationRequired: true,
     supported: true,
-    description: "Update task title, lane, or project",
+    description: "Update task title, lane, project, or dates (startOn / dueOn as YYYY-MM-DD, repeat like \"every week\"; null clears)",
+  },
+  tidy_tasks: {
+    action: "tidy_tasks",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Run the daily stale-task sink now: ready tasks untouched 30+ days move Next → Later, 90+ days Later → Someday (skips dated, repeating, habit and Now-project tasks). preview: true only lists them. Undo is on the hub.",
   },
   create_calendar_block: {
     action: "create_calendar_block",

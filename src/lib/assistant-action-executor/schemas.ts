@@ -4,6 +4,13 @@
 import "server-only";
 import { z } from "zod";
 
+/** "YYYY-MM-DD" local day; null or "" clears it. */
+const TaskDay = z
+  .union([z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, "use YYYY-MM-DD (local day)"), z.null()])
+  .optional();
+/** "every day", "every week", "every 3 days", "every saturday"…; null or "" clears. */
+const TaskRepeat = z.union([z.string().max(40), z.null()]).optional();
+
 export const CreateTaskInput = z.object({
   title: z
     .string({ error: "title is required (1–200 characters)" })
@@ -12,6 +19,9 @@ export const CreateTaskInput = z.object({
   projectName: z.string().optional(),
   bucket: z.enum(["today", "next", "later", "someday", "backlog"]).default("someday"),
   notes: z.string().optional(),
+  startOn: TaskDay,
+  dueOn: TaskDay,
+  repeat: TaskRepeat,
 });
 
 export const CompleteTaskInput = z.object({
@@ -27,6 +37,14 @@ export const UpdateTaskInput = z.object({
   title: z.string().min(1, "title cannot be empty").max(200, "title must be 200 characters or fewer").optional(),
   bucket: z.enum(["today", "next", "later", "someday"]).optional(),
   projectName: z.string().optional(),
+  startOn: TaskDay,
+  dueOn: TaskDay,
+  repeat: TaskRepeat,
+});
+
+export const TidyTasksInput = z.object({
+  /** true: only list what would move. */
+  preview: z.boolean().optional(),
 });
 
 export const CreateCalendarBlockInput = z.object({
@@ -475,6 +493,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   create_task: CreateTaskInput,
   complete_task: CompleteTaskInput,
   update_task: UpdateTaskInput,
+  tidy_tasks: TidyTasksInput,
   create_calendar_block: CreateCalendarBlockInput,
   update_calendar_event: UpdateCalendarEventInput,
   delete_calendar_event: DeleteCalendarEventInput,

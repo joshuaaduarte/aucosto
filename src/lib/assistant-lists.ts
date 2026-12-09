@@ -103,6 +103,14 @@ export interface AssistantTaskRow {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Local "YYYY-MM-DD" it shows in Today (hidden under Upcoming before). */
+  startOn: string | null;
+  /** Deadline "YYYY-MM-DD"; within 2 days (or missed) puts it in Today. */
+  dueOn: string | null;
+  /** "every week", "every 3 days"…: done → a fresh copy waits for its next day. */
+  repeat: string | null;
+  /** Where it shows today: today | next | later | someday | upcoming. */
+  effectiveLane: string;
 }
 
 export interface AssistantHabitRow {
@@ -164,6 +172,10 @@ export function serializeTask(item: DoItemSummary): AssistantTaskRow {
     completedAt: iso(item.completedAt),
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
+    startOn: item.startOn ?? null,
+    dueOn: item.dueOn ?? null,
+    repeat: item.repeat ?? null,
+    effectiveLane: item.effectiveLane ?? item.lane,
   };
 }
 

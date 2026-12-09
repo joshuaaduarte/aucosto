@@ -33,7 +33,7 @@ import {
   previewUpdateGift,
 } from "./people";
 import { err, err2 } from "./shared";
-import { executeCompleteTask, executeCreateTask, executeUpdateTask, previewCompleteTask, previewCreateTask, previewUpdateTask } from "./tasks";
+import { executeCompleteTask, executeCreateTask, executeTidyTasks, executeUpdateTask, previewCompleteTask, previewCreateTask, previewTidyTasks, previewUpdateTask } from "./tasks";
 import { executeDeleteTimeEntry, executeEditTimeEntry, executeLogTimeEntries, executeLogTimeEntry, previewDeleteTimeEntry, previewEditTimeEntry, previewLogTimeEntries, previewLogTimeEntry } from "./time-entries";
 import { executeStartTimer, executeStopTimer, executeSwapTimer, previewStartTimer, previewStopTimer, previewSwapTimer } from "./time-timers";
 import { ExecuteResult, PreviewResult } from "./types";
@@ -50,6 +50,7 @@ const PREVIEWS: Record<
   create_task: previewCreateTask,
   complete_task: previewCompleteTask,
   update_task: previewUpdateTask,
+  tidy_tasks: previewTidyTasks,
   create_calendar_block: previewCreateCalendarBlock,
   update_calendar_event: previewUpdateCalendarEvent,
   delete_calendar_event: previewDeleteCalendarEvent,
@@ -102,6 +103,7 @@ const EXECUTES: Record<
   create_task: executeCreateTask,
   complete_task: executeCompleteTask,
   update_task: executeUpdateTask,
+  tidy_tasks: executeTidyTasks,
   create_calendar_block: executeCreateCalendarBlock,
   update_calendar_event: executeUpdateCalendarEvent,
   delete_calendar_event: executeDeleteCalendarEvent,

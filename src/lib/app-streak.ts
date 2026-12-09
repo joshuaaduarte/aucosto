@@ -31,6 +31,7 @@ const AUTOMATIC_TYPES = new Set([
   "habit.health_synced",
   "finance.connection_synced",
   "finance.webhook_transactions_processed",
+  "do.tidied",
 ]);
 
 /** Areas a household partner can use (Finance + Home only). */

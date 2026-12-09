@@ -114,6 +114,13 @@ const EVENT_LABELS: Record<string, string> = {
   "do.deleted": "deleted a do item",
   "do.bulk_deleted": "deleted a project's linked tasks",
   "do.timer_started": "started a timer from a do item",
+  "do.dates_set": "set a task's date",
+  "do.repeat_spawned": "filed the next copy of a repeating task",
+  "do.repeat_withdrawn": "took back a repeating task's next copy",
+  "do.tidied": "moved old tasks down a lane",
+  "do.tidy_undone": "moved old tasks back",
+  "do.tidy_dismissed": "dismissed the old-tasks note",
+  "do.closeout_dismissed": "kept a task open after tracked work",
 
   // habits
   "habit.created": "added a habit",

@@ -10,6 +10,7 @@ import { isVisitId } from "@/lib/location-visits";
 import { confirmMotionTrip, skipMotionTrip } from "@/lib/motion-confirmations";
 import { isMotionTripId } from "@/lib/motion-trips";
 import { confirmVisit, skipVisit } from "@/lib/visit-confirmations";
+import { confirmCloseout, dismissCloseout } from "@/lib/services/do/closeout";
 
 const Ids = z.array(z.string().min(1).max(200)).min(1).max(30);
 
@@ -78,4 +79,29 @@ export async function confirmEventAtTimesAction(
     revalidate();
     return { ok: true as const };
   }, "Could not log those times.");
+}
+
+const TaskId = z.string().min(1).max(100);
+
+/** "Done": tracked work finished this task. Links the entries and completes it. */
+export async function confirmTaskCloseAction(taskId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = TaskId.safeParse(taskId);
+  if (!parsed.success) return { ok: false, error: "Unknown task." };
+  return withViewer(async (userId) => {
+    await confirmCloseout(userId, parsed.data);
+    revalidate();
+    revalidatePath("/app/do");
+    return { ok: true as const };
+  }, "Could not mark that done.");
+}
+
+/** "Not yet": keep the task open and stop asking today. */
+export async function dismissTaskCloseAction(taskId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = TaskId.safeParse(taskId);
+  if (!parsed.success) return { ok: false, error: "Unknown task." };
+  return withViewer(async (userId) => {
+    await dismissCloseout(userId, parsed.data);
+    revalidatePath("/app");
+    return { ok: true as const };
+  }, "Could not hide that.");
 }
