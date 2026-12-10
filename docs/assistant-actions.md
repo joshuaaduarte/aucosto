@@ -997,6 +997,15 @@ drive began), so what waits here is mostly walks, plus drives that run across
 an entry that is already finished. Logging one from the app takes its minutes
 out of any entry that was running across it.
 
+The same response answers "did the phone see it?": `lastSync` is the last
+motion sync (`{ at, segments, newestSegmentEnd, drivingMinutes24h,
+walkingMinutes24h, trips, newTrips }`, null until the phone syncs after this
+shipped) and `seen` lists every trip since the start of yesterday with
+`status: "logged"|"skipped"|"open"`. An old `lastSync.at` means the app has not
+been opened; a fresh one with `drivingMinutes24h: 0` means the phone itself
+recorded no driving; driving minutes with no matching trip in `seen` means the
+rules dropped it. Say which of those it is before logging a drive by hand.
+
 ### Planned vs actual
 
 ```http

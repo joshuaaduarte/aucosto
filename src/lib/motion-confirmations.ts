@@ -15,6 +15,7 @@ import "server-only";
 import {
   broadEntriesOver,
   deriveTrips,
+  motionSyncSummary,
   freshTrips,
   matchTripsToEvents,
   MOTION_NOTE,
@@ -29,7 +30,7 @@ import {
   getCalendarItemCategoryIds,
   listCalendarItems,
 } from "@/lib/services/calendar";
-import { listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
+import { findLatestEvent, listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
 import { listLocationSignalsBetween } from "@/lib/services/location";
 import {
   createPastEntry,
@@ -48,6 +49,9 @@ import { listTimeCategories } from "@/lib/services/time-categories";
 export const MOTION_SYNCED_EVENT = "location.motion_synced";
 export const MOTION_TRIP_LOGGED_EVENT = "location.trip_logged";
 export const MOTION_TRIP_SKIPPED_EVENT = "location.trip_skipped";
+/** One per sync at most every 30 minutes: what the phone sent, in a few numbers. */
+export const MOTION_CHECKED_EVENT = "location.motion_checked";
+const CHECKED_MIN_GAP_MS = 30 * 60 * 1000;
 export const MOTION_AUTO_STOPPED_EVENT = "location.auto_stopped";
 export const MOTION_AUTO_LOGGED_EVENT = "location.auto_logged";
 export const MOTION_AUTO_UNDONE_EVENT = "location.auto_undone";
@@ -173,6 +177,7 @@ export async function applyAppMotionSync(
   const trips = deriveTrips(segments, now, signals).filter((trip) => trip.endsAt.getTime() >= recentMs);
   const known = await storedTripsSince(userId, new Date(recentMs - DAY_MS));
   const fresh = freshTrips(trips, known);
+  await recordMotionChecked(userId, segments, trips.length, fresh.length, now);
   if (fresh.length === 0) return { trips: trips.length, newTrips: 0, stopped: 0, logged: 0 };
 
   const from = new Date(Math.min(...fresh.map((trip) => trip.startsAt.getTime())) - DAY_MS);
@@ -272,6 +277,98 @@ export async function applyAppMotionSync(
     meta: { trips: fresh.slice(0, 60).map(toStored) },
   });
   return { trips: trips.length, newTrips: fresh.length, stopped, logged };
+}
+
+/** Leave a trace of the sync (see `motionSyncSummary`). Never throws. */
+async function recordMotionChecked(
+  userId: string,
+  segments: MotionSegment[],
+  trips: number,
+  newTrips: number,
+  now: Date,
+): Promise<void> {
+  try {
+    if (newTrips === 0) {
+      const latest = await findLatestEvent(userId, MOTION_CHECKED_EVENT);
+      if (latest && now.getTime() - latest.at.getTime() < CHECKED_MIN_GAP_MS) return;
+    }
+    await recordEvent({
+      userId,
+      tool: "location",
+      type: MOTION_CHECKED_EVENT,
+      meta: { ...motionSyncSummary(segments, now), trips, newTrips },
+    });
+  } catch (error) {
+    console.error("[motion] sync trace not recorded", error);
+  }
+}
+
+export type MotionSyncTrace = {
+  at: string;
+  segments: number;
+  newestSegmentEnd: string | null;
+  drivingMinutes24h: number;
+  walkingMinutes24h: number;
+  /** Trips the rules made of those segments (last three days), and how many were new. */
+  trips: number;
+  newTrips: number;
+};
+
+export type SeenTrip = {
+  id: string;
+  kind: TripKind;
+  label: string;
+  startsAt: string;
+  endsAt: string;
+  minutes: number;
+  /** logged = it is a time entry; skipped = dismissed; open = not answered (on offer, or already covered by tracked time). */
+  status: "logged" | "skipped" | "open";
+};
+
+/**
+ * Everything the phone's motion syncs produced since the start of yesterday,
+ * answered or not, plus the last sync's trace. Read only; for agents.
+ */
+export async function loadMotionOverview(
+  userId: string,
+  now: Date = new Date(),
+): Promise<{ lastSync: MotionSyncTrace | null; seen: SeenTrip[] }> {
+  const since = startOfYesterday(now);
+  const [latest, trips, logged, skipped] = await Promise.all([
+    findLatestEvent(userId, MOTION_CHECKED_EVENT),
+    storedTripsSince(userId, new Date(since.getTime() - LOOKBACK_MS)),
+    listEventsOfTypeSince(userId, MOTION_TRIP_LOGGED_EVENT, new Date(since.getTime() - LOOKBACK_MS)),
+    listEventsOfTypeSince(userId, MOTION_TRIP_SKIPPED_EVENT, new Date(since.getTime() - LOOKBACK_MS)),
+  ]);
+  const loggedIds = new Set(logged.map((event) => event.refId));
+  const skippedIds = new Set(skipped.map((event) => event.refId));
+  const meta = (latest?.meta ?? {}) as Partial<MotionSyncTrace>;
+  const count = (value: unknown) => (typeof value === "number" ? value : 0);
+  return {
+    lastSync: latest
+      ? {
+          at: latest.at.toISOString(),
+          segments: count(meta.segments),
+          newestSegmentEnd: typeof meta.newestSegmentEnd === "string" ? meta.newestSegmentEnd : null,
+          drivingMinutes24h: count(meta.drivingMinutes24h),
+          walkingMinutes24h: count(meta.walkingMinutes24h),
+          trips: count(meta.trips),
+          newTrips: count(meta.newTrips),
+        }
+      : null,
+    seen: trips
+      .filter((trip) => trip.endsAt >= since)
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+      .map((trip) => ({
+        id: trip.id,
+        kind: trip.kind,
+        label: trip.label,
+        startsAt: trip.startsAt.toISOString(),
+        endsAt: trip.endsAt.toISOString(),
+        minutes: trip.minutes,
+        status: loggedIds.has(trip.id) ? "logged" : skippedIds.has(trip.id) ? "skipped" : "open",
+      })),
+  };
 }
 
 // ── "From your phone today": what the catch-up changed, with Undo ───────────

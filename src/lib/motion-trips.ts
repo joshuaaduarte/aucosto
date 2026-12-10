@@ -520,3 +520,42 @@ export function pickArrivalStart<E extends { id: string; title: string; startsAt
   if (!input.placeDefault) return null;
   return { ...input.placeDefault, calendarEventId: null, startsAt: input.arrivedAt };
 }
+
+// ── What a sync contained, kept so "did the phone see it?" has an answer ────
+// Raw segments are never stored. A sync leaves these few numbers on a
+// `location.motion_checked` event: with them an agent can tell "the phone has
+// not synced", "it synced but reported no driving" and "it reported driving
+// that the rules did not turn into a trip" apart.
+
+export type MotionSyncSummary = {
+  /** Segments the phone sent. */
+  segments: number;
+  /** End of the newest segment: how fresh the phone's motion history was. */
+  newestSegmentEnd: string | null;
+  /** Minutes of each kind in the 24 hours before the sync (medium or high confidence). */
+  drivingMinutes24h: number;
+  walkingMinutes24h: number;
+};
+
+export function motionSyncSummary(segments: MotionSegment[], now: Date): MotionSyncSummary {
+  const since = now.getTime() - 24 * 60 * MINUTE;
+  let newest = 0;
+  let driving = 0;
+  let walking = 0;
+  for (const segment of segments) {
+    const start = segment.start.getTime();
+    const end = Math.min(segment.end.getTime(), now.getTime());
+    if (segment.end.getTime() > newest) newest = segment.end.getTime();
+    if (segment.confidence < 1) continue;
+    const overlap = end - Math.max(start, since);
+    if (overlap <= 0) continue;
+    if (segment.activity === "automotive") driving += overlap;
+    else if (segment.activity === "walking" || segment.activity === "running") walking += overlap;
+  }
+  return {
+    segments: segments.length,
+    newestSegmentEnd: newest > 0 ? new Date(newest).toISOString() : null,
+    drivingMinutes24h: Math.round(driving / MINUTE),
+    walkingMinutes24h: Math.round(walking / MINUTE),
+  };
+}
