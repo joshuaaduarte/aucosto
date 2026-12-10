@@ -10,6 +10,7 @@ import { getAudit, markAuditUndone, restoreAuditExecuted } from "@/lib/services/
 import { deleteCalendarItem } from "@/lib/services/calendar";
 import { undoDayDraft } from "@/lib/services/day-draft";
 import { undoTaskFit } from "@/lib/services/task-fit";
+import { undoLiveShift } from "@/lib/services/live-day";
 import { deleteDoItem } from "@/lib/services/do";
 import { archiveHabit, removeLatestHabitEntryCreatedBetween, unmergeHabit } from "@/lib/services/habits";
 import { removeHomeListItemsAddedSince } from "@/lib/services/home";
@@ -57,6 +58,8 @@ export async function undoAgentActionAction(
         await undoTaskFit(userId, recordId);
       } else if (kind === "day_draft") {
         await undoDayDraft(userId, recordId);
+      } else if (kind === "day_shift") {
+        await undoLiveShift(userId, recordId);
       } else {
         const membership = await getHouseholdMembership(userId);
         const homeUserId = membership && !membership.removed ? membership.dataUserId : userId;

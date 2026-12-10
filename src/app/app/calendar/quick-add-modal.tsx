@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { KnownNameHint, type KnownNames } from "../_components/known-name-hint";
 import { formatMinutes } from "@/lib/do";
 import { fillIsoWindowFields } from "@/lib/wall-clock";
 import { MentionTextarea } from "@/components/mention-textarea";
@@ -50,7 +51,10 @@ export function CalendarQuickAddModal({
   suggestedTasks = [],
   suggestedHabits = [],
   gapSuggestions = [],
+  knownNames,
 }: {
+  /** Activities with history, to offer the existing name while typing. */
+  knownNames?: KnownNames;
   todayDateValue: string;
   categories?: PickableCategory[];
   suggestedTasks?: Array<{
@@ -334,6 +338,7 @@ export function CalendarQuickAddModal({
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                 />
+                <KnownNameHint typed={title} known={knownNames} onUse={setTitle} />
               </div>
 
               <CategoryPicker

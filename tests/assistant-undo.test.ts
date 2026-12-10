@@ -12,6 +12,7 @@ describe("agentUndoKind", () => {
     expect(agentUndoKind({ ...base, action: "add_home_list_items" })).toBe("home_items");
     expect(agentUndoKind({ ...base, action: "fit_tasks_into_day" })).toBe("task_fit");
     expect(agentUndoKind({ ...base, action: "draft_day_from_template" })).toBe("day_draft");
+    expect(agentUndoKind({ ...base, action: "shift_rest_of_day" })).toBe("day_shift");
   });
 
   it("offers no undo for a fit_tasks_into_day dry run (no record)", () => {

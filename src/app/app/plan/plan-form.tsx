@@ -7,6 +7,7 @@
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PlanSlot } from "@/lib/day-plan";
+import { KnownNameHint, type KnownNames } from "../_components/known-name-hint";
 import { savePlanAction } from "./actions";
 
 type State = { ok?: true; blocks?: number; error?: string } | null;
@@ -24,7 +25,10 @@ export function PlanForm({
   target,
   slots,
   initial,
+  knownNames,
 }: {
+  /** Activities with history, to offer the existing name while typing. */
+  knownNames?: KnownNames;
   target: "today" | "tomorrow";
   /** Suggested starting slots — already filtered to hours still ahead. */
   slots: PlanSlot[];
@@ -82,6 +86,11 @@ export function PlanForm({
               className="field w-full"
               autoComplete="off"
               maxLength={120}
+            />
+            <KnownNameHint
+              typed={row.title}
+              known={knownNames}
+              onUse={(label) => update(index, { title: label })}
             />
             <div className="mt-2 flex items-center gap-2">
               <select

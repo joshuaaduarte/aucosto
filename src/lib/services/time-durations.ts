@@ -18,6 +18,8 @@ import {
   type DurationStat,
   type TimerCheck,
 } from "@/lib/learned-durations";
+import { ACTIVITY_ALIAS_EVENT, collapseAliases, type ActivityAliases } from "@/lib/activity-names";
+import { MOTION_NOTE } from "@/lib/motion-trips";
 import { localDayKey, plannedWindow } from "@/lib/plan-baseline";
 import {
   backingCalendarItemId,
@@ -33,6 +35,28 @@ const CONFIRM_LOGGED_EVENT = "calendar.confirm_logged";
 
 const minutesBetween = (start: Date, end: Date) =>
   Math.round((end.getTime() - start.getTime()) / 60_000);
+
+/**
+ * Times were guessed, not measured. Entries the phone timed from its motion
+ * data carry the "(est.)" marker too, but their start and end are real.
+ */
+function isGuessed(notes: string | null | undefined): boolean {
+  const text = notes ?? "";
+  return text.includes(ESTIMATED_MARKER) && !text.includes(MOTION_NOTE);
+}
+
+/** Joined activity names (from key -> into key). Empty on failure. */
+export async function listActivityAliases(userId: string): Promise<ActivityAliases> {
+  requireCan(userId, "time", "read");
+  try {
+    return collapseAliases(
+      await listEventsOfTypeSince(userId, ACTIVITY_ALIAS_EVENT, new Date(0), { limit: 1000 }),
+    );
+  } catch (error) {
+    console.error("[durations] alias read failed", error);
+    return new Map();
+  }
+}
 
 /** Real sessions over the last 90 days, grouped into stats. */
 async function loadSessions(userId: string, now: Date): Promise<DurationSession[]> {
@@ -83,7 +107,7 @@ async function loadSessions(userId: string, now: Date): Promise<DurationSession[
       startedAt: entry.startedAt,
       actualMinutes: minutesBetween(entry.startedAt, entry.endedAt),
       plannedMinutes: null,
-      estimated: (entry.notes ?? "").includes(ESTIMATED_MARKER),
+      estimated: isGuessed(entry.notes),
       confirmedAsPlanned: confirmedEntryIds.has(entry.id),
     });
   }
@@ -99,7 +123,7 @@ async function loadSessions(userId: string, now: Date): Promise<DurationSession[
         0,
       ),
       plannedMinutes: minutesBetween(planned.startsAt, planned.endsAt),
-      estimated: group.some((entry) => (entry.notes ?? "").includes(ESTIMATED_MARKER)),
+      estimated: group.some((entry) => isGuessed(entry.notes)),
       confirmedAsPlanned: group.some((entry) => confirmedEntryIds.has(entry.id)),
     });
   }
@@ -113,6 +137,11 @@ async function loadSessions(userId: string, now: Date): Promise<DurationSession[
 const MEMO_MS = 10 * 60 * 1000;
 const memo = new Map<string, { at: number; stats: DurationStat[] }>();
 
+/** Forget the memo after a join, so the next read shows it. */
+export function clearLearnedDurationsMemo(userId: string): void {
+  memo.delete(userId);
+}
+
 /** Learned durations, newest first. Cosmetic read: empty on failure. */
 export async function getLearnedDurations(
   userId: string,
@@ -123,7 +152,11 @@ export async function getLearnedDurations(
   const cached = memo.get(userId);
   if (!options.fresh && cached && now.getTime() - cached.at < MEMO_MS) return cached.stats;
   try {
-    const stats = summarizeDurations(await loadSessions(userId, now), now);
+    const [sessions, aliases] = await Promise.all([
+      loadSessions(userId, now),
+      listActivityAliases(userId),
+    ]);
+    const stats = summarizeDurations(sessions, now, aliases);
     memo.set(userId, { at: now.getTime(), stats });
     return stats;
   } catch (error) {

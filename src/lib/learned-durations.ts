@@ -113,6 +113,10 @@ export type DurationStat = {
   key: string;
   /** The most recent name used for this block. */
   label: string;
+  /** Other names joined into this one ("same as Commute"); see activity-names.ts. */
+  aliases: string[];
+  /** Those names as last written, in the same order as `aliases`. */
+  aliasLabels: string[];
   /** Real sessions that count. */
   measured: number;
   /** Sessions that didn't count (guessed, one-tap, forgotten timers…). */
@@ -136,19 +140,32 @@ export type DurationStat = {
 
 const round = (value: number) => Math.round(value);
 
-export function summarizeDurations(sessions: DurationSession[], now: Date): DurationStat[] {
+export function summarizeDurations(
+  sessions: DurationSession[],
+  now: Date,
+  /** Joined names: from key -> the key its history lives under. */
+  aliases: ReadonlyMap<string, string> = new Map(),
+): DurationStat[] {
   const groups = new Map<string, DurationSession[]>();
+  const joined = new Map<string, Set<string>>();
+  for (const [from, into] of aliases) {
+    const set = joined.get(into) ?? new Set<string>();
+    set.add(from);
+    joined.set(into, set);
+  }
   for (const session of sessions) {
     if (!session.key) continue;
-    const list = groups.get(session.key) ?? [];
+    const key = aliases.get(session.key) ?? session.key;
+    const list = groups.get(key) ?? [];
     list.push(session);
-    groups.set(session.key, list);
+    groups.set(key, list);
   }
 
   const stats: DurationStat[] = [];
   for (const [key, group] of groups) {
     group.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
     const counted = group.filter((session) => sessionExclusion(session, now) === null);
+    const aliasKeys = [...(joined.get(key) ?? [])].sort();
     const actuals = counted.map((session) => session.actualMinutes);
     const planned = counted.filter((session) => session.plannedMinutes && session.plannedMinutes > 0);
     const ready = counted.length >= DURATION_MINIMUMS.usual;
@@ -157,7 +174,12 @@ export function summarizeDurations(sessions: DurationSession[], now: Date): Dura
     const plannedMedian = median(planned.map((session) => session.plannedMinutes!));
     stats.push({
       key,
-      label: group[0]!.label,
+      // The kept name's own wording when it has a session, else the newest.
+      label: (group.find((session) => session.key === key) ?? group[0]!).label,
+      aliases: aliasKeys,
+      aliasLabels: aliasKeys.map(
+        (alias) => group.find((session) => session.key === alias)?.label ?? alias,
+      ),
       measured: counted.length,
       excluded: group.length - counted.length,
       status: ready ? "ready" : "learning",
@@ -180,7 +202,10 @@ export function findDurationStat(
   title: string,
 ): DurationStat | undefined {
   const key = durationKey(title);
-  return key ? stats.find((stat) => stat.key === key) : undefined;
+  if (!key) return undefined;
+  return (
+    stats.find((stat) => stat.key === key) ?? stats.find((stat) => stat.aliases.includes(key))
+  );
 }
 
 /**

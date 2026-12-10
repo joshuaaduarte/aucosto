@@ -362,6 +362,20 @@ export const FitTasksIntoDayInput = z.object({
   preview: z.boolean().optional(),
 });
 
+export const ShiftRestOfDayInput = z.object({
+  preview: z.boolean().optional(),
+});
+
+export const JoinActivityNamesInput = z
+  .object({
+    from: z.string().trim().min(1).max(200),
+    into: z.string().trim().min(1).max(200).optional(),
+    undo: z.boolean().optional(),
+  })
+  .refine((value) => value.undo === true || Boolean(value.into), {
+    message: "into is required unless undo is true",
+  });
+
 export const DeleteTimeEntryInput = z.object({
   entryId: z.string().min(1),
 });
@@ -526,6 +540,8 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   lock_day_plan: LockDayPlanInput,
   draft_day_from_template: DraftDayFromTemplateInput,
   fit_tasks_into_day: FitTasksIntoDayInput,
+  shift_rest_of_day: ShiftRestOfDayInput,
+  join_activity_names: JoinActivityNamesInput,
   log_sleep: LogSleepInput,
   suggest_purchase: SuggestPurchaseInput,
   suggest_purchases: SuggestPurchasesInput,

@@ -2,7 +2,11 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
-import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeDraftDayFromTemplate, executeFitTasksIntoDay, previewFitTasksIntoDay, executeLockDayPlan, executeUpdateCalendarEvent, previewCreateCalendarBlock, previewDeleteCalendarEvent, previewDraftDayFromTemplate, previewLockDayPlan, previewUpdateCalendarEvent } from "./calendar";
+import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeDraftDayFromTemplate, executeFitTasksIntoDay, previewFitTasksIntoDay,
+  previewShiftRestOfDay,
+  previewJoinActivityNames,
+  executeShiftRestOfDay,
+  executeJoinActivityNames, executeLockDayPlan, executeUpdateCalendarEvent, previewCreateCalendarBlock, previewDeleteCalendarEvent, previewDraftDayFromTemplate, previewLockDayPlan, previewUpdateCalendarEvent } from "./calendar";
 import {
   executeArchiveHabit,
   executeCreateHabit,
@@ -59,6 +63,8 @@ const PREVIEWS: Record<
   lock_day_plan: previewLockDayPlan,
   draft_day_from_template: previewDraftDayFromTemplate,
   fit_tasks_into_day: previewFitTasksIntoDay,
+  shift_rest_of_day: previewShiftRestOfDay,
+  join_activity_names: previewJoinActivityNames,
   start_timer: previewStartTimer,
   stop_timer: previewStopTimer,
   swap_timer: previewSwapTimer,
@@ -114,6 +120,8 @@ const EXECUTES: Record<
   lock_day_plan: executeLockDayPlan,
   draft_day_from_template: executeDraftDayFromTemplate,
   fit_tasks_into_day: executeFitTasksIntoDay,
+  shift_rest_of_day: executeShiftRestOfDay,
+  join_activity_names: executeJoinActivityNames,
   start_timer: executeStartTimer,
   stop_timer: executeStopTimer,
   swap_timer: executeSwapTimer,

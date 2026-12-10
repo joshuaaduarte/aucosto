@@ -2,6 +2,7 @@
 // the data minimums shown as progress ("learning, 3 of 5") until each
 // calculation has enough real sessions. Math in src/lib/learned-durations.ts.
 
+import { JoinedNames } from "./joined-names";
 import {
   DURATION_MINIMUMS,
   formatMinutes,
@@ -55,8 +56,9 @@ export function DurationsSection({ rows }: { rows: DurationStat[] }) {
               className="flex items-baseline justify-between gap-3 py-2"
               style={{ borderColor: "var(--border-soft)" }}
             >
-              <span className="min-w-0 truncate text-[0.875rem]" style={{ color: "var(--text)" }}>
-                {stat.label}
+              <span className="min-w-0 text-[0.875rem]" style={{ color: "var(--text)" }}>
+                <span className="block truncate">{stat.label}</span>
+                <JoinedNames names={stat.aliasLabels} />
               </span>
               {stat.usualMinutes !== null ? (
                 <span className="shrink-0 text-right text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
