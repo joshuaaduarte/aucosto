@@ -163,6 +163,69 @@ describe("forecastDay", () => {
     expect(day.rows.find((row) => row.id === "dinner")!.forecastStart).toEqual(at(17, 30));
   });
 
+  it("shortens what can shrink, never the drive, and reports the real slip", () => {
+    const day = forecastDay(
+      base({
+        now: at(17, 10),
+        blocks: [
+          block("work", "Work at Lucid", [13, 0], [16, 20], { state: "in_progress" }),
+          block("wrap", "Wrap up work", [16, 20], [16, 50]),
+          block("drive", "Commute home", [16, 50], [17, 20]),
+          block("dinner", "Dinner with Ana", [17, 50], [18, 50], { fixed: true }),
+          block("read", "Read", [18, 55], [19, 25]),
+        ],
+        running: { startedAt: at(13, 0), blockId: "work", label: "Work at Lucid" },
+      }),
+    );
+    const wrap = day.changes.find((change) => change.id === "wrap")!;
+    expect(wrap.kind).toBe("shorten");
+    expect([time(wrap.to.startsAt), time(wrap.to.endsAt)]).toEqual(["5:10 PM", "5:20 PM"]);
+    const drive = day.changes.find((change) => change.id === "drive")!;
+    expect(drive.kind).toBe("shift");
+    expect([time(drive.to.startsAt), time(drive.to.endsAt)]).toEqual(["5:20 PM", "5:50 PM"]);
+    expect(day.changes.find((change) => change.id === "read")).toBeUndefined();
+    expect(day.behindMinutes).toBe(50);
+  });
+
+  it("shortens a block into the room left before a fixed one", () => {
+    const day = forecastDay(
+      base({
+        now: at(9, 40),
+        blocks: [
+          block("specs", "Spec sheets", [8, 0], [9, 0], { state: "in_progress" }),
+          block("mail", "Emails", [9, 0], [9, 45]),
+          block("sync", "Team meeting", [10, 0], [10, 30], { fixed: true }),
+          block("deep", "Deep work", [10, 30], [12, 0]),
+        ],
+        running: { startedAt: at(8, 0), blockId: "specs", label: "Spec sheets" },
+      }),
+    );
+    // 20 min is left before the meeting: 45 min of email can shrink to that.
+    const mail = day.changes.find((change) => change.id === "mail")!;
+    expect(mail.kind).toBe("shorten");
+    expect([time(mail.to.startsAt), time(mail.to.endsAt)]).toEqual(["9:40 AM", "10:00 AM"]);
+    expect(day.rows.find((row) => row.id === "deep")!.change).toBe("none");
+  });
+
+  it("carries a block after the fixed one and the blocks that belong there", () => {
+    const day = forecastDay(
+      base({
+        now: at(9, 55),
+        blocks: [
+          block("specs", "Spec sheets", [8, 0], [9, 0], { state: "in_progress" }),
+          block("mail", "Emails", [9, 0], [9, 45]),
+          block("sync", "Team meeting", [10, 0], [10, 30], { fixed: true }),
+          block("deep", "Deep work", [10, 30], [12, 0]),
+        ],
+        running: { startedAt: at(8, 0), blockId: "specs", label: "Spec sheets" },
+      }),
+    );
+    const mail = day.changes.find((change) => change.id === "mail")!;
+    expect(mail.kind).toBe("shift");
+    expect(time(mail.to.startsAt)).toBe("12:00 PM");
+    expect(day.rows.find((row) => row.id === "deep")!.change).toBe("none");
+  });
+
   it("never shortens a protected block", () => {
     const day = forecastDay(
       base({

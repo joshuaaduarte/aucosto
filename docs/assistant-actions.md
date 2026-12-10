@@ -629,7 +629,8 @@ planned and forecast times, `fixed`, `state` and `change`.
   Flexible blocks only move later.
 - Short of time before a fixed block, the least important block gives (admin
   and errands, then wrap-up, then reading/stretching; Dash and Ana are never
-  shortened): shortened to no less than half, else moved past the fixed block,
+  shortened, nor is travel): shortened to no less than a third, else moved past
+  the fixed block into whatever room is left,
   and past 21:00 it keeps its place in today's plan and gets a tentative copy
   at the same time tomorrow.
 - `shift_rest_of_day` works the forecast out again at execute time, locks the

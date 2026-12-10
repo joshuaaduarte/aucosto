@@ -58,7 +58,7 @@ export function DurationsSection({ rows }: { rows: DurationStat[] }) {
             >
               <span className="min-w-0 text-[0.875rem]" style={{ color: "var(--text)" }}>
                 <span className="block truncate">{stat.label}</span>
-                <JoinedNames names={stat.aliases} />
+                <JoinedNames names={stat.aliasLabels} />
               </span>
               {stat.usualMinutes !== null ? (
                 <span className="shrink-0 text-right text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>

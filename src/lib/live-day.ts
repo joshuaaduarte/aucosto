@@ -14,9 +14,10 @@
 //  - Fixed blocks (meetings, other people, mass, dinner, bedtime) never move.
 //  - Flexible blocks only ever move later, never earlier than planned.
 //  - When time runs short before a fixed block, the block that gives is the
-//    least important one: it is shortened (to no less than half) if that is
-//    enough, otherwise it moves past the fixed block, and past the end of
-//    the day it moves to tomorrow.
+//    least important one: it is shortened (to no less than a third, and
+//    never travel) if that is enough, otherwise it moves past the fixed
+//    block into whatever room is left, and past the end of the day it moves
+//    to tomorrow.
 //  - Nothing here writes anything. It returns a proposal; applying it is a
 //    tap (src/lib/services/live-day.ts).
 //
@@ -31,7 +32,7 @@ const STEP = 5 * MINUTE;
 export const LIVE_DAY_END_HOUR = 21;
 /** Smaller slips than this are not worth a line. */
 export const BEHIND_NOTICE_MINUTES = 15;
-/** A block is never shortened below this, or below half its length. */
+/** A block is never shortened below this, or below a third of its length. */
 export const MIN_SHORTENED_MINUTES = 10;
 /** A timer with no link counts as a block's own when it starts this close. */
 const UNLINKED_MATCH_MINUTES = 90;
@@ -131,6 +132,9 @@ const GIVE_SECOND = /\b(wrap[- ]?up|settle in|plan tomorrow|review the day)\b/i;
 const GIVE_THIRD = /\b(read|reading|stretch|stretching|journal|meditate|meditation)\b/i;
 const PROTECTED = /\b(dash|ana)\b/i;
 
+/** Travel takes as long as it takes: moved if it must be, never shortened. */
+const RIGID_LENGTH = /\b(commute|commuting|drive|driving|travel|flight|ride|head to)\b/i;
+
 /** Lower gives first. Protected blocks are never shortened. */
 export function givePriority(title: string): number {
   if (PROTECTED.test(title)) return 9;
@@ -176,9 +180,14 @@ function coveredShare(
 
 type Flex = {
   block: LiveBlock;
+  /** Length it will get; starts at `full` and only shrinks. */
   length: number;
-  planned: number;
+  /** Usual length once learned, else the planned length. */
+  full: number;
+  /** Never shortened below this. */
+  floor: number;
   priority: number;
+  canShorten: boolean;
   shortened: boolean;
 };
 
@@ -257,6 +266,7 @@ export function forecastDay(input: LiveInput): LiveDay {
 
   const anchors: LiveBlock[] = [];
   const queue: Flex[] = [];
+  const clockCursor = cursor;
   for (const block of blocks) {
     if (block.deferred) {
       rows.set(block.id, baseRow(block, "deferred"));
@@ -325,23 +335,42 @@ export function forecastDay(input: LiveInput): LiveDay {
         lateMinutes: minutes(segmentStart - anchor.startsAt.getTime()),
       });
     }
-    let items = [...carry, ...queue.filter((item) => homeIndex(item) === index)].sort(
-      (a, b) => a.block.startsAt.getTime() - b.block.startsAt.getTime(),
-    );
+    // Blocks that belong here come first, in planned order. Anything carried
+    // over from before the fixed block only takes what room is left.
+    const home = queue
+      .filter((item) => homeIndex(item) === index)
+      .sort((a, b) => a.block.startsAt.getTime() - b.block.startsAt.getTime());
+    const carriedIn = new Set(carry);
+    let items = [...home, ...carry];
     carry = [];
     let placed = layout(items, segmentStart);
     while (placed.length > 0 && placed[placed.length - 1]!.end > segmentEnd) {
-      const overflow = placed[placed.length - 1]!.end - segmentEnd;
-      // The one that gives: least important first, the later one on a tie.
-      const victim = [...items].sort(
-        (a, b) => a.priority - b.priority || b.block.startsAt.getTime() - a.block.startsAt.getTime(),
-      )[0]!;
-      const floor = Math.max(MIN_SHORTENED_MINUTES * MINUTE, ceilStep(victim.length / 2));
-      const cut = ceilStep(overflow);
-      if (victim.priority < 9 && !victim.shortened && victim.length - cut >= floor) {
-        victim.length -= cut;
-        victim.shortened = true;
+      const overflow = ceilStep(placed[placed.length - 1]!.end - segmentEnd);
+      // Who gives, in order: blocks carried in, then least important first,
+      // the later one on a tie.
+      const order = [...items].sort(
+        (a, b) =>
+          Number(carriedIn.has(b)) - Number(carriedIn.has(a)) ||
+          a.priority - b.priority ||
+          b.block.startsAt.getTime() - a.block.startsAt.getTime(),
+      );
+      const room = (item: Flex) => (item.canShorten ? Math.max(0, item.length - item.floor) : 0);
+      const shortenable = order.filter((item) => !carriedIn.has(item));
+      if (shortenable.reduce((sum, item) => sum + room(item), 0) >= overflow) {
+        let left = overflow;
+        for (const item of shortenable) {
+          const cut = Math.min(left, room(item));
+          if (cut <= 0) continue;
+          item.length -= cut;
+          item.shortened = true;
+          left -= cut;
+          if (left <= 0) break;
+        }
       } else {
+        // Shortening cannot make it fit: one block leaves this stretch whole.
+        const victim = order[0]!;
+        victim.length = victim.full;
+        victim.shortened = false;
         items = items.filter((item) => item !== victim);
         carry.push(victim);
       }
@@ -387,10 +416,17 @@ export function forecastDay(input: LiveInput): LiveDay {
   }
 
   changes.sort((a, b) => a.from.startsAt.getTime() - b.from.startsAt.getTime());
-  const firstMove = changes.find((change) => change.kind !== "tomorrow");
-  const slip = firstMove
-    ? minutes(firstMove.to.startsAt.getTime() - firstMove.from.startsAt.getTime())
-    : 0;
+  // How far behind the day is: when the first block still to do could start
+  // at the earliest, against when it was planned.
+  const firstToDo = queue.reduce<Flex | null>(
+    (first, item) =>
+      !first || item.block.startsAt.getTime() < first.block.startsAt.getTime() ? item : first,
+    null,
+  );
+  const slip =
+    firstToDo && changes.length > 0
+      ? minutes(Math.max(0, clockCursor - firstToDo.block.startsAt.getTime()))
+      : 0;
   const behindMinutes = Math.max(slip, atRisk[0]?.lateMinutes ?? 0, 0);
   const nextAnchor = anchors.find((anchor) => anchor.startsAt.getTime() > now) ?? null;
 
@@ -409,11 +445,15 @@ export function forecastDay(input: LiveInput): LiveDay {
 function flexFor(block: LiveBlock, usualMinutes: (title: string) => number | null): Flex {
   const planned = block.endsAt.getTime() - block.startsAt.getTime();
   const usual = usualMinutes(block.title);
+  const full = usual !== null ? ceilStep(usual * MINUTE) : planned;
+  const priority = givePriority(block.title);
   return {
     block,
-    planned,
-    length: usual !== null ? ceilStep(usual * MINUTE) : planned,
-    priority: givePriority(block.title),
+    full,
+    length: full,
+    floor: Math.max(MIN_SHORTENED_MINUTES * MINUTE, ceilStep(full / 3)),
+    priority,
+    canShorten: priority < 9 && !RIGID_LENGTH.test(block.title),
     shortened: false,
   };
 }

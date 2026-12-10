@@ -205,7 +205,7 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     confirmationRequired: true,
     supported: true,
     description:
-      "Apply the live forecast to the rest of today (preview: true to only look; GET /api/assistant/live-day shows the same forecast). Only when tracked time says the day is behind: flexible blocks still ahead move later (never earlier), fixed blocks (linked calendars, other people, mass, dinner, bedtime, or pinned by the owner) never move; when time is short before a fixed block the least important block is shortened (to no less than half) or moved past it, and past 21:00 it gets a copy tomorrow. Locks the day first so original times are kept for planned vs actual. Returns moved and tomorrow blocks. Undo from the hub. Never move started or past blocks by hand",
+      "Apply the live forecast to the rest of today (preview: true to only look; GET /api/assistant/live-day shows the same forecast). Only when tracked time says the day is behind: flexible blocks still ahead move later (never earlier), fixed blocks (linked calendars, other people, mass, dinner, bedtime, or pinned by the owner) never move; when time is short before a fixed block the least important block is shortened (to no less than a third; travel never) or moved past it, and past 21:00 it gets a copy tomorrow. Locks the day first so original times are kept for planned vs actual. Returns moved and tomorrow blocks. Undo from the hub. Never move started or past blocks by hand",
   },
   join_activity_names: {
     action: "join_activity_names",

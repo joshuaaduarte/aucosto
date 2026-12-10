@@ -115,6 +115,8 @@ export type DurationStat = {
   label: string;
   /** Other names joined into this one ("same as Commute"); see activity-names.ts. */
   aliases: string[];
+  /** Those names as last written, in the same order as `aliases`. */
+  aliasLabels: string[];
   /** Real sessions that count. */
   measured: number;
   /** Sessions that didn't count (guessed, one-tap, forgotten timers…). */
@@ -163,6 +165,7 @@ export function summarizeDurations(
   for (const [key, group] of groups) {
     group.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
     const counted = group.filter((session) => sessionExclusion(session, now) === null);
+    const aliasKeys = [...(joined.get(key) ?? [])].sort();
     const actuals = counted.map((session) => session.actualMinutes);
     const planned = counted.filter((session) => session.plannedMinutes && session.plannedMinutes > 0);
     const ready = counted.length >= DURATION_MINIMUMS.usual;
@@ -173,7 +176,10 @@ export function summarizeDurations(
       key,
       // The kept name's own wording when it has a session, else the newest.
       label: (group.find((session) => session.key === key) ?? group[0]!).label,
-      aliases: [...(joined.get(key) ?? [])].sort(),
+      aliases: aliasKeys,
+      aliasLabels: aliasKeys.map(
+        (alias) => group.find((session) => session.key === alias)?.label ?? alias,
+      ),
       measured: counted.length,
       excluded: group.length - counted.length,
       status: ready ? "ready" : "learning",
