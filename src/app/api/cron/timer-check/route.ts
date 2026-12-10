@@ -3,10 +3,11 @@
 // once there are 8+ real sessions; else 4 hours). Idempotent: safe to call as
 // often as you like: each timer gets at most one push.
 //
-// Vercel's Hobby plan only runs crons once a day, so this route is driven by
-// .github/workflows/timer-check.yml (every 10 minutes, best effort; needs the
-// CRON_SECRET repository secret) and also
-// runs at the end of every /api/cron/nudges call as a backstop.
+// Driven by the `timer-check` entry under `schedules` in vercel.json (every
+// 15 minutes from about 5 AM to midnight Pacific; Vercel sends CRON_SECRET as
+// the Bearer token, as it does for crons). It also runs at the end of every
+// /api/cron/nudges call as a backstop. The old GitHub Actions schedule was
+// dropped: GitHub ran it two or three times a day, not every 10 minutes.
 //
 // Authenticated with CRON_SECRET (`Authorization: Bearer <CRON_SECRET>`).
 

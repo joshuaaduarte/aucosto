@@ -3,9 +3,9 @@
 // src/lib/learned-durations.ts). A cross-tool orchestrator: composes the
 // time, time-durations and events services only, never prisma.
 //
-// Called by /api/cron/timer-check, which runs every few minutes when an
-// outside scheduler is set up (see .github/workflows/timer-check.yml), and
-// by the regular nudge crons as a backstop.
+// Called by /api/cron/timer-check, which Vercel runs every 15 minutes (the
+// `timer-check` schedule in vercel.json), and by the regular nudge crons as
+// a backstop.
 
 import "server-only";
 import { overrunPushCopy } from "@/lib/learned-durations";
