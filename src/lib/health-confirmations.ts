@@ -9,16 +9,21 @@
 
 import "server-only";
 import {
+  asleepMinutesFor,
   healthBlocks,
   healthDays,
+  healthTotals,
   pendingHealthBlocks,
+  readHealthTotalsMeta,
+  shouldRecordTotals,
   sleepNights,
+  totalsForDay,
   type AppHealthSync,
   type HealthBlock,
   type HealthBlockKind,
 } from "@/lib/health-sync";
 import { dayKey } from "@/lib/reflect";
-import { listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
+import { findLatestEvent, listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
 import { applyHealthDay } from "@/lib/services/habits";
 import { listSleepSessions, logRhythmSession } from "@/lib/services/rhythms";
 import { createPastEntry, listEntriesBetween } from "@/lib/services/time";
@@ -26,6 +31,8 @@ import { createPastEntry, listEntriesBetween } from "@/lib/services/time";
 export const HEALTH_SYNCED_EVENT = "health.synced";
 export const HEALTH_BLOCK_LOGGED_EVENT = "health.block_logged";
 export const HEALTH_BLOCK_SKIPPED_EVENT = "health.block_skipped";
+/** Day totals + nights from a sync; also the "phone last synced" marker. */
+export const HEALTH_TOTALS_EVENT = "health.totals_synced";
 
 const FROM_HEALTH_NOTE = "From Apple Health";
 /** How far back the app sends samples, and how long blocks stay on offer. */
@@ -120,7 +127,115 @@ export async function applyAppHealthSync(
       meta: { blocks: fresh.slice(0, 40).map(toStored) },
     });
   }
+  await recordTotals(userId, input, now);
   return { habits, sleepLogged, newBlocks: fresh.length };
+}
+
+/** Keep what the phone sent readable later (see health-sync.ts). Never throws. */
+async function recordTotals(userId: string, input: AppHealthSync, now: Date): Promise<void> {
+  try {
+    const next = healthTotals(input);
+    const latest = await findLatestEvent(userId, HEALTH_TOTALS_EVENT);
+    const last = latest ? { at: latest.at, meta: readHealthTotalsMeta(latest.meta) } : null;
+    if (!shouldRecordTotals({ last, next, now })) return;
+    await recordEvent({
+      userId,
+      tool: "health",
+      type: HEALTH_TOTALS_EVENT,
+      meta: { days: next.days.slice(-7), nights: next.nights.slice(-4) },
+    });
+  } catch (error) {
+    console.error("[health] totals not recorded", error);
+  }
+}
+
+export type HealthDayRead = {
+  date: string;
+  /** When the phone last sent Apple Health data, or null if it never has. */
+  lastSyncAt: string | null;
+  /** The sleep that ended on this day (the longest, when there are several). */
+  sleep: {
+    bedAt: string;
+    wakeAt: string;
+    inBedMinutes: number;
+    /** Minutes asleep as Apple Health scored them; null for a hand-logged sleep. */
+    asleepMinutes: number | null;
+    source: "apple_health" | "logged";
+  } | null;
+  steps: number | null;
+  exerciseMinutes: number | null;
+  /** Workouts and mindful sessions that ended on this day. */
+  sessions: Array<{
+    id: string;
+    kind: HealthBlockKind;
+    label: string;
+    startsAt: string;
+    endsAt: string;
+    minutes: number;
+    /** logged = already a time entry; skipped = dismissed; offered = waiting in "Did these happen?". */
+    status: "logged" | "skipped" | "offered";
+  }>;
+};
+
+/** One local day of Apple Health as the app knows it. Read only; for agents and the snapshot. */
+export async function loadHealthDay(userId: string, date: string): Promise<HealthDayRead> {
+  const dayStart = new Date(`${date}T00:00:00`);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+  const lookback = new Date(dayStart.getTime() - LOOKBACK_MS);
+
+  const [totalsEvents, latestTotals, latestBlocks, sleeps, blocks, logged, skipped] =
+    await Promise.all([
+      listEventsOfTypeSince(userId, HEALTH_TOTALS_EVENT, dayStart, { limit: 60 }),
+      findLatestEvent(userId, HEALTH_TOTALS_EVENT),
+      findLatestEvent(userId, HEALTH_SYNCED_EVENT),
+      listSleepSessions(userId, { from: lookback, to: dayEnd }),
+      storedBlocksSince(userId, lookback),
+      listEventsOfTypeSince(userId, HEALTH_BLOCK_LOGGED_EVENT, lookback),
+      listEventsOfTypeSince(userId, HEALTH_BLOCK_SKIPPED_EVENT, lookback),
+    ]);
+  const totals = totalsEvents.map((event) => ({ at: event.at, meta: readHealthTotalsMeta(event.meta) }));
+
+  const night = sleeps
+    .filter((sleep) => sleep.endedAt && sleep.endedAt >= dayStart && sleep.endedAt < dayEnd)
+    .sort((a, b) => (b.durationMinutes ?? 0) - (a.durationMinutes ?? 0))[0];
+  const asleepMinutes = night?.endedAt ? asleepMinutesFor(totals, night.endedAt) : null;
+
+  const loggedIds = new Set(logged.map((event) => event.refId));
+  const skippedIds = new Set(skipped.map((event) => event.refId));
+  const lastSync = [latestTotals?.at, latestBlocks?.at]
+    .filter((at): at is Date => Boolean(at))
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  const day = totalsForDay(totals, date);
+
+  return {
+    date,
+    lastSyncAt: lastSync ? lastSync.toISOString() : null,
+    sleep:
+      night && night.endedAt
+        ? {
+            bedAt: night.startedAt.toISOString(),
+            wakeAt: night.endedAt.toISOString(),
+            inBedMinutes: Math.round((night.endedAt.getTime() - night.startedAt.getTime()) / 60000),
+            asleepMinutes,
+            source: asleepMinutes === null ? "logged" : "apple_health",
+          }
+        : null,
+    steps: day?.steps ?? null,
+    exerciseMinutes: day?.exerciseMinutes ?? null,
+    sessions: blocks
+      .filter((block) => block.endsAt >= dayStart && block.endsAt < dayEnd)
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+      .map((block) => ({
+        id: block.id,
+        kind: block.kind,
+        label: block.label,
+        startsAt: block.startsAt.toISOString(),
+        endsAt: block.endsAt.toISOString(),
+        minutes: block.minutes,
+        status: loggedIds.has(block.id) ? "logged" : skippedIds.has(block.id) ? "skipped" : "offered",
+      })),
+  };
 }
 
 function startOfYesterday(now: Date) {

@@ -35,8 +35,8 @@ describe("summarizeJsonSchema", () => {
 describe("buildToolCatalog", () => {
   const tools = buildToolCatalog();
 
-  it("exposes seventeen tools", () => {
-    expect(tools).toHaveLength(17);
+  it("exposes eighteen tools", () => {
+    expect(tools).toHaveLength(18);
   });
 
   it("has unique names", () => {
@@ -70,6 +70,7 @@ describe("buildToolCatalog", () => {
       "assistant_list_planned_vs_actual",
       "assistant_list_durations",
       "assistant_get_live_day",
+      "assistant_get_health",
       "assistant_list_reflections",
       "assistant_action_history",
     ]);
@@ -143,7 +144,7 @@ describe("handleMcpRequest", () => {
     });
     expect(status).toBe(200);
     const tools = (body as { result: { tools: unknown[] } }).result.tools;
-    expect(tools).toHaveLength(17);
+    expect(tools).toHaveLength(18);
   });
 
   it("accepts notifications without a response body", async () => {

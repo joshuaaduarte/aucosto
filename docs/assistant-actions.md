@@ -964,6 +964,24 @@ logged it, correct that entry (`edit_time_entry`) instead of adding another.
 The phone's times beat memory for *when* the person moved; the person's words
 win on *what* they were doing.
 
+### Apple Health for a day
+
+```http
+GET /api/assistant/health?date=YYYY-MM-DD
+```
+One local day of Apple Health as the iPhone app sent it (defaults to today;
+also `facts.today.health` in the snapshot and the `assistant_get_health` MCP
+tool): `{ date, lastSyncAt, sleep: { bedAt, wakeAt, inBedMinutes,
+asleepMinutes, source: "apple_health"|"logged" } | null, steps,
+exerciseMinutes, sessions: [{ id, kind: "workout"|"mindful", label, startsAt,
+endsAt, minutes, status: "logged"|"skipped"|"offered" }] }`. `sleep` is the
+sleep that ended on that day; the app logs it by itself from Health, so **read
+this before asking when the person woke or calling `log_sleep` /
+`log_wake_time`**. The phone only sends when the app is opened: a null next to
+an old (or null) `lastSyncAt` means "not synced yet", never "did not happen".
+Steps and exercise minutes are kept from the first sync after this endpoint
+shipped; earlier days read null.
+
 ### Drives and walks the phone saw
 
 ```http

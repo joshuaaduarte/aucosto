@@ -232,3 +232,115 @@ export function pendingHealthBlocks(input: {
   out.sort((a, b) => b.endsAt.getTime() - a.endsAt.getTime());
   return input.limit ? out.slice(0, input.limit) : out;
 }
+
+// ── What the phone sent, kept for reading back ──────────────────────────────
+// Steps, exercise minutes and the night's asleep minutes aren't stored in a
+// table: a sync records them in one `health.totals_synced` event (at most
+// every few hours), and reads fold the newest value per day back out. That
+// event is also the only "the phone synced at …" marker there is.
+
+export type HealthTotalsDay = {
+  date: string;
+  steps: number | null;
+  exerciseMinutes: number | null;
+};
+export type HealthNightTotals = { start: string; end: string; asleepMinutes: number };
+export type HealthTotalsMeta = { days: HealthTotalsDay[]; nights: HealthNightTotals[] };
+
+/** Don't write a totals event more often than this, unless a new day or night shows up. */
+export const TOTALS_MIN_GAP_MS = 3 * 60 * 60 * 1000;
+
+/** Day totals and nights from one sync, in the shape stored on the event. */
+export function healthTotals(input: AppHealthSync): HealthTotalsMeta {
+  const days = new Map<string, HealthTotalsDay>();
+  const day = (date: string) => {
+    let entry = days.get(date);
+    if (!entry) {
+      entry = { date, steps: null, exerciseMinutes: null };
+      days.set(date, entry);
+    }
+    return entry;
+  };
+  for (const total of input.steps) day(total.date).steps = Math.round(total.value);
+  for (const total of input.exerciseMinutes) {
+    day(total.date).exerciseMinutes = Math.round(total.value);
+  }
+  return {
+    days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    nights: sleepNights(input.sleep).map((night) => ({
+      start: night.start.toISOString(),
+      end: night.end.toISOString(),
+      asleepMinutes: night.asleepMinutes,
+    })),
+  };
+}
+
+/** Tolerant read of a stored totals event. */
+export function readHealthTotalsMeta(meta: unknown): HealthTotalsMeta {
+  const raw = (meta ?? {}) as { days?: unknown; nights?: unknown };
+  const days: HealthTotalsDay[] = [];
+  for (const item of Array.isArray(raw.days) ? raw.days : []) {
+    const day = item as Partial<HealthTotalsDay> | null;
+    if (!day || typeof day.date !== "string") continue;
+    days.push({
+      date: day.date,
+      steps: typeof day.steps === "number" ? day.steps : null,
+      exerciseMinutes: typeof day.exerciseMinutes === "number" ? day.exerciseMinutes : null,
+    });
+  }
+  const nights: HealthNightTotals[] = [];
+  for (const item of Array.isArray(raw.nights) ? raw.nights : []) {
+    const night = item as Partial<HealthNightTotals> | null;
+    if (!night || typeof night.start !== "string" || typeof night.end !== "string") continue;
+    if (typeof night.asleepMinutes !== "number") continue;
+    nights.push({ start: night.start, end: night.end, asleepMinutes: night.asleepMinutes });
+  }
+  return { days, nights };
+}
+
+/**
+ * Whether this sync is worth a totals event: the first one, one after a quiet
+ * few hours, or one that brings a day or a night the last event didn't have.
+ */
+export function shouldRecordTotals(input: {
+  last: { at: Date; meta: HealthTotalsMeta } | null;
+  next: HealthTotalsMeta;
+  now: Date;
+}): boolean {
+  if (input.next.days.length === 0 && input.next.nights.length === 0) return false;
+  if (!input.last) return true;
+  if (input.now.getTime() - input.last.at.getTime() >= TOTALS_MIN_GAP_MS) return true;
+  const knownDays = new Set(input.last.meta.days.map((day) => day.date));
+  if (input.next.days.some((day) => !knownDays.has(day.date))) return true;
+  const knownNights = new Set(input.last.meta.nights.map((night) => night.start));
+  return input.next.nights.some((night) => !knownNights.has(night.start));
+}
+
+/** One day's totals from stored events (any order): the newest event that has the day wins. */
+export function totalsForDay(
+  events: Array<{ at: Date; meta: HealthTotalsMeta }>,
+  date: string,
+): HealthTotalsDay | null {
+  const newestFirst = [...events].sort((a, b) => b.at.getTime() - a.at.getTime());
+  for (const event of newestFirst) {
+    const day = event.meta.days.find((candidate) => candidate.date === date);
+    if (day) return day;
+  }
+  return null;
+}
+
+/** Asleep minutes Health reported for a sleep that ended at `endedAt` (within 2 minutes). */
+export function asleepMinutesFor(
+  events: Array<{ at: Date; meta: HealthTotalsMeta }>,
+  endedAt: Date,
+): number | null {
+  const newestFirst = [...events].sort((a, b) => b.at.getTime() - a.at.getTime());
+  for (const event of newestFirst) {
+    for (const night of event.meta.nights) {
+      if (Math.abs(new Date(night.end).getTime() - endedAt.getTime()) <= 2 * 60000) {
+        return night.asleepMinutes;
+      }
+    }
+  }
+  return null;
+}
