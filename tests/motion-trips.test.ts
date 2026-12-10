@@ -8,6 +8,7 @@ import {
   freshTrips,
   isMotionTripId,
   matchTripsToEvents,
+  motionSyncSummary,
   pendingTrips,
   placeAt,
   pickArrivalStart,
@@ -360,5 +361,41 @@ describe("part 2: saved places", () => {
     expect(pickArrivalStart({ ...base, events, hasRunningTimer: true })).toBeNull();
     expect(pickArrivalStart({ ...base, events, leftSince: true })).toBeNull();
     expect(pickArrivalStart({ ...base, events, now: at("12:00") })).toBeNull();
+  });
+});
+
+describe("motionSyncSummary", () => {
+  it("counts confident driving and walking in the last 24 hours and the newest segment", () => {
+    const summary = motionSyncSummary(
+      [
+        seg("automotive", "08:25", "08:50"),
+        seg("automotive", "09:00", "09:10", 0), // low confidence: not counted
+        seg("walking", "12:00", "12:12", 1),
+        seg("stationary", "12:12", "19:40"),
+      ],
+      NOW,
+    );
+    expect(summary).toEqual({
+      segments: 4,
+      newestSegmentEnd: at("19:40").toISOString(),
+      drivingMinutes24h: 25,
+      walkingMinutes24h: 12,
+    });
+  });
+
+  it("is empty for an empty sync and ignores motion older than a day", () => {
+    expect(motionSyncSummary([], NOW)).toEqual({
+      segments: 0,
+      newestSegmentEnd: null,
+      drivingMinutes24h: 0,
+      walkingMinutes24h: 0,
+    });
+    const old: MotionSegment = {
+      activity: "automotive",
+      start: new Date(NOW.getTime() - 30 * 3600_000),
+      end: new Date(NOW.getTime() - 29 * 3600_000),
+      confidence: 2,
+    };
+    expect(motionSyncSummary([old], NOW).drivingMinutes24h).toBe(0);
   });
 });

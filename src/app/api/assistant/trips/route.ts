@@ -4,7 +4,7 @@
 // and see what's already on offer in "Did these happen?". Read-only.
 
 import { resolveAssistantAuth } from "@/lib/assistant-auth";
-import { loadPendingTrips } from "@/lib/motion-confirmations";
+import { loadMotionOverview, loadPendingTrips } from "@/lib/motion-confirmations";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +14,16 @@ export async function GET(req: Request) {
   if (!authed) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const trips = await loadPendingTrips(authed.userId, new Date(), { limit: 40 });
+  const now = new Date();
+  const [trips, overview] = await Promise.all([
+    loadPendingTrips(authed.userId, now, { limit: 40 }),
+    loadMotionOverview(authed.userId, now).catch(() => ({ lastSync: null, seen: [] })),
+  ]);
   return NextResponse.json({
+    // When the phone last sent its motion history and what was in it, and
+    // every trip seen since the start of yesterday, answered or not.
+    lastSync: overview.lastSync,
+    seen: overview.seen,
     trips: trips.map((trip) => ({
       id: trip.id,
       kind: trip.kind,
