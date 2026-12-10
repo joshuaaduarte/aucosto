@@ -41,7 +41,7 @@ const initialState: AccountState = undefined;
 
 function Label({ children }: { children: React.ReactNode }) {
   return (
-    <span className="block font-mono text-[0.625rem] uppercase tracking-[0.22em] text-ink-fade">
+    <span className="block text-[0.75rem] font-medium" style={{ color: "var(--text-muted)" }}>
       {children}
     </span>
   );

@@ -392,22 +392,7 @@ export default async function FinancePage({
 
       {tab === "plan" ? (
         <div className="space-y-12">
-          <SectionCard
-            title="Paychecks"
-            subtitle="Which pay you live on and which goes to saving and investing. The budget builds itself on the live-on pay."
-          >
-            <PaychecksForm initial={salary.paycheckRows} detected={salary.detectedCents} />
-          </SectionCard>
-          {salary.budget ? (
-            <SalaryBudgetCard
-              budget={salary.budget}
-              liveName={salary.liveName}
-              investName={salary.investName}
-              flexibleCents={salary.flexibleCents}
-              hasLimits={salary.hasLimits}
-            />
-          ) : null}
-          <PotsCard pots={salary.pots} emergencyTargetCents={salary.emergencyTargetCents} heldIn={salary.heldIn} />
+          {/* The weekly check-in is the thing to do here; setup follows. */}
           <div id="money-date" className="scroll-mt-20">
             <WeeklyCheckIn
               moneyDate={planning.moneyDate}
@@ -426,6 +411,22 @@ export default async function FinancePage({
               safeShortCents={tracking.safe && tracking.safe.safeCents < 0 ? -tracking.safe.safeCents : 0}
             />
           </div>
+          <SectionCard
+            title="Paychecks"
+            subtitle="Which pay you live on and which goes to saving and investing. The budget builds itself on the live-on pay."
+          >
+            <PaychecksForm initial={salary.paycheckRows} detected={salary.detectedCents} />
+          </SectionCard>
+          {salary.budget ? (
+            <SalaryBudgetCard
+              budget={salary.budget}
+              liveName={salary.liveName}
+              investName={salary.investName}
+              flexibleCents={salary.flexibleCents}
+              hasLimits={salary.hasLimits}
+            />
+          ) : null}
+          <PotsCard pots={salary.pots} emergencyTargetCents={salary.emergencyTargetCents} heldIn={salary.heldIn} />
           <SectionCard
             title="Monthly spending money"
             subtitle="The everyday money: groceries, eating out, shopping, fun. Each week gets a fair share of what's left."
@@ -459,10 +460,7 @@ export default async function FinancePage({
             </dl>
           </SectionCard>
 
-          <SectionCard
-            title="Remembered shops"
-            subtitle="Each shop's name and category, used for everything logged or imported from it."
-          >
+          <Collapsible title={`Remembered shops (${shopRules.length})`}>
             <ShopRules
               rules={shopRules.map((r) => ({
                 id: r.id,
@@ -472,7 +470,7 @@ export default async function FinancePage({
                 ownerName: Object.keys(names).length > 1 ? (names[r.ownerUserId]?.split(" ")[0] ?? null) : null,
               }))}
             />
-          </SectionCard>
+          </Collapsible>
 
           <HouseholdPlanningSection data={planning} />
 

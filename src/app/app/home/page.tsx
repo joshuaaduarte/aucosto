@@ -100,7 +100,15 @@ export default async function HomePage() {
       subtitle={
         shared
           ? `Shared with ${memberOptions.filter((m) => m.userId !== context.ownerUserId).map((m) => m.name).join(", ") || "your household"}.`
-          : "Lists, chores and maintenance. Invite someone from Settings to share them."
+          : (
+            <>
+              Lists, chores and maintenance.{" "}
+              <Link href="/app/settings#household" className="underline underline-offset-2">
+                Invite someone
+              </Link>{" "}
+              to share them.
+            </>
+          )
       }
     >
       <Section title="Lists">
@@ -175,7 +183,7 @@ function Shell({
   children,
 }: {
   title: string;
-  subtitle: string;
+  subtitle: React.ReactNode;
   streak?: StreakView | null;
   children: React.ReactNode;
 }) {

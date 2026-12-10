@@ -43,18 +43,21 @@ export async function saveReflectionAction(
     return { error: "Not signed in." };
   }
 
+  // Only mood is required; a scale left blank follows the mood.
+  const mood = formData.get("mood");
+  const orMood = (value: FormDataEntryValue | null) => (value === null || value === "" ? mood : value);
   const parsed = reflectionSchema.safeParse({
-    mood: formData.get("mood"),
-    energyLevel: formData.get("energyLevel"),
-    productivityRating: formData.get("productivityRating"),
-    dayRating: formData.get("dayRating"),
+    mood,
+    energyLevel: orMood(formData.get("energyLevel")),
+    productivityRating: orMood(formData.get("productivityRating")),
+    dayRating: orMood(formData.get("dayRating")),
     wentWell: (formData.get("wentWell") as string) || undefined,
     carryForward: (formData.get("carryForward") as string) || undefined,
     freeNotes: (formData.get("freeNotes") as string) || undefined,
     dateKey: (formData.get("dateKey") as string) || undefined,
   });
   if (!parsed.success) {
-    return { error: "Pick a 1–5 rating for each scale before saving." };
+    return { error: "Pick a mood before saving." };
   }
 
   try {

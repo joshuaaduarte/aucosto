@@ -48,9 +48,10 @@ export function ReflectionForm({
     dayRating: existing?.dayRating ?? null,
   });
   const saved = state && "ok" in state && state.ok;
-  const allRated = RATING_FIELDS.every(
-    ({ field }) => ratings[field] !== null,
-  );
+  // Mood is the one rating a reflection needs. The other scales are there
+  // for days worth a closer look; left blank they follow the mood, the same
+  // rule as the one-tap check-in on Today.
+  const allRated = ratings.mood !== null;
 
   return (
     <form action={formAction} className="space-y-6">
@@ -68,7 +69,7 @@ export function ReflectionForm({
               className="text-[0.8125rem]"
               style={{ color: "var(--text-muted)" }}
             >
-              {field === "mood" ? `How did ${dayLabel} feel?` : question}
+              {field === "mood" ? `How did ${dayLabel} feel?` : `${question} (optional)`}
             </span>
           </legend>
           <input type="hidden" name={field} value={ratings[field] ?? ""} />
@@ -145,7 +146,7 @@ export function ReflectionForm({
               ? `Editing ${dayLabel}'s reflection.`
               : allRated
                 ? "Ready to save."
-                : "Tap a face on each scale."}
+                : "Pick a mood, then save. The rest is optional."}
         </p>
         <button
           type="submit"

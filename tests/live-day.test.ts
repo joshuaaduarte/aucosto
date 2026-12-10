@@ -321,10 +321,10 @@ describe("liveLine wording", () => {
     from: { startsAt: at(9), endsAt: at(10) },
     to: { startsAt: at(15), endsAt: at(15, 30) },
   });
-  const day = (behindMinutes: number, titles: string[]) => ({
+  const day = (behindMinutes: number, titles: string[], kind: "tomorrow" | "shorten" = "tomorrow") => ({
     rows: [],
     behindMinutes,
-    changes: titles.map((title) => change(title, "tomorrow")),
+    changes: titles.map((title) => change(title, kind)),
     atRisk: [],
     nextFixed: null,
     current: null,
@@ -339,9 +339,9 @@ describe("liveLine wording", () => {
     expect(liveLine(day(90, ["A", "B"]), time).detail).toBe(
       "Everything else fits if A moves to tomorrow and B moves to tomorrow.",
     );
-    const long = liveLine(day(90, ["A", "B", "C", "D", "E"]), time);
+    const long = liveLine(day(90, ["A", "B", "C", "D", "E"], "shorten"), time);
     expect(long.detail).toBe(
-      "Everything else fits if A moves to tomorrow, B moves to tomorrow and 3 more blocks give way.",
+      "Everything else fits if A drops to 30 min, B drops to 30 min and 3 more blocks give way.",
     );
     expect(long.changes).toHaveLength(5);
   });
@@ -376,5 +376,42 @@ describe("forecastDay: time logged without a link", () => {
       }),
     );
     expect(day.rows.find((row) => row.id === "r")?.state).not.toBe("done");
+  });
+});
+
+describe("liveLine: a day that drifted", () => {
+  const time = (date: Date) => `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const when = (hour: number) => new Date(2026, 11, 9, hour, 0);
+  const change = (title: string, kind: "tomorrow" | "shift") => ({
+    id: title,
+    title,
+    kind,
+    from: { startsAt: when(9), endsAt: when(10) },
+    to: { startsAt: when(15), endsAt: when(16) },
+  });
+  const day = (behindMinutes: number, kinds: Array<"tomorrow" | "shift">) => ({
+    rows: [],
+    behindMinutes,
+    changes: kinds.map((kind, index) => change(`Block ${index}`, kind)),
+    atRisk: [],
+    nextFixed: null,
+    current: null,
+  });
+
+  it("counts blocks instead of hours once the slip is large", () => {
+    const line = liveLine(day(400, ["shift", "shift", "shift", "tomorrow"]), time);
+    expect(line.mode).toBe("drifted");
+    expect(line.headline).toBe("4 planned blocks haven't happened.");
+    expect(line.detail).toBe("3 can still fit later today and 1 would move to tomorrow.");
+  });
+
+  it("says so when nothing fits today", () => {
+    const line = liveLine(day(60, ["tomorrow", "tomorrow", "tomorrow"]), time);
+    expect(line.mode).toBe("drifted");
+    expect(line.detail).toBe("None of them fit in what is left of today, so they would move to tomorrow.");
+  });
+
+  it("stays a plain slip for a small one", () => {
+    expect(liveLine(day(45, ["shift", "shift", "shift"]), time).mode).toBe("behind");
   });
 });

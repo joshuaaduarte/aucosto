@@ -331,7 +331,8 @@ function Chooser({
   const ordered = short ? [...suggested, ...entries.filter((e) => !suggested.includes(e))] : entries;
   const groups = NAV_GROUPS.map((group) => ({
     ...group,
-    entries: entries.filter((e) => GROUP_OF_TOOL.get(e.tool) === group.id),
+    // The suggested tiles above are not repeated in their group.
+    entries: entries.filter((e) => GROUP_OF_TOOL.get(e.tool) === group.id && !suggested.includes(e)),
   })).filter((group) => group.entries.length > 0);
 
   return (

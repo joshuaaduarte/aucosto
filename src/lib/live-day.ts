@@ -500,7 +500,16 @@ export type LiveLine = {
   detail: string | null;
   /** One line per change, in order: "Wrap up: 4:45 PM, 15 min (was 30)". */
   changes: string[];
+  /**
+   * "behind": a slip that shifting can absorb. "drifted": the day went so
+   * differently that "N min behind" stops meaning anything, so the line
+   * counts the blocks instead and offers to move them or leave the plan.
+   */
+  mode: "behind" | "drifted";
 };
+
+/** Past this slip, or once half the changes are "tomorrow", the day has drifted. */
+export const DRIFTED_BEHIND_MINUTES = 180;
 
 /** How many gives the line spells out before it counts the rest. */
 const GIVES_NAMED = 2;
@@ -518,6 +527,32 @@ const lengthLabel = (window: { startsAt: Date; endsAt: Date }) =>
 
 /** The facts and the one choice, in words. */
 export function liveLine(day: LiveDay, formatTime: (date: Date) => string): LiveLine {
+  const changeLines = day.changes.map((change) => {
+    if (change.kind === "tomorrow") return `${change.title}: tomorrow, ${formatTime(change.to.startsAt)}`;
+    const was = change.kind === "shorten" ? ` (was ${lengthLabel(change.from)})` : "";
+    return `${change.title}: ${formatTime(change.to.startsAt)}, ${lengthLabel(change.to)}${was}`;
+  });
+  const toTomorrow = day.changes.filter((change) => change.kind === "tomorrow").length;
+  const drifted =
+    day.atRisk.length === 0 &&
+    day.changes.length >= 3 &&
+    (day.behindMinutes >= DRIFTED_BEHIND_MINUTES || toTomorrow * 2 >= day.changes.length);
+  if (drifted) {
+    const total = day.changes.length;
+    const today = total - toTomorrow;
+    const where =
+      toTomorrow === 0
+        ? "They can all still fit later today."
+        : today === 0
+          ? "None of them fit in what is left of today, so they would move to tomorrow."
+          : `${today} can still fit later today and ${toTomorrow} would move to tomorrow.`;
+    return {
+      headline: `${total} planned blocks haven't happened.`,
+      detail: where,
+      changes: changeLines,
+      mode: "drifted",
+    };
+  }
   const headline =
     day.behindMinutes >= 5 ? `Running ${behindLabel(day.behindMinutes)} behind.` : "The rest of today no longer fits.";
   const gives = day.changes.filter((change) => change.kind !== "shift");
@@ -541,10 +576,5 @@ export function liveLine(day: LiveDay, formatTime: (date: Date) => string): Live
   } else if (giveText) {
     detail = `Everything else fits if ${giveText}.`;
   }
-  const changes = day.changes.map((change) => {
-    if (change.kind === "tomorrow") return `${change.title}: tomorrow, ${formatTime(change.to.startsAt)}`;
-    const was = change.kind === "shorten" ? ` (was ${lengthLabel(change.from)})` : "";
-    return `${change.title}: ${formatTime(change.to.startsAt)}, ${lengthLabel(change.to)}${was}`;
-  });
-  return { headline, detail, changes };
+  return { headline, detail, changes: changeLines, mode: "behind" };
 }
