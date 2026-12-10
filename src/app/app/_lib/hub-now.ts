@@ -42,10 +42,45 @@ export type TimelineItem = {
   inProgress: boolean;
   /** "42m of 1h" when time is linked to it. */
   workLabel: string | null;
+  /**
+   * The planned start, shown small beside the time, when the day differs
+   * from the plan: a done block that really started elsewhere, or a block
+   * ahead whose forecast start has slipped.
+   */
+  plannedLabel: string | null;
+  /** Never moved by "Shift the rest". */
+  fixed: boolean;
+  /** The person can flip fixed/flexible (not for linked-calendar events). */
+  canToggleFixed: boolean;
+  /** What the live forecast would do to it. */
+  change: "none" | "shift" | "shorten" | "tomorrow";
+  /** An earlier shift already gave it a copy tomorrow. */
+  deferred: boolean;
+  /** When what is running here started and is expected to end (ISO). */
+  progress: { startIso: string; endIso: string; endLabel: string } | null;
 };
 
 /** Derived block state from linked time (see src/lib/block-work.ts). */
-export type TimelineWork = { done: boolean; inProgress: boolean; label: string | null };
+export type TimelineWork = {
+  done: boolean;
+  inProgress: boolean;
+  label: string | null;
+  /** First tracked start, to show when it really began. */
+  firstStartedAt?: Date | null;
+};
+
+/** One block's row from the live forecast (see src/lib/live-day.ts). */
+export type TimelineLive = {
+  state: "done" | "in_progress" | "ahead" | "unknown" | "deferred";
+  forecastStart: Date;
+  forecastEnd: Date;
+  change: "none" | "shift" | "shorten" | "tomorrow";
+  fixed: boolean;
+  canToggleFixed: boolean;
+};
+
+/** A real start this far from the plan is worth showing. */
+const SHOW_PLANNED_AFTER_MS = 10 * 60_000;
 
 type Timed = { id: string; title: string; startsAt: Date; endsAt: Date };
 
@@ -61,6 +96,8 @@ export function buildTodayTimeline(input: {
   formatTime: (date: Date) => string;
   /** Per item id: done / in progress / "42m of 1h". Missing = open. */
   work?: Map<string, TimelineWork>;
+  /** Per item id: the live forecast. Missing = the plan as written. */
+  live?: Map<string, TimelineLive>;
 }): TimelineItem[] {
   const planIds = new Set(input.planBlocks.map((b) => b.id));
   const rows = [
@@ -69,14 +106,40 @@ export function buildTodayTimeline(input: {
   ];
   return rows
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-    .map((row) => ({
-      id: row.id,
-      title: row.title,
-      timeLabel: input.formatTime(row.startsAt),
-      past: row.endsAt < input.now,
-      kind: row.kind,
-      done: input.work?.get(row.id)?.done ?? false,
-      inProgress: input.work?.get(row.id)?.inProgress ?? false,
-      workLabel: input.work?.get(row.id)?.label ?? null,
-    }));
+    .map((row) => {
+      const work = input.work?.get(row.id);
+      const live = input.live?.get(row.id);
+      const done = work?.done ?? false;
+      const inProgress = (work?.inProgress ?? false) || live?.state === "in_progress";
+      // What the day shows: the real start once it happened, the forecast
+      // start while it is still ahead, otherwise the plan.
+      let shown = row.startsAt;
+      if ((done || inProgress) && work?.firstStartedAt) shown = work.firstStartedAt;
+      else if (inProgress && live) shown = live.forecastStart;
+      else if (live && (live.change === "shift" || live.change === "shorten")) shown = live.forecastStart;
+      const differs = Math.abs(shown.getTime() - row.startsAt.getTime()) >= SHOW_PLANNED_AFTER_MS;
+      return {
+        id: row.id,
+        title: row.title,
+        timeLabel: input.formatTime(shown),
+        past: row.endsAt < input.now && !(live && live.state === "ahead" && live.change !== "none"),
+        kind: row.kind,
+        done,
+        inProgress,
+        workLabel: work?.label ?? null,
+        plannedLabel: differs ? input.formatTime(row.startsAt) : null,
+        fixed: live?.fixed ?? false,
+        canToggleFixed: live?.canToggleFixed ?? false,
+        change: live?.change ?? "none",
+        deferred: live?.state === "deferred",
+        progress:
+          inProgress && live && live.state === "in_progress"
+            ? {
+                startIso: live.forecastStart.toISOString(),
+                endIso: live.forecastEnd.toISOString(),
+                endLabel: input.formatTime(live.forecastEnd),
+              }
+            : null,
+      };
+    });
 }

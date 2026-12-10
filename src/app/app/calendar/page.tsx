@@ -64,6 +64,7 @@ import { SignalsSection } from "./_components/signals-section";
 import { TodayBucketSections } from "./_components/today-sections";
 import { WeekOverview } from "./_components/week-overview";
 import { CalendarQuickAddModal } from "./quick-add-modal";
+import { getKnownNamesForClient } from "@/lib/services/activity-names";
 
 export const dynamic = "force-dynamic";
 
@@ -166,7 +167,7 @@ export default async function CalendarPage({
       [...timelineItems, ...weekItems].map((item) => [item.id, item]),
     ).values(),
   ];
-  const [categoryIdByItem, planBaselines, blockWork, fitPlan] = await Promise.all([
+  const [categoryIdByItem, planBaselines, blockWork, fitPlan, knownNames] = await Promise.all([
     getCalendarItemCategoryIds(
       userId,
       timelineItems.map((item) => item.id),
@@ -177,6 +178,7 @@ export default async function CalendarPage({
     ),
     listBlockWork(userId, workBlocks),
     getTaskFitPlan(userId, now, now),
+    getKnownNamesForClient(userId, now),
   ]);
   const pickableCategories = categoryRecords
     .filter((category) => !category.isHidden)
@@ -457,6 +459,7 @@ export default async function CalendarPage({
       <WeekOverview weekDays={weekDays} weekItems={weekItems} work={blockWork} />
 
       <CalendarQuickAddModal
+        knownNames={knownNames}
         todayDateValue={todayDateValue}
         categories={pickableCategories}
         suggestedTasks={suggestedTasks.map((task) => ({

@@ -39,6 +39,9 @@ import {
   type DurationStat,
 } from "@/lib/learned-durations";
 import { getLearnedDurations } from "@/lib/services/time-durations";
+import { getActivityJoinSuggestions } from "@/lib/services/activity-names";
+import { getLiveDay } from "@/lib/services/live-day";
+import { liveLine } from "@/lib/live-day";
 
 // ── Query schemas ───────────────────────────────────────────────────────────
 
@@ -613,19 +616,121 @@ export interface AssistantDurations {
   minimums: typeof DURATION_MINIMUMS;
   rules: string[];
   durations: Array<Omit<DurationStat, "lastAt"> & { lastAt: string }>;
+  /** Names that look like one activity; join them with join_activity_names. */
+  sameNameOffers: Array<{ from: string; into: string }>;
 }
 
 /** How long things really take, per block name (newest first). */
 export async function fetchAssistantDurations(userId: string): Promise<AssistantDurations> {
   const stats = await getLearnedDurations(userId, new Date(), { fresh: true });
+  const offers = await getActivityJoinSuggestions(userId, new Date(), 10);
   return {
+    sameNameOffers: offers.map((offer) => ({ from: offer.fromLabel, into: offer.intoLabel })),
     minimums: DURATION_MINIMUMS,
     rules: [
       "Blocks share a history when their names match after dropping anything in parentheses, anything after a colon, and a trailing 'work'/'session'/'block'/'time' (so 'Dash work (evening)' and 'Dash: PR reviews' are both 'dash').",
       "usualMinutes (median) appears after 5 real sessions; plan with it instead of a guess. safeMinutes (80th percentile) appears after 10; use it before fixed commitments.",
       "A running timer is questioned at planned length + 15 min, or at 1.25x usualMinutes once historyAlertReady (8 sessions), whichever is first.",
-      "Not counted: entries with '(est.)' in notes, one-tap 'happened as planned' confirmations, sessions under 5 min, over 3x the plan (or 8h unplanned), older than 90 days.",
+      "Names joined with join_activity_names share one history: each row's aliases lists the other names folded into it. File new blocks under the existing label so the history keeps growing.",
+      "Not counted: entries with '(est.)' in notes (except '(est.) from iPhone', which the phone timed), one-tap 'happened as planned' confirmations, sessions under 5 min, over 3x the plan (or 8h unplanned), older than 90 days.",
     ],
     durations: stats.map((stat) => ({ ...stat, lastAt: stat.lastAt.toISOString() })),
+  };
+}
+
+// ── The live day ────────────────────────────────────────────────────────────
+
+export interface AssistantLiveDay {
+  rules: string[];
+  /** How far the next flexible block has slipped, from tracked time. */
+  behindMinutes: number;
+  /** The same line the owner sees on Today, or null when on plan. */
+  line: { headline: string; detail: string | null } | null;
+  /** Whether the owner is being offered "Shift the rest" right now. */
+  offeredOnToday: boolean;
+  running: { label: string; eventId: string | null; expectedEnd: string } | null;
+  nextFixed: { eventId: string; title: string; startsAt: string } | null;
+  atRisk: Array<{ eventId: string; title: string; startsAt: string; lateMinutes: number }>;
+  /** What shift_rest_of_day would change right now. */
+  changes: Array<{
+    eventId: string;
+    title: string;
+    kind: "shift" | "shorten" | "tomorrow";
+    from: { startsAt: string; endsAt: string };
+    to: { startsAt: string; endsAt: string };
+  }>;
+  blocks: Array<{
+    eventId: string;
+    title: string;
+    fixed: boolean;
+    state: "done" | "in_progress" | "ahead" | "unknown" | "deferred";
+    plannedStart: string;
+    plannedEnd: string;
+    forecastStart: string;
+    forecastEnd: string;
+    change: "none" | "shift" | "shorten" | "tomorrow";
+  }>;
+}
+
+const liveClock = (date: Date) =>
+  date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+/** The rest of today as the app forecasts it (read only). */
+export async function fetchAssistantLiveDay(userId: string): Promise<AssistantLiveDay> {
+  const view = await getLiveDay(userId, new Date(), { formatTime: liveClock });
+  const { day } = view;
+  const line = day.changes.length > 0 || day.atRisk.length > 0 ? liveLine(day, liveClock) : null;
+  const window = (value: { startsAt: Date; endsAt: Date }) => ({
+    startsAt: value.startsAt.toISOString(),
+    endsAt: value.endsAt.toISOString(),
+  });
+  return {
+    rules: [
+      "Evidence only: the day is behind only when tracked time says so (a timer running past its block, or time tracked over a block). With nothing tracked, the plan is assumed to be happening.",
+      "state unknown = a past block with nothing tracked on it. It is not a miss; do not count it either way.",
+      "Fixed blocks never move. Flexible blocks only move later. Lengths use usualMinutes once learned, else the planned length.",
+      "Apply with shift_rest_of_day (the owner can also tap Shift the rest on Today). Never move a block that has started or passed; blocks still ahead may move because the day is locked first and originals are kept.",
+    ],
+    behindMinutes: day.behindMinutes,
+    line: line ? { headline: line.headline, detail: line.detail } : null,
+    offeredOnToday: view.offer,
+    running: day.current
+      ? {
+          label: day.current.label,
+          eventId: day.current.blockId,
+          expectedEnd: day.current.expectedEnd.toISOString(),
+        }
+      : null,
+    nextFixed: day.nextFixed
+      ? {
+          eventId: day.nextFixed.id,
+          title: day.nextFixed.title,
+          startsAt: day.nextFixed.startsAt.toISOString(),
+        }
+      : null,
+    atRisk: day.atRisk.map((risk) => ({
+      eventId: risk.id,
+      title: risk.title,
+      startsAt: risk.startsAt.toISOString(),
+      lateMinutes: risk.lateMinutes,
+    })),
+    changes: day.changes.map((change) => ({
+      eventId: change.id,
+      title: change.title,
+      kind: change.kind,
+      from: window(change.from),
+      to: window(change.to),
+    })),
+    blocks: day.rows.map((row) => ({
+      eventId: row.id,
+      title: row.title,
+      fixed: row.fixed,
+      state: row.state,
+      plannedStart: row.plannedStart.toISOString(),
+      plannedEnd: row.plannedEnd.toISOString(),
+      forecastStart: row.forecastStart.toISOString(),
+      forecastEnd: row.forecastEnd.toISOString(),
+      change: row.change,
+    })),
   };
 }

@@ -44,6 +44,7 @@ import {
   peopleTimeQuerySchema,
   plannedVsActualQuerySchema,
   fetchAssistantDurations,
+  fetchAssistantLiveDay,
   reflectionsQuerySchema,
   tasksQuerySchema,
 } from "@/lib/assistant-lists";
@@ -261,6 +262,12 @@ export function buildToolCatalog(): McpToolDef[] {
       inputSchema: toJsonSchema(z.object({})),
     },
     {
+      name: "assistant_get_live_day",
+      description:
+        "The rest of today as forecast from tracked time: how far behind the day is, what is running and when it should end, each block's planned and forecast times, which blocks are fixed, and what shift_rest_of_day would change. Blocks with state unknown were not tracked and are not misses.",
+      inputSchema: toJsonSchema(z.object({})),
+    },
+    {
       name: "assistant_list_reflections",
       description:
         "Daily mood/reflection series for a date range (max 90 days, defaults to the last 30 days): one row per day that has a reflection — date, mood (1-5), and note. Days without a reflection are omitted. Powers mood/energy trend views and correlations like 'do table-tennis days score higher?'",
@@ -465,6 +472,9 @@ async function callTool(
     }
     case "assistant_list_durations": {
       return { content: toolText(await fetchAssistantDurations(userId)) };
+    }
+    case "assistant_get_live_day": {
+      return { content: toolText(await fetchAssistantLiveDay(userId)) };
     }
     case "assistant_list_reflections": {
       const parsed = reflectionsQuerySchema.safeParse({

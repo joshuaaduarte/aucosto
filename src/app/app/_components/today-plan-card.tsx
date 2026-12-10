@@ -8,9 +8,11 @@
 // than another empty card.
 
 import Link from "next/link";
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { startPlannedBlockAction } from "../plan/actions";
+import { setBlockFixedAction } from "./live-day-actions";
+import { LiveShiftLine, type LiveShiftView } from "./live-shift-line";
 
 import type { TimelineItem } from "../_lib/hub-now";
 import { FitTasksCard } from "./fit-tasks-card";
@@ -24,7 +26,10 @@ export function TodayPlanCard({
   runningLabel,
   canPlanToday,
   fit,
+  live,
 }: {
+  /** The "running behind" line and the last shift's Undo, or null. */
+  live?: LiveShiftView | null;
   blocks: HubPlanBlock[];
   runningLabel: string | null;
   /** Before the late-day cutoff — an empty plan is still worth shaping. */
@@ -37,6 +42,7 @@ export function TodayPlanCard({
   const fitLine = fit && canPlanToday ? <FitTasksCard key={fit.day} plan={fit} variant="hub" /> : null;
   return (
     <div className="space-y-2">
+      {live ? <LiveShiftLine view={live} /> : null}
       <PlanBody blocks={blocks} runningLabel={runningLabel} canPlanToday={canPlanToday} />
       {fitLine}
     </div>
@@ -54,6 +60,13 @@ function PlanBody({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+
+  function toggleFixed(block: HubPlanBlock) {
+    startTransition(async () => {
+      await setBlockFixedAction(block.id, !block.fixed);
+      router.refresh();
+    });
+  }
 
   function start(title: string) {
     startTransition(async () => {
@@ -134,27 +147,54 @@ function PlanBody({
           const running =
             block.inProgress || (block.kind === "plan" && runningLabel === block.title);
           // Worked or done blocks are behind you, like ended ones.
-          const behind = block.past || block.done;
+          const behind = (block.past && !running) || block.done || block.deferred;
           const isNext =
-            !behind && blocks.find((b) => !b.past && !b.done)?.id === block.id;
+            !behind &&
+            blocks.find((b) => !((b.past && !b.inProgress) || b.done || b.deferred))?.id === block.id;
+          const moved = block.change === "shift" || block.change === "shorten";
           return (
             <li key={block.id} className="flex items-center gap-3 py-1">
-              <span
-                className="w-[4.5rem] shrink-0 text-[0.8125rem] tabular"
-                style={{ color: isNext ? "var(--text)" : "var(--text-faint)", fontWeight: isNext ? 600 : 400 }}
-              >
-                {block.timeLabel}
+              <span className="w-[4.5rem] shrink-0 leading-tight">
+                <span
+                  className="block text-[0.8125rem] tabular"
+                  style={{
+                    color: isNext || moved ? "var(--text)" : "var(--text-faint)",
+                    fontWeight: isNext ? 600 : 400,
+                  }}
+                >
+                  {block.change === "tomorrow" ? "Tomorrow" : block.timeLabel}
+                </span>
+                {block.plannedLabel || block.change === "tomorrow" ? (
+                  <span className="block text-[0.6875rem] tabular" style={{ color: "var(--text-faint)" }}>
+                    plan {block.plannedLabel ?? block.timeLabel}
+                  </span>
+                ) : null}
               </span>
-              <span
-                className="min-w-0 flex-1 truncate text-[0.875rem]"
-                style={{
-                  color: behind ? "var(--text-faint)" : "var(--text)",
-                  textDecoration: behind ? "line-through" : undefined,
-                }}
-              >
-                {block.title}
+              <span className="min-w-0 flex-1">
+                <span
+                  className="block truncate text-[0.875rem]"
+                  style={{
+                    color: behind ? "var(--text-faint)" : "var(--text)",
+                    textDecoration: behind && !block.deferred ? "line-through" : undefined,
+                  }}
+                >
+                  {block.title}
+                </span>
+                {running && block.progress ? <RunningBar progress={block.progress} /> : null}
               </span>
-              {block.done ? (
+              {!behind && (block.fixed || block.canToggleFixed) ? (
+                <FixedPin
+                  fixed={block.fixed}
+                  title={block.title}
+                  disabled={pending || !block.canToggleFixed}
+                  onToggle={() => toggleFixed(block)}
+                />
+              ) : null}
+              {block.deferred ? (
+                <span className="shrink-0 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                  Moved to tomorrow
+                </span>
+              ) : block.done ? (
                 <span
                   className="shrink-0 text-[0.75rem] tabular"
                   style={{ color: "var(--text-faint)" }}
@@ -191,5 +231,76 @@ function PlanBody({
         })}
       </ul>
     </section>
+  );
+}
+
+/** A pin: filled when the block is fixed and never moved by a shift. */
+function FixedPin({
+  fixed,
+  title,
+  disabled,
+  onToggle,
+}: {
+  fixed: boolean;
+  title: string;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={disabled}
+      aria-pressed={fixed}
+      aria-label={fixed ? `${title} is fixed. Tap to let it move.` : `${title} can move. Tap to fix its time.`}
+      title={fixed ? "Fixed: stays at this time" : "Flexible: can move if the day slips"}
+      className="btn-icon h-8 w-8 shrink-0"
+      style={{ color: fixed ? "var(--accent-strong)" : "var(--text-faint)", opacity: fixed ? 1 : 0.55 }}
+    >
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path
+          d="M5.5 1.5h5l-.6 4.2 2.3 2.4v1.4H8.6V14L8 15.2 7.4 14V9.5H3.8V8.1l2.3-2.4z"
+          fill={fixed ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+/** How far the running block is toward when it is expected to end. */
+function RunningBar({ progress }: { progress: { startIso: string; endIso: string; endLabel: string } }) {
+  const start = new Date(progress.startIso).getTime();
+  const end = new Date(progress.endIso).getTime();
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const share = now === null || end <= start ? 0 : Math.min(1, Math.max(0, (now - start) / (end - start)));
+  const over = now !== null && now >= end;
+  return (
+    <span className="mt-1 flex items-center gap-2">
+      <span
+        className="h-1 flex-1 overflow-hidden rounded-full"
+        style={{ background: "var(--bg-tint)" }}
+        aria-hidden="true"
+      >
+        <span
+          className="block h-full rounded-full"
+          style={{
+            width: `${Math.round(share * 100)}%`,
+            background: over ? "var(--attention)" : "var(--accent)",
+          }}
+        />
+      </span>
+      <span className="shrink-0 text-[0.6875rem] tabular" style={{ color: "var(--text-faint)" }}>
+        {over ? "past its usual end" : `to about ${progress.endLabel}`}
+      </span>
+    </span>
   );
 }

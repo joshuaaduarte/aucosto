@@ -58,6 +58,8 @@ import { loadPipState } from "../_components/pip-data";
 import { CapturedTodaySection } from "./captured-today";
 import { DurationsSection, pickDurationRows } from "./durations-section";
 import { getLearnedDurations, getRunningTimerCheck } from "@/lib/services/time-durations";
+import { getActivityJoinSuggestions } from "@/lib/services/activity-names";
+import { SameActivityCard } from "../_components/same-activity-card";
 import { timerCheckLine } from "@/lib/learned-durations";
 import { getPhoneDaySummary, summarizeAppUse } from "@/lib/services/phone";
 import { headers } from "next/headers";
@@ -263,6 +265,8 @@ export default async function TimePage() {
     ]);
   const durationStats = await getLearnedDurations(userId, now, { fresh: true });
   const durationRows = pickDurationRows(durationStats, now);
+  // Read after the fresh durations load above, so it shares that result.
+  const sameNameOffers = await getActivityJoinSuggestions(userId, now);
   const runningCheck = running
     ? await getRunningTimerCheck(userId, running, now, durationStats)
     : null;
@@ -845,8 +849,9 @@ export default async function TimePage() {
       ) : null}
 
       {/* Learned durations */}
-      {durationRows.length > 0 ? (
-        <section className="fade-in-delay-3">
+      {durationRows.length > 0 || sameNameOffers.length > 0 ? (
+        <section className="fade-in-delay-3 space-y-3">
+          <SameActivityCard suggestions={sameNameOffers} variant="page" />
           <DurationsSection rows={durationRows} />
         </section>
       ) : null}

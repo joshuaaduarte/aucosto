@@ -10,6 +10,7 @@ import { getDayDraft } from "@/lib/services/day-draft";
 import { listPlannedBlocks } from "@/lib/services/day-plan";
 import { getRunningEntry } from "@/lib/services/time";
 import { resolveActiveUserId } from "@/lib/viewer-context";
+import { getKnownNamesForClient } from "@/lib/services/activity-names";
 import { ConfirmList, type ConfirmBlock } from "./confirm-list";
 import { PlanForm } from "./plan-form";
 import { UsualDay, type UsualDayRow } from "./usual-day";
@@ -32,11 +33,12 @@ export default async function PlanPage() {
   const todayBlocks = await listPlannedBlocks(userId, startOfDay(now));
   const mode = resolvePlanMode({ now, hasPlanToday: todayBlocks.length > 0 });
 
-  const [targetBlocks, running] = await Promise.all([
+  const [targetBlocks, running, knownNames] = await Promise.all([
     mode.kind === "plan" && mode.dayOffset === 1
       ? listPlannedBlocks(userId, startOfDay(now, 1))
       : Promise.resolve(todayBlocks),
     getRunningEntry(userId),
+    mode.kind === "plan" ? getKnownNamesForClient(userId, now) : Promise.resolve(undefined),
   ]);
 
   const confirmBlocks: ConfirmBlock[] = todayBlocks
@@ -118,6 +120,7 @@ export default async function PlanPage() {
           />
         ) : null}
         <PlanForm
+          knownNames={knownNames}
           target={mode.dayOffset === 0 ? "today" : "tomorrow"}
           slots={defaultSlotsForDay({ now, dayOffset: mode.dayOffset })}
           initial={targetBlocks

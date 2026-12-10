@@ -199,6 +199,22 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Give Today tasks with no time a slot in a day's open time (date YYYY-MM-DD, default today; taskIds to pick tasks instead of the Today lane; preview: true to only look). Today starts at now (rounded up to 5 min); a future day starts at its first open time after 8:00; ends 20:30. Length: the task's estimate, else its usual length, else 30 min (10–120). First fit, 5 min after anything busy, never moves existing blocks, max 6. Adds task blocks (sourceTool do) and returns the placed blocks and the tasks that did not fit. Undo from the hub",
   },
+  shift_rest_of_day: {
+    action: "shift_rest_of_day",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Apply the live forecast to the rest of today (preview: true to only look; GET /api/assistant/live-day shows the same forecast). Only when tracked time says the day is behind: flexible blocks still ahead move later (never earlier), fixed blocks (linked calendars, other people, mass, dinner, bedtime, or pinned by the owner) never move; when time is short before a fixed block the least important block is shortened (to no less than half) or moved past it, and past 21:00 it gets a copy tomorrow. Locks the day first so original times are kept for planned vs actual. Returns moved and tomorrow blocks. Undo from the hub. Never move started or past blocks by hand",
+  },
+  join_activity_names: {
+    action: "join_activity_names",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Say two activity names are the same thing (from, into: block or entry titles), so they share one learned-durations history, past sessions included. Nothing is renamed. undo: true with from gives a name its own history back. Use the existing name when filing blocks: GET /api/assistant/durations lists names (label, aliases) and sameNameOffers",
+  },
   log_wake_time: {
     action: "log_wake_time",
     risk: "low",

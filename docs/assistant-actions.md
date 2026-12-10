@@ -411,8 +411,8 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `suggest_purchase`, `suggest_purchases`
-- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `suggest_purchase`, `suggest_purchases`
+- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
 ---
@@ -603,6 +603,57 @@ order instead (done/waiting/already-planned ones are skipped with a warning).
 - **Undo:** the hub's "Added for you today" row removes the batch's blocks
   and puts each task's status back (blocks with tracked time stay).
 
+### The live day: forecast and "shift the rest" (medium risk)
+
+```http
+GET /api/assistant/live-day
+```
+```json
+{ "action": "shift_rest_of_day", "input": { "preview": true } }
+{ "action": "shift_rest_of_day", "input": {} }
+```
+
+One day has three layers: the plan as written (frozen once the day locks),
+what was tracked, and a live forecast of the rest of today. The read returns
+the forecast (also the `assistant_get_live_day` MCP tool): `behindMinutes`,
+the `line` the owner sees on Today, what is `running` and its `expectedEnd`,
+`nextFixed`, `atRisk`, the `changes` a shift would make, and every block with
+planned and forecast times, `fixed`, `state` and `change`.
+
+- Evidence only. The day is behind only when tracked time says so: a timer
+  running past its block (usual length once learned, else planned length), or
+  time tracked over a block's window. With nothing tracked the plan is assumed
+  to be happening, and a past block with nothing on it is `unknown`, not missed.
+- Fixed blocks never move: linked-calendar events, anything with another
+  person, mass, dinner, bedtime, or whatever the owner pinned on Today.
+  Flexible blocks only move later.
+- Short of time before a fixed block, the least important block gives (admin
+  and errands, then wrap-up, then reading/stretching; Dash and Ana are never
+  shortened): shortened to no less than half, else moved past the fixed block,
+  and past 21:00 it keeps its place in today's plan and gets a tentative copy
+  at the same time tomorrow.
+- `shift_rest_of_day` works the forecast out again at execute time, locks the
+  day first (originals are kept for planned vs actual), and records one
+  `calendar.day_shifted` event; Undo is on the hub. The owner sees the same
+  proposal as "Shift the rest" on Today and nothing moves without that tap or
+  this action.
+- Standing rule for day-log threads: never move a block that has started or
+  passed. Blocks still ahead may move, through this action.
+
+### One name per activity (low risk)
+
+```json
+{ "action": "join_activity_names", "input": { "from": "Drive to Lucid", "into": "Commute to Lucid" } }
+{ "action": "join_activity_names", "input": { "from": "Drive to Lucid", "undo": true } }
+```
+
+Learned durations group sessions by name, so one activity under five names
+never reaches the 5-session minimum. A join makes two names share one history
+(past sessions included) without renaming anything. `GET
+/api/assistant/durations` lists each activity's `aliases` and
+`sameNameOffers` (pairs that look alike). When filing a block or an entry,
+use the existing label.
+
 ### Suggest a purchase (low risk; logs nothing)
 
 ```json
@@ -642,7 +693,8 @@ today". Rows for `create_task`, `create_calendar_block`, `log_time_entry`,
 `log_habit` and `add_home_list_items` carry a one-tap Undo that removes what
 was created (`archive_habit` and `merge_habits` rows also carry one, which
 puts the habit back; `fit_tasks_into_day` and `draft_day_from_template`
-rows remove the blocks they added, keeping any with tracked time) and sets the
+rows remove the blocks they added, keeping any with tracked time;
+`shift_rest_of_day` rows put moved blocks back) and sets the
 audit row's status to `undone`. Set `source.actor`
 (e.g. `"claude"`) so the row says who filed it.
 
@@ -964,7 +1016,9 @@ GET /api/assistant/durations
 Per block name: `measured` real sessions, `status` (`learning`/`ready`),
 `usualMinutes` (median, after 5 sessions), `safeMinutes` (80th percentile,
 after 10), `plannedMinutes`, `overPlanPct`, and `historyAlertReady` (8
-sessions). The response includes the minimums and the counting rules. Also
+sessions), plus `aliases` (names joined into it) and top-level
+`sameNameOffers`. Entries the phone timed (`(est.) from iPhone`) count as
+real sessions. The response includes the minimums and the counting rules. Also
 the `assistant_list_durations` MCP tool. The snapshot's
 `facts.today.time.runningTimer` carries the same timer rule: `checkAt`,
 `checkReason` (`plan`/`history`/`fallback`), `plannedMinutes`, `usualMinutes`

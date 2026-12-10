@@ -8,7 +8,10 @@ import { draftDayFromTemplate, getDayDraft } from "@/lib/services/day-draft";
 import { addTaskFitBlocks, getTaskFitPlan } from "@/lib/services/task-fit";
 import { unplacedReasonText } from "@/lib/task-fit";
 import { formatMinutes } from "@/lib/learned-durations";
-import { CreateCalendarBlockInput, DeleteCalendarEventInput, DraftDayFromTemplateInput, FitTasksIntoDayInput, LockDayPlanInput, UpdateCalendarEventInput } from "./schemas";
+import { applyLiveShift, getLiveDay } from "@/lib/services/live-day";
+import { liveLine } from "@/lib/live-day";
+import { joinActivityNames, unjoinActivityName } from "@/lib/services/activity-names";
+import { CreateCalendarBlockInput, DeleteCalendarEventInput, DraftDayFromTemplateInput, FitTasksIntoDayInput, JoinActivityNamesInput, LockDayPlanInput, ShiftRestOfDayInput, UpdateCalendarEventInput } from "./schemas";
 import { err, err2, idNotFound, localDatePart, localTimePart, parseLocalDateTimeStrict, resolveOptionalProject, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
@@ -415,4 +418,119 @@ export async function executeFitTasksIntoDay(
       unplaced: n.unplaced ?? [],
     },
   };
+}
+
+// ── shift_rest_of_day ──────────────────────────────────────────────────────
+
+export async function previewShiftRestOfDay(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = ShiftRestOfDayInput.safeParse(raw ?? {});
+  if (!parsed.success) return zodErr(parsed.error);
+  const { day } = await getLiveDay(userId, new Date(), { formatTime: localTimePart, strict: true });
+  if (day.changes.length === 0) {
+    return err(
+      day.atRisk[0]
+        ? `Nothing to shift: no flexible blocks are ahead. ${day.atRisk[0].title} at ${localTimePart(day.atRisk[0].startsAt)} is at risk (${day.atRisk[0].lateMinutes} min).`
+        : "Nothing to shift: tracked time does not show the day behind plan.",
+    );
+  }
+  const line = liveLine(day, localTimePart);
+  return {
+    ok: true,
+    previewText: `${parsed.data.preview ? "Preview only. " : ""}${line.headline}${line.detail ? ` ${line.detail}` : ""}\n${line.changes.join("\n")}`,
+    normalizedInput: {
+      preview: parsed.data.preview === true,
+      behindMinutes: day.behindMinutes,
+      changes: day.changes.map((change) => ({
+        eventId: change.id,
+        title: change.title,
+        kind: change.kind,
+        from: { startsAt: change.from.startsAt.toISOString(), endsAt: change.from.endsAt.toISOString() },
+        to: { startsAt: change.to.startsAt.toISOString(), endsAt: change.to.endsAt.toISOString() },
+      })),
+    },
+    warnings: [],
+  };
+}
+
+export async function executeShiftRestOfDay(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  if (n.preview === true) {
+    const changes = Array.isArray(n.changes) ? n.changes : [];
+    return {
+      ok: true,
+      recordId: null,
+      recordType: "DayShiftPreview",
+      summary: `Preview only, nothing moved: ${changes.length} block${changes.length === 1 ? "" : "s"} would change`,
+      details: { behindMinutes: n.behindMinutes ?? 0, changes },
+    };
+  }
+  // Worked out again at execute time, so it is the day as it stands now.
+  const result = await applyLiveShift(userId);
+  const count = result.moved.length + result.tomorrow.length;
+  return {
+    ok: true,
+    recordId: result.batchId,
+    recordType: "DayShift",
+    summary: `Shifted the rest of today (${count} block${count === 1 ? "" : "s"}): ${[
+      ...result.moved.map((block) => `${localTimePart(block.startsAt)} ${block.title}`),
+      ...result.tomorrow.map((block) => `${block.title} to tomorrow`),
+    ].join(", ")}`,
+    details: {
+      moved: result.moved.map((block) => ({
+        eventId: block.id,
+        title: block.title,
+        kind: block.kind,
+        startsAt: block.startsAt.toISOString(),
+        endsAt: block.endsAt.toISOString(),
+      })),
+      tomorrow: result.tomorrow.map((block) => ({
+        eventId: block.id,
+        copyEventId: block.copyId,
+        title: block.title,
+        startsAt: block.startsAt.toISOString(),
+        endsAt: block.endsAt.toISOString(),
+      })),
+    },
+  };
+}
+
+// ── join_activity_names ────────────────────────────────────────────────────
+
+export async function previewJoinActivityNames(_userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = JoinActivityNamesInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { from, into, undo } = parsed.data;
+  return {
+    ok: true,
+    previewText: undo
+      ? `Give "${from}" its own history again`
+      : `Treat "${from}" as the same activity as "${into}" (one shared history)`,
+    normalizedInput: { from, into: into ?? null, undo: undo === true },
+    warnings: [],
+  };
+}
+
+export async function executeJoinActivityNames(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  const from = String(n.from);
+  if (n.undo === true) {
+    await unjoinActivityName(userId, from);
+    return { ok: true, recordId: null, recordType: "ActivityName", summary: `"${from}" has its own history again` };
+  }
+  try {
+    const result = await joinActivityNames(userId, { from, into: String(n.into) });
+    return {
+      ok: true,
+      recordId: null,
+      recordType: "ActivityName",
+      summary: `"${from}" now counts as "${result.intoLabel}": ${result.measured} counted session${result.measured === 1 ? "" : "s"}${result.needed > 0 ? `, ${result.needed} more until a usual length` : ""}`,
+      details: { intoKey: result.intoKey, measured: result.measured, needed: result.needed },
+    };
+  } catch (error) {
+    return err2(error instanceof Error ? error.message : "Could not join those names.");
+  }
 }

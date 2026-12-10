@@ -56,6 +56,9 @@ import { TodayPlanCard, type HubPlanBlock } from "./_components/today-plan-card"
 import { toFitTasksView } from "./_components/fit-tasks-view";
 import { listBlockWork } from "@/lib/services/time-calendar";
 import { getTaskFitPlan } from "@/lib/services/task-fit";
+import { getLiveDay } from "@/lib/services/live-day";
+import { getActivityJoinSuggestions } from "@/lib/services/activity-names";
+import { SameActivityCard } from "./_components/same-activity-card";
 import { blockDisplayState, blockWorkLabel, type BlockWork } from "@/lib/block-work";
 import { WorkspaceSection } from "./_components/workspace-section";
 import { after } from "next/server";
@@ -410,12 +413,37 @@ export default async function HubPage() {
     : [null, [], []];
   // Blocks close themselves: finished time linked to a block counts it done
   // (derived here, never written). Cosmetic: an empty map on failure.
-  const [blockWork, fitPlan] = userId
+  const formatHubTime = (date: Date) =>
+    date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone });
+  const ownerView = Boolean(userId) && context?.role !== "partner";
+  const [blockWork, fitPlan, liveDay, sameNameOffers] = userId
     ? await Promise.all([
         listBlockWork(userId, todayEvents).catch(() => new Map<string, BlockWork>()),
         getTaskFitPlan(userId, now, now),
+        // The live forecast (cosmetic: an empty day on failure).
+        ownerView ? getLiveDay(userId, now, { formatTime: formatHubTime }) : Promise.resolve(null),
+        // "Same as Commute?" is an evening question, one at a time.
+        ownerView && now.getHours() >= 17
+          ? getActivityJoinSuggestions(userId, now, 1)
+          : Promise.resolve([]),
       ])
-    : [new Map<string, BlockWork>(), null];
+    : [new Map<string, BlockWork>(), null, null, []];
+  const liveRows = new Map(
+    (liveDay?.day.rows ?? []).map((row) => {
+      const source = todayEvents.find((item) => item.id === row.id)?.sourceTool;
+      return [
+        row.id,
+        {
+          state: row.state,
+          forecastStart: row.forecastStart,
+          forecastEnd: row.forecastEnd,
+          change: row.change,
+          fixed: row.fixed,
+          canToggleFixed: source !== "feed" && source !== "phone",
+        },
+      ] as const;
+    }),
+  );
   const hubWork = new Map(
     todayEvents.map((item) => {
       const work = blockWork.get(item.id);
@@ -426,6 +454,7 @@ export default async function HubPage() {
           done: state === "done" || state === "worked",
           inProgress: state === "in_progress",
           label: blockWorkLabel(item, work),
+          firstStartedAt: work?.firstStartedAt ?? null,
         },
       ] as const;
     }),
@@ -434,9 +463,9 @@ export default async function HubPage() {
     planBlocks: todayPlan,
     events: todayEvents,
     work: hubWork,
+    live: liveRows,
     now,
-    formatTime: (date) =>
-      date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone }),
+    formatTime: formatHubTime,
   });
   const canPlanToday = now.getHours() < PLAN_TODAY_CUTOFF_HOUR;
 
@@ -604,8 +633,19 @@ export default async function HubPage() {
           runningLabel={runningEntry?.label ?? null}
           canPlanToday={canPlanToday}
           fit={fitPlan ? toFitTasksView(fitPlan) : null}
+          live={
+            liveDay
+              ? {
+                  offer: liveDay.offer && liveDay.line ? liveDay.line : null,
+                  lastShift: liveDay.lastShift
+                    ? { batchId: liveDay.lastShift.batchId, moved: liveDay.lastShift.moved }
+                    : null,
+                }
+              : null
+          }
         />
       ) : null}
+      {sameNameOffers.length > 0 ? <SameActivityCard suggestions={sameNameOffers} /> : null}
 
       <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} />
       <SeasonWrapCard

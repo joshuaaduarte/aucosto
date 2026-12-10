@@ -38,9 +38,10 @@ describe("buildTodayTimeline", () => {
       now: at(10),
       formatTime: (d) => `${d.getHours()}h`,
     });
+    const plain = { plannedLabel: null, fixed: false, canToggleFixed: false, change: "none", deferred: false, progress: null };
     expect(rows).toEqual([
-      { id: "e1", title: "Dentist", timeLabel: "8h", past: true, kind: "event", done: false, inProgress: false, workLabel: null },
-      { id: "p1", title: "Deep work", timeLabel: "9h", past: false, kind: "plan", done: false, inProgress: false, workLabel: null },
+      { id: "e1", title: "Dentist", timeLabel: "8h", past: true, kind: "event", done: false, inProgress: false, workLabel: null, ...plain },
+      { id: "p1", title: "Deep work", timeLabel: "9h", past: false, kind: "plan", done: false, inProgress: false, workLabel: null, ...plain },
     ]);
   });
 
@@ -61,6 +62,30 @@ describe("buildTodayTimeline", () => {
     expect(rows.map((row) => [row.id, row.done, row.inProgress, row.workLabel])).toEqual([
       ["p1", true, false, "42m of 2h"],
       ["p2", false, true, "On it now"],
+    ]);
+  });
+
+  it("shows the real start for done blocks and the forecast for blocks ahead", () => {
+    const min = (h: number, m: number) => new Date(2026, 10, 3, h, m);
+    const rows = buildTodayTimeline({
+      planBlocks: [
+        { id: "p1", title: "Lunch", startsAt: at(12), endsAt: at(13) },
+        { id: "p2", title: "Wrap up", startsAt: at(16), endsAt: min(16, 30) },
+        { id: "p3", title: "Dinner with Ana", startsAt: min(17, 30), endsAt: min(18, 30) },
+      ],
+      events: [],
+      now: min(16, 40),
+      formatTime: (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`,
+      work: new Map([["p1", { done: true, inProgress: false, label: "42m of 1h", firstStartedAt: min(13, 16) }]]),
+      live: new Map([
+        ["p2", { state: "ahead", forecastStart: min(16, 45), forecastEnd: at(17), change: "shorten", fixed: false, canToggleFixed: true }],
+        ["p3", { state: "ahead", forecastStart: min(17, 30), forecastEnd: min(18, 30), change: "none", fixed: true, canToggleFixed: true }],
+      ]),
+    });
+    expect(rows.map((row) => [row.timeLabel, row.plannedLabel, row.change, row.fixed, row.past])).toEqual([
+      ["13:16", "12:00", "none", false, true],
+      ["16:45", "16:00", "shorten", false, false],
+      ["17:30", null, "none", true, false],
     ]);
   });
 });

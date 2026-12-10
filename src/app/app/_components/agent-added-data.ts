@@ -10,7 +10,13 @@ export type AgentAddedRow = {
   canUndo: boolean;
 };
 
-const QUIET_WITHOUT_RECORD = new Set(["fit_tasks_into_day", "relink_people", "tidy_tasks"]);
+const QUIET_WITHOUT_RECORD = new Set([
+  "fit_tasks_into_day",
+  "relink_people",
+  "tidy_tasks",
+  "shift_rest_of_day",
+  "join_activity_names",
+]);
 
 /**
  * What agents (Claude and others) filed today, newest first, for the hub.
