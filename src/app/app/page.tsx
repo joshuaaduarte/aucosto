@@ -584,7 +584,9 @@ export default async function HubPage() {
   );
 
   return (
-    <div className="space-y-6 sm:space-y-7">
+    // Wide screens: the page breaks out of the reading column so the day
+    // (left) and everything that wants a look (right) sit side by side.
+    <div className="space-y-6 sm:space-y-7 xl:-mx-[110px]">
       <HubHeader
         todayLong={todayLong}
         greeting={greeting}
@@ -615,8 +617,14 @@ export default async function HubPage() {
 
       <StaleDataCard notices={staleNotices} />
 
+      <div className="space-y-6 sm:space-y-7 xl:grid xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start xl:gap-8 xl:space-y-0">
+      <div className="min-w-0 space-y-6 sm:space-y-7" data-testid="today-main">
       {/* Now: only what fits this hour (focus, sleep, morning or reflection). */}
-      {userId ? <div className="space-y-3">{nowSlot}</div> : <FocusModuleCard focus={focus} />}
+      {userId ? (
+        nowSlot.some(Boolean) ? <div className="space-y-3">{nowSlot}</div> : null
+      ) : (
+        <FocusModuleCard focus={focus} />
+      )}
 
       {userId && beforeNoon ? (
         <ReflectionPromptCard
@@ -648,6 +656,8 @@ export default async function HubPage() {
       ) : null}
       {sameNameOffers.length > 0 ? <SameActivityCard suggestions={sameNameOffers} /> : null}
 
+      </div>
+      <div className="min-w-0 space-y-6 sm:space-y-7" data-testid="today-side">
       <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} />
       <SeasonWrapCard
         season={
@@ -687,6 +697,9 @@ export default async function HubPage() {
       <DailyDigestSection digest={digest} />
 
       <InsightOfTheDayCard insight={insightOfTheDay} />
+
+      </div>
+      </div>
 
       <HubMore>
         {nowCards.includes("reflect-today") ? null : reflectToday}

@@ -36,6 +36,8 @@ export const BEHIND_NOTICE_MINUTES = 15;
 export const MIN_SHORTENED_MINUTES = 10;
 /** A timer with no link counts as a block's own when it starts this close. */
 const UNLINKED_MATCH_MINUTES = 90;
+/** A missed block is put back in line only if it ended within this. */
+export const REQUEUE_WINDOW_MINUTES = 120;
 /** After "Keep my times", the line stays quiet until the slip grows by this. */
 export const DISMISS_REGROW_MINUTES = 15;
 
@@ -309,9 +311,14 @@ export function forecastDay(input: LiveInput): LiveDay {
         continue;
       }
       // If tracked time covers at least half of it, something else was
-      // happening, so it is still to do; otherwise nobody knows, and it is
-      // left alone.
-      if (coveredShare(block, tracked) >= 0.5) {
+      // happening, so it may still be to do; otherwise nobody knows, and it
+      // is left alone.
+      // Only a block that just slipped is put back in line. One that ended
+      // hours ago on a day full of other tracked time was not coming back,
+      // and re-queuing every such block is what made a fully logged day
+      // read as "14h behind". It stays in the list as not done instead.
+      const recent = now - end <= REQUEUE_WINDOW_MINUTES * MINUTE;
+      if (recent && coveredShare(block, tracked) >= 0.5) {
         queue.push(flexFor(block, input.usualMinutes));
       } else {
         rows.set(block.id, baseRow(block, "unknown"));
