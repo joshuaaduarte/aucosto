@@ -199,7 +199,7 @@ export default async function FinancePage({
             className="text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
             style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
           >
-            Finance
+            Money
           </h1>
           <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
             {planning.sharedWith ? `Shared with ${planning.sharedWith}` : "Just you"}

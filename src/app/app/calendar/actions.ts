@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as timeService from "@/lib/services/time";
+import { setEntryCalendarLink } from "@/lib/services/time-calendar";
 import {
   createCalendarItem,
   deleteCalendarItem,
@@ -194,7 +195,14 @@ export async function startTimerFromCalendarItemAction(formData: FormData) {
   if (habitId) {
     await startTimerForHabit(userId, habitId);
   } else {
-    await timeService.startEntry(userId, { label: title, doItemId });
+    const entry = await timeService.startEntry(userId, { label: title, doItemId });
+    // Tie the timer to the block it was started from, so the block reads as
+    // worked. The timer matters more than the link: never fail the start.
+    try {
+      await setEntryCalendarLink(userId, entry.id, id);
+    } catch (error) {
+      console.error("[calendar] could not link the timer to its block", error);
+    }
   }
   if (doItemId) {
     await updateDoItem(userId, doItemId, { status: "in_progress" });

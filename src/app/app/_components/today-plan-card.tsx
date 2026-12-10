@@ -18,6 +18,9 @@ import type { TimelineItem } from "../_lib/hub-now";
 import { FitTasksCard } from "./fit-tasks-card";
 import type { FitTasksView } from "./fit-tasks-view";
 
+/** Fold the blocks behind you once there are more than this many. */
+const EARLIER_FOLD_MIN = 2;
+
 /** A plan block or a calendar event on today's timeline. */
 export type HubPlanBlock = TimelineItem;
 
@@ -60,6 +63,7 @@ function PlanBody({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [showEarlier, setShowEarlier] = useState(false);
 
   function toggleFixed(block: HubPlanBlock) {
     startTransition(async () => {
@@ -68,10 +72,11 @@ function PlanBody({
     });
   }
 
-  function start(title: string) {
+  function start(block: HubPlanBlock) {
     startTransition(async () => {
       const formData = new FormData();
-      formData.set("title", title);
+      formData.set("title", block.title);
+      formData.set("blockId", block.id);
       await startPlannedBlockAction(formData);
       router.refresh();
     });
@@ -112,6 +117,16 @@ function PlanBody({
   }
 
   const doneCount = blocks.filter((block) => block.done).length;
+  // Blocks already behind you fold away so the next thing sits at the top;
+  // a short day shows whole.
+  const isBehind = (block: HubPlanBlock) =>
+    (block.past && !block.inProgress && !(block.kind === "plan" && runningLabel === block.title)) ||
+    block.done ||
+    block.deferred;
+  const firstAhead = blocks.findIndex((block) => !isBehind(block));
+  const earlierCount = firstAhead === -1 ? 0 : firstAhead;
+  const foldEarlier = earlierCount > EARLIER_FOLD_MIN && !showEarlier;
+  const shown = foldEarlier ? blocks.slice(earlierCount) : blocks;
   return (
     <section
       className="fade-in rounded-lg border px-4 py-3"
@@ -142,8 +157,20 @@ function PlanBody({
         </Link>
       </div>
 
-      <ul className="mt-2 space-y-1">
-        {blocks.map((block) => {
+      {earlierCount > EARLIER_FOLD_MIN ? (
+        <button
+          type="button"
+          className="mt-2 flex h-8 w-full items-center gap-1.5 text-left text-[0.75rem]"
+          style={{ color: "var(--text-faint)" }}
+          onClick={() => setShowEarlier((open) => !open)}
+          aria-expanded={showEarlier}
+        >
+          <span aria-hidden="true">{showEarlier ? "▾" : "▸"}</span>
+          {showEarlier ? "Hide earlier" : `${earlierCount} earlier`}
+        </button>
+      ) : null}
+      <ul className={earlierCount > EARLIER_FOLD_MIN ? "space-y-1" : "mt-2 space-y-1"}>
+        {shown.map((block) => {
           const running =
             block.inProgress || (block.kind === "plan" && runningLabel === block.title);
           // Worked or done blocks are behind you, like ended ones.
@@ -172,7 +199,7 @@ function PlanBody({
               </span>
               <span className="min-w-0 flex-1">
                 <span
-                  className="block truncate text-[0.875rem]"
+                  className="line-clamp-2 text-[0.875rem] leading-snug"
                   style={{
                     color: behind ? "var(--text-faint)" : "var(--text)",
                     textDecoration: behind && !block.deferred ? "line-through" : undefined,
@@ -201,14 +228,6 @@ function PlanBody({
                 >
                   {block.workLabel ? `✓ ${block.workLabel}` : "✓ Done"}
                 </span>
-              ) : block.kind === "event" && !block.inProgress ? (
-                <Link
-                  href="/app/calendar"
-                  className="shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem]"
-                  style={{ background: "var(--bg-tint)", color: "var(--text-faint)" }}
-                >
-                  Calendar
-                </Link>
               ) : block.past ? null : running ? (
                 <span
                   className="shrink-0 text-[0.75rem] font-medium"
@@ -220,7 +239,7 @@ function PlanBody({
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={() => start(block.title)}
+                  onClick={() => start(block)}
                   className="btn-ghost h-8 shrink-0 px-2.5 text-[0.75rem]"
                 >
                   Start

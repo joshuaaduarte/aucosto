@@ -164,7 +164,7 @@ async function computeLiveDay(
       : null,
     tracked: entries
       .filter((entry) => entry.endedAt)
-      .map((entry) => ({ startsAt: entry.startedAt, endsAt: entry.endedAt! })),
+      .map((entry) => ({ startsAt: entry.startedAt, endsAt: entry.endedAt!, label: entry.label })),
     usualMinutes: (title) => findDurationStat(stats, title)?.usualMinutes ?? null,
   });
 

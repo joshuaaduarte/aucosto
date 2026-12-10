@@ -310,3 +310,71 @@ describe("forecastDay", () => {
     expect(shouldOfferShift(day, 55)).toBe(true);
   });
 });
+
+describe("liveLine wording", () => {
+  const time = (date: Date) => `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const at = (hour: number, minute = 0) => new Date(2026, 11, 9, hour, minute);
+  const change = (title: string, kind: "tomorrow" | "shorten") => ({
+    id: title,
+    title,
+    kind,
+    from: { startsAt: at(9), endsAt: at(10) },
+    to: { startsAt: at(15), endsAt: at(15, 30) },
+  });
+  const day = (behindMinutes: number, titles: string[]) => ({
+    rows: [],
+    behindMinutes,
+    changes: titles.map((title) => change(title, "tomorrow")),
+    atRisk: [],
+    nextFixed: null,
+    current: null,
+  });
+
+  it("says long slips in hours", () => {
+    expect(liveLine(day(405, ["A"]), time).headline).toBe("Running 6h 45m behind.");
+    expect(liveLine(day(120, ["A"]), time).headline).toBe("Running 2h behind.");
+  });
+
+  it("names two gives and counts the rest", () => {
+    expect(liveLine(day(90, ["A", "B"]), time).detail).toBe(
+      "Everything else fits if A moves to tomorrow and B moves to tomorrow.",
+    );
+    const long = liveLine(day(90, ["A", "B", "C", "D", "E"]), time);
+    expect(long.detail).toBe(
+      "Everything else fits if A moves to tomorrow, B moves to tomorrow and 3 more blocks give way.",
+    );
+    expect(long.changes).toHaveLength(5);
+  });
+});
+
+describe("forecastDay: time logged without a link", () => {
+  it("counts a past block as done when same-name time started near it", () => {
+    const day = forecastDay(
+      base({
+        now: at(12),
+        blocks: [block("s", "Stretch", [6, 35], [6, 45]), block("d", "Dash", [6, 45], [7, 25])],
+        tracked: [
+          { startsAt: at(6, 54), endsAt: at(7, 1), label: "Stretch" },
+          { startsAt: at(7, 1), endsAt: at(7, 25), label: "Chess" },
+        ],
+      }),
+    );
+    expect(day.rows.find((row) => row.id === "s")?.state).toBe("done");
+    // Dash had other time over it and nothing under its own name: still to do.
+    expect(day.changes.map((change) => change.title)).toEqual(["Dash"]);
+  });
+
+  it("ignores same-name time from a different part of the day", () => {
+    const day = forecastDay(
+      base({
+        now: at(12),
+        blocks: [block("r", "Read", [6, 0], [6, 30])],
+        tracked: [
+          { startsAt: at(6, 0), endsAt: at(6, 30), label: "Email" },
+          { startsAt: at(10, 0), endsAt: at(10, 30), label: "Read" },
+        ],
+      }),
+    );
+    expect(day.rows.find((row) => row.id === "r")?.state).not.toBe("done");
+  });
+});

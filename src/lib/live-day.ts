@@ -65,7 +65,7 @@ export type LiveInput = {
   blocks: LiveBlock[];
   running: LiveRunning | null;
   /** Finished tracked time today (the running timer is added from `running`). */
-  tracked: Array<{ startsAt: Date; endsAt: Date }>;
+  tracked: Array<{ startsAt: Date; endsAt: Date; label?: string }>;
   /** Usual length for a title once it has enough history, else null. */
   usualMinutes: (title: string) => number | null;
 };
@@ -292,9 +292,25 @@ export function forecastDay(input: LiveInput): LiveDay {
       continue;
     }
     if (end <= now) {
-      // Fully behind the clock with nothing linked to it. If tracked time
-      // covers at least half of it, something else was happening, so it is
-      // still to do; otherwise nobody knows, and it is left alone.
+      // Fully behind the clock with nothing linked to it. Finished time under
+      // the same name that started near it is the block itself, just logged
+      // without the link (the same rule as an unlinked running timer).
+      const key = durationKey(block.title);
+      const sameName =
+        key !== "" &&
+        input.tracked.some(
+          (entry) =>
+            entry.label !== undefined &&
+            durationKey(entry.label) === key &&
+            Math.abs(entry.startsAt.getTime() - start) <= UNLINKED_MATCH_MINUTES * MINUTE,
+        );
+      if (sameName) {
+        rows.set(block.id, baseRow(block, "done"));
+        continue;
+      }
+      // If tracked time covers at least half of it, something else was
+      // happening, so it is still to do; otherwise nobody knows, and it is
+      // left alone.
       if (coveredShare(block, tracked) >= 0.5) {
         queue.push(flexFor(block, input.usualMinutes));
       } else {
@@ -486,21 +502,35 @@ export type LiveLine = {
   changes: string[];
 };
 
+/** How many gives the line spells out before it counts the rest. */
+const GIVES_NAMED = 2;
+
+/** "45 min" under an hour, then "1h 20m". */
+function behindLabel(total: number): string {
+  if (total < 60) return `${total} min`;
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+}
+
 const lengthLabel = (window: { startsAt: Date; endsAt: Date }) =>
   `${minutes(window.endsAt.getTime() - window.startsAt.getTime())} min`;
 
 /** The facts and the one choice, in words. */
 export function liveLine(day: LiveDay, formatTime: (date: Date) => string): LiveLine {
   const headline =
-    day.behindMinutes >= 5 ? `Running ${day.behindMinutes} min behind.` : "The rest of today no longer fits.";
+    day.behindMinutes >= 5 ? `Running ${behindLabel(day.behindMinutes)} behind.` : "The rest of today no longer fits.";
   const gives = day.changes.filter((change) => change.kind !== "shift");
-  const giveText = gives
-    .map((change) =>
-      change.kind === "tomorrow"
-        ? `${change.title} moves to tomorrow`
-        : `${change.title} drops to ${lengthLabel(change.to)}`,
-    )
-    .join(" and ");
+  // Name the first two; the rest are one tap away under "See N changes".
+  const named = gives.slice(0, GIVES_NAMED).map((change) =>
+    change.kind === "tomorrow"
+      ? `${change.title} moves to tomorrow`
+      : `${change.title} drops to ${lengthLabel(change.to)}`,
+  );
+  const more = gives.length - named.length;
+  if (more > 0) named.push(`${more} more ${more === 1 ? "block gives" : "blocks give"} way`);
+  const giveText =
+    named.length <= 2 ? named.join(" and ") : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
   let detail: string | null = null;
   const risk = day.atRisk[0];
   if (risk) {

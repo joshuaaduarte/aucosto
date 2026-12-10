@@ -2,6 +2,9 @@ import type { CalendarTodayBuckets } from "../_lib/derive";
 import { CalendarItemCard } from "./calendar-item-card";
 import { SectionCard } from "./section-card";
 
+/** Fold the earlier-blocks list once it is longer than this. */
+const ATTENTION_FOLD_MIN = 3;
+
 export function TodayBucketSections({
   buckets,
 }: {
@@ -11,6 +14,9 @@ export function TodayBucketSections({
   const showNextSection = buckets.next.length > 0;
   const showAttentionSection = buckets.needsAttention.length > 0;
   const showLaterSection = buckets.later.length > 0;
+  const attentionItems = buckets.needsAttention.map((item) => (
+    <CalendarItemCard key={item.id} item={item} showAttentionActions />
+  ));
 
   return (
     <>
@@ -67,16 +73,24 @@ export function TodayBucketSections({
       {(showAttentionSection || showLaterSection) ? (
         <section className="grid gap-6 lg:grid-cols-2">
           {showAttentionSection ? (
-            <SectionCard eyebrow="Needs attention" title="Unfinished blocks you may want to move.">
-              <ol className="space-y-3">
-                {buckets.needsAttention.map((item) => (
-                  <CalendarItemCard
-                    key={item.id}
-                    item={item}
-                    showAttentionActions
-                  />
-                ))}
-              </ol>
+            <SectionCard
+              eyebrow="Earlier today"
+              title={`${buckets.needsAttention.length} ${buckets.needsAttention.length === 1 ? "block" : "blocks"} not marked done.`}
+            >
+              {/* A long list of earlier blocks stays folded so what is ahead isn't buried. */}
+              {buckets.needsAttention.length > ATTENTION_FOLD_MIN ? (
+                <details>
+                  <summary
+                    className="cursor-pointer list-none text-[0.8125rem] underline-offset-2 hover:underline"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Show them to mark done or move
+                  </summary>
+                  <ol className="mt-3 space-y-3">{attentionItems}</ol>
+                </details>
+              ) : (
+                <ol className="space-y-3">{attentionItems}</ol>
+              )}
             </SectionCard>
           ) : null}
 

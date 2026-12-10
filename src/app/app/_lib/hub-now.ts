@@ -28,13 +28,15 @@ export function pickNowCards(input: {
   return ["focus"];
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export type TimelineItem = {
   id: string;
   title: string;
   timeLabel: string;
   /** The item has ended. */
   past: boolean;
-  /** "plan" blocks can start a timer; "event" rows link to the calendar. */
+  /** "plan" blocks come from the plan page; "event" rows from the calendar. Both can start a timer. */
   kind: "plan" | "event";
   /** Marked done, or worked (finished time is linked to it). */
   done: boolean;
@@ -105,7 +107,6 @@ export function buildTodayTimeline(input: {
     ...input.events.filter((e) => !e.allDay && !planIds.has(e.id)).map((e) => ({ ...e, kind: "event" as const })),
   ];
   return rows
-    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
     .map((row) => {
       const work = input.work?.get(row.id);
       const live = input.live?.get(row.id);
@@ -118,7 +119,13 @@ export function buildTodayTimeline(input: {
       else if (inProgress && live) shown = live.forecastStart;
       else if (live && (live.change === "shift" || live.change === "shorten")) shown = live.forecastStart;
       const differs = Math.abs(shown.getTime() - row.startsAt.getTime()) >= SHOW_PLANNED_AFTER_MS;
+      // The list reads top to bottom in the order the day will really go:
+      // a block the forecast moved sits at its new time, and one that would
+      // move to tomorrow sits after everything still happening today.
+      const sortAt = live?.change === "tomorrow" ? row.startsAt.getTime() + DAY_MS : shown.getTime();
       return {
+        sortAt,
+        plannedAt: row.startsAt.getTime(),
         id: row.id,
         title: row.title,
         timeLabel: input.formatTime(shown),
@@ -141,5 +148,7 @@ export function buildTodayTimeline(input: {
               }
             : null,
       };
-    });
+    })
+    .sort((a, b) => a.sortAt - b.sortAt || a.plannedAt - b.plannedAt)
+    .map(({ sortAt: _sortAt, plannedAt: _plannedAt, ...item }) => item);
 }

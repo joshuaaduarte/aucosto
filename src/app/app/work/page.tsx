@@ -55,7 +55,7 @@ export default async function WorkPage({
           Work
         </h1>
         <p className="callout text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-          The Work workspace couldn&apos;t be loaded — check /api/health and try again.
+          Work couldn&apos;t load just now. Pull to refresh or try again in a minute.
         </p>
       </div>
     );

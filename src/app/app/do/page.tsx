@@ -337,7 +337,7 @@ export default async function DoPage({
           </p>
         </section>
       ) : (
-      <section className="grid gap-6 lg:grid-cols-2">
+      <section className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         {DO_LANES.map((lane) => (
           <SectionCard
             key={lane}
