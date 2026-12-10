@@ -577,7 +577,8 @@ export default async function HubPage() {
       morningCard
     ) : card === "reflect-today" ? (
       reflectToday
-    ) : (
+    ) : hubPlanBlocks.length > 0 ? null : (
+      // With a plan, the plan card below already says what is next.
       <FocusModuleCard key="focus" focus={focus} />
     ),
   );

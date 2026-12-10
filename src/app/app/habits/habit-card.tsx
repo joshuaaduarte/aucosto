@@ -11,7 +11,6 @@ import { useState, useTransition } from "react";
 import { categoryColor } from "@/lib/time-categories";
 import { splitLeadingEmoji } from "@/lib/habit-templates";
 import {
-  formatClockMinutes,
   formatHabitQuantity,
   habitStrengthLabel,
   type HabitGoalUnit,
@@ -66,6 +65,25 @@ export function HabitCard({ habit }: { habit: HabitSummary }) {
   const last7 = habit.recentDays.slice(-7);
   const streak = Math.max(habit.currentStreak, habit.keptAliveStreak);
   const adherence = habit.weekAdherence;
+  const atRisk =
+    habit.streakAtRisk && streak > 0 && !done && !habit.archivedAt && (isWeekly || habit.dueToday);
+  const canSave = !habit.archivedAt && !done && habit.needsSaveToday && Boolean(habit.salvageLabel);
+  // One short line under the name. A run that ended shows strength, not a
+  // big 0: a broken streak pointed out lowers motivation more than none.
+  const statusParts: string[] = [];
+  if (streak > 0) {
+    statusParts.push(`${streak > 1 ? "🔥 " : ""}${streak} ${isWeekly ? "wk" : streak === 1 ? "day" : "days"}`);
+  } else if (habit.longestStreak > 0) {
+    statusParts.push(`${habitStrengthLabel(habit.strength)} ${habit.strength}%`);
+  }
+  if (adherence.dueDays > 0) statusParts.push(`${adherence.ranDays}/${adherence.dueDays} this week`);
+  if (!done && goalUnit === "minutes" && progress > 0) {
+    statusParts.push(`${formatHabitQuantity(progress, goalUnit)} so far`);
+  } else if (goalUnit === "minutes" && done) {
+    statusParts.push(formatHabitQuantity(progress, goalUnit));
+  }
+  if (statusParts.length === 0) statusParts.push(habit.cadence !== "daily" ? habit.cadenceLabel : habit.dayPartLabel);
+  const statusLine = statusParts.join(" · ");
 
   const quickLog = (quantity?: number) => {
     if (logPending) return;
@@ -80,7 +98,7 @@ export function HabitCard({ habit }: { habit: HabitSummary }) {
   return (
     <>
       <li
-        className="rounded-[0.9rem] border p-3 sm:px-4"
+        className="rounded-[0.9rem] border px-3 py-2.5 sm:px-4"
         style={{
           borderColor: "var(--border-faint)",
           background: "var(--bg-page)",
@@ -88,179 +106,98 @@ export function HabitCard({ habit }: { habit: HabitSummary }) {
           opacity: habit.archivedAt ? 0.6 : 1,
         }}
       >
-        {/* Header: identity left, streak hero right — whole row opens details. */}
-        <button
-          type="button"
-          onClick={() => setDetailOpen(true)}
-          className="flex w-full items-center gap-2.5 text-left"
-        >
-          <span
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[1.1rem]"
-            style={{ background: `color-mix(in srgb, ${color} 16%, var(--bg-page))` }}
-            aria-hidden
+        {/* One row: who it is and how it is going on the left (tap for
+            details), the one action on the right. Strength, history and
+            the cue live in the detail sheet. */}
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setDetailOpen(true)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+            title="History, schedule and edit"
           >
-            {emoji ?? "•"}
-          </span>
-          <span className="min-w-0 flex-1">
             <span
-              className="block truncate text-[0.95rem] font-semibold tracking-tight"
-              style={{ color: "var(--text)" }}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[1rem]"
+              style={{ background: `color-mix(in srgb, ${color} 16%, var(--bg-page))` }}
+              aria-hidden
             >
-              {rest}
+              {emoji ?? "•"}
             </span>
-            <span className="mt-0.5 block text-[0.7rem]" style={{ color: "var(--text-faint)" }}>
-              {habit.dayPartLabel}
-              {habit.cadence !== "daily" ? ` · ${habit.cadenceLabel}` : ""}
-              {goalUnit !== "check"
-                ? ` · ${formatHabitQuantity(habit.targetCount, goalUnit)} target`
-                : ""}
-              {habit.healthMetric ? " · from Apple Health" : ""}
-            </span>
-            {habit.cue ? (
-              <span className="mt-0.5 block truncate text-[0.72rem] italic" style={{ color: "var(--text-muted)" }}>
-                After I {habit.cue.replace(/^after i\s+/i, "")}
-              </span>
-            ) : null}
-          </span>
-          {streak === 0 && habit.longestStreak > 0 ? (
-            // A run that ended shows strength, not a big 0: a broken streak
-            // pointed out lowers motivation more than none at all.
-            <span className="shrink-0 text-right" title={`Best run: ${habit.longestStreak}`}>
+            <span className="min-w-0 flex-1">
               <span
-                className="block text-[1.45rem] font-bold leading-none tracking-tight tabular"
-                style={{ color: "var(--text-muted)" }}
+                className="block truncate text-[0.92rem] font-semibold tracking-tight"
+                style={{ color: "var(--text)" }}
               >
-                {habit.strength}%
+                {rest}
               </span>
-              <span className="text-[0.6rem] font-medium uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-                strength
-              </span>
-            </span>
-          ) : (
-            <span className="shrink-0 text-right" title="Current streak (one miss is forgiven, two end it)">
-              <span
-                className="block text-[1.45rem] font-bold leading-none tracking-tight tabular"
-                style={{ color: streak > 0 ? "var(--text)" : "var(--text-faint)" }}
-              >
-                {streak > 1 ? "🔥 " : ""}
-                {streak}
-              </span>
-              <span className="text-[0.6rem] font-medium uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-                {isWeekly ? "week streak" : "day streak"}
-              </span>
-            </span>
-          )}
-        </button>
-
-        {/* Strength (forgiving: a missed day dents it, never zeroes it) + last-7 rhythm */}
-        <div
-          className="mt-2.5 flex items-center gap-2.5"
-          title={`Strength ${habit.strength}% — builds with every day you do it, dips a little when you miss. ${Math.min(100, Math.round(habit.completionRate30d))}% of the last 30 days.`}
-        >
-          <div className="h-[4px] min-w-0 flex-1 rounded-full" style={{ background: "var(--bg-tint-strong)" }}>
-            <div
-              className="h-[4px] rounded-full transition-all"
-              style={{
-                width: `${Math.min(100, Math.max(2, habit.strength))}%`,
-                background: color,
-              }}
-            />
-          </div>
-          <span className="tabular shrink-0 text-[0.65rem]" style={{ color: "var(--text-faint)" }}>
-            {habitStrengthLabel(habit.strength)} · {habit.strength}%
-          </span>
-          <span className="flex shrink-0 items-center gap-1" aria-hidden>
-            {last7.map((day) => (
-              <span
-                key={day.dateKey}
-                title={`${day.dateKey}: ${day.completed ? "hit" : day.keptAlive ? "saved" : day.due ? "missed" : "off"}`}
-                className="h-1.5 w-1.5 rounded-full"
-                style={{
-                  background: day.completed
-                    ? color
-                    : day.keptAlive
-                      ? "var(--accent)"
-                      : day.due
-                        ? "var(--bg-tint-strong)"
-                        : "transparent",
-                  border: day.due || day.completed || day.keptAlive ? "none" : "1px solid var(--border-faint)",
-                }}
-              />
-            ))}
-          </span>
-        </div>
-
-        {/* Never miss twice: one miss bends the streak, the next slot keeps it. */}
-        {habit.streakAtRisk && streak > 0 && !done && !habit.archivedAt && (isWeekly || habit.dueToday) ? (
-          <p className="mt-1.5 text-[0.72rem] font-medium" style={{ color: "var(--accent-strong)" }} data-testid="streak-at-risk">
-            {isWeekly
-              ? `Missed last week. Do it this week to keep ${streak}.`
-              : `Missed last time. Do it today to keep ${streak} ${streak === 1 ? "day" : "days"}.`}
-          </p>
-        ) : null}
-
-        {/* This-week adherence: days ran out of days due + avg start time. */}
-        {adherence.dueDays > 0 ? (
-          <p className="mt-1.5 text-[0.65rem]" style={{ color: "var(--text-faint)" }}>
-            <span className="tabular font-medium" style={{ color: "var(--text-muted)" }}>
-              {adherence.ranDays}/{adherence.dueDays}
-            </span>{" "}
-            day{adherence.dueDays === 1 ? "" : "s"} this week
-            {adherence.avgStartMinutes !== null
-              ? ` · avg ${formatClockMinutes(adherence.avgStartMinutes)}`
-              : ""}
-          </p>
-        ) : null}
-
-        {/* One-tap actions */}
-        {!habit.archivedAt ? (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            {done ? (
-              <span
-                key={`done-${progress}`}
-                className="habit-pop inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.78rem] font-semibold"
-                style={{
-                  background: `color-mix(in srgb, ${color} 18%, var(--bg-page))`,
-                  color: "var(--text)",
-                }}
-              >
-                ✓ {isWeekly ? "Done this week" : "Done today"}
-                {goalUnit !== "check"
-                  ? ` · ${formatHabitQuantity(progress, goalUnit)}`
-                  : ""}
-              </span>
-            ) : goalUnit === "count" ? (
-              <>
-                {/* Big targets (steps) get a bulk-entry modal — tapping
-                    +1 ten thousand times is nobody's habit. */}
-                {habit.targetCount > 20 ? (
-                  <button
-                    type="button"
-                    onClick={() => setLogOpen(true)}
-                    className="btn-ink h-9 rounded-full px-4 text-[0.8125rem]"
-                  >
-                    Log {emoji ?? ""}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={logPending}
-                    onClick={() => quickLog(1)}
-                    className="btn-ink h-9 rounded-full px-4 text-[0.8125rem]"
-                  >
-                    {logPending ? "…" : `+1 ${emoji ?? ""}`.trim()}
-                  </button>
-                )}
-                <span
-                  key={`count-${progress}`}
-                  className="habit-pop tabular text-[0.85rem] font-semibold"
-                  style={{ color: "var(--text)" }}
-                >
-                  {progress.toLocaleString()}/{habit.targetCount.toLocaleString()}
+              <span className="mt-0.5 flex items-center gap-1.5 text-[0.7rem]" style={{ color: "var(--text-faint)" }}>
+                <span className="flex shrink-0 items-center gap-[3px]" aria-hidden>
+                  {last7.map((day) => (
+                    <span
+                      key={day.dateKey}
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{
+                        background: day.completed
+                          ? color
+                          : day.keptAlive
+                            ? "var(--accent)"
+                            : day.due
+                              ? "var(--bg-tint-strong)"
+                              : "transparent",
+                        border: day.due || day.completed || day.keptAlive ? "none" : "1px solid var(--border-faint)",
+                      }}
+                    />
+                  ))}
                 </span>
-              </>
-            ) : goalUnit === "minutes" ? (
-              <>
+                <span className="min-w-0 truncate tabular">{statusLine}</span>
+              </span>
+            </span>
+          </button>
+
+          {!habit.archivedAt ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {done ? (
+                <span
+                  key={`done-${progress}`}
+                  className="habit-pop inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[0.78rem] font-semibold"
+                  style={{
+                    background: `color-mix(in srgb, ${color} 18%, var(--bg-page))`,
+                    color: "var(--text)",
+                  }}
+                >
+                  ✓ Done
+                </span>
+              ) : goalUnit === "count" ? (
+                <>
+                  <span
+                    key={`count-${progress}`}
+                    className="habit-pop tabular text-[0.78rem] font-semibold"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {progress.toLocaleString()}/{habit.targetCount.toLocaleString()}
+                  </span>
+                  {/* Big targets (steps) get a bulk-entry modal — tapping
+                      +1 ten thousand times is nobody's habit. */}
+                  {habit.targetCount > 20 ? (
+                    <button
+                      type="button"
+                      onClick={() => setLogOpen(true)}
+                      className="btn-ink h-9 rounded-full px-4 text-[0.8125rem]"
+                    >
+                      Log
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={logPending}
+                      onClick={() => quickLog(1)}
+                      className="btn-ink h-9 rounded-full px-4 text-[0.8125rem]"
+                    >
+                      {logPending ? "…" : "+1"}
+                    </button>
+                  )}
+                </>
+              ) : goalUnit === "minutes" ? (
                 <button
                   type="button"
                   disabled={timerPending}
@@ -275,26 +212,42 @@ export function HabitCard({ habit }: { habit: HabitSummary }) {
                 >
                   {timerPending
                     ? "Starting…"
-                    : `▶ Start ${habit.defaultDurationMinutes ?? habit.targetCount}m timer`}
+                    : `▶ ${habit.defaultDurationMinutes ?? habit.targetCount}m`}
                 </button>
-                {progress > 0 ? (
-                  <span className="tabular text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
-                    {formatHabitQuantity(progress, goalUnit)} so far
-                  </span>
-                ) : null}
-              </>
-            ) : (
-              <button
-                type="button"
-                disabled={logPending}
-                onClick={() => quickLog()}
-                className="btn-ink h-9 rounded-full px-4 text-[0.8125rem]"
-              >
-                {logPending ? "✓ …" : "✓ Done"}
-              </button>
-            )}
+              ) : (
+                <button
+                  type="button"
+                  disabled={logPending}
+                  onClick={() => quickLog()}
+                  className="btn-ink h-9 rounded-full px-4 text-[0.8125rem]"
+                >
+                  {logPending ? "✓ …" : "✓ Done"}
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setDetailOpen(true)}
+              className="btn-ghost h-8 shrink-0 px-2.5 text-[0.75rem]"
+            >
+              Restore or delete
+            </button>
+          )}
+        </div>
 
-            {habit.needsSaveToday && habit.salvageLabel ? (
+        {/* Second line only when there is something to act on: a streak
+            about to end, or a smaller version that still counts. */}
+        {atRisk || canSave ? (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-[2.625rem]">
+            {atRisk ? (
+              <p className="text-[0.72rem] font-medium" style={{ color: "var(--accent-strong)" }} data-testid="streak-at-risk">
+                {isWeekly
+                  ? `Missed last week. Do it this week to keep ${streak}.`
+                  : `Missed last time. Do it today to keep ${streak} ${streak === 1 ? "day" : "days"}.`}
+              </p>
+            ) : null}
+            {canSave ? (
               <form action={salvageHabitAction} className="contents">
                 <input type="hidden" name="id" value={habit.id} />
                 <input type="hidden" name="mode" value={habit.fallbackTitle ? "fallback" : "recovery"} />
@@ -304,35 +257,17 @@ export function HabitCard({ habit }: { habit: HabitSummary }) {
                   value={habit.fallbackTitle ?? habit.rescuePrompt ?? "Recovery logged."}
                 />
                 <button
-                  className="btn-ghost h-9 rounded-full px-3 text-[0.75rem]"
+                  className="btn-ghost h-8 rounded-full px-2.5 text-[0.75rem]"
                   style={{ color: "var(--accent-strong)" }}
                   type="submit"
                   title="Smallest good move — keeps the streak alive"
                 >
-                  Save: {habit.fallbackTitle ?? "recovery"}
+                  Or just: {habit.fallbackTitle ?? "recovery"}
                 </button>
               </form>
             ) : null}
-
-            <button
-              type="button"
-              onClick={() => setDetailOpen(true)}
-              className="btn-ghost ml-auto h-9 px-2.5 text-[0.75rem]"
-            >
-              Details
-            </button>
           </div>
-        ) : (
-          <div className="mt-2.5 flex justify-end">
-            <button
-              type="button"
-              onClick={() => setDetailOpen(true)}
-              className="btn-ghost h-8 px-2.5 text-[0.75rem]"
-            >
-              Restore or delete
-            </button>
-          </div>
-        )}
+        ) : null}
       </li>
 
       {detailOpen ? <HabitDetailModal habit={habit} onClose={() => setDetailOpen(false)} /> : null}

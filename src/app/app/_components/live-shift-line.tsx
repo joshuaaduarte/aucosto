@@ -13,7 +13,7 @@ import { keepTimesAction, shiftRestAction, undoShiftAction } from "./live-day-ac
 
 export type LiveShiftView = {
   /** Null when the day is on plan (or the slip was waved off). */
-  offer: { headline: string; detail: string | null; changes: string[] } | null;
+  offer: { headline: string; detail: string | null; changes: string[]; mode?: "behind" | "drifted" } | null;
   /** The latest shift applied today, so Undo survives a reload. */
   lastShift: { batchId: string; moved: number } | null;
 };
@@ -87,7 +87,7 @@ export function LiveShiftLine({ view }: { view: LiveShiftView }) {
                 })
               }
             >
-              {pending ? "Shifting…" : "Shift the rest"}
+              {pending ? "Moving…" : offer.mode === "drifted" ? "Move them" : "Shift the rest"}
             </button>
             <button
               type="button"
@@ -95,7 +95,7 @@ export function LiveShiftLine({ view }: { view: LiveShiftView }) {
               disabled={pending}
               onClick={() => run(keepTimesAction, () => setHidden(true))}
             >
-              Keep my times
+              {offer.mode === "drifted" ? "Leave the plan" : "Keep my times"}
             </button>
             {offer.changes.length > 0 ? (
               <button

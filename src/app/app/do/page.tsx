@@ -8,10 +8,6 @@ import {
   formatMinutes,
 } from "@/lib/do";
 import { listDoItems, type DoItemSummary } from "@/lib/services/do";
-import {
-  listHabitTaskItems,
-  type HabitTaskSummary,
-} from "@/lib/services/habits";
 import { listProjects } from "@/lib/services/projects";
 import { getWorkContextForDoItems } from "@/lib/services/work";
 import { estimationSparkline } from "@/lib/insights";
@@ -23,7 +19,6 @@ import { loadTidyNotice } from "@/lib/services/do/tidy";
 import { TidyTasksCard } from "../_components/tidy-tasks-card";
 import { DoCreateForm } from "./create-form";
 import { DoItemCard } from "./do-item-card";
-import { HabitTaskCard } from "./habit-task-card";
 
 export const dynamic = "force-dynamic";
 
@@ -138,9 +133,8 @@ export default async function DoPage({
 }) {
   const { context: rawContext } = await searchParams;
   const userId = await resolveActiveUserId();
-  const [allItems, allHabitTasks, projects, workContext, durations, tidyNotice] = await Promise.all([
+  const [allItems, projects, workContext, durations, tidyNotice] = await Promise.all([
     listDoItems(userId, { includeDone: true }),
-    listHabitTaskItems(userId),
     listProjects(userId),
     getWorkContextForDoItems(userId),
     getLearnedDurations(userId),
@@ -168,8 +162,6 @@ export default async function DoPage({
     workContext.size > 0
       ? [...workContext.values()][0]!.workspaceName
       : null;
-  // Recurring habit tasks are personal by nature — hide them in the work view.
-  const habitTasks = context === "work" ? [] : allHabitTasks;
 
   const openItems = items.filter((item) => item.status !== "done");
   // Tasks waiting for their day sit under Upcoming, out of the four lanes.
@@ -178,18 +170,17 @@ export default async function DoPage({
     .sort((a, b) => (a.startOn ?? "").localeCompare(b.startOn ?? ""));
   const activeItems = openItems.filter((item) => item.effectiveLane !== "upcoming");
   const doneItems = items.filter((item) => item.status === "done");
-  const activeFeedCount = activeItems.length + habitTasks.length;
+  const activeFeedCount = activeItems.length;
   const byLane = Object.fromEntries(
     DO_LANES.map((lane) => [
       lane,
       {
         tasks: activeItems.filter((item) => item.effectiveLane === lane),
-        habits: habitTasks.filter((habit) => habit.taskLane === lane),
       },
     ]),
   ) as Record<
     (typeof DO_LANES)[number],
-    { tasks: DoItemSummary[]; habits: HabitTaskSummary[] }
+    { tasks: DoItemSummary[] }
   >;
 
   const estimatedOpenMinutes = activeItems.reduce(
@@ -273,11 +264,6 @@ export default async function DoPage({
           {unscheduledTodayCount > 0
             ? ` · ${unscheduledTodayCount} unscheduled today`
             : " · today is covered"}
-          {habitTasks.length > 0
-            ? ` · ${habitTasks.length} recurring habit task${
-                habitTasks.length === 1 ? "" : "s"
-              } in the flow`
-            : ""}
           {activeProjectCount > 0
             ? ` · ${activeProjectCount} linked project${
                 activeProjectCount === 1 ? "" : "s"
@@ -333,7 +319,7 @@ export default async function DoPage({
             Nothing on your list.
           </p>
           <p className="mx-auto mt-1 max-w-sm text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-            Add a task with New task, or press + from any page. Habits you set to show up as tasks land here too.
+            Add a task with New task, or press + from any page. Habits stay on the Habits page.
           </p>
         </section>
       ) : (
@@ -344,9 +330,9 @@ export default async function DoPage({
             eyebrow={DO_LANE_LABELS[lane]}
             title={DO_LANE_DESCRIPTIONS[lane]}
             collapsed={lane === "later" || lane === "someday"}
-            count={byLane[lane].tasks.length + byLane[lane].habits.length}
+            count={byLane[lane].tasks.length}
           >
-            {byLane[lane].tasks.length === 0 && byLane[lane].habits.length === 0 ? (
+            {byLane[lane].tasks.length === 0 ? (
               <p
                 className="text-[0.875rem]"
                 style={{ color: "var(--text-muted)" }}
@@ -355,23 +341,6 @@ export default async function DoPage({
               </p>
             ) : (
               <div className="space-y-4">
-                {byLane[lane].habits.length > 0 ? (
-                  <div className="space-y-3">
-                    <p
-                      className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                      style={{ color: "var(--text-faint)" }}
-                    >
-                      Recurring habit tasks
-                    </p>
-                    <OverflowList
-                      items={byLane[lane].habits}
-                      renderItem={(habit) => (
-                        <HabitTaskCard key={habit.id} habit={habit} />
-                      )}
-                    />
-                  </div>
-                ) : null}
-
                 {byLane[lane].tasks.length > 0 ? (
                   <div className="space-y-3">
                     <p

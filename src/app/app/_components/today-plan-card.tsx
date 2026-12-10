@@ -151,9 +151,10 @@ function PlanBody({
         <Link
           href="/app/plan"
           className="shrink-0 text-[0.75rem] font-medium"
-          style={{ color: "var(--text-faint)" }}
+          style={{ color: canPlanToday ? "var(--text-faint)" : "var(--accent-strong)" }}
         >
-          Edit
+          {/* In the evening the plan page opens on tomorrow. */}
+          {canPlanToday ? "Edit" : "Plan tomorrow"}
         </Link>
       </div>
 

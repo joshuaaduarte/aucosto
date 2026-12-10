@@ -1,10 +1,5 @@
 import { PhoneCalendarsOffer } from "./_components/phone-calendars-offer";
-import {
-  getRunningEntry,
-  listCompletedSince,
-  listEntriesBetween,
-} from "@/lib/services/time";
-import { listAccounts } from "@/lib/services/finance";
+import { listEntriesBetween } from "@/lib/services/time";
 import { listDoItems, listSuggestedDoItems } from "@/lib/services/do";
 import { listHabits, listSuggestedHabits } from "@/lib/services/habits";
 import {
@@ -32,13 +27,10 @@ import {
   resolveActiveUserId,
   requireViewerContext,
 } from "@/lib/viewer-context";
-import { startOfWeek } from "@/lib/time";
-import { sumDurations } from "@/lib/time-summary";
 import type { RecurrenceRule } from "@/lib/recurrence";
 import {
   addDays,
   buildWeekDays,
-  deriveCalendarSignals,
   deriveGapSuggestions,
   deriveTodayBuckets,
   endOfDay,
@@ -60,7 +52,6 @@ import { isCalendarView, type CalendarView } from "./_lib/views";
 import type { TimelineBlockPayload } from "./_components/timeline-block";
 import { derivePlanVsActual } from "@/lib/insights";
 import { OpenTimeSection } from "./_components/open-time-section";
-import { SignalsSection } from "./_components/signals-section";
 import { TodayBucketSections } from "./_components/today-sections";
 import { WeekOverview } from "./_components/week-overview";
 import { CalendarQuickAddModal } from "./quick-add-modal";
@@ -74,7 +65,7 @@ export default async function CalendarPage({
   searchParams: Promise<{ day?: string; view?: string }>;
 }) {
   const userId = await resolveActiveUserId();
-  const context = await requireViewerContext();
+  await requireViewerContext();
   const params = await searchParams;
 
   // Linked calendar feeds: refresh stale ones before reading, but never wait
@@ -139,16 +130,13 @@ export default async function CalendarPage({
   const sevenDaysAgo = new Date(todayStart);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
 
-  const [weekItems, runningEntry, completedWeek, timelineItems, timelineEntries, timelineRhythms, trailingItems, trailingEntries, accounts, suggestedTasks, suggestedHabits, openTasks, allHabits, categoryRecords] = await Promise.all([
+  const [weekItems, timelineItems, timelineEntries, timelineRhythms, trailingItems, trailingEntries, suggestedTasks, suggestedHabits, openTasks, allHabits, categoryRecords] = await Promise.all([
     listCalendarItems(userId, { from: weekStart, to: weekEnd }),
-    getRunningEntry(userId),
-    listCompletedSince(userId, startOfWeek()),
     listCalendarItems(userId, { from: panelRangeStart, to: panelRangeEnd }),
     listEntriesBetween(userId, { from: panelRangeStart, to: panelRangeEnd }),
     listRhythmSessionsBetween(userId, { from: panelRangeStart, to: panelRangeEnd }),
     listCalendarItems(userId, { from: sevenDaysAgo, to: todayEnd }),
     listEntriesBetween(userId, { from: sevenDaysAgo, to: todayEnd }),
-    context.financeVisible ? listAccounts(context.financeUserId) : Promise.resolve([]),
     listSuggestedDoItems(userId, { limit: 5 }),
     listSuggestedHabits(userId, { limit: 4 }),
     listDoItems(userId, { includeDone: false }),
@@ -215,15 +203,8 @@ export default async function CalendarPage({
     (item) => item.startsAt < todayEnd && item.endsAt > todayStart,
   );
   const weekDays = buildWeekDays();
-  const signals = deriveCalendarSignals({
-    todayItems,
-    runningEntry,
-    weekTotalMs: sumDurations(completedWeek),
-    accounts,
-  });
   const buckets = deriveTodayBuckets(todayItems, now, blockWork);
   const todayDateValue = formatDateValue(now);
-  const nextItem = buckets.now[0] ?? buckets.next[0] ?? null;
   const gapSuggestions = deriveGapSuggestions({
     now,
     todayItems,
@@ -395,12 +376,9 @@ export default async function CalendarPage({
         totalTodayCount={todayItems.length}
         gapSuggestionCount={gapSuggestions.length}
         slippedCount={buckets.needsAttention.length}
-        nextItem={nextItem}
       />
 
       <PhoneCalendarsOffer />
-
-      <SignalsSection signals={signals} />
 
       <CalendarTimeline
         view={view}

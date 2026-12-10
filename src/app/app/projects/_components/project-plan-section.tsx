@@ -223,6 +223,13 @@ export function ProjectPlanSection({
   plan: ProjectPlan;
 }) {
   const missingNextAction = !plan.nextAction;
+  // The next action is the one field that changes what happens today. The
+  // rest is reference: shown open once anything is written, folded to one
+  // line while it is all empty so the tasks are not pushed down by blanks.
+  const filled =
+    [plan.goal, plan.whyItMatters, plan.nextMilestone, plan.planNotes].filter(Boolean).length +
+    (plan.blockers.length > 0 ? 1 : 0) +
+    (plan.openQuestions.length > 0 ? 1 : 0);
 
   return (
     <section className="space-y-3">
@@ -260,66 +267,79 @@ export function ProjectPlanSection({
         />
       </div>
 
-      {/* Goal + Why */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <PlanRow label="Goal">
+      <details open={filled > 0} className="group" data-testid="project-plan-more">
+        <summary
+          className="cursor-pointer list-none rounded-lg px-3 py-2 text-[0.8125rem] font-medium [&::-webkit-details-marker]:hidden"
+          style={{ color: "var(--text-muted)", border: "1px solid var(--border-faint)" }}
+        >
+          <span className="group-open:hidden">
+            {filled > 0 ? "Goal, milestone, blockers and notes" : "Add a goal, milestone, blockers or notes"}
+          </span>
+          <span className="hidden group-open:inline">Hide goal, milestone, blockers and notes</span>
+        </summary>
+        <div className="mt-3 space-y-3">
+        {/* Goal + Why */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <PlanRow label="Goal">
+            <InlineEdit
+              value={plan.goal}
+              placeholder="What does success look like?"
+              multiline
+              onSave={(val) => updateProjectPlanAction({ projectId, goal: val ?? undefined }).then(() => {})}
+            />
+          </PlanRow>
+          <PlanRow label="Why it matters">
+            <InlineEdit
+              value={plan.whyItMatters}
+              placeholder="Why does this project matter?"
+              multiline
+              onSave={(val) => updateProjectPlanAction({ projectId, whyItMatters: val ?? undefined }).then(() => {})}
+            />
+          </PlanRow>
+        </div>
+
+        {/* Next Milestone */}
+        <PlanRow label="Next milestone">
           <InlineEdit
-            value={plan.goal}
-            placeholder="What does success look like?"
-            multiline
-            onSave={(val) => updateProjectPlanAction({ projectId, goal: val ?? undefined }).then(() => {})}
+            value={plan.nextMilestone}
+            placeholder="What's the next meaningful checkpoint?"
+            onSave={(val) => updateProjectPlanAction({ projectId, nextMilestone: val ?? undefined }).then(() => {})}
           />
         </PlanRow>
-        <PlanRow label="Why it matters">
+
+        {/* Blockers + Open questions */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <PlanRow label="Blockers">
+            <ArrayField
+              label="Blockers"
+              items={plan.blockers}
+              placeholder="What's in the way?"
+              onAdd={(b) => addProjectBlockerAction({ projectId, blocker: b }).then(() => {})}
+              onRemove={(b) => removeProjectBlockerAction({ projectId, blocker: b }).then(() => {})}
+            />
+          </PlanRow>
+          <PlanRow label="Open questions">
+            <ArrayField
+              label="Open questions"
+              items={plan.openQuestions}
+              placeholder="What's unresolved?"
+              onAdd={(q) => addProjectQuestionAction({ projectId, question: q }).then(() => {})}
+              onRemove={(q) => removeProjectQuestionAction({ projectId, question: q }).then(() => {})}
+            />
+          </PlanRow>
+        </div>
+
+        {/* Plan notes */}
+        <PlanRow label="Plan notes">
           <InlineEdit
-            value={plan.whyItMatters}
-            placeholder="Why does this project matter?"
+            value={plan.planNotes}
+            placeholder="Scratch pad — context, links, constraints…"
             multiline
-            onSave={(val) => updateProjectPlanAction({ projectId, whyItMatters: val ?? undefined }).then(() => {})}
+            onSave={(val) => updateProjectPlanAction({ projectId, planNotes: val ?? undefined }).then(() => {})}
           />
         </PlanRow>
-      </div>
-
-      {/* Next Milestone */}
-      <PlanRow label="Next milestone">
-        <InlineEdit
-          value={plan.nextMilestone}
-          placeholder="What's the next meaningful checkpoint?"
-          onSave={(val) => updateProjectPlanAction({ projectId, nextMilestone: val ?? undefined }).then(() => {})}
-        />
-      </PlanRow>
-
-      {/* Blockers + Open questions */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <PlanRow label="Blockers">
-          <ArrayField
-            label="Blockers"
-            items={plan.blockers}
-            placeholder="What's in the way?"
-            onAdd={(b) => addProjectBlockerAction({ projectId, blocker: b }).then(() => {})}
-            onRemove={(b) => removeProjectBlockerAction({ projectId, blocker: b }).then(() => {})}
-          />
-        </PlanRow>
-        <PlanRow label="Open questions">
-          <ArrayField
-            label="Open questions"
-            items={plan.openQuestions}
-            placeholder="What's unresolved?"
-            onAdd={(q) => addProjectQuestionAction({ projectId, question: q }).then(() => {})}
-            onRemove={(q) => removeProjectQuestionAction({ projectId, question: q }).then(() => {})}
-          />
-        </PlanRow>
-      </div>
-
-      {/* Plan notes */}
-      <PlanRow label="Plan notes">
-        <InlineEdit
-          value={plan.planNotes}
-          placeholder="Scratch pad — context, links, constraints…"
-          multiline
-          onSave={(val) => updateProjectPlanAction({ projectId, planNotes: val ?? undefined }).then(() => {})}
-        />
-      </PlanRow>
+        </div>
+      </details>
     </section>
   );
 }

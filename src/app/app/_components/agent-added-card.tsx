@@ -10,7 +10,6 @@ import { useRouter } from "next/navigation";
 import { undoAgentActionAction } from "./agent-added-actions";
 import type { AgentAddedRow } from "./agent-added-data";
 
-const COLLAPSED_ROWS = 4;
 
 export function AgentAddedCard({ rows }: { rows: AgentAddedRow[] }) {
   const router = useRouter();
@@ -20,8 +19,9 @@ export function AgentAddedCard({ rows }: { rows: AgentAddedRow[] }) {
 
   const visible = rows.filter((row) => !undone.has(row.id));
   if (visible.length === 0 && !note) return null;
-  const shown = expanded ? visible : visible.slice(0, COLLAPSED_ROWS);
-  const hiddenCount = visible.length - shown.length;
+  // One line until opened: this is a receipt to check now and then, not
+  // something to read every time Today loads.
+  const shown = expanded ? visible : [];
 
   const undo = (row: AgentAddedRow) => {
     setUndone((current) => new Set([...current, row.id]));
@@ -49,12 +49,24 @@ export function AgentAddedCard({ rows }: { rows: AgentAddedRow[] }) {
       className="fade-in-delay-1 rounded-lg border px-4 py-3.5"
       style={{ background: "var(--bg-page)", borderColor: "var(--border-faint)" }}
     >
-      <p className="text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
-        Added for you today
-      </p>
-      <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-        Filed by Claude and your other agents. Undo anything that looks wrong.
-      </p>
+      <button
+        type="button"
+        className="flex w-full items-center justify-between gap-3 text-left"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span className="text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
+          Claude added {visible.length} {visible.length === 1 ? "thing" : "things"} today
+        </span>
+        <span className="shrink-0 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          {expanded ? "Hide" : "Review"}
+        </span>
+      </button>
+      {expanded ? (
+        <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          Undo anything that looks wrong.
+        </p>
+      ) : null}
 
       {shown.length > 0 ? (
         <ul className="mt-3 divide-y" style={{ borderColor: "var(--border-faint)" }}>
@@ -83,24 +95,11 @@ export function AgentAddedCard({ rows }: { rows: AgentAddedRow[] }) {
         </ul>
       ) : null}
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        {hiddenCount > 0 ? (
-          <button
-            type="button"
-            className="btn-ghost text-[0.8125rem]"
-            onClick={() => setExpanded(true)}
-          >
-            Show {hiddenCount} more
-          </button>
-        ) : (
-          <span />
-        )}
-        {note ? (
-          <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }} role="status">
-            {note}
-          </p>
-        ) : null}
-      </div>
+      {note ? (
+        <p className="mt-2 text-[0.8125rem]" style={{ color: "var(--text-muted)" }} role="status">
+          {note}
+        </p>
+      ) : null}
     </section>
   );
 }
