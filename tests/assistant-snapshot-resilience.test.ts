@@ -74,6 +74,17 @@ vi.mock("@/lib/services/time", () => ({
   listEntriesBetween: mocks.listEntriesBetween,
 }));
 
+vi.mock("@/lib/health-confirmations", () => ({
+  loadHealthDay: async (_userId: string, date: string) => ({
+    date,
+    lastSyncAt: null,
+    sleep: null,
+    steps: null,
+    exerciseMinutes: null,
+    sessions: [],
+  }),
+}));
+
 import {
   buildAssistantSnapshot,
   type AssistantSnapshot,

@@ -30,6 +30,8 @@ import {
 import { executeGatedAction, resolveActor } from "@/lib/assistant-execute";
 import { getRecentAudits, recordAudit } from "@/lib/services/assistant-audit";
 import { buildAssistantSnapshot } from "@/lib/assistant-snapshot";
+import { loadHealthDay } from "@/lib/health-confirmations";
+import { dayKey } from "@/lib/reflect";
 import { resolveFinanceScopeUserId } from "@/lib/household";
 import {
   calendarQuerySchema,
@@ -268,6 +270,12 @@ export function buildToolCatalog(): McpToolDef[] {
       inputSchema: toJsonSchema(z.object({})),
     },
     {
+      name: "assistant_get_health",
+      description:
+        "Apple Health for one day (defaults to today) as the iPhone app sent it: the sleep that ended that day (bedAt, wakeAt, minutes asleep), steps, exercise minutes, workouts and mindful sessions with whether each is logged as time, and lastSyncAt. The phone only sends when the app is opened: a null with an old lastSyncAt means 'not synced yet', not 'did not happen'. Read this before asking the person when they woke or logging sleep by hand.",
+      inputSchema: toJsonSchema(plannedVsActualToolInput),
+    },
+    {
       name: "assistant_list_reflections",
       description:
         "Daily mood/reflection series for a date range (max 90 days, defaults to the last 30 days): one row per day that has a reflection — date, mood (1-5), and note. Days without a reflection are omitted. Powers mood/energy trend views and correlations like 'do table-tennis days score higher?'",
@@ -472,6 +480,13 @@ async function callTool(
     }
     case "assistant_list_durations": {
       return { content: toolText(await fetchAssistantDurations(userId)) };
+    }
+    case "assistant_get_health": {
+      const parsed = plannedVsActualToolInput.safeParse(args);
+      if (!parsed.success) return toolError(`Invalid arguments: ${parsed.error.message}`);
+      const date = parsed.data.date ?? dayKey(new Date());
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return toolError("date must be YYYY-MM-DD.");
+      return { content: toolText(await loadHealthDay(userId, date)) };
     }
     case "assistant_get_live_day": {
       return { content: toolText(await fetchAssistantLiveDay(userId)) };

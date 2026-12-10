@@ -22,6 +22,7 @@ import { isBlockClosed, type BlockWork } from "@/lib/block-work";
 import { listDoItems } from "@/lib/services/do";
 import { listRecentEvents } from "@/lib/services/events";
 import { getPhoneDaySummary } from "@/lib/services/phone";
+import { loadHealthDay, type HealthDayRead } from "@/lib/health-confirmations";
 import { listHabits } from "@/lib/services/habits";
 import { listAccounts } from "@/lib/services/finance";
 import { boardSectionOf, type BoardSectionKey } from "@/lib/projects";
@@ -189,6 +190,15 @@ export type AssistantSnapshot = {
         duringTrackedMinutes: number;
         duringEntries: { label: string; minutes: number; apps: string[] }[];
       } | null;
+
+      /**
+       * Apple Health for today as the iPhone app sent it: last night's sleep
+       * (bed, wake, minutes asleep), steps, exercise minutes, workouts and
+       * mindful sessions, and when the phone last synced. The phone only
+       * sends when the app is opened, so check `lastSyncAt` before reading a
+       * null as "nothing happened". Other days: GET /api/assistant/health.
+       */
+      health: HealthDayRead | null;
     };
 
     yesterday: {
@@ -518,6 +528,7 @@ export async function buildAssistantSnapshot(
   const phoneSummary = await section("phone.today", null, () =>
     getPhoneDaySummary(userId, phoneEntries, todayStart, tomorrowStart, now),
   );
+  const healthToday = await section("health.today", null, () => loadHealthDay(userId, todayKey));
   const phoneToday = phoneSummary
     ? {
         totalMinutes: phoneSummary.totalMinutes,
@@ -620,6 +631,7 @@ export async function buildAssistantSnapshot(
       projects,
       recentEvents: recentEventRows,
       phone: phoneToday,
+      health: healthToday,
     },
     yesterday: {
       trackedMinutes: yesterdayTrackedMinutes,

@@ -3,8 +3,13 @@ import {
   healthBlocks,
   healthDays,
   isHealthBlockId,
+  asleepMinutesFor,
+  healthTotals,
   pendingHealthBlocks,
+  readHealthTotalsMeta,
+  shouldRecordTotals,
   sleepNights,
+  totalsForDay,
   workoutLabel,
 } from "@/lib/health-sync";
 
@@ -122,5 +127,61 @@ describe("pendingHealthBlocks", () => {
 
   it("waits until it has ended", () => {
     expect(pendingHealthBlocks({ ...base, now: at("2026-12-07T14:30:00Z") })).toHaveLength(0);
+  });
+});
+
+describe("health totals kept for reading back", () => {
+  const sync = {
+    ...empty,
+    sleep: [span("2026-12-10T07:00:00Z", "2026-12-10T12:30:00Z")],
+    steps: [
+      { date: "2026-12-09", value: 5140.4 },
+      { date: "2026-12-10", value: 812 },
+    ],
+    exerciseMinutes: [{ date: "2026-12-09", value: 12 }],
+  };
+
+  it("keeps one row per day and each night's asleep minutes", () => {
+    const totals = healthTotals(sync);
+    expect(totals.days).toEqual([
+      { date: "2026-12-09", steps: 5140, exerciseMinutes: 12 },
+      { date: "2026-12-10", steps: 812, exerciseMinutes: null },
+    ]);
+    expect(totals.nights).toEqual([
+      { start: "2026-12-10T07:00:00.000Z", end: "2026-12-10T12:30:00.000Z", asleepMinutes: 330 },
+    ]);
+  });
+
+  it("reads stored events tolerantly", () => {
+    expect(readHealthTotalsMeta(null)).toEqual({ days: [], nights: [] });
+    expect(
+      readHealthTotalsMeta({ days: [{ date: "2026-12-10", steps: "x" }, 4], nights: [{ start: "a" }] }),
+    ).toEqual({ days: [{ date: "2026-12-10", steps: null, exerciseMinutes: null }], nights: [] });
+  });
+
+  it("records the first sync, then only after a gap or when a new day or night arrives", () => {
+    const next = healthTotals(sync);
+    const now = at("2026-12-10T16:00:00Z");
+    expect(shouldRecordTotals({ last: null, next, now })).toBe(true);
+    expect(shouldRecordTotals({ last: null, next: healthTotals(empty), now })).toBe(false);
+    const recent = { at: at("2026-12-10T15:30:00Z"), meta: next };
+    expect(shouldRecordTotals({ last: recent, next, now })).toBe(false);
+    expect(shouldRecordTotals({ last: { ...recent, at: at("2026-12-10T12:59:00Z") }, next, now })).toBe(true);
+    const beforeNight = { at: recent.at, meta: { days: next.days, nights: [] } };
+    expect(shouldRecordTotals({ last: beforeNight, next, now })).toBe(true);
+    const beforeToday = { at: recent.at, meta: { days: next.days.slice(0, 1), nights: next.nights } };
+    expect(shouldRecordTotals({ last: beforeToday, next, now })).toBe(true);
+  });
+
+  it("answers a day from the newest event that has it, and matches a night by its end", () => {
+    const older = {
+      at: at("2026-12-10T15:00:00Z"),
+      meta: { days: [{ date: "2026-12-10", steps: 800, exerciseMinutes: null }], nights: [] },
+    };
+    const newer = { at: at("2026-12-10T19:00:00Z"), meta: healthTotals({ ...sync, steps: [{ date: "2026-12-10", value: 4000 }] }) };
+    expect(totalsForDay([older, newer], "2026-12-10")?.steps).toBe(4000);
+    expect(totalsForDay([older, newer], "2026-12-08")).toBeNull();
+    expect(asleepMinutesFor([older, newer], at("2026-12-10T12:31:00Z"))).toBe(330);
+    expect(asleepMinutesFor([older, newer], at("2026-12-10T14:00:00Z"))).toBeNull();
   });
 });

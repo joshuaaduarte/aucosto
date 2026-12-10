@@ -211,6 +211,7 @@ const EVENT_LABELS: Record<string, string> = {
 
   // Apple Health (iPhone app)
   "health.synced": "synced Apple Health",
+  "health.totals_synced": "sent steps and sleep from Apple Health",
   "health.block_logged": "logged a workout from Apple Health",
   "health.block_skipped": "skipped an Apple Health session",
 
