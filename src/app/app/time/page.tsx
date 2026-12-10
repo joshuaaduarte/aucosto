@@ -803,75 +803,7 @@ export default async function TimePage() {
         />
       </section>
 
-      {/* Phone: app time today (or the offer to set it up) and places */}
-      <PhoneTimeSection summary={phoneToday} appUse={appUse} endpoint={appUseEndpoint} />
-
-      {/* 8-week trend strip */}
-      {weeklySpark.values.some((value) => value > 0) ? (
-        <section
-          className="fade-in-delay-2 flex items-center gap-4 rounded-md border px-4 py-3"
-          style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
-        >
-          <div className="min-w-0 flex-1">
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
-              8-week trend
-            </p>
-            <Sparkline values={weeklySpark.values} color="#10b981" />
-          </div>
-          <p
-            className="shrink-0 text-right text-[0.78rem] leading-snug"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {formatHM(weeklySpark.currentMs)} this week
-            {weeklySpark.paceVsAveragePct !== null ? (
-              <>
-                <br />
-                <span
-                  className="font-semibold"
-                  style={{
-                    color:
-                      weeklySpark.paceVsAveragePct >= 0
-                        ? "#10b981"
-                        : "var(--accent-strong)",
-                  }}
-                >
-                  {weeklySpark.paceVsAveragePct >= 0 ? "+" : ""}
-                  {weeklySpark.paceVsAveragePct}% pace
-                </span>{" "}
-                vs avg
-              </>
-            ) : null}
-          </p>
-        </section>
-      ) : null}
-
-      {/* Learned durations */}
-      {durationRows.length > 0 || sameNameOffers.length > 0 ? (
-        <section className="fade-in-delay-3 space-y-3">
-          <SameActivityCard suggestions={sameNameOffers} variant="page" />
-          <DurationsSection rows={durationRows} />
-        </section>
-      ) : null}
-
-      {/* Insights */}
-      <section className="fade-in-delay-3">
-        <InsightsSection
-          todayCategories={todayCategories}
-          weekCategories={weekCategories}
-          todayTotalMs={todayTotalMs}
-          weekTotalMs={weekTotalMs}
-          dailyStacks={dailyStacks}
-          coverage={coverage}
-        />
-      </section>
-
-      {/* Captured insights */}
-      <CapturedTodaySection userId={userId} todayStart={todayStart} />
-
-      {/* Recent entries */}
+      {/* Sessions come before the charts: the log is what this page is for. */}
       <section className="fade-in-delay-4">
         <div className="mb-3 flex items-center justify-between gap-3">
           <p
@@ -1091,6 +1023,75 @@ export default async function TimePage() {
           </div>
         )}
       </section>
+
+      {/* Phone: app time today (or the offer to set it up) and places */}
+      <PhoneTimeSection summary={phoneToday} appUse={appUse} endpoint={appUseEndpoint} />
+
+      {/* 8-week trend strip */}
+      {weeklySpark.values.some((value) => value > 0) ? (
+        <section
+          className="fade-in-delay-2 flex items-center gap-4 rounded-md border px-4 py-3"
+          style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
+        >
+          <div className="min-w-0 flex-1">
+            <p
+              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--text-faint)" }}
+            >
+              8-week trend
+            </p>
+            <Sparkline values={weeklySpark.values} color="#10b981" />
+          </div>
+          <p
+            className="shrink-0 text-right text-[0.78rem] leading-snug"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {formatHM(weeklySpark.currentMs)} this week
+            {weeklySpark.paceVsAveragePct !== null ? (
+              <>
+                <br />
+                <span
+                  className="font-semibold"
+                  style={{
+                    color:
+                      weeklySpark.paceVsAveragePct >= 0
+                        ? "#10b981"
+                        : "var(--accent-strong)",
+                  }}
+                >
+                  {weeklySpark.paceVsAveragePct >= 0 ? "+" : ""}
+                  {weeklySpark.paceVsAveragePct}% pace
+                </span>{" "}
+                vs avg
+              </>
+            ) : null}
+          </p>
+        </section>
+      ) : null}
+
+      {/* Learned durations */}
+      {durationRows.length > 0 || sameNameOffers.length > 0 ? (
+        <section className="fade-in-delay-3 space-y-3">
+          <SameActivityCard suggestions={sameNameOffers} variant="page" />
+          <DurationsSection rows={durationRows} />
+        </section>
+      ) : null}
+
+      {/* Insights */}
+      <section className="fade-in-delay-3">
+        <InsightsSection
+          todayCategories={todayCategories}
+          weekCategories={weekCategories}
+          todayTotalMs={todayTotalMs}
+          weekTotalMs={weekTotalMs}
+          dailyStacks={dailyStacks}
+          coverage={coverage}
+        />
+      </section>
+
+      {/* Captured insights */}
+      <CapturedTodaySection userId={userId} todayStart={todayStart} />
+
     </div>
   );
 }
