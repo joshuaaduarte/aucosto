@@ -351,7 +351,7 @@ describe("forecastDay: time logged without a link", () => {
   it("counts a past block as done when same-name time started near it", () => {
     const day = forecastDay(
       base({
-        now: at(12),
+        now: at(8),
         blocks: [block("s", "Stretch", [6, 35], [6, 45]), block("d", "Dash", [6, 45], [7, 25])],
         tracked: [
           { startsAt: at(6, 54), endsAt: at(7, 1), label: "Stretch" },
@@ -362,6 +362,22 @@ describe("forecastDay: time logged without a link", () => {
     expect(day.rows.find((row) => row.id === "s")?.state).toBe("done");
     // Dash had other time over it and nothing under its own name: still to do.
     expect(day.changes.map((change) => change.title)).toEqual(["Dash"]);
+  });
+
+  it("leaves a block that ended hours ago alone instead of putting it back in line", () => {
+    const day = forecastDay(
+      base({
+        now: at(14),
+        blocks: [block("d", "Dash", [6, 45], [7, 25]), block("w", "Write", [12, 30], [13, 30])],
+        tracked: [
+          { startsAt: at(6, 30), endsAt: at(7, 30), label: "Chess" },
+          { startsAt: at(12, 30), endsAt: at(13, 45), label: "Errands" },
+        ],
+      }),
+    );
+    // Write just slipped: still to do. Dash was this morning: not re-queued.
+    expect(day.changes.map((change) => change.title)).toEqual(["Write"]);
+    expect(day.rows.find((row) => row.id === "d")?.state).toBe("unknown");
   });
 
   it("ignores same-name time from a different part of the day", () => {

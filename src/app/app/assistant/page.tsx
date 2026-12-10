@@ -92,7 +92,7 @@ function SnapshotView({
       )}
 
       {/* ━━ BRIEFING ━━━━━━━━━━━━━━━━━━━━━━━━ */}
-      <Section title="Briefing">
+      <Section title="Briefing" open>
         <div className="space-y-3">
           <div className="space-y-1">
             <Row label="State" value={briefing.currentState} />
@@ -176,7 +176,7 @@ function SnapshotView({
         )}
       </Section>
 
-      <Section title="Now">
+      <Section title="Now" open>
         {facts.today.time.runningTimer ? (
           <Row
             label="Timer"
@@ -615,10 +615,20 @@ function AuditRow({
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+// Each section folds. Only the first two start open, so the page is a
+// table of contents first and a 15-screen dump only if you ask for it.
+function Section({
+  title,
+  open = false,
+  children,
+}: {
+  title: string;
+  open?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <section>
-      <div className="mb-2 flex items-center gap-2">
+    <details open={open} className="group">
+      <summary className="mb-2 flex cursor-pointer list-none items-center gap-2 py-1 [&::-webkit-details-marker]:hidden">
         <span
           className="text-[0.6875rem] font-semibold uppercase tracking-wider"
           style={{ color: "var(--text-faint)" }}
@@ -626,9 +636,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
           {title}
         </span>
         <span className="h-px flex-1" style={{ background: "var(--border-faint)" }} />
-      </div>
+        <span className="text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
+          <span className="group-open:hidden">Show</span>
+          <span className="hidden group-open:inline">Hide</span>
+        </span>
+      </summary>
       {children}
-    </section>
+    </details>
   );
 }
 
