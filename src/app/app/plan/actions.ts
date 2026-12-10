@@ -6,6 +6,7 @@ import { slotWindow, startOfDay } from "@/lib/day-plan";
 import { confirmPlan, savePlan } from "@/lib/services/day-plan";
 import { draftDayFromTemplate } from "@/lib/services/day-draft";
 import { startEntry } from "@/lib/services/time";
+import { setEntryCalendarLink } from "@/lib/services/time-calendar";
 import { withViewer } from "@/lib/server-action";
 
 const blockSchema = z.object({
@@ -79,7 +80,18 @@ export async function confirmPlanAction() {
 export async function startPlannedBlockAction(formData: FormData) {
   return withViewer(async (userId) => {
     const title = z.string().trim().min(1).max(120).parse(formData.get("title"));
-    await startEntry(userId, { label: title, category: null });
+    const entry = await startEntry(userId, { label: title, category: null });
+    // Tie the timer to its block so the block reads as worked and done
+    // everywhere, and the live forecast knows the day is on track. The timer
+    // matters more than the link, so a failed link never fails the start.
+    const blockId = z.string().min(1).max(200).safeParse(formData.get("blockId"));
+    if (blockId.success) {
+      try {
+        await setEntryCalendarLink(userId, entry.id, blockId.data);
+      } catch (error) {
+        console.error("[plan] could not link the timer to its block", error);
+      }
+    }
     revalidatePlanPaths();
     revalidatePath("/app/time");
     return { ok: true as const };

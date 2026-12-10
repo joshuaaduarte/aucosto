@@ -55,8 +55,8 @@ export function CalendarItemCard({
       style={{ border: "1px solid var(--border-faint)" }}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+        {/* The title gets the full width; actions sit on one row under it. */}
+        <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className="h-1.5 w-1.5 rounded-full"
@@ -88,9 +88,9 @@ export function CalendarItemCard({
                 {item.notes}
               </p>
             ) : null}
-          </div>
+        </div>
 
-          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
             {item.status !== "done" ? (
               <form action={startTimerFromCalendarItemAction}>
                 <input type="hidden" name="id" value={item.id} />
@@ -124,38 +124,23 @@ export function CalendarItemCard({
                 </button>
               </form>
             ) : null}
-            {fromFeed ? null : (
-              <form action={deleteCalendarItemAction}>
-                <input type="hidden" name="id" value={item.id} />
-                <button
-                  className="btn-ghost h-8 px-2.5 text-[0.75rem]"
-                  type="submit"
-                >
-                  Delete
-                </button>
-              </form>
-            )}
-          </div>
+          {showAttentionActions && !fromFeed ? (
+            <>
+              <CompactMoveForm item={item} label="Later today" />
+              <CompactMoveForm item={item} label="Tomorrow" shiftDays={1} />
+            </>
+          ) : null}
         </div>
 
-        {showAttentionActions && !fromFeed ? (
-          <div className="flex flex-wrap gap-2">
-            <CompactMoveForm item={item} label="Later today" />
-            <CompactMoveForm item={item} label="Tomorrow" shiftDays={1} />
-          </div>
-        ) : null}
-
-        <details
-          className="rounded-md border"
-          style={{ borderColor: "var(--border-faint)" }}
-        >
+        {fromFeed ? null : (
+        <details className="group/edit -mt-1">
           <summary
-            className="cursor-pointer list-none px-3 py-2 text-[0.75rem] font-medium"
-            style={{ color: "var(--text-muted)" }}
+            className="inline-flex h-7 cursor-pointer list-none items-center text-[0.75rem] underline-offset-2 hover:underline"
+            style={{ color: "var(--text-faint)" }}
           >
-            Edit or reschedule
+            Edit, move or delete
           </summary>
-          <form action={updateCalendarBlockAction} className="space-y-3 px-3 pb-3">
+          <form action={updateCalendarBlockAction} className="mt-2 space-y-3">
             <input type="hidden" name="id" value={item.id} />
             <div className="space-y-1.5">
               <label
@@ -269,7 +254,18 @@ export function CalendarItemCard({
               </button>
             </div>
           </form>
+          <form action={deleteCalendarItemAction} className="mt-2 flex justify-end">
+            <input type="hidden" name="id" value={item.id} />
+            <button
+              className="btn-ghost h-8 px-2.5 text-[0.75rem]"
+              style={{ color: "var(--attention)" }}
+              type="submit"
+            >
+              Delete this block
+            </button>
+          </form>
         </details>
+        )}
       </div>
     </li>
   );

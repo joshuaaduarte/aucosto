@@ -121,7 +121,7 @@ export function PlanForm({
                   <option key={minutes} value={minutes}>
                     {minutes < 60
                       ? `${minutes}m`
-                      : `${minutes / 60}h${minutes % 60 ? ` ${minutes % 60}m` : ""}`}
+                      : `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ""}`}
                   </option>
                 ))}
               </select>
