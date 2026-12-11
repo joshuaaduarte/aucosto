@@ -10,6 +10,8 @@ import { isHomeReady, listHomeLists, listHomeTasks } from "@/lib/services/home";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { loadAppStreak } from "../_components/app-streak-data";
 import { StreakLine } from "../_components/streak-line";
+import { loadGame } from "@/lib/game-data";
+import { milestoneLine, sharedWeekLine } from "@/lib/game";
 import type { StreakView } from "@/lib/app-streak";
 import { HomeLists, type ListView } from "./_components/lists";
 import { ChoreBoard, type MemberOption, type TaskView } from "./_components/tasks";
@@ -44,7 +46,7 @@ export default async function HomePage() {
   }
 
   const shared = Boolean(context.householdId);
-  const [lists, tasks, members, names, events, bills, streak] = await Promise.all([
+  const [lists, tasks, members, names, events, bills, streak, game] = await Promise.all([
     listHomeLists(userId),
     listHomeTasks(userId),
     context.householdId ? listHouseholdMembers(context.householdId) : Promise.resolve([]),
@@ -53,7 +55,14 @@ export default async function HomePage() {
     context.financeVisible ? listBills(context.financeUserId) : Promise.resolve([]),
     // The owner sees their streak on the hub; a partner lands here instead.
     context.role === "partner" ? loadAppStreak(context, now) : Promise.resolve(null),
+    context.role === "partner" ? loadGame(context, now) : Promise.resolve(null),
   ]);
+  const gameLines = game
+    ? [
+        game.milestones ? milestoneLine(game.milestones) : null,
+        game.shared ? sharedWeekLine(game.shared) : null,
+      ].filter((line): line is string => Boolean(line))
+    : [];
 
   const memberOptions: MemberOption[] = members
     .filter((m) => !m.removed)
@@ -96,6 +105,7 @@ export default async function HomePage() {
   return (
     <Shell
       streak={streak}
+      gameLines={gameLines}
       title={context.householdName ?? "Home"}
       subtitle={
         shared
@@ -180,11 +190,14 @@ function Shell({
   title,
   subtitle,
   streak = null,
+  gameLines = [],
   children,
 }: {
   title: string;
   subtitle: React.ReactNode;
   streak?: StreakView | null;
+  /** Milestone + "our week" lines under the streak. */
+  gameLines?: string[];
   children: React.ReactNode;
 }) {
   return (
@@ -205,6 +218,11 @@ function Shell({
         {streak ? (
           <div className="mt-2">
             <StreakLine view={streak} />
+            {gameLines.map((line) => (
+              <p key={line} className="mt-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                {line}
+              </p>
+            ))}
           </div>
         ) : null}
       </header>

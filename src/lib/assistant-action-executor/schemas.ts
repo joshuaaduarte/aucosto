@@ -366,6 +366,17 @@ export const ShiftRestOfDayInput = z.object({
   preview: z.boolean().optional(),
 });
 
+export const StartChallengeInput = z
+  .object({
+    habitName: z.string().trim().min(1).max(200).optional(),
+    showUp: z.boolean().optional(),
+    target: z.number().int().min(3).max(7).optional(),
+    stop: z.boolean().optional(),
+  })
+  .refine((v) => v.stop === true || Boolean(v.habitName) !== (v.showUp === true), {
+    message: "give habitName or showUp: true (not both), or stop: true",
+  });
+
 export const JoinActivityNamesInput = z
   .object({
     from: z.string().trim().min(1).max(200),
@@ -542,6 +553,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   fit_tasks_into_day: FitTasksIntoDayInput,
   shift_rest_of_day: ShiftRestOfDayInput,
   join_activity_names: JoinActivityNamesInput,
+  start_challenge: StartChallengeInput,
   log_sleep: LogSleepInput,
   suggest_purchase: SuggestPurchaseInput,
   suggest_purchases: SuggestPurchasesInput,

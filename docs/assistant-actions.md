@@ -411,7 +411,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -1300,3 +1300,18 @@ If a mention matches 0 or 2+ existing contacts, treat it as ambiguous — do not
 - **Bulk operations** — no "complete all tasks in lane" or "delete all today's entries."
 - **Task lookup by name** — `complete_task` and `update_task` require a `taskId`. There is no name-based task lookup (task names are non-unique).
 - **Running timer edits by name** — `edit_time_entry` requires an `entryId`. Use the snapshot to find the running timer's ID first.
+
+## 7-day challenges (`start_challenge`)
+
+Start one only when the owner asks ("start a bed-by-9 challenge"). Input:
+`habitName` (exact habit) **or** `showUp: true` (days showing up in the
+app), plus `target` days out of 7 (3–7, default 7). It starts today and ends
+six days later; one runs at a time and a new one replaces the running one.
+`{ "stop": true }` ends the running challenge. Progress is read in the
+snapshot at `facts.today.game` (`wins`, `challenge`, `challengeDoneToday`,
+`milestone`) — the same lines Today shows. A missed challenge is never worded
+as a failure; don't add that wording in replies either.
+
+Agent writes that record what the owner *did* (`time.logged/started/stopped/
+resumed`, `habit.logged`, `reflect.saved`, `rhythm.*`, `do.completed`) count
+toward the weekly app streak and "finished this week"; planning writes don't.

@@ -172,6 +172,7 @@ export type UsageEventRow = {
   type: string;
   at: Date;
   meta: Prisma.JsonValue | null;
+  refId: string | null;
 };
 
 /**
@@ -188,8 +189,40 @@ export async function listUsageEvents(
   if (userIds.length === 0) return [];
   return prisma.event.findMany({
     where: { userId: { in: userIds }, at: { gte: from, lt: to } },
-    select: { userId: true, type: true, at: true, meta: true },
+    select: { userId: true, type: true, at: true, meta: true, refId: true },
     orderBy: { at: "asc" },
     take: 20000,
   });
+}
+
+/** One row per (owner, type, local day, agent stamp, actor) — see listEventDayRows. */
+export type EventDayRow = {
+  userId: string;
+  type: string;
+  day: string;
+  via: string | null;
+  actor: string | null;
+};
+
+/**
+ * Every event ever, folded to one row per owner, type, local day and who
+ * wrote it — enough to rebuild all-time show-up days (milestones, the year
+ * grid) without reading each event. Days are cut in the server's pinned
+ * timezone (src/instrumentation.ts), the same zone the streak uses.
+ */
+export async function listEventDayRows(userIds: string[]): Promise<EventDayRow[]> {
+  for (const userId of userIds) requireCan(userId, "events", "read");
+  if (userIds.length === 0) return [];
+  const tz = process.env.TZ || "America/Los_Angeles";
+  return prisma.$queryRaw<EventDayRow[]>`
+    SELECT "userId",
+           "type",
+           to_char(("at" AT TIME ZONE 'UTC') AT TIME ZONE ${tz}, 'YYYY-MM-DD') AS "day",
+           "meta"->>'via' AS "via",
+           "meta"->>'actorUserId' AS "actor"
+    FROM "Event"
+    WHERE "userId" = ANY(${userIds}::text[])
+    GROUP BY 1, 2, 3, 4, 5
+    LIMIT 50000
+  `;
 }

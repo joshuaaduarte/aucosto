@@ -10,7 +10,9 @@ import {
   mergeHabits,
   type HabitSummary,
 } from "@/lib/services/habits";
-import { ArchiveHabitInput, CreateHabitInput, LogHabitInput, MergeHabitsInput } from "./schemas";
+import { ArchiveHabitInput, CreateHabitInput, LogHabitInput, MergeHabitsInput, StartChallengeInput } from "./schemas";
+import { currentChallenge } from "@/lib/game";
+import { listChallenges, startChallenge, stopChallenge } from "@/lib/services/streaks";
 import {
   classifyNameMatch,
   err,
@@ -282,4 +284,77 @@ export async function executeMergeHabits(
     recordType: "Habit",
     summary: `Merged habit "${result.from.title}" into "${result.into.title}" (moved ${parts.join(", ")})`,
   };
+}
+
+// ── start_challenge ────────────────────────────────────────────────────────
+
+export async function previewStartChallenge(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = StartChallengeInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { habitName, target, stop } = parsed.data;
+  const running = currentChallenge(await listChallenges(userId, new Date()), new Date());
+  if (stop) {
+    if (!running) return err("No challenge is running.");
+    return {
+      ok: true,
+      previewText: `Stop the challenge "${running.title}"`,
+      normalizedInput: { stop: true, id: running.id },
+      warnings: [],
+    };
+  }
+  const days = target ?? 7;
+  let habit: { id: string; title: string } | null = null;
+  if (habitName) {
+    const resolved = await resolveHabitByName(userId, habitName);
+    if (resolved.match.kind !== "exact") {
+      return requiredNameError(resolved, {
+        label: "habit",
+        input: habitName,
+        toCandidate: (h) => ({ id: h.id, name: h.title, bucket: h.bucket ?? "" }),
+        nameOf: (h) => h.title,
+        hint: "List habits via GET /api/assistant/habits.",
+      });
+    }
+    habit = { id: resolved.match.match!.id, title: resolved.match.match!.title };
+  }
+  const title = habit?.title ?? "Show up in Aucosto";
+  return {
+    ok: true,
+    previewText: `Start a 7-day challenge: ${title}, ${days === 7 ? "every day" : `${days} of 7 days`}`,
+    normalizedInput: {
+      stop: false,
+      kind: habit ? "habit" : "app",
+      habitId: habit?.id ?? null,
+      title,
+      target: days,
+    },
+    warnings: running ? [`Replaces the running challenge "${running.title}"`] : [],
+  };
+}
+
+export async function executeStartChallenge(
+  userId: string,
+  n: Record<string, unknown>,
+): Promise<ExecuteResult> {
+  try {
+    if (n.stop === true) {
+      await stopChallenge(userId, String(n.id));
+      return { ok: true, recordId: String(n.id), recordType: "Challenge", summary: "Challenge stopped" };
+    }
+    const challenge = await startChallenge(userId, {
+      kind: n.kind === "habit" ? "habit" : "app",
+      habitId: typeof n.habitId === "string" ? n.habitId : null,
+      title: String(n.title),
+      target: Number(n.target),
+    });
+    return {
+      ok: true,
+      recordId: challenge.id,
+      recordType: "Challenge",
+      summary: `Challenge started: ${challenge.title}, ${challenge.target} of 7 days, ends ${challenge.endDay}`,
+      details: { startDay: challenge.startDay, endDay: challenge.endDay, target: challenge.target },
+    };
+  } catch (error) {
+    return err2(error instanceof Error ? error.message : "Could not start the challenge.");
+  }
 }

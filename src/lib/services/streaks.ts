@@ -6,7 +6,18 @@
 import "server-only";
 import { requireCan } from "@/lib/auth/can";
 import { listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
+import { randomUUID } from "node:crypto";
 import { REST_DAYS_EVENT, REST_DAYS_MAX_AHEAD, restDaysFromEvents } from "@/lib/app-streak";
+import {
+  CHALLENGE_STARTED_EVENT,
+  CHALLENGE_STOPPED_EVENT,
+  challengesFromEvents,
+  currentChallenge,
+  newChallenge,
+  type Challenge,
+  type ChallengeKind,
+} from "@/lib/game";
+import type { Prisma } from "@/generated/prisma/client";
 
 /**
  * Rest days on or after `since`. Rest days are set at most
@@ -36,5 +47,64 @@ export async function setRestDays(userId: string, days: string[], rest: boolean)
     type: REST_DAYS_EVENT,
     refId: days[0],
     meta: { days, rest },
+  });
+}
+
+// ── 7-day challenges (event log only, like rest days) ──────────────────────
+
+/** Challenges started in the last `days` days (start + stop events). */
+export async function listChallenges(userId: string, now: Date, days = 60): Promise<Challenge[]> {
+  requireCan(userId, "streak", "read");
+  try {
+    const from = new Date(now.getTime() - days * 86_400_000);
+    const [started, stopped] = await Promise.all([
+      listEventsOfTypeSince(userId, CHALLENGE_STARTED_EVENT, from, { limit: 200 }),
+      listEventsOfTypeSince(userId, CHALLENGE_STOPPED_EVENT, from, { limit: 200 }),
+    ]);
+    return challengesFromEvents([
+      ...started.map((e) => ({ ...e, type: CHALLENGE_STARTED_EVENT })),
+      ...stopped.map((e) => ({ ...e, type: CHALLENGE_STOPPED_EVENT })),
+    ]);
+  } catch (error) {
+    console.error("listChallenges failed", error);
+    return [];
+  }
+}
+
+/**
+ * Start a challenge today. One runs at a time: a running one is stopped
+ * first (a new pick replaces it; nothing is marked as failed).
+ */
+export async function startChallenge(
+  userId: string,
+  input: { kind: ChallengeKind; habitId?: string | null; title: string; target: number },
+  now: Date = new Date(),
+): Promise<Challenge> {
+  requireCan(userId, "streak", "write");
+  const built = newChallenge({ ...input, id: randomUUID(), now });
+  if (!built.ok) throw new Error(built.error);
+  const running = currentChallenge(await listChallenges(userId, now), now);
+  if (running) await stopChallenge(userId, running.id);
+  await recordEvent({
+    userId,
+    tool: "streak",
+    type: CHALLENGE_STARTED_EVENT,
+    refId: String(built.meta.id),
+    meta: built.meta as Prisma.InputJsonValue,
+  });
+  const [challenge] = challengesFromEvents([
+    { type: CHALLENGE_STARTED_EVENT, at: now, meta: built.meta },
+  ]);
+  return challenge!;
+}
+
+export async function stopChallenge(userId: string, id: string): Promise<void> {
+  requireCan(userId, "streak", "write");
+  await recordEvent({
+    userId,
+    tool: "streak",
+    type: CHALLENGE_STOPPED_EVENT,
+    refId: id,
+    meta: { id },
   });
 }

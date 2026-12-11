@@ -40,8 +40,16 @@ describe("isShowUpEvent", () => {
     expect(isShowUpEvent(ev({ type: "finance.entry_added" }), ME)).toBe(true);
   });
 
-  it("skips agent writes, syncs and non-tool events", () => {
-    expect(isShowUpEvent(ev({ type: "reflect.saved", meta: { via: "agent" } }), ME)).toBe(false);
+  it("counts an agent logging what the person did, not an agent planning", () => {
+    expect(isShowUpEvent(ev({ type: "time.logged", meta: { via: "agent" } }), ME)).toBe(true);
+    expect(isShowUpEvent(ev({ type: "habit.logged", meta: { via: "agent" } }), ME)).toBe(true);
+    expect(isShowUpEvent(ev({ type: "do.completed", meta: { via: "agent" } }), ME)).toBe(true);
+    expect(isShowUpEvent(ev({ type: "calendar.created", meta: { via: "agent" } }), ME)).toBe(false);
+    expect(isShowUpEvent(ev({ type: "do.created", meta: { via: "agent" } }), ME)).toBe(false);
+  });
+
+  it("skips agent planning, syncs and non-tool events", () => {
+    expect(isShowUpEvent(ev({ type: "calendar.day_drafted", meta: { via: "agent" } }), ME)).toBe(false);
     expect(isShowUpEvent(ev({ type: "habit.health_synced" }), ME)).toBe(false);
     expect(isShowUpEvent(ev({ type: "user.login_failed" }), ME)).toBe(false);
     expect(isShowUpEvent(ev({ type: "streak.rest_day" }), ME)).toBe(false);
