@@ -23,6 +23,8 @@ import { listDoItems } from "@/lib/services/do";
 import { listRecentEvents } from "@/lib/services/events";
 import { getPhoneDaySummary } from "@/lib/services/phone";
 import { loadHealthDay, type HealthDayRead } from "@/lib/health-confirmations";
+import { loadGame } from "@/lib/game-data";
+import { challengeLine, milestoneLine, winsLine } from "@/lib/game";
 import { listHabits } from "@/lib/services/habits";
 import { listAccounts } from "@/lib/services/finance";
 import { boardSectionOf, type BoardSectionKey } from "@/lib/projects";
@@ -199,6 +201,18 @@ export type AssistantSnapshot = {
        * null as "nothing happened". Other days: GET /api/assistant/health.
        */
       health: HealthDayRead | null;
+
+      /**
+       * The game layer as Today shows it: finished things this week vs the
+       * owner's usual, the running 7-day challenge (start one with
+       * start_challenge only when asked) and a milestone reached today.
+       */
+      game: {
+        wins: string | null;
+        challenge: string | null;
+        challengeDoneToday: boolean | null;
+        milestone: string | null;
+      } | null;
     };
 
     yesterday: {
@@ -529,6 +543,18 @@ export async function buildAssistantSnapshot(
     getPhoneDaySummary(userId, phoneEntries, todayStart, tomorrowStart, now),
   );
   const healthToday = await section("health.today", null, () => loadHealthDay(userId, todayKey));
+  const gameToday = await section("game.today", null, async () => {
+    const game = await loadGame(
+      { effectiveUserId: userId, householdUserId: null, householdId: null, isDemoMode: false, role: "owner" },
+      now,
+    );
+    return {
+      wins: game.wins ? winsLine(game.wins) : null,
+      challenge: game.challenge ? challengeLine(game.challenge) : null,
+      challengeDoneToday: game.challenge ? game.challenge.doneToday : null,
+      milestone: game.milestones ? milestoneLine(game.milestones) : null,
+    };
+  });
   const phoneToday = phoneSummary
     ? {
         totalMinutes: phoneSummary.totalMinutes,
@@ -632,6 +658,7 @@ export async function buildAssistantSnapshot(
       recentEvents: recentEventRows,
       phone: phoneToday,
       health: healthToday,
+      game: gameToday,
     },
     yesterday: {
       trackedMinutes: yesterdayTrackedMinutes,

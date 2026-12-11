@@ -184,6 +184,8 @@ const EVENT_LABELS: Record<string, string> = {
 
   // streaks
   "streak.rest_days_set": "changed rest days",
+  "streak.challenge_started": "started a 7-day challenge",
+  "streak.challenge_stopped": "stopped a 7-day challenge",
 
   // push notifications
   "push.subscribed": "enabled notifications on a device",

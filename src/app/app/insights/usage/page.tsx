@@ -19,6 +19,19 @@ import { listExecutedAuditTimes } from "@/lib/services/assistant-audit";
 import { listUsageEvents } from "@/lib/services/events";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { EmptyNote, SectionCard } from "../_components/charts";
+import {
+  buildMilestones,
+  buildYearGrid,
+  challengeLine,
+  challengeProgress,
+  longestDayRun,
+  ordinal,
+  type YearCell,
+} from "@/lib/game";
+import { streakDayKey } from "@/lib/app-streak";
+import { listHabitEntriesBetween } from "@/lib/services/habits";
+import { listChallenges, listRestDays } from "@/lib/services/streaks";
+import { loadAllShowUpDays } from "@/lib/game-data";
 
 export const dynamic = "force-dynamic";
 
@@ -62,13 +75,37 @@ export default async function UsagePage() {
     context.householdUserId && !context.isDemoMode ? context.householdUserId : null;
   const owners = household ? [viewerUserId, household] : [viewerUserId];
 
-  const [events, auditTimes, memberNames] = await Promise.all([
+  const yearAgo = new Date(now.getTime() - 371 * 86_400_000);
+  const [events, auditTimes, memberNames, allDays, yearRest, challenges, yearHabitEntries] = await Promise.all([
     listUsageEvents(owners, from, now),
     listExecutedAuditTimes(viewerUserId, from),
     context.householdId && household
       ? householdMemberNames(context.householdId).catch(() => ({}) as Record<string, string>)
       : Promise.resolve({} as Record<string, string>),
+    loadAllShowUpDays(viewerUserId, household, "owner").catch(() => new Set<string>()),
+    listRestDays(viewerUserId, yearAgo),
+    listChallenges(viewerUserId, now, 371),
+    listHabitEntriesBetween(viewerUserId, { from: yearAgo, to: now }).catch(() => []),
   ]);
+
+  const year = buildYearGrid({ activeDays: allDays, restDays: yearRest, now });
+  const milestones = buildMilestones(allDays.size, allDays.has(streakDayKey(now)));
+  const longestRun = longestDayRun(allDays, yearRest);
+  const pastChallenges = challenges
+    .filter((c) => !c.stopped)
+    .map((c) => {
+      const done =
+        c.kind === "habit"
+          ? new Set(
+              yearHabitEntries
+                .filter((e) => e.habitId === c.habitId)
+                .map((e) => streakDayKey(e.loggedAt)),
+            )
+          : allDays;
+      return challengeProgress(c, done, now);
+    })
+    .reverse()
+    .slice(0, 8);
 
   const partnerEntry = Object.entries(memberNames).find(
     ([userId]) => userId !== context.ownerUserId,
@@ -182,6 +219,43 @@ export default async function UsagePage() {
 
         <SectionCard eyebrow="Who logged it" title="Last 7 days against the 7 before">
           <WhoBars report={report} partnerName={partnerName} />
+        </SectionCard>
+      </div>
+
+      <div className="fade-in-delay-2">
+        <SectionCard
+          eyebrow="Every day you showed up"
+          title="Your year"
+          aside={
+            <span className="text-[0.72rem]" style={{ color: "var(--text-faint)" }}>
+              {milestones.next
+                ? `${plural(milestones.next.left, "day")} to your ${ordinal(milestones.next.at)}`
+                : null}
+            </span>
+          }
+        >
+          <YearGrid columns={year} />
+          <p className="mt-3 text-[0.8125rem]" style={{ color: "var(--text-muted)" }} data-testid="year-summary">
+            {plural(milestones.totalDays, "day")} showing up in all · longest run{" "}
+            {plural(longestRun, "day")}{" "}(rest days don&apos;t break it)
+          </p>
+          {pastChallenges.length > 0 ? (
+            <div className="mt-4">
+              <p
+                className="text-[0.72rem] font-medium uppercase tracking-wider"
+                style={{ color: "var(--text-faint)" }}
+              >
+                7-day challenges
+              </p>
+              <ul className="mt-1.5 space-y-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                {pastChallenges.map((p) => (
+                  <li key={p.challenge.id}>
+                    {p.challenge.startDay.slice(5).replace("-", "/")} · {challengeLine(p)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </SectionCard>
       </div>
 
@@ -632,5 +706,36 @@ function AreaTable({
         );
       })}
     </ul>
+  );
+}
+
+/** A year of days, one small square each, Monday at the top. */
+function YearGrid({ columns }: { columns: YearCell[][] }) {
+  return (
+    // rtl on the scroller starts it scrolled to the newest week on a phone.
+    <div className="overflow-x-auto pb-1" dir="rtl" data-testid="year-grid">
+      <div className="flex gap-[3px]" dir="ltr" style={{ minWidth: "max-content" }}>
+        {columns.map((column) => (
+          <div key={column[0]!.key} className="flex flex-col gap-[3px]">
+            {column.map((cell) => (
+              <span
+                key={cell.key}
+                title={`${cell.key}${cell.state === "done" ? " · showed up" : cell.state === "rest" ? " · rest day" : ""}`}
+                className="block h-[10px] w-[10px] rounded-[2px]"
+                style={
+                  cell.state === "done"
+                    ? { background: YOU }
+                    : cell.state === "rest"
+                      ? { background: "color-mix(in srgb, var(--text-faint) 30%, transparent)" }
+                      : cell.state === "future"
+                        ? { background: "transparent" }
+                        : { boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--text-faint) 35%, transparent)" }
+                }
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

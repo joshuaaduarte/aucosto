@@ -7,9 +7,13 @@
 // is the main protection against streak anxiety. It is also the roadmap's own
 // "is the app being used" test (see USAGE_GOAL_DAYS).
 //
-// A showed-up day is a day the person wrote something themselves. Agent
-// writes (assistant API with a bearer key) and device/bank syncs never count:
-// an app an agent fills in every morning looks busy while nobody opens it.
+// A showed-up day is a day the person wrote something themselves. Device and
+// bank syncs never count, and neither does most of what an agent writes: an
+// app an agent fills in every morning looks busy while nobody opens it. The
+// exception is an agent logging what the person *did* (time, habits, wake and
+// sleep, a reflection, a finished task): only the person can report those, so
+// telling Claude "just finished the Dash block" is showing up. Planning for
+// them (blocks, new tasks, drafts) still doesn't count.
 //
 // Rest days (chosen on the day or in advance) are taken out of the week: each
 // one lowers the week's goal by one, and a week with 5+ rest days is paused —
@@ -33,6 +37,23 @@ const AUTOMATIC_TYPES = new Set([
   "finance.webhook_transactions_processed",
   "do.tidied",
   "rolodex.auto_linked",
+]);
+
+/**
+ * Agent writes that count: each records something the person did and told
+ * the agent about. Everything else an agent writes is planning or tidying.
+ */
+export const REPORTED_BY_AGENT_TYPES: ReadonlySet<string> = new Set([
+  "time.logged",
+  "time.started",
+  "time.stopped",
+  "time.resumed",
+  "habit.logged",
+  "reflect.saved",
+  "rhythm.started",
+  "rhythm.ended",
+  "rhythm.updated",
+  "do.completed",
 ]);
 
 /** Areas a household partner can use (Finance + Home only). */
@@ -66,7 +87,9 @@ export function isShowUpEvent(
   if (!area) return false;
   if (areas && !areas.has(area)) return false;
   if (AUTOMATIC_TYPES.has(event.type)) return false;
-  if (metaField(event.meta, "via") === "agent") return false;
+  if (metaField(event.meta, "via") === "agent" && !REPORTED_BY_AGENT_TYPES.has(event.type)) {
+    return false;
+  }
   const actor = metaField(event.meta, "actorUserId");
   if (event.userId === personId) {
     return !(typeof actor === "string" && actor && actor !== personId);

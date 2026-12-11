@@ -116,6 +116,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description: "Log progress or completion for a habit",
   },
+  start_challenge: {
+    action: "start_challenge",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Start a 7-day challenge today, only when the owner asked for one: habitName (exact habit) or showUp: true (show up in the app), and target days of 7 (3-7, default 7). One runs at a time; a new one replaces the running one. stop: true ends the running challenge. Progress shows on Today and in the snapshot (facts.game)",
+  },
   create_habit: {
     action: "create_habit",
     risk: "low",

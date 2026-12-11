@@ -84,6 +84,9 @@ import { loadPhoneChangeRows } from "./_components/phone-changes-data";
 import { loadAgentAddedRows } from "./_components/agent-added-data";
 import { loadAppStreak } from "./_components/app-streak-data";
 import { StreakLine } from "./_components/streak-line";
+import { loadGame } from "@/lib/game-data";
+import { GameLines } from "./_components/game-lines";
+import { milestoneLine, sharedWeekLine, winsLine } from "@/lib/game";
 import { PeopleCard } from "./_components/people-card";
 import { loadPeopleReminders } from "@/lib/services/rolodex-reminders";
 import { loadPeopleCardExtras } from "@/lib/services/rolodex-autolink";
@@ -233,8 +236,10 @@ export default async function HubPage() {
     userId && context?.role !== "partner"
       ? await listSavedReviews(userId, new Date(now.getTime() - 21 * 86_400_000))
       : [];
-  const appStreak =
-    context && context.role !== "partner" ? await loadAppStreak(context, now) : null;
+  const [appStreak, game] =
+    context && context.role !== "partner"
+      ? await Promise.all([loadAppStreak(context, now), loadGame(context, now)])
+      : [null, null];
   // Birthdays this week, follow-ups due, people it's been too long with.
   // Owner only: the Rolodex isn't part of a partner's app.
   const [peopleReminders, peopleExtras] =
@@ -595,7 +600,19 @@ export default async function HubPage() {
         actions={[]}
         streak={
           appStreak ? (
-            <StreakLine view={appStreak} href="/app/insights/usage" />
+            <div className="space-y-1.5">
+              <StreakLine view={appStreak} href="/app/insights/usage" />
+              {game ? (
+                <GameLines
+                  milestone={game.milestones ? milestoneLine(game.milestones) : null}
+                  wins={game.wins ? winsLine(game.wins) : null}
+                  challenge={game.challenge}
+                  shared={game.shared ? sharedWeekLine(game.shared) : null}
+                  habits={allHabits.map((habit) => ({ id: habit.id, title: habit.title }))}
+                  canChallenge
+                />
+              ) : null}
+            </div>
           ) : null
         }
         placeLine={
