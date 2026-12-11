@@ -185,14 +185,16 @@ export async function syncPhoneMotion(force = false): Promise<number | null> {
   if (status === "denied" || status === "unavailable") return null;
   window.localStorage.setItem(MOTION_LAST_SYNC_KEY, String(Date.now()));
 
-  // With saved places the phone runs the whole catch-up itself (motion plus
-  // arrivals and departures, /api/device/motion), so it isn't done twice.
-  // An app build without places rejects here and falls through.
+  // With saved places the phone also runs its own catch-up (queued arrivals
+  // and departures plus motion, /api/device/motion). That call reports "ok"
+  // even when its motion read came back empty, so the motion history is still
+  // read and sent from here afterwards: the server skips trips it already
+  // has. An app build without places rejects here and falls through.
+  let nativeOk = false;
   if (status === "authorized") {
     const places = await bridge.placesStatus().catch(() => null);
     if (places && places.places.length > 0) {
-      const { ok } = await bridge.syncPlaces();
-      if (ok) return 1;
+      nativeOk = (await bridge.syncPlaces().catch(() => ({ ok: false }))).ok;
     }
   }
 
@@ -201,7 +203,7 @@ export async function syncPhoneMotion(force = false): Promise<number | null> {
     from: new Date(now - MOTION_LOOKBACK_MS).toISOString(),
     to: new Date(now).toISOString(),
   });
-  if (segments.length === 0) return 0;
+  if (segments.length === 0) return nativeOk ? 1 : 0;
   const response = await fetch("/api/motion/app", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -210,5 +212,5 @@ export async function syncPhoneMotion(force = false): Promise<number | null> {
   });
   if (!response.ok) throw new Error(`Motion sync failed (${response.status})`);
   const result = (await response.json()) as { newTrips?: number };
-  return result.newTrips ?? 0;
+  return Math.max(result.newTrips ?? 0, nativeOk ? 1 : 0);
 }

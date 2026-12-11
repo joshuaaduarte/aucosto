@@ -290,7 +290,11 @@ async function recordMotionChecked(
   try {
     if (newTrips === 0) {
       const latest = await findLatestEvent(userId, MOTION_CHECKED_EVENT);
-      if (latest && now.getTime() - latest.at.getTime() < CHECKED_MIN_GAP_MS) return;
+      // A sync that brought segments right after one that brought none is
+      // worth its own trace: the empty one must not hide it.
+      const latestEmpty = ((latest?.meta ?? {}) as { segments?: unknown }).segments === 0;
+      const recent = latest && now.getTime() - latest.at.getTime() < CHECKED_MIN_GAP_MS;
+      if (recent && !(latestEmpty && segments.length > 0)) return;
     }
     await recordEvent({
       userId,
