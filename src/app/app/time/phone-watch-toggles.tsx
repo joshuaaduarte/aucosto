@@ -45,7 +45,7 @@ export function PhoneWatchToggles({ settings, seenApps }: { settings: PhoneWatch
           const pause = includesApp(current.pause, app);
           return (
             <li key={app} className="flex flex-wrap items-center gap-1.5 text-[0.8125rem]">
-              <span className="w-20 shrink-0" style={{ color: "var(--text)" }}>
+              <span className="w-[5.5rem] shrink-0 truncate" style={{ color: "var(--text)" }}>
                 {app}
               </span>
               <button
@@ -56,7 +56,7 @@ export function PhoneWatchToggles({ settings, seenApps }: { settings: PhoneWatch
                 onClick={() => save({ ...current, nudge: toggle(current.nudge, app) })}
                 style={nudge ? { background: "var(--accent-tint)", borderColor: "var(--accent-strong)" } : undefined}
               >
-                {nudge ? "✓ " : ""}Alert at 10 min
+                {nudge ? "✓ " : ""}10-min alert
               </button>
               <button
                 type="button"
@@ -66,7 +66,7 @@ export function PhoneWatchToggles({ settings, seenApps }: { settings: PhoneWatch
                 onClick={() => save({ ...current, pause: toggle(current.pause, app) })}
                 style={pause ? { background: "var(--accent-tint)", borderColor: "var(--accent-strong)" } : undefined}
               >
-                {pause ? "✓ " : ""}Pause before opening
+                {pause ? "✓ " : ""}Pause first
               </button>
             </li>
           );
