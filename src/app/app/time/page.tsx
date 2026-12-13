@@ -61,7 +61,7 @@ import { getLearnedDurations, getRunningTimerCheck } from "@/lib/services/time-d
 import { getActivityJoinSuggestions } from "@/lib/services/activity-names";
 import { SameActivityCard } from "../_components/same-activity-card";
 import { timerCheckLine } from "@/lib/learned-durations";
-import { getPhoneDaySummary, summarizeAppUse } from "@/lib/services/phone";
+import { getPhoneDaySummary, getPhoneNudgeView, summarizeAppUse } from "@/lib/services/phone";
 import { headers } from "next/headers";
 import { PhoneTimeSection } from "./phone-time-section";
 
@@ -339,9 +339,10 @@ export default async function TimePage() {
     (entry) => clippedDurationMs(entry, todayStart, tomorrow, now) > 0,
   );
   if (running && !todayEntries.some((entry) => entry.id === running.id)) todayEntries.push(running);
-  const [phoneToday, appUse] = await Promise.all([
+  const [phoneToday, appUse, phoneNudges] = await Promise.all([
     getPhoneDaySummary(userId, todayEntries, todayStart, tomorrow, now),
     summarizeAppUse(userId, now),
+    getPhoneNudgeView(userId, now),
   ]);
   // The Shortcuts URL shown in the app use setup (same as Settings builds).
   const requestHeaders = await headers();
@@ -1025,7 +1026,7 @@ export default async function TimePage() {
       </section>
 
       {/* Phone: app time today (or the offer to set it up) and places */}
-      <PhoneTimeSection summary={phoneToday} appUse={appUse} endpoint={appUseEndpoint} />
+      <PhoneTimeSection summary={phoneToday} appUse={appUse} endpoint={appUseEndpoint} nudges={phoneNudges} />
 
       {/* Patterns: trend, learned durations and charts. Reference, not
           something to act on, so it sits behind one line. */}

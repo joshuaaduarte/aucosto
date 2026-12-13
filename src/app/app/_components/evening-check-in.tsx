@@ -14,9 +14,12 @@ import { logHabitDone } from "../habits/actions";
 
 export function EveningCheckIn({
   habits,
+  phoneLine = null,
 }: {
   /** Habits due today and not done yet. */
   habits: Array<{ id: string; title: string }>;
+  /** Today's phone facts ("Instagram 2h 10m · opened 31×"), part of the look back. */
+  phoneLine?: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -59,6 +62,11 @@ export function EveningCheckIn({
           <p className="text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
             How was today?
           </p>
+          {phoneLine ? (
+            <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }} data-testid="evening-phone">
+              Phone: {phoneLine}
+            </p>
+          ) : null}
           <div className="mt-2 flex gap-1.5" role="group" aria-label="Today's mood">
             {MOOD_SCALE.map((step) => (
               <button

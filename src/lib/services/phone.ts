@@ -5,7 +5,27 @@
 
 import "server-only";
 import { requireCan } from "@/lib/auth/can";
-import { countEventsSince, listEventsByTool, recordEvent } from "@/lib/services/events";
+import {
+  countEventsSince,
+  findLatestEvent,
+  listEventsByTool,
+  listEventsOfTypeSince,
+  recordEvent,
+} from "@/lib/services/events";
+import { listCalendarItems } from "@/lib/services/calendar";
+import {
+  PAUSE_PASS_MINUTES,
+  appOpenReply,
+  includesApp,
+  opensByApp,
+  phoneHeadline,
+  phoneWeek,
+  watchSettingsFromMeta,
+  type AppOpenReply,
+  type PhoneDayBar,
+  type PhoneHeadline,
+  type PhoneWatchSettings,
+} from "@/lib/phone-nudges";
 import {
   appUseSessions,
   appUseTotals,
@@ -113,4 +133,201 @@ export async function getPhoneDaySummary(
   const records = await listRecentAppUse(userId, 1000);
   if (records.length === 0) return null;
   return phoneDaySummary(appUseSessions(records, now), entries, from, to, now);
+}
+
+// ── Nudges: watched apps, the pause screen, the headline ───────────────────
+// Settings and answers are events too (src/lib/phone-nudges.ts):
+//   phone.watch_set       meta { nudge: string[], pause: string[] } (newest wins)
+//   phone.pause_shown     meta { app }  (the app was told to show the pause)
+//   phone.pause_answered  meta { app, choice: "open" | "skip" }
+
+export const PHONE_WATCH_SET_EVENT = "phone.watch_set";
+export const PHONE_PAUSE_SHOWN_EVENT = "phone.pause_shown";
+export const PHONE_PAUSE_ANSWERED_EVENT = "phone.pause_answered";
+
+/** Signals since a moment, oldest last (same shape as listRecentAppUse). Never throws. */
+export async function listAppUseSince(userId: string, since: Date): Promise<AppUseRecord[]> {
+  requireCan(userId, "phone", "read");
+  try {
+    const [opened, closed] = await Promise.all([
+      listEventsOfTypeSince(userId, PHONE_APP_OPENED_EVENT, since, { limit: 4000 }),
+      listEventsOfTypeSince(userId, PHONE_APP_CLOSED_EVENT, since, { limit: 4000 }),
+    ]);
+    return [...opened, ...closed]
+      .map((event) => {
+        const meta = (event.meta ?? {}) as { app?: unknown; at?: unknown };
+        const at = typeof meta.at === "string" ? new Date(meta.at) : event.at;
+        return {
+          app: typeof meta.app === "string" ? meta.app : null,
+          action: (event.type === PHONE_APP_OPENED_EVENT ? "opened" : "closed") as AppUseAction,
+          at: Number.isFinite(at.getTime()) ? at : event.at,
+          receivedAt: event.at,
+        };
+      })
+      .sort((a, b) => b.at.getTime() - a.at.getTime());
+  } catch (error) {
+    console.error("listAppUseSince failed", error);
+    return [];
+  }
+}
+
+export async function getPhoneWatchSettings(userId: string): Promise<PhoneWatchSettings> {
+  requireCan(userId, "phone", "read");
+  try {
+    const event = await findLatestEvent(userId, PHONE_WATCH_SET_EVENT);
+    return watchSettingsFromMeta(event?.meta ?? null);
+  } catch (error) {
+    console.error("getPhoneWatchSettings failed", error);
+    return watchSettingsFromMeta(null);
+  }
+}
+
+export async function setPhoneWatchSettings(userId: string, settings: PhoneWatchSettings): Promise<PhoneWatchSettings> {
+  requireCan(userId, "phone", "write");
+  const clean = watchSettingsFromMeta(settings);
+  await recordEvent({ userId, tool: "phone", type: PHONE_WATCH_SET_EVENT, meta: clean });
+  return clean;
+}
+
+export async function recordPauseAnswer(userId: string, app: string, choice: "open" | "skip"): Promise<void> {
+  requireCan(userId, "phone", "write");
+  const name = normalizeAppName(app);
+  if (!name) return;
+  await recordEvent({ userId, tool: "phone", type: PHONE_PAUSE_ANSWERED_EVENT, meta: { app: name, choice } });
+}
+
+function metaApp(meta: unknown): string | null {
+  return meta && typeof meta === "object" && typeof (meta as { app?: unknown }).app === "string"
+    ? ((meta as { app: string }).app)
+    : null;
+}
+
+/** Times the pause showed today, and times "Don't open" was picked. Never throws. */
+export async function countPausesSince(userId: string, since: Date): Promise<{ shown: number; skipped: number }> {
+  requireCan(userId, "phone", "read");
+  try {
+    const [shown, answered] = await Promise.all([
+      countEventsSince(userId, PHONE_PAUSE_SHOWN_EVENT, since),
+      listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, since, { limit: 500 }),
+    ]);
+    const skipped = answered.filter(
+      (event) => (event.meta as { choice?: unknown } | null)?.choice === "skip",
+    ).length;
+    return { shown, skipped };
+  } catch (error) {
+    console.error("countPausesSince failed", error);
+    return { shown: 0, skipped: 0 };
+  }
+}
+
+function plannedLabelAt(items: { title: string; startsAt: Date; endsAt: Date; allDay: boolean }[], at: Date) {
+  const covering = items
+    .filter((item) => !item.allDay && item.startsAt <= at && item.endsAt > at)
+    .sort(
+      (a, b) =>
+        a.endsAt.getTime() - a.startsAt.getTime() - (b.endsAt.getTime() - b.startsAt.getTime()),
+    );
+  return covering[0]?.title.trim() || null;
+}
+
+/**
+ * The answer to an "opened" signal from the iPhone app: pause or not, and the
+ * notifications to schedule. Records phone.pause_shown when it says pause.
+ * Never throws (the signal itself is already saved).
+ */
+export async function replyToAppOpen(
+  userId: string,
+  app: string,
+  at: Date,
+  now: Date = new Date(),
+): Promise<AppOpenReply> {
+  try {
+    const settings = await getPhoneWatchSettings(userId);
+    if (!includesApp(settings.nudge, app) && !includesApp(settings.pause, app)) {
+      return { pause: false, nudges: [] };
+    }
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const lastHour = new Date(now.getTime() - PAUSE_PASS_MINUTES * 60_000);
+    const [records, passes, items] = await Promise.all([
+      listAppUseSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000)),
+      listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, lastHour, { limit: 50 }),
+      listCalendarItems(userId, { from: at, to: new Date(at.getTime() + 60 * 60_000) }).catch(() => []),
+    ]);
+    // Today's minutes on this app before this session began.
+    const sessions = appUseSessions(records, at);
+    const appMinutesToday =
+      appUseTotals(sessions, todayStart, at).find((t) => t.app.toLowerCase() === app.toLowerCase())?.minutes ?? 0;
+    const pass = passes.find(
+      (event) =>
+        (event.meta as { choice?: unknown } | null)?.choice === "open" &&
+        metaApp(event.meta)?.toLowerCase() === app.toLowerCase(),
+    );
+    const reply = appOpenReply({
+      app,
+      settings,
+      at,
+      now,
+      lastPassAt: pass?.at ?? null,
+      appMinutesToday,
+      plannedAt: (moment) => plannedLabelAt(items, moment),
+    });
+    if (reply.pause) {
+      await recordEvent({ userId, tool: "phone", type: PHONE_PAUSE_SHOWN_EVENT, meta: { app } });
+    }
+    return reply;
+  } catch (error) {
+    console.error("replyToAppOpen failed", error);
+    return { pause: false, nudges: [] };
+  }
+}
+
+export type PhoneNudgeView = {
+  headline: PhoneHeadline | null;
+  week: PhoneDayBar[];
+  settings: PhoneWatchSettings;
+  /** Apps seen in the last week, for the watch toggles. */
+  seenApps: string[];
+  /** Times each app was opened today, most first. */
+  opensToday: { app: string; count: number }[];
+};
+
+/** Today's headline, the 7-day bars and the settings. Never throws; null when app use was never set up. */
+export async function getPhoneNudgeView(userId: string, now: Date = new Date()): Promise<PhoneNudgeView | null> {
+  requireCan(userId, "phone", "read");
+  try {
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const since = new Date(todayStart);
+    since.setDate(since.getDate() - 8);
+    const [records, settings, pauses] = await Promise.all([
+      listAppUseSince(userId, since),
+      getPhoneWatchSettings(userId),
+      countPausesSince(userId, todayStart),
+    ]);
+    if (records.length === 0) return null;
+    const sessions = appUseSessions(records, now);
+    const firstSignalAt = records[records.length - 1]?.at ?? null;
+    const seen = new Map<string, string>();
+    for (const s of sessions) if (!seen.has(s.app.toLowerCase())) seen.set(s.app.toLowerCase(), s.app);
+    return {
+      headline: phoneHeadline({
+        sessions,
+        todayStart,
+        now,
+        firstSignalAt,
+        pausesShown: pauses.shown,
+        pausesSkipped: pauses.skipped,
+      }),
+      week: phoneWeek(sessions, todayStart, now),
+      opensToday: [...opensByApp(sessions, todayStart, now).entries()]
+        .map(([key, count]) => ({ app: seen.get(key) ?? key, count }))
+        .sort((a, b) => b.count - a.count),
+      settings,
+      seenApps: [...seen.values()],
+    };
+  } catch (error) {
+    console.error("getPhoneNudgeView failed", error);
+    return null;
+  }
 }

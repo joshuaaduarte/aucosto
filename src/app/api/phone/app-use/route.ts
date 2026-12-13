@@ -11,6 +11,9 @@
 //     -H "Content-Type: application/json" \
 //     -d '{"app":"Instagram","action":"opened"}'
 //
+// An "opened" reply also carries `pause` (bounce to /app/pause first) and
+// `nudges` (local notifications to schedule) for watched apps.
+//
 // GET (session only) returns the setup panel's summary: recent signals and
 // today's minutes per app.
 
@@ -22,7 +25,7 @@ import { isOwnerViewer, resolveDeviceViewer } from "@/lib/device-auth";
 import { deviceTokenFromHeader } from "@/lib/device-token";
 import { resolveOwnerUserId } from "@/lib/owner";
 import { getViewerContext } from "@/lib/viewer-context";
-import { recordAppUse, summarizeAppUse } from "@/lib/services/phone";
+import { recordAppUse, replyToAppOpen, summarizeAppUse } from "@/lib/services/phone";
 
 export const dynamic = "force-dynamic";
 
@@ -94,12 +97,17 @@ export async function POST(request: Request) {
       via,
     );
   }
-  const result = await recordAppUse(resolved.userId, {
-    app,
-    action: parsed.data.action,
-    at: parsed.data.at ? new Date(parsed.data.at) : undefined,
-  });
+  const now = new Date();
+  const at = parsed.data.at ? new Date(parsed.data.at) : now;
+  const result = await recordAppUse(resolved.userId, { app, action: parsed.data.action, at }, now);
   if (!result.ok) return reject("Too many app signals this hour.", 429, via);
+  if (parsed.data.action === "opened" && app) {
+    // Watched apps: the iPhone app schedules these notifications ("10 min on
+    // Instagram", cancelled by the next "closed") and may show the pause
+    // screen first. See src/lib/phone-nudges.ts.
+    const reply = await replyToAppOpen(resolved.userId, app, at, now);
+    return NextResponse.json({ ok: true, ...reply }, { status: 201 });
+  }
   return NextResponse.json({ ok: true }, { status: 201 });
 }
 

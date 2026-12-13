@@ -60,3 +60,34 @@ is fine here because it ends the session.
   `getPhoneDaySummary` in `src/lib/services/phone.ts`. Hidden until the first
   signal arrives.
 - Assistant snapshot: `facts.today.phone` (same numbers) for the evening wrap-up.
+
+## Nudges: the 10-minute alert and the pause
+
+Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.ts`
+(tested in `tests/phone-nudges.test.ts`); reads in `src/lib/services/phone.ts`.
+
+- **Watched apps** default to Instagram, TikTok and YouTube for both switches.
+  Changed on the Time page's Phone card ("Interrupt me on the iPhone"), stored
+  as the newest `phone.watch_set` event `{ nudge: string[], pause: string[] }`.
+- **The alert.** The `opened` reply carries `nudges`: local notifications at 10,
+  25 and 45 min ("10 min on Instagram" / "2h 20m on Instagram today. Planned
+  now: Dash."). The iPhone app schedules them (`AppUseNudges` in
+  `ios/App/Shared/AucostoIntents.swift`); the next `closed` cancels them. Local
+  notifications, so they work on the free team without push. Needs
+  notification permission (Today's phone setup card asks).
+- **The pause** (the one sec approach): the reply's `pause: true` makes the
+  intent bring Aucosto forward over the app (iOS 26+ `supportedModes` with
+  `.foreground(.dynamic)` + `continueInForeground(alwaysConfirm: false)`) and
+  open `/app/pause?app=…`: today's minutes, opens, vs usual, what's planned,
+  a 5-second wait, then **Don't open** or **Open anyway**. Answers are
+  `phone.pause_answered { app, choice }`; "open" grants a 15-minute pass so
+  the automation doesn't bounce back. Each pause the server asks for is a
+  `phone.pause_shown` event. Signals older than 2 min (offline replays) get
+  neither.
+- **The headline** on Today (top of the page), in the evening check-in and in
+  the snapshot (`facts.today.phone.headline`, `topApp`, `opens`, `pauses`):
+  the app with the most minutes, times opened (sessions started), and how that
+  compares with the same time of day over the last week (needs 3 days of
+  history). Opens are app opens from the automations, not iPhone pickups,
+  which never leave Screen Time.
+- The Time page also shows the last 7 days as bars (minutes and opens).

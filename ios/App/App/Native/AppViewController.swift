@@ -7,11 +7,24 @@ import UIKit
 
 final class AppViewController: CAPBridgeViewController {
     static weak var current: AppViewController?
+    /// A page asked for before the web view existed (an intent woke the app).
+    private static var pendingPath: String?
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         AppViewController.current = self
         bridge?.registerPluginInstance(AucostoBridgePlugin())
+        if let path = AppViewController.pendingPath {
+            AppViewController.pendingPath = nil
+            // After Capacitor's own first load, which would replace ours.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.open(path: path) }
+        }
+    }
+
+    /// Open a page now, or as soon as the web view is up (cold launch).
+    @MainActor
+    static func openWhenReady(path: String) {
+        if let current { current.open(path: path) } else { pendingPath = path }
     }
 
     /// Open "/app/time" (or any path on the site) in the web view.
