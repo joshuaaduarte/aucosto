@@ -6,6 +6,7 @@
 
 import AppIntents
 import Foundation
+import UserNotifications
 
 /// After any change: cache today, redraw widgets and (in the app) the Live Activity.
 enum TimerSurfaces {
@@ -194,6 +195,61 @@ struct ToggleHomeItemIntent: AppIntent {
 
 // MARK: Phone app use
 
+/// The blunt side of app use: "10 min on Instagram" alerts scheduled when a
+/// watched app opens (the server writes them), cancelled by the next
+/// "closed", and the 5-second pause screen before it opens. Local
+/// notifications, so they work without push.
+enum AppUseNudges {
+    /// Slots the server uses ("app-nudge-0"...); a new open replaces them all.
+    static let ids = (0..<6).map { "app-nudge-\($0)" }
+
+    static func cancel() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+    }
+
+    static func schedule(_ nudges: [AucostoAPI.AppUseReply.Nudge]) async {
+        cancel()
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        for nudge in nudges where nudge.afterMinutes > 0 {
+            let content = UNMutableNotificationContent()
+            content.title = nudge.title
+            content.body = nudge.body
+            content.sound = .default
+            content.userInfo = ["url": nudge.url ?? "/app"]
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: nudge.afterMinutes * 60, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: nudge.id, content: content, trigger: trigger))
+        }
+    }
+
+    static func pausePath(for app: String) -> String {
+        var components = URLComponents()
+        components.path = "/app/pause"
+        components.queryItems = [URLQueryItem(name: "app", value: app)]
+        return components.string ?? "/app/pause"
+    }
+}
+
+/// Log an open, schedule its alerts, and say whether to pause first.
+private func logOpened(_ app: String) async -> Bool {
+    do {
+        let reply = try await AucostoAPI.logAppUse(app: app, action: AppUseAction.opened.rawValue)
+        await AppUseNudges.schedule(reply.nudges)
+        return reply.pause
+    } catch {
+        // Offline (queued) or not linked: no pause, no alerts.
+        return false
+    }
+}
+
+private func logClosed() async {
+    AppUseNudges.cancel()
+    do {
+        try await AucostoAPI.logAppUse(app: nil, action: AppUseAction.closed.rawValue)
+    } catch {}
+}
+
 enum AppUseAction: String, AppEnum {
     case opened
     case closed
@@ -227,8 +283,14 @@ struct LogAppUseIntent: AppIntent {
         if action == .opened && name.isEmpty {
             throw AucostoAPIError.server("Fill in App on the Log app use action (for example Instagram).")
         }
+        if action == .closed {
+            await logClosed()
+            return .result()
+        }
         do {
-            try await AucostoAPI.logAppUse(app: app, action: action.rawValue)
+            let reply = try await AucostoAPI.logAppUse(app: name, action: action.rawValue)
+            await AppUseNudges.schedule(reply.nudges)
+            if reply.pause { try await pauseFirst(app: name) }
         } catch AucostoAPIError.queued {
             // Offline: saved with its time, sent on the next connection.
         }
@@ -292,9 +354,7 @@ struct LogAppOpenedIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        do {
-            try await AucostoAPI.logAppUse(app: app.name, action: AppUseAction.opened.rawValue)
-        } catch AucostoAPIError.queued {}
+        if await logOpened(app.name) { try await pauseFirst(app: app.name) }
         return .result()
     }
 }
@@ -306,9 +366,41 @@ struct LogAppClosedIntent: AppIntent {
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult {
-        do {
-            try await AucostoAPI.logAppUse(app: nil, action: AppUseAction.closed.rawValue)
-        } catch AucostoAPIError.queued {}
+        await logClosed()
         return .result()
     }
+}
+
+// MARK: The pause before a watched app
+
+/// iOS 26+: an intent may bring the app forward mid-run without a prompt
+/// (`.foreground(.dynamic)` + `continueInForeground(alwaysConfirm: false)`),
+/// which is how the pause screen appears over Instagram. Older iOS: no pause,
+/// the alerts still work.
+protocol PausesBeforeApp: AppIntent {}
+
+extension PausesBeforeApp {
+    func pauseFirst(app: String) async throws {
+        #if !WIDGET_EXTENSION
+        if #available(iOS 26.0, *) {
+            guard systemContext.currentMode.canContinueInForeground else { return }
+            do {
+                try await continueInForeground(nil, alwaysConfirm: false)
+            } catch {
+                return
+            }
+            await AppViewController.openWhenReady(path: AppUseNudges.pausePath(for: app))
+        }
+        #endif
+    }
+}
+
+extension LogAppOpenedIntent: PausesBeforeApp {
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+}
+
+extension LogAppUseIntent: PausesBeforeApp {
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 }

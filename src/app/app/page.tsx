@@ -79,6 +79,7 @@ import { PhoneChangesCard } from "./_components/phone-changes-card";
 import { PlaceSuggestionsNudge } from "./_components/place-suggestions-nudge";
 import { PhoneSetupCard } from "./_components/phone-setup-card";
 import { PhoneTodayLine } from "./_components/phone-today-line";
+import { headlineText } from "@/lib/phone-nudges";
 import { loadPhoneToday } from "./_components/phone-today-data";
 import { loadPhoneChangeRows } from "./_components/phone-changes-data";
 import { loadAgentAddedRows } from "./_components/agent-added-data";
@@ -549,6 +550,7 @@ export default async function HubPage() {
   const reflectToday = isEvening && !reflectedToday && userId ? (
     <EveningCheckIn
       key="reflect"
+      phoneLine={phoneToday?.headline ? headlineText(phoneToday.headline) : null}
       habits={allHabits
         // Focus habits only when any are marked; never "later" ones.
         .filter((habit) =>
@@ -625,6 +627,8 @@ export default async function HubPage() {
         }
       />
 
+      {phoneToday ? <PhoneTodayLine headline={phoneToday.headline} summary={phoneToday.summary} /> : null}
+
       {returnState.isReturning ? (
         <ReturnCard
           awayDays={returnState.awayDays}
@@ -692,7 +696,6 @@ export default async function HubPage() {
           <PlaceSuggestionsNudge />
         </>
       ) : null}
-      <PhoneTodayLine summary={phoneToday} />
       {phoneChangeRows.length > 0 ? <PhoneChangesCard rows={phoneChangeRows} /> : null}
 
       {confirmRows.length > 0 || taskCloseRows.length > 0 ? (

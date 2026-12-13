@@ -108,7 +108,8 @@ enum AucostoAPI {
     /// Phone app use from a Shortcuts "App" automation (docs/phone-app-use.md).
     /// The app-use route answers `{ ok: true }` or `{ error }` with a 4xx, not an
     /// ActionResponse, so read the status and pass its message on to Shortcuts.
-    static func logAppUse(app: String?, action: String) async throws {
+    @discardableResult
+    static func logAppUse(app: String?, action: String) async throws -> AppUseReply {
         var body: [String: Any] = ["action": action, "at": iso.string(from: Date())]
         if let app, !app.trimmingCharacters(in: .whitespaces).isEmpty { body["app"] = app }
         let data = try JSONSerialization.data(withJSONObject: body)
@@ -119,6 +120,8 @@ enum AucostoAPI {
                 let message = (try? JSONDecoder().decode(ServerError.self, from: responseData))?.error
                 throw AucostoAPIError.server(message ?? "Aucosto couldn't log that (\(status)).")
             }
+            // Watched apps come back with a pause flag and alerts to schedule.
+            return (try? JSONDecoder().decode(AppUseReply.self, from: responseData)) ?? AppUseReply()
         } catch let error where isOffline(error) {
             var queue = DeviceStore.loadQueue()
             queue.append(PendingCall(path: "api/phone/app-use", body: data, queuedAt: Date(), label: "App \(action)"))
@@ -129,6 +132,27 @@ enum AucostoAPI {
 
     private struct ServerError: Decodable {
         let error: String?
+    }
+
+    /// The app-use route's answer to "opened" (src/lib/phone-nudges.ts).
+    struct AppUseReply: Decodable {
+        struct Nudge: Decodable {
+            let id: String
+            let afterMinutes: Double
+            let title: String
+            let body: String
+            let url: String?
+        }
+        var pause: Bool = false
+        var nudges: [Nudge] = []
+
+        init() {}
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            pause = (try? c.decodeIfPresent(Bool.self, forKey: .pause)) ?? false
+            nudges = (try? c.decodeIfPresent([Nudge].self, forKey: .nudges)) ?? []
+        }
+        private enum CodingKeys: String, CodingKey { case pause, nudges }
     }
 
     /// Share sheet: `kind` task | person | note, with `text` (and `person`).

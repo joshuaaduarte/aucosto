@@ -21,7 +21,8 @@ import { listBlockWork } from "@/lib/services/time-calendar";
 import { isBlockClosed, type BlockWork } from "@/lib/block-work";
 import { listDoItems } from "@/lib/services/do";
 import { listRecentEvents } from "@/lib/services/events";
-import { getPhoneDaySummary } from "@/lib/services/phone";
+import { getPhoneDaySummary, getPhoneNudgeView } from "@/lib/services/phone";
+import { headlineText } from "@/lib/phone-nudges";
 import { loadHealthDay, type HealthDayRead } from "@/lib/health-confirmations";
 import { loadGame } from "@/lib/game-data";
 import { challengeLine, milestoneLine, winsLine } from "@/lib/game";
@@ -191,6 +192,17 @@ export type AssistantSnapshot = {
         apps: { app: string; minutes: number }[];
         duringTrackedMinutes: number;
         duringEntries: { label: string; minutes: number; apps: string[] }[];
+        /**
+         * The blunt line Today shows: top app, times opened, vs a usual day
+         * by now, and the pause screen's skips ("Instagram 2h 10m · opened
+         * 31× · 2.1× your usual by now"). Null when nothing today.
+         */
+        headline: string | null;
+        topApp: { app: string; minutes: number; opens: number; usualMinutesByNow: number | null } | null;
+        /** Times each app was opened today (sessions started), most first. */
+        opens: { app: string; count: number }[];
+        /** The iPhone pause before watched apps: times shown, times "Don't open" won. */
+        pauses: { shown: number; skipped: number };
       } | null;
 
       /**
@@ -542,6 +554,7 @@ export async function buildAssistantSnapshot(
   const phoneSummary = await section("phone.today", null, () =>
     getPhoneDaySummary(userId, phoneEntries, todayStart, tomorrowStart, now),
   );
+  const phoneNudges = await section("phone.nudges", null, () => getPhoneNudgeView(userId, now));
   const healthToday = await section("health.today", null, () => loadHealthDay(userId, todayKey));
   const gameToday = await section("game.today", null, async () => {
     const game = await loadGame(
@@ -567,6 +580,20 @@ export async function buildAssistantSnapshot(
           minutes: e.minutes,
           apps: e.apps.map((a) => a.app),
         })),
+        headline: phoneNudges?.headline ? headlineText(phoneNudges.headline) : null,
+        topApp: phoneNudges?.headline
+          ? {
+              app: phoneNudges.headline.app,
+              minutes: phoneNudges.headline.minutes,
+              opens: phoneNudges.headline.opens,
+              usualMinutesByNow: phoneNudges.headline.usualMinutes,
+            }
+          : null,
+        opens: phoneNudges?.opensToday ?? [],
+        pauses: {
+          shown: phoneNudges?.headline?.pausesShown ?? 0,
+          skipped: phoneNudges?.headline?.pausesSkipped ?? 0,
+        },
       }
     : null;
 

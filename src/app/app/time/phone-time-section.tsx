@@ -10,6 +10,9 @@ import { categoryColor } from "@/lib/time-categories";
 import { PhoneAppUsePanel, type PhoneAppUseSummary } from "../settings/phone-app-use-panel";
 import { PhoneAppUseExpander } from "../_components/phone-app-use-expander";
 import { PhonePlacesLine } from "../_components/phone-places-line";
+import type { PhoneNudgeView } from "@/lib/services/phone";
+import { PhoneWeekBars } from "./phone-week-bars";
+import { PhoneWatchToggles } from "./phone-watch-toggles";
 
 function fmt(minutes: number) {
   if (minutes < 60) return `${minutes}m`;
@@ -22,11 +25,14 @@ export function PhoneTimeSection({
   summary,
   appUse,
   endpoint,
+  nudges = null,
 }: {
   /** Null when no phone app signal has ever arrived. */
   summary: PhoneDaySummary | null;
   appUse: PhoneAppUseSummary;
   endpoint: string;
+  /** Week bars + watched-app toggles; null until app use arrives. */
+  nudges?: PhoneNudgeView | null;
 }) {
   const panel = <PhoneAppUsePanel initial={appUse} endpoint={endpoint} />;
 
@@ -73,6 +79,12 @@ export function PhoneTimeSection({
         panel={panel}
         body={<PhoneDayBody summary={summary} hasAny={hasAny} />}
       />
+      {nudges ? (
+        <>
+          <PhoneWeekBars week={nudges.week} />
+          <PhoneWatchToggles settings={nudges.settings} seenApps={nudges.seenApps} />
+        </>
+      ) : null}
       <PhonePlacesLine />
     </section>
   );
