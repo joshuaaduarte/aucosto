@@ -22,7 +22,7 @@ const jetbrains = localFont({
 
 export const metadata: Metadata = {
   title: "Aucosto | Personal workspace",
-  description: "A personal workspace for time, money, calendar, and daily life.",
+  description: "A day planner that fills itself in: see where your day actually went, with your plan next to what really happened.",
   applicationName: "Aucosto",
   // Installed-app (Add to Home Screen) behavior on iOS: run standalone
   // without Safari chrome, extend under the status bar (black-translucent -
