@@ -6,7 +6,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getViewerContext } from "@/lib/viewer-context";
-import { recordPauseAnswer, setPhoneWatchSettings } from "@/lib/services/phone";
+import { recordAppUse, recordPauseAnswer, setPhoneWatchSettings } from "@/lib/services/phone";
 import { getDoItemSummary } from "@/lib/services/do";
 import { startEntry } from "@/lib/services/time";
 import type { PhoneWatchSettings } from "@/lib/phone-nudges";
@@ -78,5 +78,23 @@ export async function startPutOffTaskAction(app: string, taskId: string): Promis
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Couldn't start that." };
+  }
+}
+
+/**
+ * The pause is on screen, so the watched app is no longer in front. Ends its
+ * session here in case iOS's "Is Closed" automation doesn't fire when Aucosto
+ * takes over (an extra close is harmless: it only ends an open session).
+ */
+export async function leftAppForPauseAction(app: string): Promise<Result> {
+  const userId = await ownerId();
+  if (!userId) return { ok: false, error: "Not signed in." };
+  const parsed = answerSchema.safeParse({ app, choice: "skip" });
+  if (!parsed.success) return { ok: false, error: "Unknown app." };
+  try {
+    await recordAppUse(userId, { app: parsed.data.app, action: "closed" });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };
   }
 }

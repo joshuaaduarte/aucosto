@@ -7,7 +7,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { answerPauseAction, startPutOffTaskAction } from "../_components/phone-nudge-actions";
+import { answerPauseAction, leftAppForPauseAction, startPutOffTaskAction } from "../_components/phone-nudge-actions";
 import { PAUSE_PASS_MINUTES, type PutOffTask } from "@/lib/phone-nudges";
 
 export function PauseChoice({
@@ -25,6 +25,11 @@ export function PauseChoice({
   const [left, setLeft] = useState(waitSeconds);
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<string | null>(null);
+
+  // Being here means the app was left: end its session once.
+  useEffect(() => {
+    void leftAppForPauseAction(app);
+  }, [app]);
 
   useEffect(() => {
     if (left <= 0) return;
