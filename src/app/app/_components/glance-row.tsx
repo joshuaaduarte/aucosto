@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { StreakView } from "@/lib/app-streak";
 import type { PhoneDaySummary } from "@/lib/app-usage";
+import type { HealthGlance } from "@/lib/health-history";
+import { formatDuration, formatNumber } from "@/lib/health-trends";
 import { fmtMinutes, usualPhrase, type PhoneHeadline } from "@/lib/phone-nudges";
 import { categoryColor } from "@/lib/time-categories";
 import type { DailyDigestLine } from "../_lib/daily-digest";
@@ -122,16 +124,41 @@ function PhoneTile({ headline, summary }: { headline: PhoneHeadline; summary: Ph
   );
 }
 
+function HealthTile({ health }: { health: HealthGlance }) {
+  const sleep = health.sleepMinutes !== null ? formatDuration(health.sleepMinutes) : null;
+  const steps = health.stepsToday !== null ? `${formatNumber(health.stepsToday)} steps` : null;
+  return (
+    <TileLink href="/app/health" testId="glance-health">
+      <span className={labelClass} style={{ color: "var(--text-faint)" }}>
+        {sleep ? "Health · slept" : "Health · steps"}
+      </span>
+      <span className="mt-1 block">
+        <span className={valueClass} style={{ color: "var(--text)", letterSpacing: "-0.02em" }}>
+          {sleep ?? steps}
+        </span>
+      </span>
+      {sleep && steps ? (
+        <span className="mt-0.5 block truncate text-[0.6875rem] sm:text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+          {steps} so far
+        </span>
+      ) : null}
+    </TileLink>
+  );
+}
+
 export function GlanceRow({
   lines,
   streak,
   phone,
+  health = null,
   caption = null,
 }: {
   /** Time, habits and (when visible) money, from the daily digest. */
   lines: DailyDigestLine[];
   streak: StreakView | null;
   phone: { headline: PhoneHeadline | null; summary: PhoneDaySummary | null } | null;
+  /** Last night's sleep and steps so far; links to the Health page. */
+  health?: HealthGlance | null;
   /** One wrapping line under the tiles: wins, the 7-day challenge, milestones. */
   caption?: ReactNode;
 }) {
@@ -144,6 +171,7 @@ export function GlanceRow({
   if (time) tiles.push({ key: "time", node: <DigestTile line={time} /> });
   if (habits) tiles.push({ key: "habits", node: <DigestTile line={habits} /> });
   if (streak) tiles.push({ key: "streak", node: <StreakTile view={streak} href="/app/insights/usage" /> });
+  if (health) tiles.push({ key: "health", node: <HealthTile health={health} /> });
   if (showPhone && phone?.headline) {
     tiles.push({ key: "phone", node: <PhoneTile headline={phone.headline} summary={phone.summary} /> });
   }
@@ -152,7 +180,15 @@ export function GlanceRow({
   if (tiles.length === 0 && !caption) return null;
 
   const wide =
-    tiles.length >= 5 ? "sm:grid-cols-5" : tiles.length === 4 ? "sm:grid-cols-4" : tiles.length === 3 ? "sm:grid-cols-3" : "";
+    tiles.length >= 6
+      ? "sm:grid-cols-3 lg:grid-cols-6"
+      : tiles.length === 5
+        ? "sm:grid-cols-5"
+        : tiles.length === 4
+          ? "sm:grid-cols-4"
+          : tiles.length === 3
+            ? "sm:grid-cols-3"
+            : "";
   return (
     <section className="fade-in-delay-1 space-y-2.5" aria-label="Today at a glance" data-testid="glance-row">
       {tiles.length > 0 ? (
@@ -165,7 +201,9 @@ export function GlanceRow({
               key={tile.key}
               className={
                 // An odd tile out on a phone takes the full last row.
-                tiles.length >= 5 && index === tiles.length - 1 ? "col-span-2 sm:col-span-1" : undefined
+                tiles.length % 2 === 1 && tiles.length >= 5 && index === tiles.length - 1
+                  ? "col-span-2 sm:col-span-1"
+                  : undefined
               }
               style={{ background: "var(--bg-page)" }}
             >

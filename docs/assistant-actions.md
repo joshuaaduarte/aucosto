@@ -972,9 +972,15 @@ GET /api/assistant/health?date=YYYY-MM-DD
 One local day of Apple Health as the iPhone app sent it (defaults to today;
 also `facts.today.health` in the snapshot and the `assistant_get_health` MCP
 tool): `{ date, lastSyncAt, sleep: { bedAt, wakeAt, inBedMinutes,
-asleepMinutes, source: "apple_health"|"logged" } | null, steps,
-exerciseMinutes, sessions: [{ id, kind: "workout"|"mindful", label, startsAt,
-endsAt, minutes, status: "logged"|"skipped"|"offered" }] }`. `sleep` is the
+asleepMinutes, stages: { deep, rem, core } | null, source:
+"apple_health"|"logged" } | null, steps, exerciseMinutes, activeCalories,
+restingCalories, distanceMeters, flights, restingHeartRate, respiratoryRate,
+hrvMs, weightKg, sessions: [{ id, kind: "workout"|"mindful", label, startsAt,
+endsAt, minutes, energyKcal, distanceMeters, status:
+"logged"|"skipped"|"offered" }] }`. The calorie, distance, heart and weight
+fields stay null until the person taps "Allow in Apple Health" on the Health
+page in the app (2026-12-14); `weightKg` also takes weights typed on that page.
+The same numbers over time are on `/app/health` (owner only). `sleep` is the
 sleep that ended on that day; the app logs it by itself from Health, so **read
 this before asking when the person woke or calling `log_sleep` /
 `log_wake_time`**. The phone only sends when the app is opened: a null next to

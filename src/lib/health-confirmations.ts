@@ -17,6 +17,7 @@ import {
   readHealthTotalsMeta,
   shouldRecordTotals,
   sleepNights,
+  stagesFor,
   totalsForDay,
   type AppHealthSync,
   type HealthBlock,
@@ -33,15 +34,53 @@ export const HEALTH_BLOCK_LOGGED_EVENT = "health.block_logged";
 export const HEALTH_BLOCK_SKIPPED_EVENT = "health.block_skipped";
 /** Day totals + nights from a sync; also the "phone last synced" marker. */
 export const HEALTH_TOTALS_EVENT = "health.totals_synced";
+/** A weight typed on the Health page: meta { kg }. */
+export const HEALTH_WEIGHT_LOGGED_EVENT = "health.weight_logged";
+
+/** Weight logs from events, newest first, tolerant of bad meta. */
+export function readWeightLogs(events: Array<{ at: Date; meta: unknown }>): Array<{ at: Date; kg: number }> {
+  const logs: Array<{ at: Date; kg: number }> = [];
+  for (const event of events) {
+    const kg = (event.meta as { kg?: unknown } | null)?.kg;
+    if (typeof kg === "number" && Number.isFinite(kg) && kg > 0) logs.push({ at: event.at, kg });
+  }
+  return logs.sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+/** Log a weight by hand (kg). One event; the Health page and agents read it back. */
+export async function logWeight(userId: string, kg: number, at: Date = new Date()): Promise<void> {
+  if (!Number.isFinite(kg) || kg < 20 || kg > 400) throw new Error("That weight doesn't look right.");
+  await recordEvent({
+    userId,
+    tool: "health",
+    type: HEALTH_WEIGHT_LOGGED_EVENT,
+    meta: { kg: Math.round(kg * 100) / 100, at: at.toISOString() },
+  });
+}
 
 const FROM_HEALTH_NOTE = "From Apple Health";
 /** How far back the app sends samples, and how long blocks stay on offer. */
 const LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;
+/**
+ * The Health page's first fill sends 30 days. Workouts that old are kept for
+ * the page (never offered as time), and habits only take the recent days so
+ * a fill never rewrites old habit history.
+ */
+const HISTORY_MS = 40 * 24 * 60 * 60 * 1000;
 
-type StoredBlock = { id: string; kind: HealthBlockKind; label: string; category: string; start: string; end: string };
+type StoredBlock = {
+  id: string;
+  kind: HealthBlockKind;
+  label: string;
+  category: string;
+  start: string;
+  end: string;
+  energyKcal?: number;
+  distanceMeters?: number;
+};
 
 function toStored(block: HealthBlock): StoredBlock {
-  return {
+  const stored: StoredBlock = {
     id: block.id,
     kind: block.kind,
     label: block.label,
@@ -49,6 +88,9 @@ function toStored(block: HealthBlock): StoredBlock {
     start: block.startsAt.toISOString(),
     end: block.endsAt.toISOString(),
   };
+  if (block.energyKcal) stored.energyKcal = block.energyKcal;
+  if (block.distanceMeters) stored.distanceMeters = block.distanceMeters;
+  return stored;
 }
 
 function fromStored(value: unknown): HealthBlock | null {
@@ -66,11 +108,13 @@ function fromStored(value: unknown): HealthBlock | null {
     startsAt,
     endsAt,
     minutes: Math.round((endsAt.getTime() - startsAt.getTime()) / 60000),
+    energyKcal: typeof block.energyKcal === "number" ? block.energyKcal : null,
+    distanceMeters: typeof block.distanceMeters === "number" ? block.distanceMeters : null,
   };
 }
 
 /** Every block recorded by syncs since `since`, deduped by id. */
-async function storedBlocksSince(userId: string, since: Date): Promise<HealthBlock[]> {
+export async function storedBlocksSince(userId: string, since: Date): Promise<HealthBlock[]> {
   const events = await listEventsOfTypeSince(userId, HEALTH_SYNCED_EVENT, since);
   const byId = new Map<string, HealthBlock>();
   for (const event of events) {
@@ -97,8 +141,9 @@ export async function applyAppHealthSync(
 ): Promise<HealthSyncResult> {
   const today = dayKey(now);
   const habits: HealthSyncResult["habits"] = [];
+  const habitsFrom = dayKey(new Date(now.getTime() - LOOKBACK_MS));
   for (const [date, day] of healthDays(input, dayKey)) {
-    if (date > today) continue;
+    if (date > today || date < habitsFrom) continue;
     habits.push(...(await applyHealthDay(userId, date, day, now)));
   }
 
@@ -114,17 +159,17 @@ export async function applyAppHealthSync(
     sleepLogged += 1;
   }
 
-  const since = new Date(recentMs - 24 * 60 * 60 * 1000);
+  const since = new Date(now.getTime() - HISTORY_MS);
   const known = new Set((await storedBlocksSince(userId, since)).map((block) => block.id));
   const fresh = healthBlocks(input).filter(
-    (block) => !known.has(block.id) && block.endsAt <= now && block.endsAt.getTime() >= recentMs,
+    (block) => !known.has(block.id) && block.endsAt <= now && block.endsAt.getTime() >= since.getTime(),
   );
   if (fresh.length > 0) {
     await recordEvent({
       userId,
       tool: "health",
       type: HEALTH_SYNCED_EVENT,
-      meta: { blocks: fresh.slice(0, 40).map(toStored) },
+      meta: { blocks: fresh.slice(-100).map(toStored) },
     });
   }
   await recordTotals(userId, input, now);
@@ -142,7 +187,7 @@ async function recordTotals(userId: string, input: AppHealthSync, now: Date): Pr
       userId,
       tool: "health",
       type: HEALTH_TOTALS_EVENT,
-      meta: { days: next.days.slice(-7), nights: next.nights.slice(-4) },
+      meta: { days: next.days.slice(-40), nights: next.nights.slice(-40) },
     });
   } catch (error) {
     console.error("[health] totals not recorded", error);
@@ -160,10 +205,25 @@ export type HealthDayRead = {
     inBedMinutes: number;
     /** Minutes asleep as Apple Health scored them; null for a hand-logged sleep. */
     asleepMinutes: number | null;
+    /** Deep / REM / core minutes when the source labels stages (Oura does). */
+    stages: { deep: number; rem: number; core: number } | null;
     source: "apple_health" | "logged";
   } | null;
   steps: number | null;
   exerciseMinutes: number | null;
+  /** Active kilocalories (Oura or the iPhone); null until allowed on the Health page. */
+  activeCalories: number | null;
+  /** Resting (basal) kilocalories. */
+  restingCalories: number | null;
+  /** Walking + running distance in meters. */
+  distanceMeters: number | null;
+  flights: number | null;
+  restingHeartRate: number | null;
+  respiratoryRate: number | null;
+  /** Heart rate variability (SDNN, ms) — Apple Watch only; Oura doesn't share it. */
+  hrvMs: number | null;
+  /** Newest weight that day (a hand log on the Health page wins), kilograms. */
+  weightKg: number | null;
   /** Workouts and mindful sessions that ended on this day. */
   sessions: Array<{
     id: string;
@@ -172,6 +232,8 @@ export type HealthDayRead = {
     startsAt: string;
     endsAt: string;
     minutes: number;
+    energyKcal: number | null;
+    distanceMeters: number | null;
     /** logged = already a time entry; skipped = dismissed; offered = waiting in "Did these happen?". */
     status: "logged" | "skipped" | "offered";
   }>;
@@ -184,15 +246,16 @@ export async function loadHealthDay(userId: string, date: string): Promise<Healt
   dayEnd.setDate(dayEnd.getDate() + 1);
   const lookback = new Date(dayStart.getTime() - LOOKBACK_MS);
 
-  const [totalsEvents, latestTotals, latestBlocks, sleeps, blocks, logged, skipped] =
+  const [totalsEvents, latestTotals, latestBlocks, sleeps, blocks, logged, skipped, weightLogs] =
     await Promise.all([
-      listEventsOfTypeSince(userId, HEALTH_TOTALS_EVENT, dayStart, { limit: 60 }),
+      listEventsOfTypeSince(userId, HEALTH_TOTALS_EVENT, dayStart, { limit: 1500 }),
       findLatestEvent(userId, HEALTH_TOTALS_EVENT),
       findLatestEvent(userId, HEALTH_SYNCED_EVENT),
       listSleepSessions(userId, { from: lookback, to: dayEnd }),
       storedBlocksSince(userId, lookback),
       listEventsOfTypeSince(userId, HEALTH_BLOCK_LOGGED_EVENT, lookback),
       listEventsOfTypeSince(userId, HEALTH_BLOCK_SKIPPED_EVENT, lookback),
+      listEventsOfTypeSince(userId, HEALTH_WEIGHT_LOGGED_EVENT, dayStart, { limit: 400 }),
     ]);
   const totals = totalsEvents.map((event) => ({ at: event.at, meta: readHealthTotalsMeta(event.meta) }));
 
@@ -200,6 +263,7 @@ export async function loadHealthDay(userId: string, date: string): Promise<Healt
     .filter((sleep) => sleep.endedAt && sleep.endedAt >= dayStart && sleep.endedAt < dayEnd)
     .sort((a, b) => (b.durationMinutes ?? 0) - (a.durationMinutes ?? 0))[0];
   const asleepMinutes = night?.endedAt ? asleepMinutesFor(totals, night.endedAt) : null;
+  const stages = night?.endedAt ? stagesFor(totals, night.endedAt) : null;
 
   const loggedIds = new Set(logged.map((event) => event.refId));
   const skippedIds = new Set(skipped.map((event) => event.refId));
@@ -218,11 +282,23 @@ export async function loadHealthDay(userId: string, date: string): Promise<Healt
             wakeAt: night.endedAt.toISOString(),
             inBedMinutes: Math.round((night.endedAt.getTime() - night.startedAt.getTime()) / 60000),
             asleepMinutes,
+            stages,
             source: asleepMinutes === null ? "logged" : "apple_health",
           }
         : null,
     steps: day?.steps ?? null,
     exerciseMinutes: day?.exerciseMinutes ?? null,
+    activeCalories: day?.activeCalories ?? null,
+    restingCalories: day?.restingCalories ?? null,
+    distanceMeters: day?.distanceMeters ?? null,
+    flights: day?.flights ?? null,
+    restingHeartRate: day?.restingHeartRate ?? null,
+    respiratoryRate: day?.respiratoryRate ?? null,
+    hrvMs: day?.hrvMs ?? null,
+    weightKg:
+      readWeightLogs(weightLogs).find((log) => log.at >= dayStart && log.at < dayEnd)?.kg ??
+      day?.weightKg ??
+      null,
     sessions: blocks
       .filter((block) => block.endsAt >= dayStart && block.endsAt < dayEnd)
       .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
@@ -233,6 +309,8 @@ export async function loadHealthDay(userId: string, date: string): Promise<Healt
         startsAt: block.startsAt.toISOString(),
         endsAt: block.endsAt.toISOString(),
         minutes: block.minutes,
+        energyKcal: block.energyKcal ?? null,
+        distanceMeters: block.distanceMeters ?? null,
         status: loggedIds.has(block.id) ? "logged" : skippedIds.has(block.id) ? "skipped" : "offered",
       })),
   };

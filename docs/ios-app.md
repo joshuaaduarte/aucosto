@@ -31,9 +31,15 @@ days, when a TestFlight build expires.
 ## Apple Health (in the app)
 
 `src/app/app/_components/native-health-sync.tsx` (mounted in the app layout,
-inert in browsers) uses `@capgo/capacitor-health` to read the last 2 days of
-sleep, workouts, mindful sessions, steps and exercise minutes, on open and when
-the app returns to the front (at most every 20 min). It posts them to
+inert in browsers) uses `@capgo/capacitor-health` (reading lives in
+`apple-health-read.ts`) to read the last 2 days of sleep (with stages),
+workouts, mindful sessions, steps and exercise minutes, on open and when
+the app returns to the front (at most every 20 min). Once the person taps
+"Allow in Apple Health" on the Health page (`/app/health`), it also reads
+active and resting calories, distance, flights, resting heart rate, breathing
+rate, HRV, weight and workout calories/distance; that tap reads 30 days so the
+page's trends start full (flag in localStorage `aucosto.healthSync.extended`).
+All of it is JS served by the site: no native rebuild needed. It posts them to
 `/api/apple-health/app` with the signed-in session, so each person's data lands
 on their own account (partners get 403). Rules in `src/lib/health-sync.ts`
 (tested), writes in `src/lib/health-confirmations.ts`:
@@ -45,6 +51,12 @@ on their own account (partners get 403). Rules in `src/lib/health-sync.ts`
   `health.synced` event and offered in "Did these happen?" ("· from Apple
   Health"); confirming logs a time entry. Nothing is logged as time without a
   tap.
+
+The Health page (`src/app/app/health/`, loader `src/lib/health-history.ts`,
+rules `src/lib/health-trends.ts`) shows sleep, movement, energy, body and
+sessions over 7/30/90 days against the person's own usual; Today's glance row
+has a Health tile. Oura reaches Aucosto only through Apple Health (no Oura
+scores or HRV).
 
 Read-only: the app never writes to Health. No background sync yet: it runs
 when the app is opened, so the Shortcut can stay as a nightly backup.

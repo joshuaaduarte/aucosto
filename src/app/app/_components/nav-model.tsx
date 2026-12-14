@@ -111,6 +111,14 @@ export const NAV_TOOLS: NavTool[] = [
     ),
   },
   {
+    href: "/app/health",
+    label: "Health",
+    group: "life",
+    paths: (
+      <path d="M7.5 12.75S2 9.6 2 5.9A2.9 2.9 0 0 1 7.5 4.6 2.9 2.9 0 0 1 13 5.9c0 3.7-5.5 6.85-5.5 6.85Z" />
+    ),
+  },
+  {
     href: "/app/reflect",
     label: "Reflect",
     group: "life",
