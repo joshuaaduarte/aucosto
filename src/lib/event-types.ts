@@ -18,6 +18,9 @@ const EVENT_LABELS: Record<string, string> = {
   "time.resumed": "set a stopped timer running again",
   "time.category_created": "added a time category",
   "time.category_updated": "updated a time category",
+  "time.quiet_day_filled": "filled in a quiet day from the usual day",
+  "time.quiet_day_undone": "took back a filled-in quiet day",
+  "time.quiet_day_dismissed": "skipped filling in a quiet day",
 
   // reflect
   "reflect.saved": "saved a daily reflection",

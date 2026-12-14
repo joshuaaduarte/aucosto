@@ -45,6 +45,57 @@ export type DayDraft = {
   blocks: DraftBlock[];
 };
 
+type DraftOptions = {
+  /** Leave out blocks that usually start before this. */
+  notBefore?: Date;
+  /** Skip blocks of the same name already on the day (default true). */
+  skipExisting?: boolean;
+};
+
+async function loadDraft(userId: string, day: Date, options: DraftOptions): Promise<DayDraft> {
+  const from = startOfLocalDay(day, -HISTORY_DAYS);
+  const [past, existing, stats] = await Promise.all([
+    listCalendarItems(userId, { from, to: day }),
+    options.skipExisting === false
+      ? Promise.resolve([])
+      : listCalendarItems(userId, { from: day, to: startOfLocalDay(day, 1) }),
+    getLearnedDurations(userId),
+  ]);
+  const plannable = past.filter((item) => item.status !== "cancelled" && isPlannableBlock(item));
+  const baselines = await listPlanBaselines(
+    userId,
+    plannable.map((item) => item.id),
+  );
+  const samples: TemplateSample[] = plannable.map((item) => {
+    const planned = plannedWindow(item, baselines.byId.get(item.id));
+    return {
+      key: durationKey(item.title),
+      title: item.title,
+      startsAt: planned.startsAt,
+      endsAt: planned.endsAt,
+    };
+  });
+  const template = learnDayTemplate(samples, day);
+  const blocks = draftFromTemplate({
+    template,
+    target: day,
+    existing: existing
+      .filter((item) => item.status !== "cancelled" && isPlannableBlock(item))
+      .map((item) => ({ key: durationKey(item.title) })),
+    stats,
+    notBefore: options.notBefore,
+  });
+  return { day: localDayKey(day), template, blocks };
+}
+
+function emptyDraft(day: Date): DayDraft {
+  return {
+    day: localDayKey(day),
+    template: { dayType: "workday", daysSeen: 0, blocks: [] },
+    blocks: [],
+  };
+}
+
 /**
  * What drafting `target`'s day would add. Blocks whose usual start has
  * already passed are left out. Cosmetic read: empty on failure.
@@ -56,46 +107,27 @@ export async function getDayDraft(
 ): Promise<DayDraft> {
   requireCan(userId, "calendar", "read");
   const day = startOfLocalDay(target);
-  const empty: DayDraft = {
-    day: localDayKey(day),
-    template: { dayType: "workday", daysSeen: 0, blocks: [] },
-    blocks: [],
-  };
   try {
-    const from = startOfLocalDay(day, -HISTORY_DAYS);
-    const [past, existing, stats] = await Promise.all([
-      listCalendarItems(userId, { from, to: day }),
-      listCalendarItems(userId, { from: day, to: startOfLocalDay(day, 1) }),
-      getLearnedDurations(userId),
-    ]);
-    const plannable = past.filter((item) => item.status !== "cancelled" && isPlannableBlock(item));
-    const baselines = await listPlanBaselines(
-      userId,
-      plannable.map((item) => item.id),
-    );
-    const samples: TemplateSample[] = plannable.map((item) => {
-      const planned = plannedWindow(item, baselines.byId.get(item.id));
-      return {
-        key: durationKey(item.title),
-        title: item.title,
-        startsAt: planned.startsAt,
-        endsAt: planned.endsAt,
-      };
-    });
-    const template = learnDayTemplate(samples, day);
-    const blocks = draftFromTemplate({
-      template,
-      target: day,
-      existing: existing
-        .filter((item) => item.status !== "cancelled" && isPlannableBlock(item))
-        .map((item) => ({ key: durationKey(item.title) })),
-      stats,
-      notBefore: now,
-    });
-    return { day: localDayKey(day), template, blocks };
+    return await loadDraft(userId, day, { notBefore: now });
   } catch (error) {
     console.error("[day-draft] load failed", error);
-    return empty;
+    return emptyDraft(day);
+  }
+}
+
+/**
+ * The whole usual day for `target`, past hours included, whatever is already
+ * on the calendar (quiet-day filling lays it under what really happened).
+ * Cosmetic read: empty on failure.
+ */
+export async function getUsualDay(userId: string, target: Date): Promise<DayDraft> {
+  requireCan(userId, "calendar", "read");
+  const day = startOfLocalDay(target);
+  try {
+    return await loadDraft(userId, day, { skipExisting: false });
+  } catch (error) {
+    console.error("[day-draft] usual day load failed", error);
+    return emptyDraft(day);
   }
 }
 

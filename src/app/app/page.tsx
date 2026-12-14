@@ -69,6 +69,8 @@ import { loadConfirmRows } from "./_components/confirm-events-data";
 import { loadCloseoutOffers } from "@/lib/services/do/closeout";
 import { loadTidyNotice, runDailyTaskSink } from "@/lib/services/do/tidy";
 import { TidyTasksCard } from "./_components/tidy-tasks-card";
+import { QuietDayCard } from "./_components/quiet-day-card";
+import { getQuietDay } from "@/lib/services/quiet-day";
 import { StaleDataCard } from "./_components/stale-data-card";
 import { WeeklyReviewCard } from "./_components/weekly-review-card";
 import { listSavedReviews } from "@/lib/services/review";
@@ -212,6 +214,9 @@ export default async function HubPage() {
     userId && context?.role !== "partner"
       ? await Promise.all([loadCloseoutOffers(userId, now), loadTidyNotice(userId, now)])
       : [[], null];
+  // Nothing logged and no plan by late morning: draft the day so far from the
+  // usual day and the phone's drives and walks. Never throws.
+  const quietDay = userId && context?.role !== "partner" ? await getQuietDay(userId, now) : null;
   const agentAddedRows =
     userId && context?.role !== "partner" ? await loadAgentAddedRows(userId, startOfToday()) : [];
   const phoneChangeRows =
@@ -655,6 +660,8 @@ export default async function HubPage() {
           yesterdayLabel={yesterdayLabel}
         />
       ) : null}
+
+      {quietDay ? <QuietDayCard key={`${quietDay.day}-${quietDay.state}`} view={quietDay} /> : null}
 
       {/* Today: plan blocks and calendar events as one timeline. */}
       {userId ? (
