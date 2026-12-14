@@ -163,6 +163,39 @@ describe("appOpenReply", () => {
   });
 });
 
+describe("pickPutOffTask after hours", () => {
+  const base: PauseTaskCandidate = {
+    id: "x",
+    title: "x",
+    status: "ready",
+    effectiveLane: "today",
+    habitId: null,
+    dueOn: null,
+    createdAt: at(1, "09:00"),
+    updatedAt: at(1, "09:00"),
+    lastWorkedAt: null,
+  };
+  const tasks = [
+    { ...base, id: "work", title: "Lucid report", bucket: "work", createdAt: at(1, "09:00") },
+    { ...base, id: "home", title: "Call the landlord", createdAt: at(5, "09:00") },
+  ];
+  const isWorkTask = (t: PauseTaskCandidate) => t.bucket === "work";
+
+  it("skips work tasks on a weekday evening and on weekends", () => {
+    expect(pickPutOffTask(tasks, "2026-12-14", at(14, "19:30"), { isWorkTask })?.id).toBe("home");
+    expect(pickPutOffTask(tasks, "2026-12-13", at(13, "11:00"), { isWorkTask })?.id).toBe("home");
+  });
+
+  it("offers them during working hours", () => {
+    expect(pickPutOffTask(tasks, "2026-12-14", at(14, "10:00"), { isWorkTask })?.id).toBe("work");
+  });
+
+  it("still offers a work task that is due today or overdue", () => {
+    const due = [{ ...tasks[0]!, dueOn: "2026-12-14" }, tasks[1]!];
+    expect(pickPutOffTask(due, "2026-12-14", at(14, "20:00"), { isWorkTask })?.id).toBe("work");
+  });
+});
+
 describe("appLink", () => {
   it("knows the common apps and nothing else", () => {
     expect(appLink("Instagram")).toBe("instagram://app");
