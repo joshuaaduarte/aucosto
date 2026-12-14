@@ -11,6 +11,9 @@ import {
   usualPhrase,
   watchSettingsFromMeta,
   DEFAULT_WATCH_SETTINGS,
+  pauseWaitSeconds,
+  pickPutOffTask,
+  type PauseTaskCandidate,
 } from "@/lib/phone-nudges";
 
 // The server runs pinned to LA (instrumentation.ts); day math here does too.
@@ -164,5 +167,71 @@ describe("appLink", () => {
   it("knows the common apps and nothing else", () => {
     expect(appLink("Instagram")).toBe("instagram://app");
     expect(appLink("Duolingo")).toBeNull();
+  });
+});
+
+describe("pauseWaitSeconds", () => {
+  it("adds 5 seconds per open today, up to 30", () => {
+    expect([0, 1, 2, 5, 9].map(pauseWaitSeconds)).toEqual([5, 10, 15, 30, 30]);
+  });
+});
+
+describe("pickPutOffTask", () => {
+  const now = at(12, "19:00");
+  const task = (over: Partial<PauseTaskCandidate> & { id: string }): PauseTaskCandidate => ({
+    title: over.id,
+    status: "ready",
+    effectiveLane: "next",
+    habitId: null,
+    dueOn: null,
+    createdAt: at(1, "09:00"),
+    updatedAt: at(1, "09:00"),
+    lastWorkedAt: null,
+    ...over,
+  });
+
+  it("offers the oldest overdue task first", () => {
+    const picked = pickPutOffTask(
+      [task({ id: "today", effectiveLane: "today" }), task({ id: "late", dueOn: "2026-12-10" }), task({ id: "later", dueOn: "2026-12-11" })],
+      "2026-12-12",
+      now,
+    );
+    expect(picked).toEqual({ id: "late", title: "late", reason: "Was due Dec 10" });
+  });
+
+  it("then due today, then the longest-waiting Today task", () => {
+    expect(pickPutOffTask([task({ id: "a", effectiveLane: "today" }), task({ id: "b", dueOn: "2026-12-12" })], "2026-12-12", now)?.reason).toBe("Due today");
+    expect(
+      pickPutOffTask(
+        [task({ id: "new", effectiveLane: "today", createdAt: at(12, "08:00") }), task({ id: "old", effectiveLane: "today", createdAt: at(4, "08:00") })],
+        "2026-12-12",
+        now,
+      ),
+    ).toEqual({ id: "old", title: "old", reason: "On your list for 8 days" });
+  });
+
+  it("falls back to the longest-untouched Next task", () => {
+    const picked = pickPutOffTask(
+      [task({ id: "fresh", updatedAt: at(11, "09:00") }), task({ id: "stale", updatedAt: at(2, "09:00"), lastWorkedAt: at(3, "09:00") })],
+      "2026-12-12",
+      now,
+    );
+    expect(picked).toEqual({ id: "stale", title: "stale", reason: "Untouched for 9 days" });
+  });
+
+  it("skips habits, done, waiting, Later/Someday and future tasks", () => {
+    expect(
+      pickPutOffTask(
+        [
+          task({ id: "habit", habitId: "h1", effectiveLane: "today" }),
+          task({ id: "done", status: "done", effectiveLane: "today" }),
+          task({ id: "wait", status: "waiting", effectiveLane: "today" }),
+          task({ id: "later", effectiveLane: "later" }),
+          task({ id: "future", effectiveLane: "upcoming", dueOn: "2026-12-01" }),
+        ],
+        "2026-12-12",
+        now,
+      ),
+    ).toBeNull();
   });
 });

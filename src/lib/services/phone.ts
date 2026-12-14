@@ -189,11 +189,21 @@ export async function setPhoneWatchSettings(userId: string, settings: PhoneWatch
   return clean;
 }
 
-export async function recordPauseAnswer(userId: string, app: string, choice: "open" | "skip"): Promise<void> {
+export async function recordPauseAnswer(
+  userId: string,
+  app: string,
+  choice: "open" | "skip",
+  extra: { taskId?: string } = {},
+): Promise<void> {
   requireCan(userId, "phone", "write");
   const name = normalizeAppName(app);
   if (!name) return;
-  await recordEvent({ userId, tool: "phone", type: PHONE_PAUSE_ANSWERED_EVENT, meta: { app: name, choice } });
+  await recordEvent({
+    userId,
+    tool: "phone",
+    type: PHONE_PAUSE_ANSWERED_EVENT,
+    meta: { app: name, choice, ...(extra.taskId ? { taskId: extra.taskId } : {}) },
+  });
 }
 
 function metaApp(meta: unknown): string | null {
@@ -329,5 +339,17 @@ export async function getPhoneNudgeView(userId: string, now: Date = new Date()):
   } catch (error) {
     console.error("getPhoneNudgeView failed", error);
     return null;
+  }
+}
+
+/** Times "Open anyway" was picked since a moment, for any app. Never throws. */
+export async function countPauseOpensSince(userId: string, since: Date): Promise<number> {
+  requireCan(userId, "phone", "read");
+  try {
+    const answered = await listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, since, { limit: 500 });
+    return answered.filter((event) => (event.meta as { choice?: unknown } | null)?.choice === "open").length;
+  } catch (error) {
+    console.error("countPauseOpensSince failed", error);
+    return 0;
   }
 }

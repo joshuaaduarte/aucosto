@@ -7,6 +7,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getViewerContext } from "@/lib/viewer-context";
 import { recordPauseAnswer, setPhoneWatchSettings } from "@/lib/services/phone";
+import { getDoItemSummary } from "@/lib/services/do";
+import { startEntry } from "@/lib/services/time";
 import type { PhoneWatchSettings } from "@/lib/phone-nudges";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -53,5 +55,28 @@ export async function setPhoneWatchAction(settings: PhoneWatchSettings): Promise
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };
+  }
+}
+
+/**
+ * "Do 5 min instead": the pause's way out. Starts a timer on the task (which
+ * stops whatever was running) and counts as not opening the app.
+ */
+export async function startPutOffTaskAction(app: string, taskId: string): Promise<Result> {
+  const userId = await ownerId();
+  if (!userId) return { ok: false, error: "Not signed in." };
+  const parsed = answerSchema.safeParse({ app, choice: "skip" });
+  if (!parsed.success || !taskId) return { ok: false, error: "Unknown task." };
+  try {
+    const task = await getDoItemSummary(userId, taskId);
+    if (!task || task.status === "done") return { ok: false, error: "That task is gone." };
+    await startEntry(userId, { label: task.title, doItemId: task.id, projectId: task.projectId });
+    await recordPauseAnswer(userId, parsed.data.app, "skip", { taskId: task.id });
+    revalidatePath("/app");
+    revalidatePath("/app/do");
+    revalidatePath("/app/time");
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't start that." };
   }
 }

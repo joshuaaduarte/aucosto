@@ -273,3 +273,76 @@ const APP_LINKS: Record<string, string> = {
 export function appLink(app: string): string | null {
   return APP_LINKS[app.trim().toLowerCase()] ?? null;
 }
+
+// ── The pause offers something better ──────────────────────────────────────
+// Josh asked (2026-12-14) for the pause to suggest a task he's been putting
+// off. One plain fact, one task, one button that starts 5 minutes on it.
+// No guilt copy: the one sec study found the message itself did nothing, and
+// guilt makes him defensive; an easy alternative is what works.
+
+/** Seconds before "Open anyway" unlocks: 5, then 5 more for each open today, up to 30. */
+export function pauseWaitSeconds(opensToday: number): number {
+  return Math.min(30, 5 + 5 * Math.max(0, opensToday));
+}
+
+export type PauseTaskCandidate = {
+  id: string;
+  title: string;
+  status: string;
+  /** Where it shows today: today | next | later | someday | upcoming. */
+  effectiveLane: string;
+  habitId: string | null;
+  dueOn: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  lastWorkedAt: Date | null;
+};
+
+export type PutOffTask = { id: string; title: string; reason: string };
+
+const OPEN_TASK_STATUSES = new Set(["ready", "open", "scheduled", "in_progress"]);
+
+function dayLabel(key: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function daysSince(at: Date, now: Date): number {
+  return Math.floor((now.getTime() - at.getTime()) / 86_400_000);
+}
+
+/**
+ * The one task to offer instead: overdue first (oldest deadline), then due
+ * today, then the longest-waiting Today task, then the longest-untouched Next
+ * task. Habit tasks, Later/Someday and future tasks are left out.
+ */
+export function pickPutOffTask(tasks: PauseTaskCandidate[], todayKey: string, now: Date): PutOffTask | null {
+  const open = tasks.filter(
+    (t) => OPEN_TASK_STATUSES.has(t.status) && !t.habitId && t.title.trim() && t.effectiveLane !== "upcoming",
+  );
+  const touched = (t: PauseTaskCandidate) =>
+    [t.updatedAt, t.lastWorkedAt, t.createdAt].filter((d): d is Date => d instanceof Date).reduce((a, b) => (a > b ? a : b));
+
+  const overdue = open.filter((t) => t.dueOn && t.dueOn < todayKey).sort((a, b) => (a.dueOn! < b.dueOn! ? -1 : 1))[0];
+  if (overdue) return { id: overdue.id, title: overdue.title.trim(), reason: `Was due ${dayLabel(overdue.dueOn!)}` };
+
+  const dueToday = open.find((t) => t.dueOn === todayKey);
+  if (dueToday) return { id: dueToday.id, title: dueToday.title.trim(), reason: "Due today" };
+
+  const today = open
+    .filter((t) => t.effectiveLane === "today")
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0];
+  if (today) {
+    const days = daysSince(today.createdAt, now);
+    return { id: today.id, title: today.title.trim(), reason: days >= 2 ? `On your list for ${days} days` : "On Today" };
+  }
+
+  const next = open
+    .filter((t) => t.effectiveLane === "next")
+    .sort((a, b) => touched(a).getTime() - touched(b).getTime())[0];
+  if (next) {
+    const days = daysSince(touched(next), now);
+    return { id: next.id, title: next.title.trim(), reason: days >= 2 ? `Untouched for ${days} days` : "Up next" };
+  }
+  return null;
+}
