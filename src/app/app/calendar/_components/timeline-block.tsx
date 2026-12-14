@@ -134,7 +134,7 @@ export function TimelineBlockButton({
           }
           setOpen(true);
         }}
-        className={`absolute overflow-hidden rounded text-left min-h-[15px] [@media(pointer:coarse)]:min-h-[2.75rem] ${
+        className={`absolute flex flex-col justify-start overflow-hidden rounded text-left min-h-[15px] [@media(pointer:coarse)]:min-h-[2.75rem] ${
           narrow ? "px-1 py-0.5" : "px-1.5 py-0.5"
         }`}
         style={{
@@ -142,18 +142,23 @@ export function TimelineBlockButton({
           height: `${block.heightPct}%`,
           left: `calc(${block.leftPct}% + 4px)`,
           width: `calc(${block.widthPct}% - 8px)`,
+          // The plan is an outline (what you meant to do); tracked time is a
+          // solid fill (what happened). A plan block that got done fills in
+          // lightly and carries a check, so the two layers read as one day.
           background:
-            narrow || variant === "planned"
-              ? "var(--bg-page)"
-              : `color-mix(in srgb, ${block.color} 22%, var(--bg-page))`,
+            variant === "planned"
+              ? block.muted
+                ? `color-mix(in srgb, ${block.color} 10%, var(--bg-page))`
+                : "var(--bg-page)"
+              : `color-mix(in srgb, ${block.color} ${narrow ? 26 : 30}%, var(--bg-page))`,
           border:
-            !narrow && variant === "planned"
-              ? "1px solid var(--border-soft)"
+            variant === "planned"
+              ? `1px ${block.muted ? "solid" : "dashed"} color-mix(in srgb, ${block.color} 55%, transparent)`
               : undefined,
-          borderLeftWidth: narrow ? "6px" : "3px",
+          borderLeftWidth: narrow ? "4px" : "3px",
           borderLeftStyle: "solid",
           borderLeftColor: block.color,
-          opacity: block.muted ? 0.55 : 1,
+          opacity: variant === "planned" && block.muted ? 0.8 : 1,
         }}
         title={`${block.title} · ${block.detail}${block.note ? ` · ${block.note}` : ""}`}
       >
@@ -168,6 +173,10 @@ export function TimelineBlockButton({
                 style={{ background: "var(--accent)" }}
                 aria-hidden
               />
+            ) : variant === "planned" && block.muted ? (
+              <span className="mr-1" style={{ color: block.color }} aria-label="Done">
+                ✓
+              </span>
             ) : null}
             {block.title}
           </p>

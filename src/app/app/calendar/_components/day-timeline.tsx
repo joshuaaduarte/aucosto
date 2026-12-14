@@ -24,6 +24,12 @@ import { MobileDateStrip } from "./mobile-date-strip";
 
 const PX_PER_HOUR = 44;
 const HEADER_PX = 26;
+/** One line of all-day chips (or the sleep line). */
+const EXTRAS_LINE_PX = 30;
+
+function extrasCount(model: DayTimelineModel, multiDay: boolean): number {
+  return model.allDay.length + (!multiDay && model.sleep ? 1 : 0);
+}
 const SWIPE_THRESHOLD = 40; // px of horizontal travel before a swipe commits
 // Ease-out-quad: snappy without being abrupt. Used for both commit + snap-back.
 const SWIPE_TRANSITION = "transform 280ms cubic-bezier(0.25, 0.46, 0.45, 0.94)";
@@ -46,12 +52,62 @@ function shiftIso(iso: string, days: number): string {
   return d.toLocaleDateString("en-CA"); // YYYY-MM-DD, local
 }
 
+export type CalendarLayer = "both" | "plan" | "actual";
+const LAYER_KEY = "aucosto.calendar.layer";
+
+const LAYERS: { id: CalendarLayer; label: string }[] = [
+  { id: "both", label: "Both" },
+  { id: "plan", label: "Plan" },
+  { id: "actual", label: "Actual" },
+];
+
+function LayerSwitch({
+  layer,
+  onChange,
+}: {
+  layer: CalendarLayer;
+  onChange: (layer: CalendarLayer) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Show"
+      className="inline-flex rounded-lg p-0.5"
+      style={{ background: "var(--bg-tint-strong)" }}
+      data-testid="calendar-layer-switch"
+    >
+      {LAYERS.map((option) => {
+        const active = option.id === layer;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(option.id)}
+            className="h-8 rounded-md px-3 text-[0.75rem] font-semibold [@media(pointer:coarse)]:h-9"
+            style={{
+              background: active ? "var(--bg-page)" : "transparent",
+              color: active ? "var(--text)" : "var(--text-muted)",
+              boxShadow: active ? "0 1px 2px rgb(0 0 0 / 0.08)" : undefined,
+            }}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export type CalendarColumn = {
   /** YYYY-MM-DD for this column. */
   dayIso: string;
   weekday: string; // "Fri"
   dayNum: number; // 13
   isToday: boolean;
+  /** After today: nothing can have been tracked yet. */
+  isFuture: boolean;
   /** Saturday or Sunday — dimmed in week/5d views. */
   isWeekend: boolean;
   model: DayTimelineModel;
@@ -127,14 +183,20 @@ export function CalendarTimeline({
   const prevDayHref = `/app/calendar?view=1d&day=${shiftIso(anchorDay, -1)}`;
   const nextDayHref = `/app/calendar?view=1d&day=${shiftIso(anchorDay, 1)}`;
   const todayDayHref = `/app/calendar?view=1d`;
-  const mobileLabel =
-    anchorDay === today
-      ? "Today"
-      : new Date(`${anchorDay}T00:00:00`).toLocaleDateString([], {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-        });
+  // Which layers show: the plan and what really happened side by side, or
+  // either one alone at full width. Remembered per device.
+  const [layer, setLayer] = useState<CalendarLayer>("both");
+  useEffect(() => {
+    const saved = window.localStorage.getItem(LAYER_KEY);
+    if (saved === "both" || saved === "plan" || saved === "actual") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from storage after hydration
+      setLayer(saved);
+    }
+  }, []);
+  const changeLayer = (next: CalendarLayer) => {
+    setLayer(next);
+    window.localStorage.setItem(LAYER_KEY, next);
+  };
 
   // Swipe-to-navigate (touch only). The drag is driven by *direct DOM
   // mutation* — never React state — so the finger-follow runs at 60fps on the
@@ -382,32 +444,25 @@ export function CalendarTimeline({
   const mobileHeight = Math.round(mobileHours * PX_PER_HOUR);
   const mobileHourMarks = mobileBase?.hourMarks ?? [];
 
+  // All-day chips + last night's sleep sit between the header and the grid.
+  // Every column reserves the same height so the grids (and the hour axis)
+  // stay lined up.
+  const mobileExtrasPx = mobilePanels.some((panel) => extrasCount(panel.model, false) > 0)
+    ? EXTRAS_LINE_PX
+    : 0;
+  const extrasPx = multiDay
+    ? Math.max(0, ...displayColumns.map((c) => extrasCount(c.model, true))) * EXTRAS_LINE_PX
+    : displayColumns.some((c) => extrasCount(c.model, false) > 0)
+      ? EXTRAS_LINE_PX
+      : 0;
+
   return (
     <section
       className="rounded-md border p-4 sm:p-5"
       style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
     >
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Plan vs actual
-          </p>
-          <h2
-            className="mt-1 text-[1.0625rem] font-semibold tracking-tight"
-            style={{ color: "var(--text)" }}
-          >
-            <span className="md:hidden">{mobileLabel}</span>
-            <span className="hidden md:inline">
-              {nav.isToday && view === "1d"
-                ? "How today is really going"
-                : nav.rangeLabel}
-            </span>
-          </h2>
-        </div>
-
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <LayerSwitch layer={layer} onChange={changeLayer} />
         <div className="flex items-center gap-2">
           {/* Phones: the timeline is single-day; the agenda list is one tap away. */}
           <Link href="/app/calendar/month" className="btn-ghost text-[0.75rem] md:hidden">
@@ -506,7 +561,7 @@ export function CalendarTimeline({
             className="flex shrink-0 flex-col p-1"
             style={{ width: "2.5rem" }}
           >
-            <div style={{ height: HEADER_PX }} />
+            <div style={{ height: HEADER_PX + mobileExtrasPx }} />
             <div className="relative" style={{ height: mobileHeight }}>
               {mobileHourMarks.map((mark) => (
                 <span
@@ -553,12 +608,14 @@ export function CalendarTimeline({
                     height={mobileHeight}
                     hourMarks={mobileHourMarks}
                     multiDay={false}
+                    extrasPx={mobileExtrasPx}
                     compact={false}
                     weekend={false}
                     allowCreate={false}
                     payloads={payloads}
                     tasks={tasks}
                     categories={categories}
+                    layer={layer}
                   />
                 </div>
               ))}
@@ -582,7 +639,7 @@ export function CalendarTimeline({
               className="sticky left-0 z-10 flex shrink-0 flex-col p-1"
               style={{ width: "2.5rem", background: "var(--bg-page)" }}
             >
-              <div style={{ height: HEADER_PX }} />
+              <div style={{ height: HEADER_PX + extrasPx }} />
               <div className="relative" style={{ height }}>
                 {hourMarks.map((mark) => (
                   <span
@@ -611,12 +668,14 @@ export function CalendarTimeline({
                     height={height}
                     hourMarks={hourMarks}
                     multiDay={multiDay}
+                    extrasPx={extrasPx}
                     compact={compact}
                     weekend={showWeekend && column.isWeekend}
                     allowCreate={!isTouch}
                     payloads={payloads}
                     tasks={tasks}
                     categories={categories}
+                    layer={layer}
                   />
                 </div>
               ))}
@@ -644,7 +703,7 @@ export function CalendarTimeline({
               className="flex shrink-0 flex-col p-1"
               style={{ width: "2.5rem" }}
             >
-              <div style={{ height: HEADER_PX }} />
+              <div style={{ height: HEADER_PX + extrasPx }} />
               <div className="relative" style={{ height }}>
                 {hourMarks.map((mark) => (
                   <span
@@ -672,12 +731,14 @@ export function CalendarTimeline({
                   height={height}
                   hourMarks={hourMarks}
                   multiDay={multiDay}
+                  extrasPx={extrasPx}
                   compact={compact}
                   weekend={showWeekend && column.isWeekend}
                   allowCreate={!isTouch}
                   payloads={payloads}
                   tasks={tasks}
                   categories={categories}
+                  layer={layer}
                 />
               ))}
             </div>
@@ -693,17 +754,21 @@ function DayColumn({
   height,
   hourMarks,
   multiDay,
+  extrasPx,
   compact,
   weekend,
   allowCreate,
   payloads,
   tasks,
   categories,
+  layer,
 }: {
   column: CalendarColumn;
   height: number;
   hourMarks: DayTimelineModel["hourMarks"];
   multiDay: boolean;
+  /** Height reserved above the grid for all-day chips (same for every column). */
+  extrasPx: number;
   /** Narrow column — render thin colour-strip blocks with hover details. */
   compact: boolean;
   /** Saturday/Sunday in a week-grain view — dim the column slightly. */
@@ -713,25 +778,37 @@ function DayColumn({
   payloads: Record<string, TimelineBlockPayload>;
   tasks: LinkableTask[];
   categories: PickableCategory[];
+  layer: CalendarLayer;
 }) {
   const { model, isToday } = column;
   const windowStartIso = model.windowStart.toISOString();
   const windowEndIso = model.windowEnd.toISOString();
+  const showPlan = layer !== "actual";
+  // A day still ahead has no actual layer worth a column in a multi-day view.
+  const showActual = layer !== "plan" && !(multiDay && layer === "both" && column.isFuture);
+  // One day, two layers: the plan gets the wider column (it carries titles),
+  // what really happened sits beside it as solid bars. Multi-day columns are
+  // too narrow to favour one side.
+  const template =
+    showPlan && showActual
+      ? multiDay
+        ? "minmax(0,1fr) minmax(0,1fr)"
+        : "minmax(0,1.55fr) minmax(0,1fr)"
+      : "minmax(0,1fr)";
 
   return (
     <div
       className="flex min-w-0 flex-col rounded-lg p-1"
       style={{
-        background: isToday
-          ? "color-mix(in srgb, var(--accent) 8%, transparent)"
-          : weekend
-            ? "color-mix(in srgb, var(--bg-page) 93%, #000)"
-            : undefined,
+        background: weekend
+          ? "color-mix(in srgb, var(--bg-page) 93%, #000)"
+          : undefined,
       }}
+      data-testid="calendar-day-column"
     >
       <div style={{ height: HEADER_PX }} className="flex items-end">
         {multiDay ? (
-          <div className="flex w-full items-baseline justify-center gap-1">
+          <div className="flex w-full items-center justify-center gap-1.5">
             <span
               className="text-[0.625rem] font-semibold uppercase tracking-wider"
               style={{ color: isToday ? "var(--accent-strong)" : "var(--text-faint)" }}
@@ -739,60 +816,150 @@ function DayColumn({
               {column.weekday}
             </span>
             <span
-              className="text-[0.8125rem] font-semibold tabular"
-              style={{ color: isToday ? "var(--accent-strong)" : "var(--text)" }}
+              className="flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[0.8125rem] font-semibold tabular"
+              style={{
+                background: isToday ? "var(--accent)" : "transparent",
+                color: isToday ? "var(--text-on-accent)" : "var(--text)",
+              }}
             >
               {column.dayNum}
             </span>
           </div>
         ) : (
-          <div className="grid w-full grid-cols-2 items-end gap-1.5">
-            <p
-              className="text-[0.625rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
-              Planned
-            </p>
-            <p
-              className="text-[0.625rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
-              Tracked
-            </p>
+          <div
+            className="grid w-full items-end gap-1.5"
+            style={{ gridTemplateColumns: template }}
+          >
+            {showPlan ? <LaneLabel text="Plan" /> : null}
+            {showActual ? <LaneLabel text="Actual" /> : null}
           </div>
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-1.5">
-        <TimelineLane
-          blocks={model.planned}
-          hourMarks={hourMarks}
-          windowStartIso={windowStartIso}
-          windowEndIso={windowEndIso}
-          height={height}
-          variant="planned"
-          narrow={compact}
-          payloads={payloads}
-          tasks={tasks}
-          categories={categories}
-          habits={model.habits}
-          enableCreate={allowCreate}
-        />
-        <TimelineLane
-          blocks={model.actual}
-          hourMarks={hourMarks}
-          windowStartIso={windowStartIso}
-          windowEndIso={windowEndIso}
-          height={height}
-          variant="actual"
-          narrow={compact}
-          payloads={payloads}
-          tasks={tasks}
-          categories={categories}
-          context={model.context}
-          enableCreate={allowCreate}
-        />
+      <DayExtras model={model} multiDay={multiDay} heightPx={extrasPx} />
+
+      <div className="relative">
+        <div
+          className="grid gap-1.5"
+          style={{ gridTemplateColumns: template }}
+        >
+          {showPlan ? (
+            <TimelineLane
+              blocks={model.planned}
+              hourMarks={hourMarks}
+              windowStartIso={windowStartIso}
+              windowEndIso={windowEndIso}
+              height={height}
+              variant="planned"
+              narrow={compact}
+              payloads={payloads}
+              tasks={tasks}
+              categories={categories}
+              habits={model.habits}
+              enableCreate={allowCreate}
+            />
+          ) : null}
+          {showActual ? (
+            <TimelineLane
+              blocks={model.actual}
+              hourMarks={hourMarks}
+              windowStartIso={windowStartIso}
+              windowEndIso={windowEndIso}
+              height={height}
+              variant="actual"
+              narrow={compact}
+              payloads={payloads}
+              tasks={tasks}
+              categories={categories}
+              context={model.context}
+              gaps={model.untracked}
+              enableCreate={allowCreate}
+            />
+          ) : null}
+        </div>
+        {model.wake?.topPct != null ? (
+          <div
+            className="pointer-events-none absolute inset-x-0 z-[5] flex items-center"
+            style={{ top: `${model.wake.topPct}%` }}
+            data-testid="calendar-wake-marker"
+          >
+            <span
+              className="-translate-y-1/2 rounded-full px-1.5 py-px text-[0.5625rem] font-semibold tabular"
+              style={{
+                background: "var(--bg-page)",
+                color: "var(--text-muted)",
+                boxShadow: "inset 0 0 0 1px var(--border-soft)",
+              }}
+            >
+              {multiDay ? "☀" : `☀ ${model.wake.label}`}
+            </span>
+            <span
+              className="h-px flex-1 -translate-y-1/2"
+              style={{ background: "var(--border-soft)" }}
+            />
+          </div>
+        ) : null}
       </div>
+    </div>
+  );
+}
+
+function LaneLabel({ text }: { text: string }) {
+  return (
+    <p
+      className="px-0.5 text-[0.625rem] font-semibold uppercase tracking-wider"
+      style={{ color: "var(--text-faint)" }}
+    >
+      {text}
+    </p>
+  );
+}
+
+/**
+ * The bits of a day that don't belong on the hour grid: all-day items
+ * (birthdays, feed events) and last night's sleep, folded into one line.
+ * Multi-day columns show only the all-day chips, one line each.
+ */
+function DayExtras({
+  model,
+  multiDay,
+  heightPx,
+}: {
+  model: DayTimelineModel;
+  multiDay: boolean;
+  heightPx: number;
+}) {
+  if (heightPx === 0) return null;
+  const sleep = multiDay ? null : model.sleep;
+  const chipClass =
+    "shrink-0 max-w-full truncate rounded-md px-2 text-[0.6875rem] leading-[24px]";
+  return (
+    <div
+      className={`flex gap-1 ${multiDay ? "flex-col" : "no-scrollbar items-start overflow-x-auto"}`}
+      style={{ height: heightPx }}
+      data-testid="calendar-day-extras"
+    >
+      {model.allDay.map((item) => (
+        <span
+          key={item.id}
+          className={`${chipClass} font-medium`}
+          style={{
+            background: `color-mix(in srgb, ${item.color} 14%, var(--bg-page))`,
+            color: "var(--text)",
+          }}
+          title={item.title}
+        >
+          {item.title}
+        </span>
+      ))}
+      {sleep ? (
+        <span
+          className={`${chipClass} tabular`}
+          style={{ background: "var(--bg-tint)", color: "var(--text-muted)" }}
+        >
+          ☾ {sleep.label}
+        </span>
+      ) : null}
     </div>
   );
 }

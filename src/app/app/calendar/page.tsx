@@ -32,7 +32,6 @@ import {
   addDays,
   buildWeekDays,
   deriveGapSuggestions,
-  deriveTodayBuckets,
   endOfDay,
   habitGhostsForDay,
   formatDateValue,
@@ -52,10 +51,10 @@ import { isCalendarView, type CalendarView } from "./_lib/views";
 import type { TimelineBlockPayload } from "./_components/timeline-block";
 import { derivePlanVsActual } from "@/lib/insights";
 import { OpenTimeSection } from "./_components/open-time-section";
-import { TodayBucketSections } from "./_components/today-sections";
 import { WeekOverview } from "./_components/week-overview";
 import { CalendarQuickAddModal } from "./quick-add-modal";
 import { getKnownNamesForClient } from "@/lib/services/activity-names";
+import { loadWorkTaskTest } from "@/lib/services/work-hours";
 
 export const dynamic = "force-dynamic";
 
@@ -155,7 +154,7 @@ export default async function CalendarPage({
       [...timelineItems, ...weekItems].map((item) => [item.id, item]),
     ).values(),
   ];
-  const [categoryIdByItem, planBaselines, blockWork, fitPlan, knownNames] = await Promise.all([
+  const [categoryIdByItem, planBaselines, blockWork, fitPlan, knownNames, isWorkTask] = await Promise.all([
     getCalendarItemCategoryIds(
       userId,
       timelineItems.map((item) => item.id),
@@ -167,6 +166,7 @@ export default async function CalendarPage({
     listBlockWork(userId, workBlocks),
     getTaskFitPlan(userId, now, now),
     getKnownNamesForClient(userId, now),
+    loadWorkTaskTest(userId),
   ]);
   const pickableCategories = categoryRecords
     .filter((category) => !category.isHidden)
@@ -203,19 +203,20 @@ export default async function CalendarPage({
     (item) => item.startsAt < todayEnd && item.endsAt > todayStart,
   );
   const weekDays = buildWeekDays();
-  const buckets = deriveTodayBuckets(todayItems, now, blockWork);
   const todayDateValue = formatDateValue(now);
   const gapSuggestions = deriveGapSuggestions({
     now,
     todayItems,
     suggestedTasks,
     limit: 3,
+    isWorkTask,
   });
   const rhythmInputs = timelineRhythms.map((session) => ({
     id: session.id,
     type: session.type,
     startedAt: session.startedAt,
     endedAt: session.endedAt,
+    wakeTime: session.wakeTime ?? null,
   }));
 
   // Shared y-axis across columns: union each day's auto-expanded hour window so
@@ -240,6 +241,7 @@ export default async function CalendarPage({
     weekday: day.toLocaleDateString([], { weekday: "short" }),
     dayNum: day.getDate(),
     isToday: day.getTime() === todayStart.getTime(),
+    isFuture: day.getTime() > todayStart.getTime(),
     isWeekend: day.getDay() === 0 || day.getDay() === 6,
     model: buildDayTimeline({
       items: timelineItemsForRender,
@@ -281,6 +283,7 @@ export default async function CalendarPage({
     weekday: day.toLocaleDateString([], { weekday: "short" }),
     dayNum: day.getDate(),
     isToday: day.getTime() === todayStart.getTime(),
+    isFuture: day.getTime() > todayStart.getTime(),
     isWeekend: day.getDay() === 0 || day.getDay() === 6,
     model: buildDayTimeline({
       items: timelineItemsForRender,
@@ -346,6 +349,9 @@ export default async function CalendarPage({
     now,
   });
 
+  // Header summary: the selected day (centre panel of the phone pager).
+  const selectedSummary = mobilePanels[1]!.model.summary;
+
   const firstColumn = columnStart;
   const lastColumn = lastColumnDay;
   const rangeLabel =
@@ -373,9 +379,22 @@ export default async function CalendarPage({
   return (
     <div className="space-y-8 sm:space-y-10" style={{ paddingBottom: "calc(var(--bottom-inset) + 2rem)" }}>
       <CalendarHeader
-        totalTodayCount={todayItems.length}
-        gapSuggestionCount={gapSuggestions.length}
-        slippedCount={buckets.needsAttention.length}
+        title={
+          isTodaySelected
+            ? "Today"
+            : selectedDayStart.toLocaleDateString([], {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+              })
+        }
+        dateLabel={selectedDayStart.toLocaleDateString([], {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        })}
+        summary={selectedSummary}
+        weekPct={planVsActual7d.overallPct}
       />
 
       <PhoneCalendarsOffer />
@@ -393,46 +412,9 @@ export default async function CalendarPage({
         nav={timelineNav}
       />
 
-      {planVsActual7d.overallPct !== null ? (
-        <section
-          className="flex items-center gap-3 rounded-md border px-4 py-2.5"
-          style={{
-            borderColor: "var(--border-faint)",
-            background: "var(--bg-page)",
-          }}
-        >
-          <p
-            className="shrink-0 text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Plan → tracked · 7d
-          </p>
-          <div
-            className="h-[5px] min-w-0 flex-1 rounded-full"
-            style={{ background: "var(--bg-tint-strong)" }}
-          >
-            <div
-              className="h-[5px] rounded-full"
-              style={{
-                width: `${Math.min(100, planVsActual7d.overallPct)}%`,
-                background: "#f43f5e",
-              }}
-            />
-          </div>
-          <p
-            className="tabular shrink-0 text-[0.78rem] font-semibold"
-            style={{ color: "var(--text)" }}
-          >
-            {planVsActual7d.overallPct}%
-          </p>
-        </section>
-      ) : null}
-
       <FitTasksCard plan={toFitTasksView(fitPlan)} variant="calendar" />
 
       <OpenTimeSection gapSuggestions={gapSuggestions} />
-
-      <TodayBucketSections buckets={buckets} />
 
       <WeekOverview weekDays={weekDays} weekItems={weekItems} work={blockWork} />
 

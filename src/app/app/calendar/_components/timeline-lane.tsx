@@ -62,6 +62,7 @@ export function TimelineLane({
   categories = [],
   context = [],
   habits = [],
+  gaps = [],
   enableCreate = false,
 }: {
   blocks: TimelineBlock[];
@@ -80,6 +81,8 @@ export function TimelineLane({
   context?: TimelineBlock[];
   /** Habit reminder ghosts drawn behind the planned blocks. */
   habits?: HabitGhost[];
+  /** Past waking time with nothing tracked, hatched on the tracked lane. */
+  gaps?: { topPct: number; heightPct: number; minutes: number; label: string }[];
   /** Allow dragging out a new block (planned lane) / entry (tracked lane). */
   enableCreate?: boolean;
 }) {
@@ -163,7 +166,10 @@ export function TimelineLane({
         className="relative flex flex-col overflow-hidden rounded"
         style={{
           height,
-          background: "var(--bg-tint)",
+          background:
+            variant === "planned" ? "var(--bg-tint)" : "transparent",
+          boxShadow:
+            variant === "planned" ? undefined : "inset 0 0 0 1px var(--border-faint)",
           touchAction: enableCreate ? "none" : undefined,
           cursor: enableCreate ? "crosshair" : undefined,
           userSelect: enableCreate ? "none" : undefined,
@@ -215,6 +221,38 @@ export function TimelineLane({
             </span>
           </div>
         ))}
+
+        {/* Not tracked: past waking time with no entry, hatched so a blank
+            stretch reads as "unknown" rather than "nothing happened". Sits
+            under the blocks; drag-to-create on top of it logs that time. */}
+        {gaps.map((gap) => {
+          const gapPx = (gap.heightPct / 100) * height;
+          return (
+            <div
+              key={`${gap.topPct}-${gap.minutes}`}
+              className="absolute inset-x-1 flex items-center justify-center overflow-hidden rounded"
+              style={{
+                top: `${gap.topPct}%`,
+                height: `${gap.heightPct}%`,
+                backgroundImage:
+                  "repeating-linear-gradient(135deg, var(--border-soft) 0 1px, transparent 1px 7px)",
+                boxShadow: "inset 0 0 0 1px var(--border-faint)",
+                pointerEvents: "none",
+              }}
+              title={`Not tracked · ${gap.label}`}
+              data-testid="calendar-not-tracked"
+            >
+              {gapPx >= 20 && !narrow ? (
+                <span
+                  className="truncate rounded-sm px-1 text-[0.5625rem] font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--text-faint)", background: "var(--bg-tint)" }}
+                >
+                  Not tracked
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
 
         {/* Habit ghosts: dashed reminder templates on the planned lane. They're
             rendered before the real blocks so a real entry visually wins where
@@ -274,7 +312,7 @@ export function TimelineLane({
           );
         })}
 
-        {blocks.length === 0 && habits.length === 0 && !drag ? (
+        {blocks.length === 0 && habits.length === 0 && gaps.length === 0 && !drag && !narrow ? (
           // Grow to fill the lane and centre the hint statically within it.
           // flex-1 makes this the only flow child that expands to the lane's
           // full height; items/justify-center park the text in the middle. It

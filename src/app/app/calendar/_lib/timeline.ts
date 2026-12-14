@@ -36,8 +36,23 @@ export type DayTimelineModel = {
   hourMarks: TimelineHourMark[];
   planned: TimelineBlock[];
   actual: TimelineBlock[];
-  /** Read-only rhythm context (sleep / morning) behind the tracked lane. */
+  /** Read-only sleep context behind the tracked lane (only sleep that falls
+      inside the visible window — the night itself is folded into `sleep`). */
   context: TimelineBlock[];
+  /** All-day items (birthdays, feed events) for the row above the grid. */
+  allDay: { id: string; title: string; color: string }[];
+  /** "Up 4:45 AM" marker — the wake time, never a running block. */
+  wake: { topPct: number | null; label: string } | null;
+  /** Last night folded into one line: "Slept 9:10 PM–4:45 AM · 7h 35m". */
+  sleep: { label: string } | null;
+  /** Past time since waking with nothing tracked ("Not tracked"). */
+  untracked: { topPct: number; heightPct: number; minutes: number; label: string }[];
+  summary: {
+    plannedCount: number;
+    doneCount: number;
+    trackedMinutes: number;
+    untrackedMinutes: number;
+  };
   /** Habit reminder templates as ghost blocks behind the planned lane. */
   habits: HabitGhostBlock[];
   nowPct: number | null;
@@ -91,10 +106,9 @@ export type HabitGhostBlock = {
 };
 
 /** Soft, read-only context colors for rhythm sessions on the timeline. */
-const RHYTHM_CONTEXT_COLOR: Record<string, string> = {
+const RHYTHM_CONTEXT_COLOR = {
   sleep: "#94a3b8", // slate — a light gray block
-  wakeup: "#f59e0b", // amber — the morning routine
-};
+} as const;
 
 const MIN_START_HOUR = 7;
 const MIN_END_HOUR = 22;
@@ -227,7 +241,85 @@ type RhythmInput = {
   type: string;
   startedAt: Date;
   endedAt: Date | null;
+  /** "HH:mm" the person said they woke (wakeup sessions only). */
+  wakeTime?: string | null;
 };
+
+/** A sleep session still open after this long is stuck, not "in bed now". */
+const STUCK_SLEEP_MS = 18 * 3_600_000;
+/** Gaps shorter than this between tracked entries aren't worth flagging. */
+const MIN_UNTRACKED_MINUTES = 20;
+
+function dayBounds(day: Date): { start: Date; end: Date } {
+  const start = new Date(day);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { start, end };
+}
+
+/**
+ * When the person got up on `day`: the wake time they logged (a wakeup
+ * session's "HH:mm", placed on that day), else the end of a sleep session that
+ * finished that morning. A wakeup session's own startedAt is only a fallback —
+ * it records when the wake time was *logged*, which can be late at night.
+ */
+export function wakeAtForDay(
+  rhythms: RhythmInput[],
+  day: Date,
+): Date | null {
+  const { start, end } = dayBounds(day);
+  for (const rhythm of rhythms) {
+    if (rhythm.type !== "wakeup") continue;
+    if (rhythm.startedAt < start || rhythm.startedAt >= end) continue;
+    const match = rhythm.wakeTime?.match(/^(\d{1,2}):(\d{2})$/);
+    if (match) {
+      const at = new Date(start);
+      at.setHours(Number(match[1]), Number(match[2]), 0, 0);
+      return at;
+    }
+  }
+  const sleep = lastNightSleep(rhythms, day);
+  if (sleep?.endedAt) return sleep.endedAt;
+  return null;
+}
+
+/** The sleep session that ended on the morning of `day` (before noon). */
+export function lastNightSleep(
+  rhythms: RhythmInput[],
+  day: Date,
+): RhythmInput | null {
+  const { start } = dayBounds(day);
+  const noon = new Date(start.getTime() + 12 * 3_600_000);
+  let best: RhythmInput | null = null;
+  for (const rhythm of rhythms) {
+    if (rhythm.type !== "sleep" || !rhythm.endedAt) continue;
+    if (rhythm.endedAt < start || rhythm.endedAt > noon) continue;
+    if (!best || rhythm.endedAt > best.endedAt!) best = rhythm;
+  }
+  return best;
+}
+
+function formatDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  if (h === 0) return `${m}m`;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+}
+
+/** Merge [start,end] intervals (ms) into a sorted, non-overlapping list. */
+function mergeIntervals(intervals: [number, number][]): [number, number][] {
+  const sorted = intervals
+    .filter(([a, b]) => b > a)
+    .sort((x, y) => x[0] - y[0]);
+  const out: [number, number][] = [];
+  for (const [a, b] of sorted) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
 
 function formatShort(date: Date): string {
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -287,9 +379,10 @@ export function dayWindowHours(input: DayTimelineInput): {
   for (const entry of input.entries) {
     consider(entry.startedAt, entry.endedAt ?? input.now);
   }
-  for (const rhythm of input.rhythms ?? []) {
-    consider(rhythm.startedAt, rhythm.endedAt ?? input.now);
-  }
+  // The night is folded into one line above the grid, so sleep never stretches
+  // the axis; only the wake time pulls the start earlier ("Up 4:45").
+  const wakeAt = wakeAtForDay(input.rhythms ?? [], input.day);
+  if (wakeAt) consider(wakeAt, new Date(wakeAt.getTime() + 60_000));
   startHour = Math.max(0, startHour);
   endHour = Math.min(24, Math.max(endHour, startHour + 1));
   return { startHour, endHour };
@@ -382,10 +475,19 @@ export function buildDayTimeline(
     muted: false,
   }));
 
-  // Rhythm context: sleep / morning sessions as soft, read-only blocks that
-  // sit behind the tracked lane. Clipped to the window, never interactive.
+  // Sleep context: only sleep that falls inside the visible window (an early
+  // night, a nap) draws as a soft band. Wakeup ("Morning") sessions never draw
+  // as blocks: they record when a wake time was logged, not a span of time, so
+  // drawing them "running until now" painted a bogus all-day Morning block.
+  const night = lastNightSleep(rhythms, input.day);
   const context: TimelineBlock[] = layoutLane(
     rhythms
+      .filter((rhythm) => rhythm.type === "sleep" && rhythm.id !== night?.id)
+      .filter(
+        (rhythm) =>
+          rhythm.endedAt !== null ||
+          input.now.getTime() - rhythm.startedAt.getTime() < STUCK_SLEEP_MS,
+      )
       .filter((rhythm) => {
         const end = rhythm.endedAt ?? input.now;
         return end > windowStart && rhythm.startedAt < windowEnd;
@@ -398,9 +500,9 @@ export function buildDayTimeline(
     windowMs,
   ).map(({ data: rhythm, ...placement }) => ({
     id: `rhythm-${rhythm.id}`,
-    title: rhythm.type === "sleep" ? "Sleep" : "Morning",
+    title: "Sleep",
     detail: `${formatShort(rhythm.startedAt)}–${formatShort(rhythm.endedAt ?? input.now)}`,
-    color: RHYTHM_CONTEXT_COLOR[rhythm.type] ?? categoryColor(null),
+    color: RHYTHM_CONTEXT_COLOR.sleep,
     // Context spans the full lane width — it's a backdrop, not a column.
     topPct: placement.topPct,
     heightPct: placement.heightPct,
@@ -409,6 +511,113 @@ export function buildDayTimeline(
     running: rhythm.endedAt === null,
     muted: true,
   }));
+
+  // Wake marker + last night, folded into one line.
+  const wakeAt = wakeAtForDay(rhythms, input.day);
+  const wake = wakeAt
+    ? {
+        topPct:
+          wakeAt >= windowStart && wakeAt <= windowEnd
+            ? clampPct(((wakeAt.getTime() - windowStartMs) / windowMs) * 100)
+            : null,
+        label: `Up ${formatShort(wakeAt)}`,
+      }
+    : null;
+  const sleep =
+    night && night.endedAt
+      ? {
+          label: `Slept ${formatShort(night.startedAt)}–${formatShort(night.endedAt)} · ${formatDuration(
+            (night.endedAt.getTime() - night.startedAt.getTime()) / 60_000,
+          )}`,
+        }
+      : null;
+
+  // All-day row: items that cover this day without a time.
+  const dayEndMs = dayStart.getTime() + 24 * 3_600_000;
+  const allDay = input.items
+    .filter(
+      (item) =>
+        item.allDay &&
+        item.startsAt.getTime() < dayEndMs &&
+        item.endsAt.getTime() > dayStart.getTime(),
+    )
+    .map((item) => ({
+      id: item.id,
+      title: item.title,
+      color:
+        (item.categoryId && input.categoryColors?.[item.categoryId]) ||
+        categoryColor(item.kind === "external" ? null : "calendar"),
+    }));
+
+  // Tracked minutes on this day + past waking time with nothing tracked.
+  const dayEntryIntervals = mergeIntervals(
+    input.entries.map((entry) => [
+      Math.max(entry.startedAt.getTime(), dayStart.getTime()),
+      Math.min((entry.endedAt ?? input.now).getTime(), dayEndMs),
+    ]),
+  );
+  const trackedMinutes = Math.round(
+    dayEntryIntervals.reduce((sum, [a, b]) => sum + (b - a), 0) / 60_000,
+  );
+  const timedToday = timed.filter(
+    (item) =>
+      item.startsAt.getTime() < dayEndMs &&
+      item.endsAt.getTime() > dayStart.getTime(),
+  );
+  const activityStarts = [
+    ...timedToday.map((item) => item.startsAt.getTime()),
+    ...dayEntryIntervals.map(([a]) => a),
+  ];
+  const activityEnds = [
+    ...timedToday.map((item) => item.endsAt.getTime()),
+    ...dayEntryIntervals.map(([, b]) => b),
+  ];
+  const untracked: DayTimelineModel["untracked"] = [];
+  const fromMs = Math.max(
+    dayStart.getTime(),
+    wakeAt?.getTime() ??
+      (activityStarts.length ? Math.min(...activityStarts) : dayEndMs),
+  );
+  const toMs = Math.min(
+    input.now.getTime(),
+    dayEndMs,
+    activityEnds.length ? Math.max(...activityEnds) : fromMs,
+  );
+  if (toMs > fromMs) {
+    let cursor = fromMs;
+    const gaps: [number, number][] = [];
+    for (const [a, b] of dayEntryIntervals) {
+      if (b <= cursor) continue;
+      if (a > cursor) gaps.push([cursor, Math.min(a, toMs)]);
+      cursor = Math.max(cursor, b);
+      if (cursor >= toMs) break;
+    }
+    if (cursor < toMs) gaps.push([cursor, toMs]);
+    for (const [a, b] of gaps) {
+      const minutes = Math.round((b - a) / 60_000);
+      if (minutes < MIN_UNTRACKED_MINUTES) continue;
+      const startMs = Math.max(a, windowStartMs);
+      const endMs = Math.min(b, windowEnd.getTime());
+      if (endMs <= startMs) continue;
+      const topPct = clampPct(((startMs - windowStartMs) / windowMs) * 100);
+      const bottomPct = clampPct(((endMs - windowStartMs) / windowMs) * 100);
+      untracked.push({
+        topPct,
+        heightPct: bottomPct - topPct,
+        minutes,
+        label: `${formatShort(new Date(a))}–${formatShort(new Date(b))}`,
+      });
+    }
+  }
+  const untrackedMinutes = untracked.reduce((sum, gap) => sum + gap.minutes, 0);
+  const summary = {
+    plannedCount: timedToday.length,
+    doneCount: timedToday.filter(
+      (item) => item.status === "done" || item.workState === "worked",
+    ).length,
+    trackedMinutes,
+    untrackedMinutes,
+  };
 
   // Habit ghosts: project each due habit's reminder window onto this day and
   // lay them out (side-by-side if they overlap) within the same window. They
@@ -495,5 +704,19 @@ export function buildDayTimeline(
         )
       : null;
 
-  return { windowStart, windowEnd, hourMarks, planned, actual, context, habits, nowPct };
+  return {
+    windowStart,
+    windowEnd,
+    hourMarks,
+    planned,
+    actual,
+    context,
+    allDay,
+    wake,
+    sleep,
+    untracked,
+    summary,
+    habits,
+    nowPct,
+  };
 }

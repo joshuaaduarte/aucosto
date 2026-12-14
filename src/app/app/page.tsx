@@ -56,6 +56,7 @@ import { TodayPlanCard, type HubPlanBlock } from "./_components/today-plan-card"
 import { toFitTasksView } from "./_components/fit-tasks-view";
 import { listBlockWork } from "@/lib/services/time-calendar";
 import { getTaskFitPlan } from "@/lib/services/task-fit";
+import { dropAfterHoursWorkTasks } from "@/lib/services/work-hours";
 import { getLiveDay } from "@/lib/services/live-day";
 import { getActivityJoinSuggestions } from "@/lib/services/activity-names";
 import { SameActivityCard } from "./_components/same-activity-card";
@@ -143,7 +144,10 @@ export default async function HubPage() {
               limit: 1000,
             })
           : Promise.resolve([]),
-        listSuggestedDoItems(userId, { limit: 3 }),
+        // Outside working hours, no work tasks unless due today or overdue.
+        listSuggestedDoItems(userId, { limit: 6 })
+          .then((tasks) => dropAfterHoursWorkTasks(userId, tasks, new Date()))
+          .then((tasks) => tasks.slice(0, 3)),
         listSuggestedHabits(userId, { limit: 3 }),
         listHabits(userId),
         listProjects(userId),

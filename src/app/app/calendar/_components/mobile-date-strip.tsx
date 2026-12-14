@@ -40,7 +40,7 @@ export function MobileDateStrip({
   return (
     <div
       ref={scrollerRef}
-      className="relative mb-4 flex gap-1.5 overflow-x-auto md:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="relative mb-2 flex gap-1.5 overflow-x-auto md:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {days.map((iso) => {
         const date = new Date(`${iso}T00:00:00`);

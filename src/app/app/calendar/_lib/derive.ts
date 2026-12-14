@@ -2,6 +2,8 @@ import { daysUntil, formatUSDFromCents } from "@/lib/money";
 import { parseHabitDays } from "@/lib/habits";
 import { UNCATEGORIZED_COLOR, categoryColor } from "@/lib/time-categories";
 import { blockDisplayState, type BlockWork } from "@/lib/block-work";
+import { isWorkingHours } from "@/lib/phone-nudges";
+import { localDayKey } from "@/lib/plan-baseline";
 import type { DoItemSummary } from "@/lib/services/do";
 import type { HabitGhostInput } from "./timeline";
 import type {
@@ -327,6 +329,11 @@ export function deriveGapSuggestions(input: {
   todayItems: CalendarItem[];
   suggestedTasks: DoItemSummary[];
   limit?: number;
+  /**
+   * Work tasks not due today: only suggested for a gap that starts inside
+   * working hours (Josh, 2026-12-14).
+   */
+  isWorkTask?: (task: DoItemSummary) => boolean;
 }): CalendarGapSuggestion[] {
   const now = input.now ?? new Date();
   const dayEnd = endOfDay(now);
@@ -373,7 +380,12 @@ export function deriveGapSuggestions(input: {
           !usedTaskIds.has(task.id) &&
           task.status !== "waiting" &&
           task.status !== "done" &&
-          estimate <= gap.minutes
+          estimate <= gap.minutes &&
+          !(
+            input.isWorkTask?.(task) &&
+            !isWorkingHours(gap.start) &&
+            !(task.dueOn && task.dueOn <= localDayKey(now))
+          )
         );
       })
       .sort(
