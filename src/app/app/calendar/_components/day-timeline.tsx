@@ -873,6 +873,7 @@ function DayColumn({
               categories={categories}
               context={model.context}
               gaps={model.untracked}
+              phone={model.phone}
               enableCreate={allowCreate}
             />
           ) : null}
