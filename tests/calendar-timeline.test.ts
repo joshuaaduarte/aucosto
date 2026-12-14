@@ -319,6 +319,8 @@ describe("buildDayTimeline", () => {
       doneCount: 1,
       trackedMinutes: 110,
       untrackedMinutes: 150,
+      phoneMinutes: 0,
+      phoneDuringTrackedMinutes: 0,
     });
     expect(model.allDay.map((item) => item.title)).toEqual(["Bday"]);
     expect(model.planned.map((block) => block.id)).not.toContain("bday");
@@ -383,5 +385,65 @@ describe("dayWindowHours", () => {
     const bounds = dayWindowHours(input);
     const model = buildDayTimeline(input);
     expect(model.windowStart.getHours()).toBe(bounds.startHour);
+  });
+});
+
+describe("buildDayTimeline phone bursts", () => {
+  const entry = {
+    id: "deep",
+    label: "Deep work",
+    category: "work",
+    startedAt: local(9),
+    endedAt: local(11),
+  };
+
+  it("joins close sessions into one burst and names the block it landed in", () => {
+    const model = buildDayTimeline({
+      items: [],
+      entries: [entry],
+      phone: [
+        { app: "Instagram", start: local(9, 30), end: local(9, 42) },
+        { app: "YouTube", start: local(9, 44), end: local(9, 47) },
+        { app: "Instagram", start: local(14), end: local(14, 20) },
+      ],
+      day,
+      now: local(18),
+    });
+    expect(model.phone).toHaveLength(2);
+    expect(model.phone[0]).toMatchObject({
+      minutes: 15,
+      apps: "Instagram 12m · YouTube 3m",
+      during: "Deep work",
+      guessed: false,
+    });
+    expect(model.phone[1]).toMatchObject({ minutes: 20, during: null });
+    expect(model.summary.phoneMinutes).toBe(35);
+    expect(model.summary.phoneDuringTrackedMinutes).toBe(15);
+    expect(model.actual[0]!.note).toBe("15m of this on your phone");
+  });
+
+  it("names the one app in the block note and flags guessed ends", () => {
+    const model = buildDayTimeline({
+      items: [],
+      entries: [entry],
+      phone: [{ app: "Instagram", start: local(10), end: local(10, 25), inferredEnd: true }],
+      day,
+      now: local(18),
+    });
+    expect(model.actual[0]!.note).toBe("25m of this on Instagram");
+    expect(model.phone[0]!.guessed).toBe(true);
+  });
+
+  it("ignores sessions on other days", () => {
+    const model = buildDayTimeline({
+      items: [],
+      entries: [entry],
+      phone: [{ app: "Instagram", start: local(-5), end: local(-4) }],
+      day,
+      now: local(18),
+    });
+    expect(model.phone).toHaveLength(0);
+    expect(model.summary.phoneMinutes).toBe(0);
+    expect(model.actual[0]!.note).toBeUndefined();
   });
 });

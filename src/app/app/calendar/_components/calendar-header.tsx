@@ -28,6 +28,8 @@ export function CalendarHeader({
     doneCount: number;
     trackedMinutes: number;
     untrackedMinutes: number;
+    phoneMinutes?: number;
+    phoneDuringTrackedMinutes?: number;
   };
   /** Last 7 days: share of planned time that has tracked time. */
   weekPct: number | null;
@@ -45,6 +47,14 @@ export function CalendarHeader({
   }
   if (summary.untrackedMinutes > 0) {
     parts.push(`${formatMinutes(summary.untrackedMinutes)} not tracked`);
+  }
+  if ((summary.phoneMinutes ?? 0) > 0) {
+    const during = summary.phoneDuringTrackedMinutes ?? 0;
+    parts.push(
+      during > 0
+        ? `${formatMinutes(summary.phoneMinutes!)} on phone apps (${formatMinutes(during)} inside tracked time)`
+        : `${formatMinutes(summary.phoneMinutes!)} on phone apps`,
+    );
   }
   if (parts.length === 0) parts.push("Nothing planned yet");
 

@@ -11,6 +11,7 @@ import type { LinkableTask } from "../../time/entry-editor";
 import { EntryModal } from "../../time/entry-editor";
 import type {
   HabitGhostBlock as HabitGhost,
+  PhoneBurst,
   TimelineBlock,
   TimelineHourMark,
 } from "../_lib/timeline";
@@ -22,6 +23,7 @@ import {
 import type { PickableCategory } from "./category-picker";
 import { HabitGhostBlock } from "./habit-ghost-block";
 import { TimelineNowLine } from "./timeline-now-line";
+import { categoryColor } from "@/lib/time-categories";
 
 const SNAP_MINUTES = 15;
 const DEFAULT_SLOT_MINUTES = 30;
@@ -63,6 +65,7 @@ export function TimelineLane({
   context = [],
   habits = [],
   gaps = [],
+  phone = [],
   enableCreate = false,
 }: {
   blocks: TimelineBlock[];
@@ -83,6 +86,8 @@ export function TimelineLane({
   habits?: HabitGhost[];
   /** Past waking time with nothing tracked, hatched on the tracked lane. */
   gaps?: { topPct: number; heightPct: number; minutes: number; label: string }[];
+  /** Phone app bursts, drawn as a strip on the right of the tracked lane. */
+  phone?: PhoneBurst[];
   /** Allow dragging out a new block (planned lane) / entry (tracked lane). */
   enableCreate?: boolean;
 }) {
@@ -312,7 +317,18 @@ export function TimelineLane({
           );
         })}
 
-        {blocks.length === 0 && habits.length === 0 && gaps.length === 0 && !drag && !narrow ? (
+        {/* Phone bursts: a strip down the right edge, over the blocks, so
+            Instagram during "Deep work" shows inside the block it ate. */}
+        {phone.map((burst) => (
+          <PhoneBurstStrip
+            key={burst.id}
+            burst={burst}
+            heightPx={(burst.heightPct / 100) * height}
+            narrow={narrow}
+          />
+        ))}
+
+        {blocks.length === 0 && habits.length === 0 && gaps.length === 0 && phone.length === 0 && !drag && !narrow ? (
           // Grow to fill the lane and centre the hint statically within it.
           // flex-1 makes this the only flow child that expands to the lane's
           // full height; items/justify-center park the text in the middle. It
@@ -355,5 +371,64 @@ export function TimelineLane({
         )
       ) : null}
     </>
+  );
+}
+
+const PHONE_COLOR = categoryColor("phone");
+
+function PhoneBurstStrip({
+  burst,
+  heightPx,
+  narrow,
+}: {
+  burst: PhoneBurst;
+  heightPx: number;
+  narrow: boolean;
+}) {
+  const title = [
+    `Phone · ${burst.apps}`,
+    burst.label,
+    burst.during ? `during ${burst.during}` : null,
+    burst.guessed ? "end time guessed (no close signal)" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const showLabel = !narrow && burst.minutes >= 5;
+  return (
+    <div
+      className="absolute right-0.5 z-10 flex items-start justify-end gap-1"
+      style={{
+        top: `${burst.topPct}%`,
+        height: Math.max(heightPx, 3),
+        pointerEvents: "auto",
+      }}
+      title={title}
+      aria-label={title}
+      role="img"
+      onPointerDown={(event) => event.stopPropagation()}
+      data-testid="calendar-phone-burst"
+    >
+      {showLabel ? (
+        <span
+          className="mt-px whitespace-nowrap rounded-sm px-1 text-[0.5625rem] font-semibold leading-[13px] tabular"
+          style={{
+            color: PHONE_COLOR,
+            background: "color-mix(in srgb, var(--bg-page) 88%, transparent)",
+            boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${PHONE_COLOR} 35%, transparent)`,
+          }}
+        >
+          📱 {burst.minutes}m
+        </span>
+      ) : null}
+      <span
+        className="h-full rounded-full"
+        style={{
+          width: narrow ? 3 : 5,
+          background: burst.guessed
+            ? `repeating-linear-gradient(180deg, ${PHONE_COLOR} 0 4px, transparent 4px 7px)`
+            : PHONE_COLOR,
+        }}
+      />
+    </div>
   );
 }

@@ -52,11 +52,44 @@ export type DayTimelineModel = {
     doneCount: number;
     trackedMinutes: number;
     untrackedMinutes: number;
+    /** Phone app minutes on this day, and the part inside tracked time. */
+    phoneMinutes: number;
+    phoneDuringTrackedMinutes: number;
   };
   /** Habit reminder templates as ghost blocks behind the planned lane. */
   habits: HabitGhostBlock[];
+  /** Phone app bursts (Instagram, YouTube…) drawn over the tracked lane:
+      time on the phone isn't time spent on the block it lands in. */
+  phone: PhoneBurst[];
   nowPct: number | null;
 };
+
+/** One phone app session (from src/lib/app-usage.ts appUseSessions). */
+export type PhoneSessionInput = {
+  app: string;
+  start: Date;
+  end: Date;
+  /** No real close arrived: the end is a guess (capped or next app). */
+  inferredEnd?: boolean;
+};
+
+export type PhoneBurst = {
+  id: string;
+  topPct: number;
+  heightPct: number;
+  minutes: number;
+  /** "Instagram 14m · YouTube 3m" */
+  apps: string;
+  /** "9:12–9:31 AM" */
+  label: string;
+  /** Title of the tracked block it landed in, if any. */
+  during: string | null;
+  /** Some of it has no close signal, so its end is a guess. */
+  guessed: boolean;
+};
+
+/** Sessions closer than this join one burst. */
+export const PHONE_BURST_JOIN_MINUTES = 5;
 
 /**
  * A recurring habit projected onto a single day. `reminderMinutes` is minutes
@@ -325,6 +358,25 @@ function formatShort(date: Date): string {
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+/** Total overlap between two sets of [start, end) intervals (each merged). */
+function overlapMs(a: [number, number][], b: [number, number][]): number {
+  let total = 0;
+  for (const [a0, a1] of a) {
+    for (const [b0, b1] of b) {
+      const ms = Math.min(a1, b1) - Math.max(a0, b0);
+      if (ms > 0) total += ms;
+    }
+  }
+  return total;
+}
+
+function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
 function clampPct(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
@@ -337,6 +389,8 @@ export type DayTimelineInput = {
   habits?: HabitGhostInput[];
   /** TimeCategory id → color, so a categorized planned block tints to match. */
   categoryColors?: Record<string, string>;
+  /** Phone app sessions (any range; clipped to the day here). */
+  phone?: PhoneSessionInput[];
   day: Date;
   now: Date;
 };
@@ -610,6 +664,113 @@ export function buildDayTimeline(
     }
   }
   const untrackedMinutes = untracked.reduce((sum, gap) => sum + gap.minutes, 0);
+
+  // Phone bursts: sessions clipped to the day, joined when close together.
+  const phoneOnDay = (input.phone ?? [])
+    .map((session) => ({
+      ...session,
+      startMs: Math.max(session.start.getTime(), dayStart.getTime()),
+      endMs: Math.min(session.end.getTime(), dayEndMs),
+    }))
+    .filter((session) => session.endMs > session.startMs)
+    .sort((a, b) => a.startMs - b.startMs);
+  const phoneIntervals = mergeIntervals(
+    phoneOnDay.map((session) => [session.startMs, session.endMs]),
+  );
+  const phoneMinutes = Math.round(
+    phoneIntervals.reduce((sum, [a, b]) => sum + (b - a), 0) / 60_000,
+  );
+  const phoneDuringTrackedMinutes = Math.round(
+    overlapMs(phoneIntervals, dayEntryIntervals) / 60_000,
+  );
+  const phone: PhoneBurst[] = [];
+  const joinMs = PHONE_BURST_JOIN_MINUTES * 60_000;
+  let group: typeof phoneOnDay = [];
+  const flushBurst = () => {
+    if (group.length === 0) return;
+    const startMs = group[0]!.startMs;
+    const endMs = Math.max(...group.map((session) => session.endMs));
+    const minutes = Math.round(
+      mergeIntervals(group.map((s) => [s.startMs, s.endMs])).reduce(
+        (sum, [a, b]) => sum + (b - a),
+        0,
+      ) / 60_000,
+    );
+    const byApp = new Map<string, { app: string; ms: number }>();
+    for (const session of group) {
+      const key = session.app.toLowerCase();
+      const row = byApp.get(key) ?? { app: session.app, ms: 0 };
+      row.ms += session.endMs - session.startMs;
+      byApp.set(key, row);
+    }
+    const apps = [...byApp.values()]
+      .sort((a, b) => b.ms - a.ms)
+      .map((row) => `${row.app} ${formatMinutes(Math.max(1, Math.round(row.ms / 60_000)))}`)
+      .join(" · ");
+    const clipStart = Math.max(startMs, windowStartMs);
+    const clipEnd = Math.min(endMs, windowEnd.getTime());
+    if (minutes >= 1 && clipEnd > clipStart) {
+      let during: string | null = null;
+      let best = 0;
+      for (const entry of input.entries) {
+        const ms =
+          Math.min((entry.endedAt ?? input.now).getTime(), endMs) -
+          Math.max(entry.startedAt.getTime(), startMs);
+        if (ms > best) {
+          best = ms;
+          during = entry.label;
+        }
+      }
+      const topPct = clampPct(((clipStart - windowStartMs) / windowMs) * 100);
+      const bottomPct = clampPct(((clipEnd - windowStartMs) / windowMs) * 100);
+      phone.push({
+        id: `phone-${startMs}`,
+        topPct,
+        heightPct: bottomPct - topPct,
+        minutes,
+        apps,
+        label: `${formatShort(new Date(startMs))}–${formatShort(new Date(endMs))}`,
+        during,
+        guessed: group.some((session) => session.inferredEnd),
+      });
+    }
+    group = [];
+  };
+  for (const session of phoneOnDay) {
+    const lastEnd = group.length
+      ? Math.max(...group.map((s) => s.endMs))
+      : null;
+    if (lastEnd != null && session.startMs - lastEnd > joinMs) flushBurst();
+    group.push(session);
+  }
+  flushBurst();
+
+  // Each tracked block says how much of it went to the phone.
+  if (phoneOnDay.length > 0) {
+    for (const block of actual) {
+      const entry = input.entries.find((e) => e.id === block.id);
+      if (!entry) continue;
+      const entryInterval: [number, number][] = [
+        [entry.startedAt.getTime(), (entry.endedAt ?? input.now).getTime()],
+      ];
+      const byApp = new Map<string, { app: string; ms: number }>();
+      for (const session of phoneOnDay) {
+        const ms = overlapMs([[session.startMs, session.endMs]], entryInterval);
+        if (ms <= 0) continue;
+        const key = session.app.toLowerCase();
+        const row = byApp.get(key) ?? { app: session.app, ms: 0 };
+        row.ms += ms;
+        byApp.set(key, row);
+      }
+      const total = overlapMs(phoneIntervals, entryInterval);
+      const minutes = Math.round(total / 60_000);
+      if (minutes < 1) continue;
+      const top = [...byApp.values()].sort((a, b) => b.ms - a.ms)[0]!;
+      const where = byApp.size > 1 ? "on your phone" : `on ${top.app}`;
+      block.note = `${formatMinutes(minutes)} of this ${where}`;
+    }
+  }
+
   const summary = {
     plannedCount: timedToday.length,
     doneCount: timedToday.filter(
@@ -617,6 +778,8 @@ export function buildDayTimeline(
     ).length,
     trackedMinutes,
     untrackedMinutes,
+    phoneMinutes,
+    phoneDuringTrackedMinutes,
   };
 
   // Habit ghosts: project each due habit's reminder window onto this day and
@@ -717,6 +880,7 @@ export function buildDayTimeline(
     untracked,
     summary,
     habits,
+    phone,
     nowPct,
   };
 }

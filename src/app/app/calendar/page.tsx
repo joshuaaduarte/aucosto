@@ -23,6 +23,8 @@ import {
   syncStaleCalendarFeeds,
 } from "@/lib/services/calendar-feeds";
 import { listRhythmSessionsBetween } from "@/lib/services/rhythms";
+import { listAppUseSince } from "@/lib/services/phone";
+import { appUseSessions } from "@/lib/app-usage";
 import {
   resolveActiveUserId,
   requireViewerContext,
@@ -129,7 +131,7 @@ export default async function CalendarPage({
   const sevenDaysAgo = new Date(todayStart);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
 
-  const [weekItems, timelineItems, timelineEntries, timelineRhythms, trailingItems, trailingEntries, suggestedTasks, suggestedHabits, openTasks, allHabits, categoryRecords] = await Promise.all([
+  const [weekItems, timelineItems, timelineEntries, timelineRhythms, trailingItems, trailingEntries, suggestedTasks, suggestedHabits, openTasks, allHabits, categoryRecords, phoneSignals] = await Promise.all([
     listCalendarItems(userId, { from: weekStart, to: weekEnd }),
     listCalendarItems(userId, { from: panelRangeStart, to: panelRangeEnd }),
     listEntriesBetween(userId, { from: panelRangeStart, to: panelRangeEnd }),
@@ -141,7 +143,15 @@ export default async function CalendarPage({
     listDoItems(userId, { includeDone: false }),
     listHabits(userId),
     listTimeCategories(userId, { includeHidden: true }),
+    // Phone app use (Instagram etc.), drawn over the tracked lane. Starts a
+    // little early so a session open across midnight still pairs up.
+    panelRangeStart.getTime() <= now.getTime()
+      ? listAppUseSince(userId, new Date(panelRangeStart.getTime() - 3 * 3_600_000))
+      : Promise.resolve([]),
   ]);
+  const phoneSessions = appUseSessions(phoneSignals, now).filter(
+    (session) => session.end > panelRangeStart && session.start < panelRangeEnd,
+  );
 
   // Category assignments for the timeline blocks (raw-SQL column), plus the
   // picker options (visible only) and an id→color map over ALL categories so a
@@ -249,6 +259,7 @@ export default async function CalendarPage({
       rhythms: rhythmInputs,
       habits: habitGhostsForDay(allHabits, day),
       categoryColors: categoryColorById,
+      phone: phoneSessions,
       day,
       now,
       bounds: sharedBounds,
@@ -291,6 +302,7 @@ export default async function CalendarPage({
       rhythms: rhythmInputs,
       habits: habitGhostsForDay(allHabits, day),
       categoryColors: categoryColorById,
+      phone: phoneSessions,
       day,
       now,
       bounds: mobileBounds,
