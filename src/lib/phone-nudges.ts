@@ -17,7 +17,11 @@
 import { appUseTotals, type AppUseSession } from "./app-usage";
 
 /** Watched until changed: the feeds that are easy to fall into. */
-export const DEFAULT_WATCHED_APPS = ["Instagram", "TikTok", "YouTube"] as const;
+export const DEFAULT_WATCHED_APPS = ["Instagram", "TikTok", "YouTube", "LinkedIn", "Chess"] as const;
+/** The defaults before LinkedIn + Chess joined (2026-12-14). A saved setting
+    without a `known` list was chosen against these, so newer defaults are
+    added to it rather than counted as switched off. */
+const FIRST_DEFAULT_APPS = ["Instagram", "TikTok", "YouTube"];
 /** "Open anyway" lets the app open without a pause for this long. */
 export const PAUSE_PASS_MINUTES = 15;
 /** Minutes into a session when the interrupt fires; closing cancels the rest. */
@@ -53,13 +57,21 @@ function appList(value: unknown): string[] | null {
   return out;
 }
 
-/** Settings from the newest phone.watch_set event's meta; defaults when none. */
+/** Settings from the newest phone.watch_set event's meta; defaults when none.
+ *  A default app the person never saw when they saved (not in meta.known) is
+ *  added, so a new default reaches people who already changed their switches. */
 export function watchSettingsFromMeta(meta: unknown): PhoneWatchSettings {
   if (!meta || typeof meta !== "object") return { ...DEFAULT_WATCH_SETTINGS };
-  const m = meta as { nudge?: unknown; pause?: unknown };
+  const m = meta as { nudge?: unknown; pause?: unknown; known?: unknown };
+  const known = appList(m.known) ?? FIRST_DEFAULT_APPS;
+  const unseen = DEFAULT_WATCHED_APPS.filter((app) => !includesApp(known, app));
+  const withUnseen = (list: string[]) => [
+    ...list,
+    ...unseen.filter((app) => !includesApp(list, app)),
+  ];
   return {
-    nudge: appList(m.nudge) ?? [...DEFAULT_WATCH_SETTINGS.nudge],
-    pause: appList(m.pause) ?? [...DEFAULT_WATCH_SETTINGS.pause],
+    nudge: withUnseen(appList(m.nudge) ?? [...DEFAULT_WATCH_SETTINGS.nudge]),
+    pause: withUnseen(appList(m.pause) ?? [...DEFAULT_WATCH_SETTINGS.pause]),
   };
 }
 

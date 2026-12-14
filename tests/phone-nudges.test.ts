@@ -35,14 +35,28 @@ const dayStart = (day: number) => {
 };
 
 describe("watchSettingsFromMeta", () => {
-  it("defaults to Instagram, TikTok and YouTube for both", () => {
+  it("defaults to Instagram, TikTok, YouTube, LinkedIn and Chess for both", () => {
     expect(watchSettingsFromMeta(null)).toEqual(DEFAULT_WATCH_SETTINGS);
   });
   it("keeps a saved empty list (all off) and dedupes names", () => {
-    expect(watchSettingsFromMeta({ nudge: [], pause: ["Instagram", "instagram ", " Reddit"] })).toEqual({
+    const known = ["Instagram", "TikTok", "YouTube", "LinkedIn", "Chess"];
+    expect(watchSettingsFromMeta({ nudge: [], pause: ["Instagram", "instagram ", " Reddit"], known })).toEqual({
       nudge: [],
       pause: ["Instagram", "Reddit"],
     });
+  });
+  it("adds defaults that came after an older save, but not ones switched off since", () => {
+    expect(watchSettingsFromMeta({ nudge: ["Instagram"], pause: [] })).toEqual({
+      nudge: ["Instagram", "LinkedIn", "Chess"],
+      pause: ["LinkedIn", "Chess"],
+    });
+    expect(
+      watchSettingsFromMeta({
+        nudge: ["Instagram"],
+        pause: [],
+        known: ["Instagram", "TikTok", "YouTube", "LinkedIn", "Chess"],
+      }),
+    ).toEqual({ nudge: ["Instagram"], pause: [] });
   });
 });
 
@@ -153,7 +167,7 @@ describe("appOpenReply", () => {
   });
 
   it("does nothing for an app that isn't watched, or an old replayed signal", () => {
-    expect(appOpenReply({ ...base, app: "LinkedIn" })).toEqual({ pause: false, nudges: [] });
+    expect(appOpenReply({ ...base, app: "Reddit" })).toEqual({ pause: false, nudges: [] });
     expect(appOpenReply({ ...base, at: at(12, "18:50") })).toEqual({ pause: false, nudges: [] });
   });
 
