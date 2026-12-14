@@ -155,7 +155,10 @@ export function GameLines({
   shared,
   habits,
   canChallenge,
+  layout = "stack",
 }: {
+  /** "inline": one wrapping row (Today's caption under the glance row). */
+  layout?: "stack" | "inline";
   milestone: string | null;
   wins: string | null;
   challenge: ChallengeProgress | null;
@@ -186,7 +189,14 @@ export function GameLines({
   };
 
   return (
-    <div className="space-y-1 text-[0.8125rem]" data-testid="game-lines">
+    <div
+      className={
+        layout === "inline"
+          ? "flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem]"
+          : "space-y-1 text-[0.8125rem]"
+      }
+      data-testid="game-lines"
+    >
       {milestone ? (
         <p className="font-medium" style={{ color: "var(--text)" }} data-testid="game-milestone">
           {milestone}

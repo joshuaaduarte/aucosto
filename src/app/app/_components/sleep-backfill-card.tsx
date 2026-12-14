@@ -106,10 +106,9 @@ export function SleepBackfillCard({ fallback }: { fallback?: ReactNode }) {
 
   return (
     <div
-      className="rounded-md border px-4 py-3.5"
+      className="rounded-xl border px-4 py-3.5"
       style={{
-        borderColor: "var(--border-faint)",
-        borderLeft: "3px solid var(--accent)",
+        borderColor: "var(--border)",
         background: "var(--bg-page)",
       }}
     >

@@ -771,6 +771,35 @@ input.field[type="time"]::-webkit-datetime-edit {
   content: "";
 }
 
+/* Today's "For you" list: each row opens in place. The card inside a row
+   keeps its controls but loses its own box, so it doesn't sit as a card in
+   a card. */
+.for-you-row > summary::-webkit-details-marker {
+  display: none;
+}
+.for-you-row > summary::marker {
+  content: "";
+}
+.for-you-row[open] > summary .for-you-chevron {
+  transform: rotate(90deg);
+}
+.for-you-row:not([open]) > summary .for-you-chevron,
+a > .for-you-chevron {
+  transform: none;
+}
+.for-you-body > section,
+.for-you-body > div > section,
+.for-you-body > a,
+.for-you-body > div:not([class*="grid"]):only-child {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  padding-top: 0.25rem !important;
+}
+
 /* ━━━ Chips + segmented control (quick capture, filters) ━━━━━━━━━━━ */
 @utility chip {
   display: inline-flex;

@@ -18,7 +18,14 @@ export type LiveShiftView = {
   lastShift: { batchId: string; moved: number } | null;
 };
 
-export function LiveShiftLine({ view }: { view: LiveShiftView }) {
+export function LiveShiftLine({
+  view,
+  variant = "card",
+}: {
+  view: LiveShiftView;
+  /** "inline": a slim strip inside the plan card, not a tinted card of its own. */
+  variant?: "card" | "inline";
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,14 +54,20 @@ export function LiveShiftLine({ view }: { view: LiveShiftView }) {
   const offer = hidden ? null : view.offer;
   if (!offer && !view.lastShift && !note) return null;
 
+  const inline = variant === "inline";
   return (
     <section
-      className="fade-in rounded-lg border px-4 py-3"
-      style={{
-        background: offer ? "var(--accent-tint)" : "var(--bg-page)",
-        borderColor: offer ? "var(--accent-tint-strong)" : "var(--border-faint)",
-      }}
+      className={inline ? "mt-2 border-l-2 py-1 pl-3" : "fade-in rounded-lg border px-4 py-3"}
+      style={
+        inline
+          ? { borderColor: offer ? "var(--accent)" : "var(--border-soft)" }
+          : {
+              background: offer ? "var(--accent-tint)" : "var(--bg-page)",
+              borderColor: offer ? "var(--accent-tint-strong)" : "var(--border-faint)",
+            }
+      }
       aria-label="The rest of today"
+      data-testid="live-shift"
     >
       {offer ? (
         <div>
@@ -75,10 +88,10 @@ export function LiveShiftLine({ view }: { view: LiveShiftView }) {
               ))}
             </ul>
           ) : null}
-          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <div className={`${inline ? "mt-2" : "mt-2.5"} flex flex-wrap items-center gap-2`}>
             <button
               type="button"
-              className="btn-ink h-9 px-3.5 text-[0.8125rem]"
+              className={inline ? "btn-ink h-8 px-3 text-[0.75rem]" : "btn-ink h-9 px-3.5 text-[0.8125rem]"}
               disabled={pending}
               onClick={() =>
                 run(shiftRestAction, () => {
@@ -91,7 +104,7 @@ export function LiveShiftLine({ view }: { view: LiveShiftView }) {
             </button>
             <button
               type="button"
-              className="btn-ghost h-9 px-3 text-[0.8125rem]"
+              className={inline ? "btn-ghost h-8 px-2.5 text-[0.75rem]" : "btn-ghost h-9 px-3 text-[0.8125rem]"}
               disabled={pending}
               onClick={() => run(keepTimesAction, () => setHidden(true))}
             >

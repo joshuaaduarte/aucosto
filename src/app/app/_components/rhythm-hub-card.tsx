@@ -52,19 +52,12 @@ export type WhoopPrefill = {
   recoveryScore: number | null;
 };
 
-function CardShell({
-  accent,
-  children,
-}: {
-  accent: string;
-  children: ReactNode;
-}) {
+function CardShell({ children }: { children: ReactNode }) {
   return (
     <div
-      className="rounded-md border px-4 py-3.5"
+      className="rounded-xl border px-4 py-3.5"
       style={{
-        borderColor: "var(--border-faint)",
-        borderLeft: `3px solid ${accent}`,
+        borderColor: "var(--border)",
         background: "var(--bg-page)",
       }}
     >
@@ -137,7 +130,7 @@ function MorningStart({ whoop }: { whoop: WhoopPrefill | null }) {
   }
 
   return (
-    <CardShell accent="#f59e0b">
+    <CardShell>
       <div className="flex items-start gap-3">
         <span aria-hidden className="text-[1.375rem] leading-none">
           🌅
@@ -274,7 +267,7 @@ function MorningInProgress({
       : null;
 
   return (
-    <CardShell accent="#f59e0b">
+    <CardShell>
       <div className="flex items-start gap-3">
         <span aria-hidden className="text-[1.375rem] leading-none">
           ☀️

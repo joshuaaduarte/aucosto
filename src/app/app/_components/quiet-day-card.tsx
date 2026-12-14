@@ -16,9 +16,8 @@ import { dismissQuietDayAction, fillQuietDayAction, undoQuietDayAction } from ".
 type RowState = { checked: boolean; title: string; editing: boolean };
 
 const cardStyle = {
-  background: "var(--accent-tint)",
-  borderColor: "var(--accent-tint-strong)",
-  borderLeft: "3px solid var(--accent)",
+  background: "var(--bg-page)",
+  borderColor: "var(--border)",
 } as const;
 
 export function QuietDayCard({ view }: { view: QuietDayView }) {

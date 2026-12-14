@@ -45,8 +45,7 @@ export function TodayPlanCard({
   const fitLine = fit && canPlanToday ? <FitTasksCard key={fit.day} plan={fit} variant="hub" /> : null;
   return (
     <div className="space-y-2">
-      {live ? <LiveShiftLine view={live} /> : null}
-      <PlanBody blocks={blocks} runningLabel={runningLabel} canPlanToday={canPlanToday} />
+      <PlanBody blocks={blocks} runningLabel={runningLabel} canPlanToday={canPlanToday} live={live ?? null} />
       {fitLine}
     </div>
   );
@@ -56,10 +55,12 @@ function PlanBody({
   blocks,
   runningLabel,
   canPlanToday,
+  live,
 }: {
   blocks: HubPlanBlock[];
   runningLabel: string | null;
   canPlanToday: boolean;
+  live: LiveShiftView | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -85,12 +86,13 @@ function PlanBody({
   // Nothing planned, or the day is over: offer to shape the next one.
   if (blocks.length === 0 || (!canPlanToday && blocks.every((block) => block.past))) {
     return (
+      <>
+      {live ? <LiveShiftLine view={live} /> : null}
       <section
-        className="fade-in flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3"
+        className="fade-in flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
         style={{
           background: "var(--bg-page)",
-          borderColor: "var(--border-faint)",
-          borderLeft: "3px solid var(--border-soft)",
+          borderColor: "var(--border)",
         }}
       >
         <div className="min-w-0">
@@ -113,6 +115,7 @@ function PlanBody({
           {canPlanToday ? "Shape the day" : "Plan tomorrow"}
         </Link>
       </section>
+      </>
     );
   }
 
@@ -126,15 +129,21 @@ function PlanBody({
   const firstAhead = blocks.findIndex((block) => !isBehind(block));
   const earlierCount = firstAhead === -1 ? 0 : firstAhead;
   const foldEarlier = earlierCount > EARLIER_FOLD_MIN && !showEarlier;
-  const shown = foldEarlier ? blocks.slice(earlierCount) : blocks;
+  const isRunning = (block: HubPlanBlock) =>
+    block.inProgress || (block.kind === "plan" && runningLabel === block.title);
+  // The one block that leads the card: what's running, else what's next.
+  const hero =
+    blocks.find((block) => isRunning(block) && !block.done && !block.deferred) ??
+    (firstAhead === -1 ? null : blocks[firstAhead]!);
+  const shown = (foldEarlier ? blocks.slice(earlierCount) : blocks).filter((block) => block.id !== hero?.id);
   return (
     <section
-      className="fade-in rounded-lg border px-4 py-3"
+      className="fade-in rounded-xl border px-4 py-3"
       style={{
         background: "var(--bg-page)",
-        borderColor: "var(--border-faint)",
-        borderLeft: "3px solid var(--accent)",
+        borderColor: "var(--border)",
       }}
+      data-testid="today-plan"
     >
       <div className="flex items-center justify-between gap-3">
         <p
@@ -157,6 +166,18 @@ function PlanBody({
           {canPlanToday ? "Edit" : "Plan tomorrow"}
         </Link>
       </div>
+
+      {live ? <LiveShiftLine view={live} variant="inline" /> : null}
+
+      {hero ? (
+        <NowHero
+          block={hero}
+          running={isRunning(hero)}
+          pending={pending}
+          onStart={() => start(hero)}
+          onToggleFixed={() => toggleFixed(hero)}
+        />
+      ) : null}
 
       {earlierCount > EARLIER_FOLD_MIN ? (
         <button
@@ -186,7 +207,7 @@ function PlanBody({
                 <span
                   className="block text-[0.8125rem] tabular"
                   style={{
-                    color: isNext || moved ? "var(--text)" : "var(--text-faint)",
+                    color: isNext || moved ? "var(--text)" : behind ? "var(--text-faint)" : "var(--text-muted)",
                     fontWeight: isNext ? 600 : 400,
                   }}
                 >
@@ -251,6 +272,81 @@ function PlanBody({
         })}
       </ul>
     </section>
+  );
+}
+
+/**
+ * The block that matters now, large: what's running (with how far along it
+ * is and when it should end) or, when nothing runs, what's next and a Start
+ * button. Tiimo and Structured make "now" the biggest thing on the screen;
+ * the rest of the day sits under it at normal size.
+ */
+function NowHero({
+  block,
+  running,
+  pending,
+  onStart,
+  onToggleFixed,
+}: {
+  block: HubPlanBlock;
+  running: boolean;
+  pending: boolean;
+  onStart: () => void;
+  onToggleFixed: () => void;
+}) {
+  const label = running ? "Now" : "Next";
+  return (
+    <div
+      className="-mx-4 mt-2 border-y px-4 py-3"
+      style={{ borderColor: "var(--border-faint)", background: "var(--bg-tint)" }}
+      data-testid="today-now"
+    >
+      <p className="text-[0.75rem] tabular" style={{ color: "var(--text-faint)" }}>
+        <span
+          className="font-semibold uppercase tracking-wider"
+          style={{ color: running ? "var(--accent-strong)" : "var(--text-faint)" }}
+        >
+          {label}
+        </span>
+        {" · "}
+        {block.change === "tomorrow" ? "Tomorrow" : block.timeLabel}
+        {block.plannedLabel ? ` (plan ${block.plannedLabel})` : ""}
+      </p>
+      <div className="mt-1 flex items-center gap-3">
+        <p
+          className="min-w-0 flex-1 text-[1.125rem] font-semibold leading-snug sm:text-[1.25rem]"
+          style={{ color: "var(--text)", letterSpacing: "-0.01em" }}
+        >
+          {block.title}
+        </p>
+        {block.fixed || block.canToggleFixed ? (
+          <FixedPin
+            fixed={block.fixed}
+            title={block.title}
+            disabled={pending || !block.canToggleFixed}
+            onToggle={onToggleFixed}
+          />
+        ) : null}
+        {running ? (
+          <span
+            className="shrink-0 rounded-full px-2.5 py-1 text-[0.75rem] font-medium"
+            style={{ background: "var(--accent-tint)", color: "var(--accent-strong)" }}
+          >
+            Running
+          </span>
+        ) : block.past ? null : (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onStart}
+            className="btn-ink h-9 shrink-0 px-4 text-[0.8125rem]"
+          >
+            Start
+          </button>
+        )}
+      </div>
+      {running && block.progress ? <RunningBar progress={block.progress} /> : null}
+    </div>
   );
 }
 

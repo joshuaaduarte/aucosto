@@ -52,7 +52,8 @@ function Dot({ state }: { state: StreakDayState }) {
   );
 }
 
-export function StreakLine({ view, href }: { view: StreakView; href?: string }) {
+/** The streak as shown: follows the latest rest-day tap until the server catches up. */
+function useShownStreak(view: StreakView) {
   // What the person last asked for (rest today or not), if anything. Server
   // refreshes can land late or out of order, so the line follows the latest
   // tap rather than whichever payload arrived last.
@@ -66,6 +67,14 @@ export function StreakLine({ view, href }: { view: StreakView; href?: string }) 
   const label = `This week: ${days
     .map((day, i) => `${WEEKDAY[i]} ${STATE_LABEL[day.state]}`)
     .join(", ")}. ${summary}`;
+  // Offer a rest day only while today is still open (or already resting).
+  const today = days.find((day) => day.key === streak.todayKey);
+  const canRest = today?.state === "today" || today?.state === "rest";
+  return { streak, days, summary, label, today, canRest, setWantRest };
+}
+
+export function StreakLine({ view, href }: { view: StreakView; href?: string }) {
+  const { days, summary, label, today, canRest, setWantRest } = useShownStreak(view);
 
   const body = (
     <>
@@ -91,9 +100,6 @@ export function StreakLine({ view, href }: { view: StreakView; href?: string }) 
     </p>
   );
 
-  // Offer a rest day only while today is still open (or already resting).
-  const today = days.find((day) => day.key === streak.todayKey);
-  const canRest = today?.state === "today" || today?.state === "rest";
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {line}
@@ -102,6 +108,52 @@ export function StreakLine({ view, href }: { view: StreakView; href?: string }) 
           resting={today?.state === "rest"}
           onSaved={(rest) => setWantRest(rest)}
         />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The same streak as a tile in Today's glance row: this week's days as the
+ * number, the seven dots under it, and "Taking today off" while today is open.
+ */
+export function StreakTile({ view, href }: { view: StreakView; href: string }) {
+  const { streak, days, summary, label, today, canRest, setWantRest } = useShownStreak(view);
+  const week = streak.thisWeek;
+  const value = week.paused ? "Resting" : week.met ? "Week done" : `${week.activeDays} of ${week.goal}`;
+  return (
+    <div className="flex h-full flex-col px-3 py-3 sm:px-4 sm:py-3.5" data-testid="app-streak">
+      <Link href={href} className="block hover:opacity-80" aria-label={label}>
+        <span
+          className="block text-[0.625rem] font-semibold uppercase tracking-wider sm:text-[0.6875rem]"
+          style={{ color: "var(--text-faint)" }}
+        >
+          This week
+        </span>
+        <span
+          className="mt-1 block text-[1.05rem] font-semibold tracking-tight tabular sm:text-[1.2rem]"
+          style={{ color: "var(--text)", letterSpacing: "-0.02em" }}
+        >
+          {value}
+          {!week.paused && !week.met ? (
+            <span className="ml-1 text-[0.75rem] font-normal tracking-normal" style={{ color: "var(--text-faint)" }}>
+              days
+            </span>
+          ) : null}
+        </span>
+        <span className="mt-1.5 flex items-center gap-[3px] sm:gap-1" aria-hidden="true">
+          {days.map((day) => (
+            <Dot key={day.key} state={day.state} />
+          ))}
+        </span>
+        <span className="mt-1 hidden text-[0.75rem] leading-[1.45] sm:line-clamp-1" style={{ color: "var(--text-muted)" }}>
+          {summary}
+        </span>
+      </Link>
+      {canRest ? (
+        <span className="-ml-2.5 mt-1">
+          <RestTodayButton resting={today?.state === "rest"} onSaved={(rest) => setWantRest(rest)} short />
+        </span>
       ) : null}
     </div>
   );

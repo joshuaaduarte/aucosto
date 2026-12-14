@@ -20,8 +20,6 @@ import { useRouter } from "next/navigation";
 import { formatRhythmDuration } from "@/lib/rhythms";
 import { SleepBackfillCard } from "./sleep-backfill-card";
 
-const SLEEP_ACCENT = "#6366f1";
-
 /** new Date(number) is deterministic → safe in a client render body. */
 function formatShortTime(ms: number): string {
   return new Date(ms).toLocaleTimeString([], {
@@ -50,10 +48,9 @@ function wakeIso(endedAtMs: number, hhmm: string): string | null {
 function Shell({ children }: { children: ReactNode }) {
   return (
     <div
-      className="rounded-md border px-4 py-3.5"
+      className="rounded-xl border px-4 py-3.5"
       style={{
-        borderColor: "var(--border-faint)",
-        borderLeft: `3px solid ${SLEEP_ACCENT}`,
+        borderColor: "var(--border)",
         background: "var(--bg-page)",
       }}
     >

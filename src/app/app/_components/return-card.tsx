@@ -18,11 +18,10 @@ export function ReturnCard({
 }) {
   return (
     <section
-      className="fade-in rounded-lg border px-4 py-4"
+      className="fade-in rounded-xl border px-4 py-4"
       style={{
-        background: "var(--accent-tint)",
-        borderColor: "var(--accent-tint-strong)",
-        borderLeft: "3px solid var(--accent)",
+        background: "var(--bg-page)",
+        borderColor: "var(--border)",
       }}
     >
       <p

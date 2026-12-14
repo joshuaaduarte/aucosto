@@ -15,7 +15,7 @@ import { LearnedNudgeRow, MentionNameRow } from "./people-card-controls";
 // that keeps coming up in @mentions, and one quiet line about who was logged
 // automatically today. Renders nothing when there's nothing.
 
-function line(item: PeopleReminder): { emoji: string; text: string; detail: string; href: string } {
+export function peopleReminderLine(item: PeopleReminder): { emoji: string; text: string; detail: string; href: string } {
   if (item.kind === "birthday") {
     return {
       emoji: "🎂",
@@ -79,7 +79,7 @@ export function PeopleCard({
               />
             );
           }
-          const view = line(item);
+          const view = peopleReminderLine(item);
           return (
             <li key={`${item.kind}-${item.personId}`}>
               <Link

@@ -50,11 +50,10 @@ export function EveningCheckIn({
 
   return (
     <section
-      className="fade-in-delay-1 rounded-lg border px-4 py-3.5"
+      className="fade-in-delay-1 rounded-xl border px-4 py-3.5"
       style={{
-        background: "var(--accent-tint)",
-        borderColor: "var(--accent-tint-strong)",
-        borderLeft: "3px solid var(--accent)",
+        background: "var(--bg-page)",
+        borderColor: "var(--border)",
       }}
     >
       {mood === null ? (
