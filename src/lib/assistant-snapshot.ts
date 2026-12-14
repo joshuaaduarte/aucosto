@@ -203,6 +203,8 @@ export type AssistantSnapshot = {
         opens: { app: string; count: number }[];
         /** The iPhone pause before watched apps: times shown, times "Don't open" won. */
         pauses: { shown: number; skipped: number };
+        /** Minutes today from sessions that never got a "closed" signal (totals may run long). */
+        noCloseMinutes: number;
       } | null;
 
       /**
@@ -590,6 +592,7 @@ export async function buildAssistantSnapshot(
             }
           : null,
         opens: phoneNudges?.opensToday ?? [],
+        noCloseMinutes: phoneNudges?.noCloseMinutesToday ?? 0,
         pauses: {
           shown: phoneNudges?.headline?.pausesShown ?? 0,
           skipped: phoneNudges?.headline?.pausesSkipped ?? 0,

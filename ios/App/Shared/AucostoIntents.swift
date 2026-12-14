@@ -404,3 +404,65 @@ extension LogAppUseIntent: PausesBeforeApp {
     @available(iOS 26.0, *)
     static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 }
+
+// MARK: One action per app, nothing to pick
+
+/// "Log app opened" has an App field; if a Shortcuts automation leaves it on
+/// "Ask Each Time", iOS shows a list of apps on every open (and a mis-tap
+/// logs the wrong app). These have no fields at all, so the automation runs
+/// silently. Same logging, alerts and pause as "Log app opened".
+private func logFixedAppOpened<I: PausesBeforeApp>(_ intent: I, app: TrackedApp) async throws {
+    if await logOpened(app.name) { try await intent.pauseFirst(app: app.name) }
+}
+
+struct LogInstagramOpenedIntent: PausesBeforeApp {
+    static var title: LocalizedStringResource = "Log Instagram opened (no questions)"
+    static var description = IntentDescription("For the \"Instagram is opened\" automation. Nothing to fill in.")
+    static var openAppWhenRun = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+
+    func perform() async throws -> some IntentResult {
+        try await logFixedAppOpened(self, app: .instagram)
+        return .result()
+    }
+}
+
+struct LogYouTubeOpenedIntent: PausesBeforeApp {
+    static var title: LocalizedStringResource = "Log YouTube opened (no questions)"
+    static var description = IntentDescription("For the \"YouTube is opened\" automation. Nothing to fill in.")
+    static var openAppWhenRun = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+
+    func perform() async throws -> some IntentResult {
+        try await logFixedAppOpened(self, app: .youtube)
+        return .result()
+    }
+}
+
+struct LogTikTokOpenedIntent: PausesBeforeApp {
+    static var title: LocalizedStringResource = "Log TikTok opened (no questions)"
+    static var description = IntentDescription("For the \"TikTok is opened\" automation. Nothing to fill in.")
+    static var openAppWhenRun = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+
+    func perform() async throws -> some IntentResult {
+        try await logFixedAppOpened(self, app: .tiktok)
+        return .result()
+    }
+}
+
+struct LogThreadsOpenedIntent: PausesBeforeApp {
+    static var title: LocalizedStringResource = "Log Threads opened (no questions)"
+    static var description = IntentDescription("For the \"Threads is opened\" automation. Nothing to fill in.")
+    static var openAppWhenRun = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+
+    func perform() async throws -> some IntentResult {
+        try await logFixedAppOpened(self, app: .threads)
+        return .result()
+    }
+}
