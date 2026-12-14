@@ -13,6 +13,7 @@ import { appUseSessions, appUseTotals, normalizeAppName } from "@/lib/app-usage"
 import { localDayKey } from "@/lib/do-dates";
 import { countPauseOpensSince, listAppUseSince } from "@/lib/services/phone";
 import { listDoItems } from "@/lib/services/do";
+import { getWorkContextForDoItems, getWorkspaceNamesByProjectId } from "@/lib/services/work";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { PauseChoice } from "./pause-choice";
 
@@ -27,15 +28,23 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
 
-  const [records, opensToday, tasks] = await Promise.all([
+  const [records, opensToday, tasks, workTasks, workProjects] = await Promise.all([
     listAppUseSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000)),
     countPauseOpensSince(userId, todayStart),
     listDoItems(userId).catch(() => []),
+    getWorkContextForDoItems(userId).catch(() => new Map()),
+    getWorkspaceNamesByProjectId(userId).catch(() => new Map()),
   ]);
   const key = app.toLowerCase();
   const minutes =
     appUseTotals(appUseSessions(records, now), todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
-  const task = pickPutOffTask(tasks, localDayKey(now), now);
+  // Work = linked to the Work hub, in a work project, or bucketed "work".
+  const task = pickPutOffTask(tasks, localDayKey(now), now, {
+    isWorkTask: (t) =>
+      workTasks.has(t.id) ||
+      (t.projectId ? workProjects.has(t.projectId) : false) ||
+      t.bucket?.toLowerCase() === "work",
+  });
 
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-7 px-2 py-10 text-center">

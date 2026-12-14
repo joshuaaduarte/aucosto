@@ -280,6 +280,13 @@ export function appLink(app: string): string | null {
 // No guilt copy: the one sec study found the message itself did nothing, and
 // guilt makes him defensive; an easy alternative is what works.
 
+/** Weekdays 8:00 to 17:30 local: when work tasks are fair to suggest. */
+export function isWorkingHours(at: Date): boolean {
+  const day = at.getDay();
+  const minutes = at.getHours() * 60 + at.getMinutes();
+  return day >= 1 && day <= 5 && minutes >= 8 * 60 && minutes < 17 * 60 + 30;
+}
+
 /** Seconds before "Open anyway" unlocks: 5, then 5 more for each open today, up to 30. */
 export function pauseWaitSeconds(opensToday: number): number {
   return Math.min(30, 5 + 5 * Math.max(0, opensToday));
@@ -287,6 +294,8 @@ export function pauseWaitSeconds(opensToday: number): number {
 
 export type PauseTaskCandidate = {
   id: string;
+  projectId?: string | null;
+  bucket?: string | null;
   title: string;
   status: string;
   /** Where it shows today: today | next | later | someday | upcoming. */
@@ -316,9 +325,22 @@ function daysSince(at: Date, now: Date): number {
  * today, then the longest-waiting Today task, then the longest-untouched Next
  * task. Habit tasks, Later/Someday and future tasks are left out.
  */
-export function pickPutOffTask(tasks: PauseTaskCandidate[], todayKey: string, now: Date): PutOffTask | null {
+export function pickPutOffTask(
+  tasks: PauseTaskCandidate[],
+  todayKey: string,
+  now: Date,
+  options: { isWorkTask?: (task: PauseTaskCandidate) => boolean } = {},
+): PutOffTask | null {
+  // Josh (2026-12-14): no work tasks outside working hours unless they can't
+  // wait (overdue or due today).
+  const afterHours = !isWorkingHours(now);
   const open = tasks.filter(
-    (t) => OPEN_TASK_STATUSES.has(t.status) && !t.habitId && t.title.trim() && t.effectiveLane !== "upcoming",
+    (t) =>
+      OPEN_TASK_STATUSES.has(t.status) &&
+      !t.habitId &&
+      t.title.trim() &&
+      t.effectiveLane !== "upcoming" &&
+      !(afterHours && options.isWorkTask?.(t) && !(t.dueOn && t.dueOn <= todayKey)),
   );
   const touched = (t: PauseTaskCandidate) =>
     [t.updatedAt, t.lastWorkedAt, t.createdAt].filter((d): d is Date => d instanceof Date).reduce((a, b) => (a > b ? a : b));
