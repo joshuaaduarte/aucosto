@@ -8,9 +8,6 @@ import type { HabitSummary } from "@/lib/services/habits";
 import type { ProjectSummary } from "@/lib/services/projects";
 import type { RunningTimeEntry } from "@/lib/services/time";
 import {
-  capitalize,
-  formatCents,
-  formatHoursMs,
   formatMinutesLabel,
   formatShortWhen,
 } from "./hub-format";
@@ -290,28 +287,6 @@ export function resolveViewerTimeZone(timeZone: string | null | undefined): stri
     return "America/Los_Angeles";
   }
   return timeZone;
-}
-
-export function composeSubline({
-  runningEntry,
-  weekTotalMs,
-  financeVisible,
-  thisMonthSpentCents,
-}: {
-  runningEntry: unknown;
-  weekTotalMs: number;
-  financeVisible: boolean;
-  thisMonthSpentCents: number;
-}): string {
-  const bits: string[] = [];
-  if (runningEntry) bits.push("a session is running");
-  if (weekTotalMs > 0) bits.push(`${formatHoursMs(weekTotalMs)} logged this week`);
-  if (financeVisible && thisMonthSpentCents > 0)
-    bits.push(`${formatCents(thisMonthSpentCents)} spent this month`);
-
-  if (bits.length === 0) return "Quiet so far. Use the first move below to give the day a shape.";
-  if (bits.length === 1) return capitalize(bits[0]!) + ".";
-  return capitalize(bits.slice(0, -1).join(", ")) + ", and " + bits.at(-1) + ".";
 }
 
 export function sumSpend(transactions: { amount: number }[]): number {

@@ -1,0 +1,211 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import type { StreakView } from "@/lib/app-streak";
+import type { PhoneDaySummary } from "@/lib/app-usage";
+import { fmtMinutes, usualPhrase, type PhoneHeadline } from "@/lib/phone-nudges";
+import { categoryColor } from "@/lib/time-categories";
+import type { DailyDigestLine } from "../_lib/daily-digest";
+import { StreakTile } from "./streak-line";
+
+// Today's glance row: the day in a few numbers, right under the greeting.
+//
+// Oura's Today tab and Apple Fitness both open on a short row of numbers
+// before anything else; the hub had the same facts spread over a sentence,
+// three stacked streak lines, a phone line and a Time/Habits card near the
+// bottom. Here they are one row of tiles (two by two on a phone): time
+// tracked, habits, this week's streak, then phone time on days the phone
+// reported it, and money when it's visible. Each tile links to its page.
+
+const LINE_COLOR: Record<DailyDigestLine["key"], string> = {
+  time: categoryColor("work"),
+  habits: categoryColor("habit"),
+  finance: "var(--accent)",
+};
+
+const labelClass = "block text-[0.625rem] font-semibold uppercase tracking-wider sm:text-[0.6875rem]";
+const valueClass = "text-[1.05rem] font-semibold tracking-tight tabular sm:text-[1.2rem]";
+const detailClass = "mt-1 hidden text-[0.75rem] leading-[1.45] sm:line-clamp-2";
+
+function TileLink({
+  href,
+  id,
+  testId,
+  subtle = false,
+  children,
+}: {
+  href: string;
+  id?: string;
+  testId?: string;
+  subtle?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      id={id}
+      href={href}
+      data-testid={testId}
+      className="block h-full px-3 py-3 transition-colors hover:bg-bg-hover sm:px-4 sm:py-3.5"
+      style={{ opacity: subtle ? 0.65 : 1 }}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function DigestTile({ line }: { line: DailyDigestLine }) {
+  return (
+    <TileLink href={line.href} subtle={line.subtle} testId={`glance-${line.key}`}>
+      <span className={labelClass} style={{ color: "var(--text-faint)" }}>
+        {line.label}
+      </span>
+      <span className="mt-1 flex items-center gap-2">
+        {line.key === "habits" && line.progress !== null ? (
+          <ProgressRing ratio={line.progress} color={LINE_COLOR[line.key]} />
+        ) : null}
+        <span className={valueClass} style={{ color: "var(--text)", letterSpacing: "-0.02em" }}>
+          {line.value}
+        </span>
+      </span>
+      {line.key !== "habits" && line.progress !== null ? (
+        <ProgressBar ratio={line.progress} color={LINE_COLOR[line.key]} />
+      ) : null}
+      <span className={detailClass} style={{ color: "var(--text-muted)" }}>
+        {line.detail}
+      </span>
+    </TileLink>
+  );
+}
+
+function PhoneTile({ headline, summary }: { headline: PhoneHeadline; summary: PhoneDaySummary | null }) {
+  const usual = usualPhrase(headline.minutes, headline.usualMinutes);
+  const over =
+    headline.usualMinutes !== null &&
+    headline.usualMinutes >= 5 &&
+    headline.minutes / headline.usualMinutes >= 1.3;
+  const detail = [
+    headline.opens > 0 ? `opened ${headline.opens}×` : null,
+    usual,
+    headline.pausesShown > 0 ? `skipped ${headline.pausesSkipped} of ${headline.pausesShown} at the pause` : null,
+    summary && summary.duringTrackedMinutes > 0
+      ? `${fmtMinutes(summary.duringTrackedMinutes)} while a timer ran`
+      : null,
+  ].filter(Boolean);
+  return (
+    // #phone-today is linked from the phone setup flow; keep the anchor here.
+    <TileLink href="/app/time#phone" id="phone-today" testId="phone-today-line">
+      <span className={labelClass} style={{ color: "var(--text-faint)" }}>
+        Phone · {headline.app}
+      </span>
+      <span className="mt-1 block">
+        <span
+          className={valueClass}
+          style={{ color: over ? "var(--accent-strong)" : "var(--text)", letterSpacing: "-0.02em" }}
+        >
+          {fmtMinutes(headline.minutes)}
+        </span>
+      </span>
+      {/* On a phone the one fact that matters is shown; the rest on wider screens. */}
+      {usual ? (
+        <span
+          className="mt-0.5 block truncate text-[0.6875rem] sm:hidden"
+          style={{ color: over ? "var(--accent-strong)" : "var(--text-faint)" }}
+        >
+          {usual}
+        </span>
+      ) : null}
+      {detail.length > 0 ? (
+        <span className={detailClass} style={{ color: "var(--text-muted)" }}>
+          {detail.join(" · ")}
+        </span>
+      ) : null}
+    </TileLink>
+  );
+}
+
+export function GlanceRow({
+  lines,
+  streak,
+  phone,
+  caption = null,
+}: {
+  /** Time, habits and (when visible) money, from the daily digest. */
+  lines: DailyDigestLine[];
+  streak: StreakView | null;
+  phone: { headline: PhoneHeadline | null; summary: PhoneDaySummary | null } | null;
+  /** One wrapping line under the tiles: wins, the 7-day challenge, milestones. */
+  caption?: ReactNode;
+}) {
+  const time = lines.find((line) => line.key === "time");
+  const habits = lines.find((line) => line.key === "habits");
+  const finance = lines.find((line) => line.key === "finance");
+  const showPhone = Boolean(phone?.headline && phone.headline.totalMinutes > 0);
+
+  const tiles: Array<{ key: string; node: ReactNode }> = [];
+  if (time) tiles.push({ key: "time", node: <DigestTile line={time} /> });
+  if (habits) tiles.push({ key: "habits", node: <DigestTile line={habits} /> });
+  if (streak) tiles.push({ key: "streak", node: <StreakTile view={streak} href="/app/insights/usage" /> });
+  if (showPhone && phone?.headline) {
+    tiles.push({ key: "phone", node: <PhoneTile headline={phone.headline} summary={phone.summary} /> });
+  }
+  if (finance) tiles.push({ key: "finance", node: <DigestTile line={finance} /> });
+
+  if (tiles.length === 0 && !caption) return null;
+
+  const wide =
+    tiles.length >= 5 ? "sm:grid-cols-5" : tiles.length === 4 ? "sm:grid-cols-4" : tiles.length === 3 ? "sm:grid-cols-3" : "";
+  return (
+    <section className="fade-in-delay-1 space-y-2.5" aria-label="Today at a glance" data-testid="glance-row">
+      {tiles.length > 0 ? (
+        <div
+          className={`grid ${tiles.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-px overflow-hidden rounded-xl ${wide}`}
+          style={{ background: "var(--border)", border: "1px solid var(--border)" }}
+        >
+          {tiles.map((tile, index) => (
+            <div
+              key={tile.key}
+              className={
+                // An odd tile out on a phone takes the full last row.
+                tiles.length >= 5 && index === tiles.length - 1 ? "col-span-2 sm:col-span-1" : undefined
+              }
+              style={{ background: "var(--bg-page)" }}
+            >
+              {tile.node}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {caption ? <div className="px-1">{caption}</div> : null}
+    </section>
+  );
+}
+
+function ProgressBar({ ratio, color }: { ratio: number; color: string }) {
+  return (
+    <span className="mt-1.5 block h-[3px] w-full rounded-full" style={{ background: "var(--bg-tint-strong)" }} aria-hidden>
+      <span
+        className="block h-[3px] rounded-full"
+        style={{ width: `${Math.max(2, Math.round(ratio * 100))}%`, background: color }}
+      />
+    </span>
+  );
+}
+
+function ProgressRing({ ratio, color }: { ratio: number; color: string }) {
+  const radius = 9;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden className="shrink-0 -rotate-90">
+      <circle cx="12" cy="12" r={radius} fill="none" stroke="var(--bg-tint-strong)" strokeWidth="2.5" />
+      <circle
+        cx="12"
+        cy="12"
+        r={radius}
+        fill="none"
+        stroke={color}
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray={`${circumference * Math.max(0.02, ratio)} ${circumference}`}
+      />
+    </svg>
+  );
+}

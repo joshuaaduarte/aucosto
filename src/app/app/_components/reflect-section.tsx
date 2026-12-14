@@ -32,13 +32,10 @@ export function ReflectSection({
 
   return (
     <section
-      className="fade-in-delay-1 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3"
+      className="fade-in-delay-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
       style={{
-        background: showNudge ? "var(--accent-tint)" : "var(--bg-page)",
-        borderColor: showNudge
-          ? "var(--accent-tint-strong)"
-          : "var(--border-faint)",
-        borderLeft: `3px solid ${showNudge ? "var(--accent)" : "var(--border-soft)"}`,
+        background: "var(--bg-page)",
+        borderColor: showNudge ? "var(--border-strong, var(--border))" : "var(--border-faint)",
       }}
     >
       <Link

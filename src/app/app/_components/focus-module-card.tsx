@@ -11,10 +11,8 @@ export function FocusModuleCard({ focus }: { focus: FocusModule }) {
     <section
       className="fade-in rounded-xl px-5 py-6 sm:px-7 sm:py-7"
       style={{
-        background:
-          "linear-gradient(180deg, var(--accent-tint) 0%, var(--bg-page) 55%)",
-        border: "1px solid var(--accent-tint-strong)",
-        borderTop: "3px solid var(--accent)",
+        background: "var(--bg-page)",
+        border: "1px solid var(--border)",
       }}
     >
       <div className="flex items-start gap-3 sm:gap-4">

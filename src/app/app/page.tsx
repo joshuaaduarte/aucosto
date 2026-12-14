@@ -30,11 +30,12 @@ import { startOfToday, startOfWeek } from "@/lib/time";
 import { sumDurations } from "@/lib/time-summary";
 import { getViewerContext } from "@/lib/viewer-context";
 import { ConnectionsSection } from "./_components/connections-section";
-import { DailyDigestSection } from "./_components/daily-digest-section";
+import { GlanceRow } from "./_components/glance-row";
+import { ForYouList, type ForYouItem } from "./_components/for-you-list";
+import { tidyHeadline } from "@/lib/do-tidy";
 import { DecisionPromptsSection } from "./_components/decision-prompts-section";
 import { FocusModuleCard } from "./_components/focus-module-card";
 import {
-  composeSubline,
   deriveConnections,
   deriveFocusModule,
   deriveTopActions,
@@ -45,8 +46,7 @@ import {
 import { HubHeader } from "./_components/hub-header";
 import { RhythmHubCard } from "./_components/rhythm-hub-card";
 import { SleepStatusCard } from "./_components/sleep-status-card";
-import { ReflectionPromptCard } from "./_components/reflection-prompt-card";
-import { ProjectsProgressSection, SeasonWrapCard } from "./_components/projects-progress-section";
+import { ProjectsProgressSection } from "./_components/projects-progress-section";
 import { QuickActionsSection } from "./_components/quick-actions-section";
 import { InsightOfTheDayCard } from "./_components/insight-of-the-day";
 import { ReflectSection } from "./_components/reflect-section";
@@ -80,17 +80,15 @@ import { AgentAddedCard } from "./_components/agent-added-card";
 import { PhoneChangesCard } from "./_components/phone-changes-card";
 import { PlaceSuggestionsNudge } from "./_components/place-suggestions-nudge";
 import { PhoneSetupCard } from "./_components/phone-setup-card";
-import { PhoneTodayLine } from "./_components/phone-today-line";
 import { headlineText } from "@/lib/phone-nudges";
 import { loadPhoneToday } from "./_components/phone-today-data";
 import { loadPhoneChangeRows } from "./_components/phone-changes-data";
 import { loadAgentAddedRows } from "./_components/agent-added-data";
 import { loadAppStreak } from "./_components/app-streak-data";
-import { StreakLine } from "./_components/streak-line";
 import { loadGame } from "@/lib/game-data";
 import { GameLines } from "./_components/game-lines";
 import { milestoneLine, sharedWeekLine, winsLine } from "@/lib/game";
-import { PeopleCard } from "./_components/people-card";
+import { PeopleCard, peopleReminderLine } from "./_components/people-card";
 import { loadPeopleReminders } from "@/lib/services/rolodex-reminders";
 import { loadPeopleCardExtras } from "@/lib/services/rolodex-autolink";
 import { deriveDailyDigest } from "./_lib/daily-digest";
@@ -494,13 +492,6 @@ export default async function HubPage() {
     reflectedToday,
   });
 
-  const subline = composeSubline({
-    runningEntry,
-    weekTotalMs,
-    financeVisible,
-    thisMonthSpentCents,
-  });
-
   const sleepCard = (
     <SleepStatusCard
       key="sleep"
@@ -582,9 +573,12 @@ export default async function HubPage() {
       isReturning={returnState.isReturning}
     />
   );
+  // Logging last night is an ask, not something happening now: it joins the
+  // "For you" list instead of leading the page.
+  const sleepInForYou = Boolean(userId) && sleepBackfillShowing && nowCards.includes("sleep");
   const nowSlot = nowCards.map((card) =>
     card === "sleep" ? (
-      sleepCard
+      sleepInForYou ? null : sleepCard
     ) : card === "morning" ? (
       morningCard
     ) : card === "reflect-today" ? (
@@ -595,33 +589,125 @@ export default async function HubPage() {
     ),
   );
 
+  // "For you": every small ask of the day as one row in one card.
+  const peopleShown =
+    peopleReminders.length > 0 || Boolean(peopleExtras.topMention) || peopleExtras.todayNames.length > 0;
+  const firstPerson = peopleReminders[0] ? peopleReminderLine(peopleReminders[0]) : null;
+  const confirmCount = confirmRows.length + taskCloseRows.length;
+  const forYou: ForYouItem[] = [];
+  if (confirmCount > 0) {
+    forYou.push({
+      key: "confirm",
+      icon: "✓",
+      title: "Did these happen?",
+      detail: `${confirmCount} to confirm from what you tracked`,
+      needsAnswer: true,
+      body: (
+        <ConfirmEventsCard
+          rows={confirmRows}
+          taskRows={taskCloseRows.map((offer) => ({
+            taskId: offer.taskId,
+            taskTitle: offer.taskTitle,
+            trackedLabel: offer.trackedLabel,
+            minutes: offer.minutes,
+          }))}
+        />
+      ),
+    });
+  }
+  if (sleepInForYou) {
+    forYou.push({
+      key: "sleep",
+      icon: "🌙",
+      title: "Log last night's sleep",
+      detail: "When you went to bed and woke up",
+      needsAnswer: true,
+      body: sleepCard,
+    });
+  }
+  if (userId && !reflectedYesterday) {
+    forYou.push({
+      key: "reflect-yesterday",
+      icon: "📝",
+      title: `Reflect on ${yesterdayLabel}`,
+      detail: beforeNoon ? "A minute before the day gets going" : "Yesterday is still open",
+      href: `/app/reflect?date=${yesterdayKey}`,
+    });
+  }
+  if (reviewState?.kind === "nudge") {
+    forYou.push({
+      key: "review",
+      icon: "🗺️",
+      title: "Weekly review",
+      detail: `${reviewState.label} · five minutes, pick three`,
+      href: "/app/review",
+    });
+  } else if (reviewState) {
+    forYou.push({
+      key: "review",
+      icon: "🗺️",
+      title: reviewState.heading,
+      detail: `${reviewOutcomes.filter((outcome) => outcome.done).length} of ${reviewOutcomes.length} done`,
+      body: <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} />,
+    });
+  }
+  if (projectSeasonStatus?.wrapDue) {
+    forYou.push({
+      key: "season",
+      icon: "🏁",
+      title: `Wrap up ${projectSeasonStatus.season.name}`,
+      detail: `${projectSeasonStatus.timing} · pick the next three`,
+      href: "/app/projects/season",
+    });
+  }
+  if (peopleShown) {
+    forYou.push({
+      key: "people",
+      icon: firstPerson?.emoji ?? "👋",
+      title: firstPerson?.text ?? "People",
+      detail:
+        peopleReminders.length > 1
+          ? `and ${peopleReminders.length - 1} more`
+          : firstPerson?.detail ?? (peopleExtras.todayNames.length > 0 ? "Contact logged today" : null),
+      body: <PeopleCard reminders={peopleReminders} extras={peopleExtras} />,
+    });
+  }
+  if (phoneChangeRows.length > 0) {
+    forYou.push({
+      key: "phone-changes",
+      icon: "📍",
+      title: "From your phone today",
+      detail: `${phoneChangeRows.length} filled in from moving around`,
+      body: <PhoneChangesCard rows={phoneChangeRows} />,
+    });
+  }
+  if (tidyNotice) {
+    forYou.push({
+      key: "tidy",
+      icon: "🧹",
+      title: tidyHeadline(tidyNotice.rows),
+      detail: "Untouched for a while, moved down",
+      body: <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} />,
+    });
+  }
+  if (agentAddedRows.length > 0) {
+    forYou.push({
+      key: "agent-added",
+      icon: "✨",
+      title: "Added for you today",
+      detail: `${agentAddedRows.length} ${agentAddedRows.length === 1 ? "thing" : "things"} Claude added · undo any`,
+      body: <AgentAddedCard rows={agentAddedRows} startExpanded />,
+    });
+  }
+
   return (
     // Wide screens: the page breaks out of the reading column so the day
     // (left) and everything that wants a look (right) sit side by side.
-    <div className="space-y-6 sm:space-y-7 xl:-mx-[110px]">
+    <div className="space-y-5 sm:space-y-6 xl:-mx-[110px]">
       <HubHeader
         todayLong={todayLong}
         greeting={greeting}
         firstName={firstName}
-        subline={subline}
-        actions={[]}
-        streak={
-          appStreak ? (
-            <div className="space-y-1.5">
-              <StreakLine view={appStreak} href="/app/insights/usage" />
-              {game ? (
-                <GameLines
-                  milestone={game.milestones ? milestoneLine(game.milestones) : null}
-                  wins={game.wins ? winsLine(game.wins) : null}
-                  challenge={game.challenge}
-                  shared={game.shared ? sharedWeekLine(game.shared) : null}
-                  habits={allHabits.map((habit) => ({ id: habit.id, title: habit.title }))}
-                  canChallenge
-                />
-              ) : null}
-            </div>
-          ) : null
-        }
         placeLine={
           currentPlace
             ? `At ${currentPlace.place} since ${currentPlace.since.toLocaleTimeString(
@@ -632,7 +718,25 @@ export default async function HubPage() {
         }
       />
 
-      {phoneToday ? <PhoneTodayLine headline={phoneToday.headline} summary={phoneToday.summary} /> : null}
+      {/* The day in a few numbers: time, habits, this week, phone, money. */}
+      <GlanceRow
+        lines={digest.lines}
+        streak={appStreak}
+        phone={phoneToday ? { headline: phoneToday.headline, summary: phoneToday.summary } : null}
+        caption={
+          game ? (
+            <GameLines
+              layout="inline"
+              milestone={game.milestones ? milestoneLine(game.milestones) : null}
+              wins={game.wins ? winsLine(game.wins) : null}
+              challenge={game.challenge}
+              shared={game.shared ? sharedWeekLine(game.shared) : null}
+              habits={allHabits.map((habit) => ({ id: habit.id, title: habit.title }))}
+              canChallenge
+            />
+          ) : null
+        }
+      />
 
       {returnState.isReturning ? (
         <ReturnCard
@@ -643,8 +747,8 @@ export default async function HubPage() {
 
       <StaleDataCard notices={staleNotices} />
 
-      <div className="space-y-6 sm:space-y-7 xl:grid xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start xl:gap-8 xl:space-y-0">
-      <div className="min-w-0 space-y-6 sm:space-y-7" data-testid="today-main">
+      <div className="space-y-5 sm:space-y-6 xl:grid xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start xl:gap-8 xl:space-y-0">
+      <div className="min-w-0 space-y-5 sm:space-y-6" data-testid="today-main">
       {/* Now: only what fits this hour (focus, sleep, morning or reflection). */}
       {userId ? (
         nowSlot.some(Boolean) ? <div className="space-y-3">{nowSlot}</div> : null
@@ -652,18 +756,9 @@ export default async function HubPage() {
         <FocusModuleCard focus={focus} />
       )}
 
-      {userId && beforeNoon ? (
-        <ReflectionPromptCard
-          reflectedYesterday={reflectedYesterday}
-          prominent
-          yesterdayKey={yesterdayKey}
-          yesterdayLabel={yesterdayLabel}
-        />
-      ) : null}
-
       {quietDay ? <QuietDayCard key={`${quietDay.day}-${quietDay.state}`} view={quietDay} /> : null}
 
-      {/* Today: plan blocks and calendar events as one timeline. */}
+      {/* Today: what's now, large, then the rest of the plan as one timeline. */}
       {userId ? (
         <TodayPlanCard
           blocks={hubPlanBlocks}
@@ -685,17 +780,11 @@ export default async function HubPage() {
       {sameNameOffers.length > 0 ? <SameActivityCard suggestions={sameNameOffers} /> : null}
 
       </div>
-      <div className="min-w-0 space-y-6 sm:space-y-7" data-testid="today-side">
-      <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} />
-      <SeasonWrapCard
-        season={
-          projectSeasonStatus
-            ? { name: projectSeasonStatus.season.name, timing: projectSeasonStatus.timing, wrapDue: projectSeasonStatus.wrapDue }
-            : null
-        }
+      <div className="min-w-0 space-y-5 sm:space-y-6" data-testid="today-side">
+      <ForYouList
+        items={forYou}
+        footer={<InsightOfTheDayCard insight={insightOfTheDay} variant="footer" />}
       />
-
-      <PeopleCard reminders={peopleReminders} extras={peopleExtras} />
 
       {userId && context?.role !== "partner" ? (
         <>
@@ -703,28 +792,6 @@ export default async function HubPage() {
           <PlaceSuggestionsNudge />
         </>
       ) : null}
-      {phoneChangeRows.length > 0 ? <PhoneChangesCard rows={phoneChangeRows} /> : null}
-
-      {confirmRows.length > 0 || taskCloseRows.length > 0 ? (
-        <ConfirmEventsCard
-          rows={confirmRows}
-          taskRows={taskCloseRows.map((offer) => ({
-            taskId: offer.taskId,
-            taskTitle: offer.taskTitle,
-            trackedLabel: offer.trackedLabel,
-            minutes: offer.minutes,
-          }))}
-        />
-      ) : null}
-
-      {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} /> : null}
-
-      {agentAddedRows.length > 0 ? <AgentAddedCard rows={agentAddedRows} /> : null}
-
-      <DailyDigestSection digest={digest} />
-
-      <InsightOfTheDayCard insight={insightOfTheDay} />
-
       </div>
       </div>
 
@@ -732,15 +799,6 @@ export default async function HubPage() {
         {nowCards.includes("reflect-today") ? null : reflectToday}
 
         {userId && !nowCards.includes("sleep") && sleepCardState !== "none" ? sleepCard : null}
-
-        {userId && !beforeNoon ? (
-          <ReflectionPromptCard
-            reflectedYesterday={reflectedYesterday}
-            prominent={false}
-            yesterdayKey={yesterdayKey}
-            yesterdayLabel={yesterdayLabel}
-          />
-        ) : null}
 
         <ProjectsProgressSection projects={boardProjects} nowMs={now.getTime()} />
 

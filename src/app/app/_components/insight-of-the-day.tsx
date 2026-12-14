@@ -7,20 +7,28 @@ import type { DailyInsight } from "@/lib/insights";
 
 export function InsightOfTheDayCard({
   insight,
+  variant = "card",
 }: {
   insight: DailyInsight | null;
+  /** "footer": a quiet last line inside Today's "For you" card. */
+  variant?: "card" | "footer";
 }) {
   // Nothing worth saying yet: stay out of the way.
   if (!insight) return null;
   return (
     <Link
       href={insight.href}
-      className="fade-in-delay-1 flex items-center gap-3 rounded-lg border px-4 py-3 transition-colors hover:bg-bg-hover"
-      style={{
-        borderColor: "var(--border-faint)",
-        background: "var(--bg-page)",
-        borderLeft: "3px solid #8b5cf6",
-      }}
+      className={
+        variant === "footer"
+          ? "flex items-center gap-3 px-4 py-3 transition-colors hover:bg-bg-hover"
+          : "fade-in-delay-1 flex items-center gap-3 rounded-lg border px-4 py-3 transition-colors hover:bg-bg-hover"
+      }
+      style={
+        variant === "footer"
+          ? undefined
+          : { borderColor: "var(--border-faint)", background: "var(--bg-page)" }
+      }
+      data-testid="insight-of-the-day"
     >
       <span
         className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full"

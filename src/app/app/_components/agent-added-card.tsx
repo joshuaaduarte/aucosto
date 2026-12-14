@@ -11,10 +11,17 @@ import { undoAgentActionAction } from "./agent-added-actions";
 import type { AgentAddedRow } from "./agent-added-data";
 
 
-export function AgentAddedCard({ rows }: { rows: AgentAddedRow[] }) {
+export function AgentAddedCard({
+  rows,
+  startExpanded = false,
+}: {
+  rows: AgentAddedRow[];
+  /** Open on the list (Today's "For you" row has already been tapped). */
+  startExpanded?: boolean;
+}) {
   const router = useRouter();
   const [undone, setUndone] = useState<Set<string>>(() => new Set());
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(startExpanded);
   const [note, setNote] = useState<string | null>(null);
 
   const visible = rows.filter((row) => !undone.has(row.id));
