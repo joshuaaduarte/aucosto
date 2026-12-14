@@ -237,40 +237,101 @@ describe("buildDayTimeline", () => {
     expect(model.nowPct).toBeNull();
   });
 
-  it("renders rhythm sessions as read-only, full-width context blocks", () => {
+  it("folds last night into one line and marks the wake time", () => {
     const model = buildDayTimeline({
-      items: [],
+      items: [calItem("a", local(9), local(10))],
       entries: [],
       rhythms: [
-        // Overnight sleep clipped to the day → 00:00–06:30.
-        { id: "s1", type: "sleep", startedAt: local(0), endedAt: local(6, 30) },
-        // Morning routine.
-        { id: "m1", type: "wakeup", startedAt: local(6, 30), endedAt: local(7) },
+        {
+          id: "s1",
+          type: "sleep",
+          startedAt: new Date(2026, 5, 9, 21, 10),
+          endedAt: local(4, 45),
+        },
       ],
       day,
       now: local(12),
     });
-    expect(model.context).toHaveLength(2);
-    const sleep = model.context.find((b) => b.id === "rhythm-s1")!;
-    expect(sleep.title).toBe("Sleep");
-    expect(sleep.muted).toBe(true);
-    expect(sleep.leftPct).toBe(0);
-    expect(sleep.widthPct).toBe(100);
-    // Early sleep expands the window down to midnight.
-    expect(model.windowStart.getHours()).toBe(0);
-    expect(model.context.find((b) => b.id === "rhythm-m1")!.title).toBe("Morning");
+    // The night doesn't stretch the axis to midnight; the wake hour does.
+    expect(model.windowStart.getHours()).toBe(4);
+    expect(model.context).toHaveLength(0);
+    expect(model.sleep?.label).toMatch(/^Slept 9:10\sPM–4:45\sAM · 7h 35m$/);
+    expect(model.wake?.label).toMatch(/^Up 4:45\sAM$/);
+    expect(model.wake?.topPct).toBeCloseTo(((45 / 60) / 18) * 100, 5);
   });
 
-  it("treats a running rhythm session as open to now", () => {
+  it("never draws a wakeup session as a running Morning block", () => {
+    // The evening wrap-up logged "woke 4:45" at 10 PM: the session row starts
+    // at 22:00 and never ends. Before the fix this painted "Morning" from
+    // 22:00 to now (and from midnight on the next day).
     const model = buildDayTimeline({
       items: [],
       entries: [],
-      rhythms: [{ id: "s1", type: "sleep", startedAt: local(0), endedAt: null }],
+      rhythms: [
+        { id: "m1", type: "wakeup", startedAt: local(22), endedAt: null, wakeTime: "04:45" },
+      ],
       day,
-      now: local(6),
+      now: local(23),
     });
-    const sleep = model.context[0]!;
-    expect(sleep.running).toBe(true);
+    expect(model.context).toHaveLength(0);
+    expect(model.wake?.label).toMatch(/^Up 4:45\sAM$/);
+  });
+
+  it("draws an in-window sleep band and ignores a stuck open sleep", () => {
+    const fresh = buildDayTimeline({
+      items: [],
+      entries: [],
+      rhythms: [{ id: "s1", type: "sleep", startedAt: local(21, 30), endedAt: null }],
+      day,
+      now: local(21, 50),
+    });
+    expect(fresh.context).toHaveLength(1);
+    expect(fresh.context[0]!.running).toBe(true);
+    const stuck = buildDayTimeline({
+      items: [],
+      entries: [],
+      rhythms: [{ id: "s1", type: "sleep", startedAt: new Date(2026, 5, 8, 22), endedAt: null }],
+      day,
+      now: local(21, 50),
+    });
+    expect(stuck.context).toHaveLength(0);
+  });
+
+  it("flags past waking time with nothing tracked and sums the day", () => {
+    const model = buildDayTimeline({
+      items: [
+        calItem("a", local(9), local(11)),
+        calItem("b", local(12), local(13), { status: "done" }),
+        calItem("bday", day, new Date(2026, 5, 11), { allDay: true, title: "Bday" }),
+      ],
+      entries: [
+        { id: "e1", label: "Work", category: "work", startedAt: local(9), endedAt: local(10) },
+        { id: "e2", label: "Lunch", category: "meal", startedAt: local(10, 10), endedAt: local(11) },
+      ],
+      rhythms: [{ id: "m1", type: "wakeup", startedAt: local(8), endedAt: null, wakeTime: "08:00" }],
+      day,
+      now: local(12, 30),
+    });
+    // 8:00–9:00 (60m) and 11:00–12:30 (90m); the 10-minute gap is ignored.
+    expect(model.untracked.map((gap) => gap.minutes)).toEqual([60, 90]);
+    expect(model.summary).toEqual({
+      plannedCount: 2,
+      doneCount: 1,
+      trackedMinutes: 110,
+      untrackedMinutes: 150,
+    });
+    expect(model.allDay.map((item) => item.title)).toEqual(["Bday"]);
+    expect(model.planned.map((block) => block.id)).not.toContain("bday");
+  });
+
+  it("flags nothing on a day still ahead", () => {
+    const model = buildDayTimeline({
+      items: [calItem("a", local(9), local(11))],
+      entries: [],
+      day,
+      now: new Date(2026, 5, 9, 12),
+    });
+    expect(model.untracked).toEqual([]);
   });
 
   it("honors an explicit bounds override (shared multi-day y-axis)", () => {

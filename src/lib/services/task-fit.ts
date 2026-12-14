@@ -29,6 +29,7 @@ import { findLatestEvent, recordEvent } from "@/lib/services/events";
 import { getRunningEntry, listEntriesBetween } from "@/lib/services/time";
 import { listBlockWork } from "@/lib/services/time-calendar";
 import { getLearnedDurations } from "@/lib/services/time-durations";
+import { isDueBy, loadWorkTaskTest } from "@/lib/services/work-hours";
 
 export const TASKS_FITTED_EVENT = "calendar.tasks_fitted";
 export const TASKS_FIT_UNDONE_EVENT = "calendar.tasks_fit_undone";
@@ -98,11 +99,15 @@ export async function getTaskFitPlan(
   const day = dayBounds(target).from;
   const empty: TaskFitPlan = { day: localDayKey(day), candidateCount: 0, placed: [], unplaced: [], skipped: [] };
   try {
-    const [tasks, { busy, plannedTaskIds }, stats] = await Promise.all([
+    const [tasks, { busy, plannedTaskIds }, stats, isWorkTask] = await Promise.all([
       listDoItems(userId, { includeDone: Boolean(options.taskIds) }),
       loadBusy(userId, day, { now }),
       getLearnedDurations(userId, now),
+      loadWorkTaskTest(userId),
     ]);
+    // Work tasks wait for working hours unless due on the day or overdue.
+    const workHoursOnly = (task: (typeof tasks)[number]) =>
+      isWorkTask(task) && !isDueBy(task, day);
     const skipped: TaskFitPlan["skipped"] = [];
     let candidates: typeof tasks;
     if (options.taskIds) {
@@ -123,6 +128,7 @@ export async function getTaskFitPlan(
         id: task.id,
         title: task.title,
         estimatedMinutes: task.estimatedMinutes,
+        workHoursOnly: workHoursOnly(task),
         ...fitMinutes(task.estimatedMinutes, findDurationStat(stats, task.title)?.usualMinutes ?? null),
       })),
       busy,

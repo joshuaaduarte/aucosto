@@ -4,6 +4,8 @@
 // (src/lib/services/task-fit.ts) gathers inputs and writes the blocks.
 // Tested in tests/task-fit.test.ts.
 
+import { isWorkingHours } from "./phone-nudges";
+
 export const FIT_DEFAULT_MINUTES = 30;
 export const FIT_MIN_MINUTES = 10;
 export const FIT_MAX_MINUTES = 120;
@@ -18,10 +20,20 @@ export const FIT_FUTURE_START_HOUR = 8;
 const MINUTE = 60_000;
 const STEP_MS = 5 * MINUTE;
 
+/** Working hours for work tasks (matches `isWorkingHours`). */
+const WORK_START = { hour: 8, minute: 0 };
+const WORK_END = { hour: 17, minute: 30 };
+
 export type FitTask = {
   id: string;
   title: string;
   estimatedMinutes: number | null;
+  /**
+   * A work task that isn't due today or overdue: only placed inside working
+   * hours (weekdays 8:00 to 17:30, `isWorkingHours`). Josh, 2026-12-14: no
+   * work tasks suggested in his own time unless they really need doing.
+   */
+  workHoursOnly?: boolean;
 };
 
 export type FitCandidate = FitTask & {
@@ -44,7 +56,7 @@ export type PlacedTask = {
   source: FitDurationSource;
 };
 
-export type UnplacedReason = "no_room" | "day_over" | "limit";
+export type UnplacedReason = "no_room" | "day_over" | "limit" | "after_hours";
 
 export type UnplacedTask = {
   taskId: string;
@@ -163,14 +175,25 @@ export function fitTasksIntoDay(input: {
       continue;
     }
     const lengthMs = task.minutes * MINUTE;
+    // Work tasks not due yet only go inside working hours: start no earlier
+    // than 8:00 and end by 17:30 on a weekday.
+    const workStart = atLocal(input.day, WORK_START.hour, WORK_START.minute).getTime();
+    const workEnd = atLocal(input.day, WORK_END.hour, WORK_END.minute).getTime();
+    const workDay = isWorkingHours(new Date(workStart));
+    if (task.workHoursOnly && (!workDay || Math.max(startMs, workStart) + lengthMs > workEnd)) {
+      unplaced.push({ taskId: task.id, title: task.title, minutes: task.minutes, reason: "after_hours" });
+      continue;
+    }
+    const taskStartMs = task.workHoursOnly ? Math.max(startMs, workStart) : startMs;
+    const taskEndMs = task.workHoursOnly ? Math.min(endMs, workEnd) : endMs;
     const candidates = [
-      startMs,
-      ...occupied.map((span) => roundUpTo5(span.end)).filter((at) => at > startMs),
+      taskStartMs,
+      ...occupied.map((span) => roundUpTo5(span.end)).filter((at) => at > taskStartMs),
     ].sort((a, b) => a - b);
     let slot: number | null = null;
     for (const at of candidates) {
       const end = at + lengthMs;
-      if (end > endMs) break;
+      if (end > taskEndMs) break;
       const clash = occupied.some((span) => span.start < end && span.end > at);
       if (!clash) {
         slot = at;
@@ -202,6 +225,8 @@ export function unplacedReasonText(reason: UnplacedReason): string {
       return "Only six at a time.";
     case "day_over":
       return "No time left in the day.";
+    case "after_hours":
+      return "Work task, kept for working hours.";
     default:
       return "No gap long enough.";
   }

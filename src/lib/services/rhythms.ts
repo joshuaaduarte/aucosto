@@ -19,6 +19,7 @@ import { startOfToday } from "@/lib/time";
 import {
   normalizeRhythmType,
   rhythmDurationMinutes,
+  wakeSessionStart,
   type RhythmType,
 } from "@/lib/rhythms";
 
@@ -29,6 +30,9 @@ export type RhythmSessionRecord = {
   endedAt: Date | null;
   durationMinutes: number | null;
   notes: string | null;
+  /** "HH:mm" logged for a wakeup session (from metadata); only set by
+      listRhythmSessionsBetween. */
+  wakeTime?: string | null;
 };
 
 type Row = {
@@ -523,12 +527,17 @@ export async function startMorning(
     existing?.sleepMinutes ??
     (await resolveLastNightSleepMinutes(userId));
   const metaJson = JSON.stringify({ wakeTime: cleanWake, sleepMinutes });
+  // The session starts at the wake time, not the moment it was logged: the
+  // evening wrap-up logs "woke 4:45" at 10 PM, and a session starting then
+  // drew as a "Morning" block running all night on the calendar.
+  const startedAt = wakeSessionStart(cleanWake, new Date());
 
   try {
     if (existing) {
       await prisma.$executeRaw(Prisma.sql`
         UPDATE "RhythmSession"
-        SET "metadata" = ${metaJson}::jsonb
+        SET "metadata" = ${metaJson}::jsonb,
+            "startedAt" = ${startedAt}
         WHERE "userId" = ${userId} AND "id" = ${existing.id}
       `);
     } else {
@@ -537,7 +546,7 @@ export async function startMorning(
         INSERT INTO "RhythmSession" (
           "id", "userId", "type", "startedAt", "metadata", "createdAt"
         ) VALUES (
-          ${id}, ${userId}, 'wakeup', now(), ${metaJson}::jsonb, now()
+          ${id}, ${userId}, 'wakeup', ${startedAt}, ${metaJson}::jsonb, now()
         )
       `);
       await recordEvent({
@@ -765,8 +774,8 @@ export async function listRhythmSessionsBetween(
 ): Promise<RhythmSessionRecord[]> {
   requireCan(userId, "rhythm", "read");
   try {
-    const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
-      SELECT ${SELECT_FIELDS}
+    const rows = await prisma.$queryRaw<MetaRow[]>(Prisma.sql`
+      SELECT ${SELECT_FIELDS}, "metadata"
       FROM "RhythmSession"
       WHERE "userId" = ${userId}
         AND "type" IN ('sleep', 'wakeup')
@@ -774,7 +783,13 @@ export async function listRhythmSessionsBetween(
         AND COALESCE("endedAt", now()) > ${range.from}
       ORDER BY "startedAt" ASC
     `);
-    return rows.map(toRecord);
+    return rows.map((row) => {
+      const wake = (row.metadata as { wakeTime?: unknown } | null)?.wakeTime;
+      return {
+        ...toRecord(row),
+        wakeTime: typeof wake === "string" ? wake : null,
+      };
+    });
   } catch (error) {
     if (!isMissingTableError(error)) {
       console.error("[rhythms] listRhythmSessionsBetween failed", error);

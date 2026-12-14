@@ -164,3 +164,19 @@ export function formatRhythmDuration(minutes: number | null): string {
   if (mins === 0) return `${hours}h`;
   return `${hours}h ${mins}m`;
 }
+
+/**
+ * When a wakeup session starts: today at the logged "HH:mm" wake time, or
+ * `now` when there's no wake time or it would land in the future (a wake time
+ * logged just after midnight for the morning ahead).
+ */
+export function wakeSessionStart(wakeTime: string | null, now: Date): Date {
+  const match = wakeTime?.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return now;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return now;
+  const at = new Date(now);
+  at.setHours(hours, minutes, 0, 0);
+  return at > now ? now : at;
+}
