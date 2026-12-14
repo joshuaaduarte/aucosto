@@ -300,6 +300,11 @@ export type PhoneNudgeView = {
   seenApps: string[];
   /** Times each app was opened today, most first. */
   opensToday: { app: string; count: number }[];
+  /**
+   * Today's minutes from sessions with no "closed" signal (ended by the next
+   * open or the 2-hour cap). High = closes aren't arriving and totals run long.
+   */
+  noCloseMinutesToday: number;
 };
 
 /** Today's headline, the 7-day bars and the settings. Never throws; null when app use was never set up. */
@@ -330,6 +335,11 @@ export async function getPhoneNudgeView(userId: string, now: Date = new Date()):
         pausesSkipped: pauses.skipped,
       }),
       week: phoneWeek(sessions, todayStart, now),
+      noCloseMinutesToday: appUseTotals(
+        sessions.filter((session) => session.inferredEnd),
+        todayStart,
+        now,
+      ).reduce((sum, total) => sum + total.minutes, 0),
       opensToday: [...opensByApp(sessions, todayStart, now).entries()]
         .map(([key, count]) => ({ app: seen.get(key) ?? key, count }))
         .sort((a, b) => b.count - a.count),
