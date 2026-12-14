@@ -31,6 +31,7 @@ import { sumDurations } from "@/lib/time-summary";
 import { getViewerContext } from "@/lib/viewer-context";
 import { ConnectionsSection } from "./_components/connections-section";
 import { GlanceRow } from "./_components/glance-row";
+import { loadHealthGlance } from "@/lib/health-history";
 import { ForYouList, type ForYouItem } from "./_components/for-you-list";
 import { tidyHeadline } from "@/lib/do-tidy";
 import { DecisionPromptsSection } from "./_components/decision-prompts-section";
@@ -225,6 +226,10 @@ export default async function HubPage() {
     userId && context?.role !== "partner"
       ? await loadPhoneToday(userId, entries8w, startOfToday(), now)
       : null;
+  // Last night's sleep and steps so far, for the glance row's Health tile.
+  // Null until the phone has sent something; never throws.
+  const healthGlance =
+    userId && context?.role !== "partner" ? await loadHealthGlance(userId, now) : null;
   const staleNotices =
     userId && context?.role !== "partner"
       ? await loadStaleNotices({
@@ -723,6 +728,7 @@ export default async function HubPage() {
         lines={digest.lines}
         streak={appStreak}
         phone={phoneToday ? { headline: phoneToday.headline, summary: phoneToday.summary } : null}
+        health={healthGlance}
         caption={
           game ? (
             <GameLines
