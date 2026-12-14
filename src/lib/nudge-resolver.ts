@@ -25,6 +25,8 @@ import type { PushPayload } from "@/lib/services/push";
 import { TIMER_OVERRUN_CATEGORY } from "@/lib/timer-overrun";
 import { loadPeopleReminders } from "@/lib/services/rolodex-reminders";
 import { peopleNudgeLine } from "@/lib/rolodex-reminders";
+import { quietDayNudge } from "@/lib/quiet-day";
+import { getQuietDay } from "@/lib/services/quiet-day";
 
 /** iPhone notification category: buttons "Yes, log them" / "Not today". */
 export const CONFIRM_EVENTS_CATEGORY = "CONFIRM_EVENTS";
@@ -134,6 +136,13 @@ export async function resolveNudge(
   }
 
   if (slot === "midday" || slot === "afternoon") {
+    // A quiet day (no plan, nothing logged but the phone's trips) gets one
+    // kind push at midday pointing at the drafted day, and nothing after:
+    // the card on Today keeps the offer without piling on.
+    const quiet = await getQuietDay(userId, now);
+    if (quiet?.state === "draft") {
+      return slot === "midday" ? quietDayNudge(quiet.rows.length) : null;
+    }
     return resolveCheckIn(userId, now);
   }
 
