@@ -25,6 +25,7 @@ import {
   type PhoneDayBar,
   type PhoneHeadline,
   type PhoneWatchSettings,
+  DEFAULT_WATCHED_APPS,
 } from "@/lib/phone-nudges";
 import {
   appUseSessions,
@@ -185,7 +186,13 @@ export async function getPhoneWatchSettings(userId: string): Promise<PhoneWatchS
 export async function setPhoneWatchSettings(userId: string, settings: PhoneWatchSettings): Promise<PhoneWatchSettings> {
   requireCan(userId, "phone", "write");
   const clean = watchSettingsFromMeta(settings);
-  await recordEvent({ userId, tool: "phone", type: PHONE_WATCH_SET_EVENT, meta: clean });
+  // `known`: the defaults this choice was made against (see watchSettingsFromMeta).
+  await recordEvent({
+    userId,
+    tool: "phone",
+    type: PHONE_WATCH_SET_EVENT,
+    meta: { ...clean, known: [...DEFAULT_WATCHED_APPS] },
+  });
   return clean;
 }
 

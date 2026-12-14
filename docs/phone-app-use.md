@@ -69,7 +69,7 @@ is fine here because it ends the session.
 Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.ts`
 (tested in `tests/phone-nudges.test.ts`); reads in `src/lib/services/phone.ts`.
 
-- **Watched apps** default to Instagram, TikTok and YouTube for both switches.
+- **Watched apps** default to Instagram, TikTok, YouTube, LinkedIn and Chess for both switches. A saved choice records the defaults it was made against (`known`), so an app added to the defaults later is switched on for people who saved before it existed.
   Changed on the Time page's Phone card ("Interrupt me on the iPhone"), stored
   as the newest `phone.watch_set` event `{ nudge: string[], pause: string[] }`.
 - **The alert.** The `opened` reply carries `nudges`: local notifications at 10,
