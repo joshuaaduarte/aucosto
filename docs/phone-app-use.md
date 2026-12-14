@@ -42,7 +42,10 @@ YouTube, TikTok, LinkedIn, X, Reddit, Facebook, Snapchat, Threads, Netflix) and
 with the app's device token (no secret in Shortcuts), and offline runs are sent
 later with their time. Intents live in `ios/App/Shared/AucostoIntents.swift`
 and are listed in `ios/App/App/Native/AucostoShortcuts.swift` (the app's single
-AppShortcutsProvider). For any other app, the full **Log app use** action takes a
+AppShortcutsProvider). If an automation keeps asking which app (its App field was left on "Ask Each
+Time"), use the field-less actions instead: **Log Instagram opened (no
+questions)**, and the same for YouTube, TikTok and Threads (not tiles, found
+by searching "Aucosto" in the action list). For any other app, the full **Log app use** action takes a
 typed App + Event; it is deliberately not a tile, because a tile can't carry
 those fields (it sent `{action: "opened"}` with no app and was rejected).
 
