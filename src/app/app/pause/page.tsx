@@ -1,14 +1,18 @@
 // The pause before a watched app opens (the one sec approach). The iPhone app
 // lands here when a Shortcuts "Instagram is opened" automation runs and the
-// server says pause (src/lib/phone-nudges.ts). Facts, a 5-second wait, and
-// an easy way out; "Open anyway" grants a 15-minute pass.
+// server says pause (src/lib/phone-nudges.ts).
+//
+// One plain fact, one task that's been waiting with a "Do 5 min instead"
+// button, and "Open anyway" after a wait that grows with each open today.
+// No guilt copy (see phone-nudges.ts for why).
 
 import { redirect } from "next/navigation";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
-import { appLink, fmtMinutes, opensByApp, usualPhrase, usualMinutesByNow } from "@/lib/phone-nudges";
+import { appLink, fmtMinutes, pauseWaitSeconds, pickPutOffTask } from "@/lib/phone-nudges";
 import { appUseSessions, appUseTotals, normalizeAppName } from "@/lib/app-usage";
-import { listAppUseSince } from "@/lib/services/phone";
-import { listCalendarItems } from "@/lib/services/calendar";
+import { localDayKey } from "@/lib/do-dates";
+import { countPauseOpensSince, listAppUseSince } from "@/lib/services/phone";
+import { listDoItems } from "@/lib/services/do";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { PauseChoice } from "./pause-choice";
 
@@ -22,47 +26,23 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
-  const since = new Date(todayStart);
-  since.setDate(since.getDate() - 8);
 
-  const [records, items] = await Promise.all([
-    listAppUseSince(userId, since),
-    listCalendarItems(userId, { from: now, to: new Date(now.getTime() + 60_000) }).catch(() => []),
+  const [records, opensToday, tasks] = await Promise.all([
+    listAppUseSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000)),
+    countPauseOpensSince(userId, todayStart),
+    listDoItems(userId).catch(() => []),
   ]);
-  const sessions = appUseSessions(records, now);
   const key = app.toLowerCase();
-  const minutes = appUseTotals(sessions, todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
-  const opens = opensByApp(sessions, todayStart, now).get(key) ?? 0;
-  const usual = usualMinutesByNow({
-    sessions,
-    app,
-    todayStart,
-    now,
-    firstSignalAt: records[records.length - 1]?.at ?? null,
-  });
-  const usualText = usualPhrase(minutes, usual);
-  const planned = items.find((item) => !item.allDay && item.startsAt <= now && item.endsAt > now)?.title ?? null;
+  const minutes =
+    appUseTotals(appUseSessions(records, now), todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
+  const task = pickPutOffTask(tasks, localDayKey(now), now);
 
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-6 px-2 py-10 text-center">
-      <p className="text-[0.8125rem] uppercase tracking-wide" style={{ color: "var(--text-faint)" }}>
-        Before you open {app}
+    <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-7 px-2 py-10 text-center">
+      <p className="text-[2rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="pause-fact">
+        {minutes > 0 ? `${fmtMinutes(minutes)} on ${app} today` : `First ${app} of the day`}
       </p>
-      <div className="space-y-2">
-        <p className="text-[2.25rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }}>
-          {fmtMinutes(minutes)} today
-        </p>
-        <p className="text-[0.9375rem]" style={{ color: "var(--text-muted)" }}>
-          {opens > 0 ? `Opened ${opens}× so far` : "First time today"}
-          {usualText ? ` · ${usualText}` : ""}
-        </p>
-        {planned ? (
-          <p className="text-[0.9375rem]" style={{ color: "var(--text)" }}>
-            Planned now: <span className="font-semibold">{planned}</span>
-          </p>
-        ) : null}
-      </div>
-      <PauseChoice app={app} link={appLink(app)} />
+      <PauseChoice app={app} link={appLink(app)} task={task} waitSeconds={pauseWaitSeconds(opensToday)} />
     </div>
   );
 }

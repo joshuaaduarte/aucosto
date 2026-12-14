@@ -78,8 +78,11 @@ Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.
 - **The pause** (the one sec approach): the reply's `pause: true` makes the
   intent bring Aucosto forward over the app (iOS 26+ `supportedModes` with
   `.foreground(.dynamic)` + `continueInForeground(alwaysConfirm: false)`) and
-  open `/app/pause?app=…`: today's minutes, opens, vs usual, what's planned,
-  a 5-second wait, then **Don't open** or **Open anyway**. Answers are
+  open `/app/pause?app=…`: one fact (today's minutes in that app), one task
+  that's been waiting (`pickPutOffTask`: overdue, due today, oldest Today,
+  longest-untouched Next) with **Do 5 min instead** (starts a timer on it),
+  **Not now**, and **Open anyway** after a wait of 5 s plus 5 s per open
+  today, up to 30 (`pauseWaitSeconds`). No guilt copy on purpose. Answers are
   `phone.pause_answered { app, choice }`; "open" grants a 15-minute pass so
   the automation doesn't bounce back. Each pause the server asks for is a
   `phone.pause_shown` event. Signals older than 2 min (offline replays) get
