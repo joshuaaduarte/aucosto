@@ -15,9 +15,12 @@
 // phone.pause_answered), read in src/lib/services/phone.ts.
 
 import { appUseTotals, type AppUseSession } from "./app-usage";
+import type { AppLockState } from "./app-lock";
 
 /** Watched until changed: the feeds that are easy to fall into. */
 export const DEFAULT_WATCHED_APPS = ["Instagram", "TikTok", "YouTube", "LinkedIn", "Chess"] as const;
+/** Apps that can be locked until tasks are closed (src/lib/app-lock.ts). */
+export const LOCKABLE_APPS = ["Instagram"] as const;
 /** The defaults before LinkedIn + Chess joined (2026-12-14). A saved setting
     without a `known` list was chosen against these, so newer defaults are
     added to it rather than counted as switched off. */
@@ -36,11 +39,14 @@ export type PhoneWatchSettings = {
   nudge: string[];
   /** Apps that bounce to the pause screen before opening. */
   pause: string[];
+  /** Apps locked until the day's picked tasks are closed. */
+  lock: string[];
 };
 
 export const DEFAULT_WATCH_SETTINGS: PhoneWatchSettings = {
   nudge: [...DEFAULT_WATCHED_APPS],
   pause: [...DEFAULT_WATCHED_APPS],
+  lock: [...LOCKABLE_APPS],
 };
 
 function appList(value: unknown): string[] | null {
@@ -62,7 +68,7 @@ function appList(value: unknown): string[] | null {
  *  added, so a new default reaches people who already changed their switches. */
 export function watchSettingsFromMeta(meta: unknown): PhoneWatchSettings {
   if (!meta || typeof meta !== "object") return { ...DEFAULT_WATCH_SETTINGS };
-  const m = meta as { nudge?: unknown; pause?: unknown; known?: unknown };
+  const m = meta as { nudge?: unknown; pause?: unknown; lock?: unknown; known?: unknown };
   const known = appList(m.known) ?? FIRST_DEFAULT_APPS;
   const unseen = DEFAULT_WATCHED_APPS.filter((app) => !includesApp(known, app));
   const withUnseen = (list: string[]) => [
@@ -72,6 +78,8 @@ export function watchSettingsFromMeta(meta: unknown): PhoneWatchSettings {
   return {
     nudge: withUnseen(appList(m.nudge) ?? [...DEFAULT_WATCH_SETTINGS.nudge]),
     pause: withUnseen(appList(m.pause) ?? [...DEFAULT_WATCH_SETTINGS.pause]),
+    // Settings saved before the lock existed have no list: on by default.
+    lock: (appList(m.lock) ?? [...LOCKABLE_APPS]).filter((app) => includesApp([...LOCKABLE_APPS], app)),
   };
 }
 
@@ -243,6 +251,8 @@ export function appOpenReply(input: {
   lastPassAt: Date | null;
   /** Minutes on this app today before this session. */
   appMinutesToday: number;
+  /** Where the app lock stands, for a lockable app (src/lib/app-lock.ts). */
+  lock?: AppLockState | null;
   /** What's planned at a moment, for the notification body. */
   plannedAt?: (at: Date) => string | null;
 }): AppOpenReply {
@@ -250,9 +260,19 @@ export function appOpenReply(input: {
   if (now.getTime() - at.getTime() > LIVE_SIGNAL_MS) return { pause: false, nudges: [] };
   const passActive =
     input.lastPassAt !== null && now.getTime() - input.lastPassAt.getTime() < PAUSE_PASS_MINUTES * 60_000;
-  const pause = includesApp(settings.pause, app) && !passActive;
+  const lock = input.lock ?? null;
+  // Locked wins over an "Open anyway" pass; earned minutes and an emergency
+  // unlock open the app without the pause, until they run out.
+  const openFor = !lock
+    ? null
+    : lock.status === "earned"
+      ? lock.minutesLeft
+      : lock.status === "emergency" && lock.emergencyUntil
+        ? Math.ceil((lock.emergencyUntil.getTime() - now.getTime()) / 60_000)
+        : null;
+  const pause = lock?.locked ? true : openFor !== null ? false : includesApp(settings.pause, app) && !passActive;
   const nudges: PhoneNudge[] = includesApp(settings.nudge, app)
-    ? NUDGE_AFTER_MINUTES.map((after, index) => {
+    ? NUDGE_AFTER_MINUTES.filter((after) => openFor === null || after < openFor).map((after, index) => {
         const fireAt = new Date(at.getTime() + after * 60_000);
         const planned = input.plannedAt?.(fireAt) ?? null;
         const today = fmtMinutes(input.appMinutesToday + after);
@@ -265,6 +285,15 @@ export function appOpenReply(input: {
         };
       })
     : [];
+  if (openFor !== null) {
+    nudges.push({
+      id: `app-nudge-${NUDGE_AFTER_MINUTES.length}`,
+      afterMinutes: openFor,
+      title: lock?.status === "emergency" ? `${app} unlock is over` : `Your ${app} minutes are used`,
+      body: `${app} is locked the next time you open it.`,
+      url: `/app/pause?app=${encodeURIComponent(app)}`,
+    });
+  }
   return { pause, nudges };
 }
 

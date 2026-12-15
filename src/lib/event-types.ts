@@ -254,6 +254,8 @@ const EVENT_LABELS: Record<string, string> = {
   "phone.watch_set": "changed which phone apps get interrupted",
   "phone.pause_shown": "was paused before opening an app",
   "phone.pause_answered": "answered the pause before an app",
+  "phone.lock_tasks_set": "picked the tasks that unlock an app",
+  "phone.lock_emergency": "used an emergency unlock",
 
   // user
   "user.privacy_updated": "updated privacy settings",

@@ -15,6 +15,7 @@ import {
   pickPutOffTask,
   type PauseTaskCandidate,
 } from "@/lib/phone-nudges";
+import { appLockState } from "@/lib/app-lock";
 
 // The server runs pinned to LA (instrumentation.ts); day math here does too.
 const originalTz = process.env.TZ;
@@ -43,12 +44,14 @@ describe("watchSettingsFromMeta", () => {
     expect(watchSettingsFromMeta({ nudge: [], pause: ["Instagram", "instagram ", " Reddit"], known })).toEqual({
       nudge: [],
       pause: ["Instagram", "Reddit"],
+      lock: ["Instagram"],
     });
   });
   it("adds defaults that came after an older save, but not ones switched off since", () => {
     expect(watchSettingsFromMeta({ nudge: ["Instagram"], pause: [] })).toEqual({
       nudge: ["Instagram", "LinkedIn", "Chess"],
       pause: ["LinkedIn", "Chess"],
+      lock: ["Instagram"],
     });
     expect(
       watchSettingsFromMeta({
@@ -56,7 +59,7 @@ describe("watchSettingsFromMeta", () => {
         pause: [],
         known: ["Instagram", "TikTok", "YouTube", "LinkedIn", "Chess"],
       }),
-    ).toEqual({ nudge: ["Instagram"], pause: [] });
+    ).toEqual({ nudge: ["Instagram"], pause: [], lock: ["Instagram"] });
   });
 });
 
@@ -172,8 +175,58 @@ describe("appOpenReply", () => {
   });
 
   it("follows each switch on its own", () => {
-    const reply = appOpenReply({ ...base, settings: { nudge: [], pause: ["instagram"] } });
+    const reply = appOpenReply({ ...base, settings: { nudge: [], pause: ["instagram"], lock: [] } });
     expect(reply).toEqual({ pause: true, nudges: [] });
+  });
+});
+
+describe("appOpenReply with the app lock", () => {
+  const now = at(12, "19:00");
+  const base = { app: "Instagram", settings: DEFAULT_WATCH_SETTINGS, at: now, now, lastPassAt: null, appMinutesToday: 0 };
+  const lock = (input: Partial<Parameters<typeof appLockState>[0]>) =>
+    appLockState({
+      enabled: true,
+      now,
+      todayStart: at(12, "00:00"),
+      tasks: [{ id: "a", title: "A", done: false, doneAt: null }],
+      doneToday: [],
+      lowDay: false,
+      focus: null,
+      emergencies: [],
+      sessions: [],
+      ...input,
+    });
+  const closed = [{ id: "a", title: "A", done: true, doneAt: at(12, "18:00") }];
+
+  it("a lock beats an Open anyway pass and a switched-off pause", () => {
+    expect(appOpenReply({ ...base, lock: lock({}), lastPassAt: at(12, "18:55") }).pause).toBe(true);
+    expect(appOpenReply({ ...base, lock: lock({}), settings: { nudge: [], pause: [], lock: ["Instagram"] } }).pause).toBe(true);
+  });
+
+  it("earned minutes open the app and end with an alert", () => {
+    const reply = appOpenReply({ ...base, lock: lock({ tasks: closed }) });
+    expect(reply.pause).toBe(false);
+    expect(reply.nudges.map((n) => [n.id, n.afterMinutes])).toEqual([
+      ["app-nudge-0", 10],
+      ["app-nudge-3", 20],
+    ]);
+    expect(reply.nudges[1]).toMatchObject({ title: "Your Instagram minutes are used", url: "/app/pause?app=Instagram" });
+  });
+
+  it("an emergency unlock opens the app for what is left of it", () => {
+    const reply = appOpenReply({ ...base, lock: lock({ emergencies: [at(12, "18:53")] }) });
+    expect(reply).toMatchObject({ pause: false, nudges: [{ afterMinutes: 8, title: "Instagram unlock is over" }] });
+  });
+
+  it("with nothing picked it is the normal pause", () => {
+    expect(appOpenReply({ ...base, lock: lock({ tasks: [] }) }).pause).toBe(true);
+    expect(appOpenReply({ ...base, lock: lock({ tasks: [] }), lastPassAt: at(12, "18:55") }).pause).toBe(false);
+  });
+
+  it("is on for Instagram until switched off, and only for lockable apps", () => {
+    expect(watchSettingsFromMeta({ nudge: [], pause: [] }).lock).toEqual(["Instagram"]);
+    expect(watchSettingsFromMeta({ nudge: [], pause: [], lock: [] }).lock).toEqual([]);
+    expect(watchSettingsFromMeta({ nudge: [], pause: [], lock: ["Instagram", "YouTube"] }).lock).toEqual(["Instagram"]);
   });
 });
 

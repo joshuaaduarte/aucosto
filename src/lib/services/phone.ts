@@ -13,6 +13,8 @@ import {
   recordEvent,
 } from "@/lib/services/events";
 import { listCalendarItems } from "@/lib/services/calendar";
+import { loadAppLock } from "@/lib/services/app-lock";
+import type { AppLockState } from "@/lib/app-lock";
 import {
   PAUSE_PASS_MINUTES,
   appOpenReply,
@@ -26,6 +28,7 @@ import {
   type PhoneHeadline,
   type PhoneWatchSettings,
   DEFAULT_WATCHED_APPS,
+  LOCKABLE_APPS,
 } from "@/lib/phone-nudges";
 import {
   appUseSessions,
@@ -105,6 +108,17 @@ export async function listRecentAppUse(userId: string, limit = 400): Promise<App
   }
 }
 
+/** Whether the phone has ever sent an app signal (the feature is set up). Never throws. */
+export async function hasPhoneSignals(userId: string): Promise<boolean> {
+  requireCan(userId, "phone", "read");
+  try {
+    return (await findLatestEvent(userId, PHONE_APP_OPENED_EVENT)) !== null;
+  } catch (error) {
+    console.error("hasPhoneSignals failed", error);
+    return false;
+  }
+}
+
 export type AppUseSummary = {
   recent: { app: string | null; action: AppUseAction; at: string }[];
   today: AppUseTotal[];
@@ -141,16 +155,15 @@ export async function getPhoneDaySummary(
 ): Promise<PhoneDaySummary | null> {
   const sessions = await listPhoneSessionsSince(userId, new Date(from.getTime() - 3 * 3_600_000), now);
   if (sessions.length === 0) {
-    const ever = await listRecentAppUse(userId, 1);
-    if (ever.length === 0) return null;
+    if (!(await hasPhoneSignals(userId))) return null;
   }
   return phoneDaySummary(sessions, entries, from, to, now);
 }
 
 // ── Nudges: watched apps, the pause screen, the headline ───────────────────
 // Settings and answers are events too (src/lib/phone-nudges.ts):
-//   phone.watch_set       meta { nudge: string[], pause: string[] } (newest wins)
-//   phone.pause_shown     meta { app }  (the app was told to show the pause)
+//   phone.watch_set       meta { nudge: string[], pause: string[], lock: string[] } (newest wins)
+//   phone.pause_shown     meta { app, locked? }  (told to show the pause, or the locked screen)
 //   phone.pause_answered  meta { app, choice: "open" | "skip" }
 
 export const PHONE_WATCH_SET_EVENT = "phone.watch_set";
@@ -230,18 +243,24 @@ function metaApp(meta: unknown): string | null {
     : null;
 }
 
-/** Times the pause showed today, and times "Don't open" was picked. Never throws. */
+/**
+ * Times the pause showed today, and times "Don't open" was picked. The locked
+ * screen is not a choice, so it is left out. Never throws.
+ */
 export async function countPausesSince(userId: string, since: Date): Promise<{ shown: number; skipped: number }> {
   requireCan(userId, "phone", "read");
   try {
     const [shown, answered] = await Promise.all([
-      countEventsSince(userId, PHONE_PAUSE_SHOWN_EVENT, since),
+      listEventsOfTypeSince(userId, PHONE_PAUSE_SHOWN_EVENT, since, { limit: 500 }),
       listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, since, { limit: 500 }),
     ]);
     const skipped = answered.filter(
       (event) => (event.meta as { choice?: unknown } | null)?.choice === "skip",
     ).length;
-    return { shown, skipped };
+    return {
+      shown: shown.filter((event) => (event.meta as { locked?: unknown } | null)?.locked !== true).length,
+      skipped,
+    };
   } catch (error) {
     console.error("countPausesSince failed", error);
     return { shown: 0, skipped: 0 };
@@ -271,7 +290,8 @@ export async function replyToAppOpen(
 ): Promise<AppOpenReply> {
   try {
     const settings = await getPhoneWatchSettings(userId);
-    if (!includesApp(settings.nudge, app) && !includesApp(settings.pause, app)) {
+    const lockable = includesApp(settings.lock, app);
+    if (!includesApp(settings.nudge, app) && !includesApp(settings.pause, app) && !lockable) {
       return { pause: false, nudges: [] };
     }
     const todayStart = new Date(now);
@@ -290,8 +310,10 @@ export async function replyToAppOpen(
         (event.meta as { choice?: unknown } | null)?.choice === "open" &&
         metaApp(event.meta)?.toLowerCase() === app.toLowerCase(),
     );
+    const lock = lockable ? await loadAppLock(userId, { app, settings, sessions, now }) : null;
     const reply = appOpenReply({
       app,
+      lock,
       settings,
       at,
       now,
@@ -300,13 +322,32 @@ export async function replyToAppOpen(
       plannedAt: (moment) => plannedLabelAt(items, moment),
     });
     if (reply.pause) {
-      await recordEvent({ userId, tool: "phone", type: PHONE_PAUSE_SHOWN_EVENT, meta: { app } });
+      await recordEvent({ userId, tool: "phone", type: PHONE_PAUSE_SHOWN_EVENT, meta: { app, ...(lock?.locked ? { locked: true } : {}) } });
     }
     return reply;
   } catch (error) {
     console.error("replyToAppOpen failed", error);
     return { pause: false, nudges: [] };
   }
+}
+
+/**
+ * Where the lock stands for an app (the first lockable one by default), for
+ * the pause page, Today and the assistant. Never throws: "off" on failure.
+ */
+export async function getAppLock(
+  userId: string,
+  now: Date = new Date(),
+  app: string = LOCKABLE_APPS[0],
+): Promise<AppLockState> {
+  requireCan(userId, "phone", "read");
+  const todayStart = new Date(now);
+  todayStart.setHours(0, 0, 0, 0);
+  const [settings, sessions] = await Promise.all([
+    getPhoneWatchSettings(userId),
+    listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
+  ]);
+  return loadAppLock(userId, { app, settings, sessions, now });
 }
 
 export type PhoneNudgeView = {
