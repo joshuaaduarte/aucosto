@@ -2,10 +2,11 @@
 
 // Which apps get the iPhone interrupts, right where the phone time shows
 // (not in Settings). Two switches per app: the "10 min on …" alert, and the
-// 5-second pause before it opens.
+// 5-second pause before it opens. Lockable apps get a third: locked until the
+// day's picked tasks are closed (src/lib/app-lock.ts).
 
 import { useState, useTransition } from "react";
-import { includesApp, DEFAULT_WATCHED_APPS, type PhoneWatchSettings } from "@/lib/phone-nudges";
+import { includesApp, DEFAULT_WATCHED_APPS, LOCKABLE_APPS, type PhoneWatchSettings } from "@/lib/phone-nudges";
 import { setPhoneWatchAction } from "../_components/phone-nudge-actions";
 
 function toggle(list: string[], app: string): string[] {
@@ -43,6 +44,7 @@ export function PhoneWatchToggles({ settings, seenApps }: { settings: PhoneWatch
         {apps.map((app) => {
           const nudge = includesApp(current.nudge, app);
           const pause = includesApp(current.pause, app);
+          const lock = includesApp(current.lock, app);
           return (
             <li key={app} className="flex flex-wrap items-center gap-1.5 text-[0.8125rem]">
               <span className="w-[5.5rem] shrink-0 truncate" style={{ color: "var(--text)" }}>
@@ -68,6 +70,18 @@ export function PhoneWatchToggles({ settings, seenApps }: { settings: PhoneWatch
               >
                 {pause ? "✓ " : ""}Pause first
               </button>
+              {includesApp([...LOCKABLE_APPS], app) ? (
+                <button
+                  type="button"
+                  className="pill"
+                  aria-pressed={lock}
+                  disabled={pending}
+                  onClick={() => save({ ...current, lock: toggle(current.lock, app) })}
+                  style={lock ? { background: "var(--accent-tint)", borderColor: "var(--accent-strong)" } : undefined}
+                >
+                  {lock ? "✓ " : ""}Lock until tasks are done
+                </button>
+              ) : null}
             </li>
           );
         })}

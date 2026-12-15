@@ -6,10 +6,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getViewerContext } from "@/lib/viewer-context";
-import { recordAppUse, recordPauseAnswer, setPhoneWatchSettings } from "@/lib/services/phone";
+import { getLockTasks, recordEmergencyUnlock, setLockTasks } from "@/lib/services/app-lock";
+import { getAppLock, recordAppUse, recordPauseAnswer, setPhoneWatchSettings } from "@/lib/services/phone";
 import { getDoItemSummary } from "@/lib/services/do";
 import { startEntry } from "@/lib/services/time";
-import type { PhoneWatchSettings } from "@/lib/phone-nudges";
+import { LOCK_MAX_TASKS } from "@/lib/app-lock";
+import { localDayKey } from "@/lib/do-dates";
+import { LOCKABLE_APPS, includesApp, type PhoneWatchSettings } from "@/lib/phone-nudges";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -41,6 +44,7 @@ export async function answerPauseAction(app: string, choice: "open" | "skip"): P
 const watchSchema = z.object({
   nudge: z.array(z.string().trim().min(1).max(60)).max(20),
   pause: z.array(z.string().trim().min(1).max(60)).max(20),
+  lock: z.array(z.string().trim().min(1).max(60)).max(20),
 });
 
 export async function setPhoneWatchAction(settings: PhoneWatchSettings): Promise<Result> {
@@ -96,5 +100,48 @@ export async function leftAppForPauseAction(app: string): Promise<Result> {
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };
+  }
+}
+
+/**
+ * Pick the tasks that unlock an app. Tomorrow's can change until midnight;
+ * today's only when none were picked, so a hard one can't be swapped out.
+ */
+export async function setLockTasksAction(dayKey: string, taskIds: string[]): Promise<Result> {
+  const userId = await ownerId();
+  if (!userId) return { ok: false, error: "Not signed in." };
+  const ids = z.array(z.string().min(1).max(60)).min(1).max(LOCK_MAX_TASKS).safeParse(taskIds);
+  if (!ids.success) return { ok: false, error: `Pick 1 to ${LOCK_MAX_TASKS} tasks.` };
+  const today = new Date();
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  try {
+    if (dayKey === localDayKey(today)) {
+      if ((await getLockTasks(userId, dayKey)).length > 0) {
+        return { ok: false, error: "Today's tasks are already picked." };
+      }
+    } else if (dayKey !== localDayKey(tomorrow)) {
+      return { ok: false, error: "That day has passed. Reload and pick again." };
+    }
+    await setLockTasks(userId, dayKey, ids.data);
+    revalidatePath("/app");
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };
+  }
+}
+
+/** The locked screen's way out, after its wait. Shows up in the evening check-in. */
+export async function emergencyUnlockAction(app: string): Promise<Result> {
+  const userId = await ownerId();
+  if (!userId) return { ok: false, error: "Not signed in." };
+  if (!includesApp([...LOCKABLE_APPS], app)) return { ok: false, error: "Unknown app." };
+  try {
+    const lock = await getAppLock(userId, new Date(), app);
+    if (lock.locked) await recordEmergencyUnlock(userId, app, lock.status);
+    revalidatePath("/app");
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't unlock that." };
   }
 }

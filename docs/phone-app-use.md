@@ -71,7 +71,7 @@ Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.
 
 - **Watched apps** default to Instagram, TikTok, YouTube, LinkedIn and Chess for both switches. A saved choice records the defaults it was made against (`known`), so an app added to the defaults later is switched on for people who saved before it existed.
   Changed on the Time page's Phone card ("Interrupt me on the iPhone"), stored
-  as the newest `phone.watch_set` event `{ nudge: string[], pause: string[] }`.
+  as the newest `phone.watch_set` event `{ nudge: string[], pause: string[], lock: string[] }`.
 - **The alert.** The `opened` reply carries `nudges`: local notifications at 10,
   25 and 45 min ("10 min on Instagram" / "2h 20m on Instagram today. Planned
   now: Dash."). The iPhone app schedules them (`AppUseNudges` in
@@ -97,6 +97,40 @@ Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.
   history). Opens are app opens from the automations, not iPhone pickups,
   which never leave Screen Time.
 - The Time page also shows the last 7 days as bars (minutes and opens).
+
+## The app lock: Earn it and Focus lock
+
+Josh asked for Instagram to stay shut until tasks are closed (2026-12-14).
+Rules are pure in `src/lib/app-lock.ts` (tested in `tests/app-lock.test.ts`),
+reads and writes in `src/lib/services/app-lock.ts`, joined with the phone's
+sessions by `getAppLock` in `services/phone.ts`. Instagram only for now
+(`LOCKABLE_APPS`); switched on or off beside "Pause first" on the Time page
+(`lock` in `phone.watch_set`, on by default).
+
+- **Earn it.** From 6 PM, Today's "For you" list asks for tomorrow's 1 to 3
+  tasks (a morning with none picked can still pick today's). Until they are
+  closed, the `opened` reply says pause and `/app/pause` shows the locked
+  screen: the tasks, no "Open" button. Closing them earns 20 minutes in the
+  app; every other task closed that day earns 10 more. Minutes are spent by
+  time in the app, not by the clock, and going over never builds a debt. After
+  under 6 h of sleep, one closed task is enough.
+- **Focus lock.** While a work or Dash timer runs (`isFocusTimer`), the app is
+  locked even with minutes earned. The screen can stop a forgotten timer.
+- **Emergency unlock.** A 60-second wait, then 15 minutes. Recorded and shown
+  in the evening check-in and the snapshot.
+- **No tasks picked** means the normal pause, so a missed evening never locks
+  anyone out. A failed read also falls back to the pause.
+- While minutes are earned or an emergency unlock runs, the app opens without
+  the pause, and the last alert fires when that time is up.
+- Events: `phone.lock_tasks_set` (refId = day, newest per day wins) and
+  `phone.lock_emergency`. `phone.pause_shown` carries `locked: true` for the
+  locked screen, which is left out of "skipped X of Y at the pause".
+- Snapshot: `facts.today.phone.lock`, with `pickedForTomorrow`.
+
+It is a gate, not a block: swiping back, the website, or switching off the
+automation all get past it, and an already open app isn't closed when minutes
+run out. A real block needs Apple's Family Controls, which needs the paid
+developer account. The rules here would drive it unchanged.
 
 ## Screen Time from the Mac (accurate minutes, no paid account)
 
