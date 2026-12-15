@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  macSessionsFromBatches,
+  mergeMacSessions,
   appUseSessions,
   appUseTotals,
   normalizeAppName,
@@ -196,5 +198,50 @@ describe("phoneDaySummary", () => {
     expect(summary.duringEntries).toEqual([
       expect.objectContaining({ entryId: "r", label: "work", minutes: 5 }),
     ]);
+  });
+});
+
+describe("Screen Time sessions from the Mac", () => {
+  const batch = (from: string, through: string, sessions: [string, string, string][], apps = ["Instagram", "YouTube"]) => ({
+    from: t(from),
+    through: t(through),
+    apps,
+    sessions: sessions.map(([app, start, end]) => ({ app, start: t(start), end: t(end) })),
+  });
+
+  it("dedupes sessions sent twice and merges covered windows per app", () => {
+    const mac = macSessionsFromBatches([
+      batch("08:00", "10:00", [["Instagram", "09:00", "09:05"]]),
+      batch("10:00", "12:00", [["Instagram", "09:00", "09:05"], ["YouTube", "11:00", "11:30"]]),
+    ]);
+    expect(mac.sessions).toHaveLength(2);
+    expect(mac.covered.get("instagram")).toEqual([[t("08:00").getTime(), t("12:00").getTime()]]);
+  });
+
+  it("prefers the Mac inside its window and keeps Shortcuts outside it or for other apps", () => {
+    // Instagram opened 09:00 then the phone was locked: Shortcuts guessed 09:15.
+    const shortcuts = appUseSessions(
+      [
+        sig("Instagram", "opened", "09:00"),
+        sig("Instagram", "opened", "12:30"),
+        sig("Instagram", "closed", "12:40"),
+        sig("Chess", "opened", "09:30"),
+        sig("Chess", "closed", "09:50"),
+      ],
+      t("13:00"),
+    );
+    const mac = macSessionsFromBatches([batch("08:00", "12:00", [["Instagram", "09:00", "09:03"]])]);
+    const merged = mergeMacSessions(shortcuts, mac);
+    expect(merged.map((s) => [s.app, s.start, s.end, Boolean(s.fromMac)])).toEqual([
+      ["Instagram", t("09:00"), t("09:03"), true],
+      ["Chess", t("09:30"), t("09:50"), false],
+      ["Instagram", t("12:30"), t("12:40"), false],
+    ]);
+  });
+
+  it("clips a Shortcuts session that straddles the window edge", () => {
+    const shortcuts = appUseSessions([sig("YouTube", "opened", "11:50"), sig("YouTube", "closed", "12:20")], t("13:00"));
+    const merged = mergeMacSessions(shortcuts, macSessionsFromBatches([batch("08:00", "12:00", [])]));
+    expect(merged.map((s) => [s.start, s.end])).toEqual([[t("12:00"), t("12:20")]]);
   });
 });

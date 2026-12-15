@@ -97,3 +97,25 @@ Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.
   history). Opens are app opens from the automations, not iPhone pickups,
   which never leave Screen Time.
 - The Time page also shows the last 7 days as bars (minutes and opens).
+
+## Screen Time from the Mac (accurate minutes, no paid account)
+
+The iPhone's own Screen Time record syncs to the Mac when **Share Across
+Devices** is on in Screen Time on both. On macOS 14+ it lives in
+`~/Library/Biome/streams/restricted/App.InFocus/remote/<iphone-peer>/` (SEGB
+files of protobuf records: field 6 bundle id, field 4 time in seconds since
+2001, field 3 = 1 open / 0 close; use record times, not file mtimes). Reading
+it needs Full Disk Access for whatever runs the reader. Apple doesn't document
+it, so an OS update can break it; the paid Screen Time API is the long-term fix.
+
+A launchd job on the Mac (`scripts/mac-screen-time/`) posts watched-app
+sessions to `POST /api/phone/screen-time` (assistant bearer or
+`LOCATION_WEBHOOK_SECRET`): `{ from, through, apps, sessions: [{ app, start, end }] }`.
+`GET` returns `{ lastThrough }` so the job resumes where it left off. Each post
+is one `phone.screen_time_synced` event.
+
+Reads go through `listPhoneSessionsSince` (services/phone.ts): inside the
+window the Mac has read for an app, its sessions replace the Shortcuts ones
+(`mergeMacSessions` in `src/lib/app-usage.ts`); after it (the sync lags about
+an hour) the Shortcuts signals still count. The "is opened" automation stays
+for the pause and the 10-minute alert, which must happen live.

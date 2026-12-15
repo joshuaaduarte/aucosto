@@ -23,8 +23,7 @@ import {
   syncStaleCalendarFeeds,
 } from "@/lib/services/calendar-feeds";
 import { listRhythmSessionsBetween } from "@/lib/services/rhythms";
-import { listAppUseSince } from "@/lib/services/phone";
-import { appUseSessions } from "@/lib/app-usage";
+import { listPhoneSessionsSince } from "@/lib/services/phone";
 import {
   resolveActiveUserId,
   requireViewerContext,
@@ -146,10 +145,10 @@ export default async function CalendarPage({
     // Phone app use (Instagram etc.), drawn over the tracked lane. Starts a
     // little early so a session open across midnight still pairs up.
     panelRangeStart.getTime() <= now.getTime()
-      ? listAppUseSince(userId, new Date(panelRangeStart.getTime() - 3 * 3_600_000))
+      ? listPhoneSessionsSince(userId, new Date(panelRangeStart.getTime() - 3 * 3_600_000), now)
       : Promise.resolve([]),
   ]);
-  const phoneSessions = appUseSessions(phoneSignals, now).filter(
+  const phoneSessions = phoneSignals.filter(
     (session) => session.end > panelRangeStart && session.start < panelRangeEnd,
   );
 
