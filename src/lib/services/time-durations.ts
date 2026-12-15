@@ -171,6 +171,8 @@ export type RunningTimerCheck = TimerCheck & {
   startedAt: Date;
   /** Past the check time right now. */
   overdue: boolean;
+  /** The linked block's planned end (kept original if it moved), when linked. */
+  plannedEndsAt: Date | null;
 };
 
 /**
@@ -186,6 +188,7 @@ export async function getRunningTimerCheck(
 ): Promise<RunningTimerCheck> {
   requireCan(userId, "time", "read");
   let plannedMinutes: number | null = null;
+  let plannedEndsAt: Date | null = null;
   let title = running.label;
   try {
     if (running.calendarEventId) {
@@ -194,6 +197,7 @@ export async function getRunningTimerCheck(
         const baselines = await listPlanBaselines(userId, [item.id]);
         const planned = plannedWindow(item, baselines.byId.get(item.id));
         plannedMinutes = minutesBetween(planned.startsAt, planned.endsAt);
+        plannedEndsAt = planned.endsAt;
         title = item.title;
       }
     }
@@ -209,5 +213,6 @@ export async function getRunningTimerCheck(
     label: running.label,
     startedAt: running.startedAt,
     overdue: now >= check.checkAt,
+    plannedEndsAt,
   };
 }

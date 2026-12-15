@@ -9,6 +9,9 @@ import { TimerBarClient } from "./timer-bar-client";
 import { loadPipState } from "./pip-data";
 import { getRunningTimerCheck } from "@/lib/services/time-durations";
 import { timerCheckLine } from "@/lib/learned-durations";
+import { findLatestEvent } from "@/lib/services/events";
+import { autoStopAt, autoStopLine, guessedEnd } from "@/lib/timer-autostop";
+import { OVERRUN_SNOOZED_EVENT } from "@/lib/timer-overrun";
 
 export async function RunningTimerBar({ userId }: { userId: string }) {
   const running = await getRunningEntry(userId);
@@ -19,6 +22,16 @@ export async function RunningTimerBar({ userId }: { userId: string }) {
   const pipState = await loadPipState(userId);
   // When to ask "still on this?" — never throws (falls back to 4 hours).
   const check = await getRunningTimerCheck(userId, running);
+  // Unanswered, it stops itself an hour later (src/lib/timer-autostop.ts);
+  // a "Keep going" pushes that back. Cosmetic: a failed read just drops it.
+  const snoozed = await findLatestEvent(userId, OVERRUN_SNOOZED_EVENT, running.id).catch(() => null);
+  const until = (snoozed?.meta as { until?: string } | null)?.until;
+  const snoozeUntil = until ? new Date(until) : null;
+  const stopAt = autoStopAt(check, snoozeUntil && !Number.isNaN(snoozeUntil.getTime()) ? snoozeUntil : null);
+  const stopLine = autoStopLine({
+    stopAt,
+    endAt: guessedEnd({ check, startedAt: running.startedAt, plannedEndsAt: check.plannedEndsAt, now: stopAt }),
+  });
 
   // Keyed by entry id so switching timers remounts the bar — note state and
   // the popover are seeded from props once per entry and can't leak across.
@@ -35,6 +48,7 @@ export async function RunningTimerBar({ userId }: { userId: string }) {
         checkAtIso: check.checkAt.toISOString(),
         line: timerCheckLine(check),
         reason: check.reason,
+        stopLine,
       }}
     />
   );

@@ -29,7 +29,7 @@ function minutesLabel(minutes: number) {
 
 /**
  * What the phone's motion record changed since `since` (timers it stopped,
- * drives it logged), newest first, for the hub's "From your phone today".
+ * drives it logged), newest first, for the hub's "Filled in for you".
  * Cosmetic: never throws.
  */
 export async function loadPhoneChangeRows(userId: string, since: Date, now: Date): Promise<PhoneChangeRow[]> {
@@ -40,6 +40,13 @@ export async function loadPhoneChangeRows(userId: string, since: Date, now: Date
         id: change.id,
         text: `Started ${change.label} at ${time(change.at)}`,
         meta: `You arrived${change.place ? ` at ${change.place}` : ""}${dayNote(change.at, now)} · est.${change.linked ? " · linked to your plan" : ""}`,
+      };
+    }
+    if (change.kind === "stopped" && change.reason === "ran_long") {
+      return {
+        id: change.id,
+        text: `Stopped ${change.label} at ${time(change.at)}`,
+        meta: `Ran long, no answer${dayNote(change.at, now)} · est.`,
       };
     }
     if (change.kind === "stopped") {
