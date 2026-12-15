@@ -52,6 +52,16 @@ describe("appUseSessions", () => {
     expect(sessions[0]!.end).toEqual(t("20:30"));
   });
 
+  it("counts only the guess when another app opens long after", () => {
+    const sessions = appUseSessions(
+      [sig("Instagram", "opened", "09:00"), sig("YouTube", "opened", "11:00"), sig(null, "closed", "11:05")],
+      t("12:00"),
+    );
+    expect(sessions[0]!.end).toEqual(t("09:15"));
+    expect(sessions[0]!.inferredEnd).toBe(true);
+    expect(sessions[1]!.end).toEqual(t("11:05"));
+  });
+
   it("ends the previous app when another opens", () => {
     const sessions = appUseSessions(
       [sig("Instagram", "opened", "09:00"), sig("TikTok", "opened", "09:10"), sig(null, "closed", "09:20")],
@@ -72,12 +82,18 @@ describe("appUseSessions", () => {
     expect(sessions[0]!.start).toEqual(t("09:00"));
   });
 
-  it("keeps an unclosed session ongoing until the cap, then caps it", () => {
-    const ongoing = appUseSessions([sig("YouTube", "opened", "10:00")], t("10:30"));
+  it("keeps an unclosed session ongoing until the guess, then ends it there", () => {
+    const ongoing = appUseSessions([sig("YouTube", "opened", "10:00")], t("10:10"));
     expect(ongoing[0]!.ongoing).toBe(true);
-    expect(ongoing[0]!.end).toEqual(t("10:30"));
+    expect(ongoing[0]!.end).toEqual(t("10:10"));
 
-    const capped = appUseSessions([sig("YouTube", "opened", "10:00")], t("15:00"), { capMinutes: 60 });
+    // Opened, then the phone was locked: no close ever comes.
+    const locked = appUseSessions([sig("Instagram", "opened", "10:00")], t("13:00"));
+    expect(locked[0]!.ongoing).toBe(false);
+    expect(locked[0]!.inferredEnd).toBe(true);
+    expect(locked[0]!.end).toEqual(t("10:15"));
+
+    const capped = appUseSessions([sig("YouTube", "opened", "10:00")], t("15:00"), { capMinutes: 60, guessMinutes: 90 });
     expect(capped[0]!.ongoing).toBe(false);
     expect(capped[0]!.inferredEnd).toBe(true);
     expect(capped[0]!.end).toEqual(t("11:00"));

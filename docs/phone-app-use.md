@@ -16,7 +16,7 @@ the last day, otherwise the receive time.
   - a nameless `closed` ends whatever is open, so one shared "Is Closed"
     automation covers every app;
   - opening another app ends the previous one;
-  - sessions with no close are capped at 2 h;
+  - a session with no close (the phone was locked, or the next signal is another app opening much later) counts at most 15 min (`APP_USE_GUESS_MINUTES`): iOS has no "phone locked" automation. A real close is trusted up to 2 h;
   - repeat opens of the open app are ignored.
 
 ## API
