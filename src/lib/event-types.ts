@@ -249,6 +249,7 @@ const EVENT_LABELS: Record<string, string> = {
   // phone app use (iOS Shortcuts App automations)
   "phone.app_opened": "opened an app on the phone",
   "phone.app_closed": "closed an app on the phone",
+  "phone.screen_time_synced": "synced phone Screen Time from the Mac",
   "phone.watch_set": "changed which phone apps get interrupted",
   "phone.pause_shown": "was paused before opening an app",
   "phone.pause_answered": "answered the pause before an app",

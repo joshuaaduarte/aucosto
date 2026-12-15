@@ -30,6 +30,10 @@ import {
 import {
   appUseSessions,
   appUseTotals,
+  macSessionsFromBatches,
+  mergeMacSessions,
+  type AppUseSession,
+  type MacScreenTimeBatch,
   phoneDaySummary,
   normalizeAppName,
   type AppUseAction,
@@ -41,6 +45,10 @@ import {
 
 export const PHONE_APP_OPENED_EVENT = "phone.app_opened";
 export const PHONE_APP_CLOSED_EVENT = "phone.app_closed";
+/** One Mac sync: meta { from, through, apps, sessions: [{ app, start, end }] } (ISO strings). */
+export const PHONE_SCREEN_TIME_SYNCED_EVENT = "phone.screen_time_synced";
+/** Sessions per sync request; the Mac job splits a big backfill. */
+export const SCREEN_TIME_BATCH_MAX = 1000;
 
 /** Generous: a busy hour of app switching is well under this. */
 export const APP_USE_HOURLY_LIMIT = 400;
@@ -131,9 +139,12 @@ export async function getPhoneDaySummary(
   to: Date,
   now: Date = new Date(),
 ): Promise<PhoneDaySummary | null> {
-  const records = await listRecentAppUse(userId, 1000);
-  if (records.length === 0) return null;
-  return phoneDaySummary(appUseSessions(records, now), entries, from, to, now);
+  const sessions = await listPhoneSessionsSince(userId, new Date(from.getTime() - 3 * 3_600_000), now);
+  if (sessions.length === 0) {
+    const ever = await listRecentAppUse(userId, 1);
+    if (ever.length === 0) return null;
+  }
+  return phoneDaySummary(sessions, entries, from, to, now);
 }
 
 // ── Nudges: watched apps, the pause screen, the headline ───────────────────
@@ -266,13 +277,12 @@ export async function replyToAppOpen(
     const todayStart = new Date(now);
     todayStart.setHours(0, 0, 0, 0);
     const lastHour = new Date(now.getTime() - PAUSE_PASS_MINUTES * 60_000);
-    const [records, passes, items] = await Promise.all([
-      listAppUseSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000)),
+    const [sessions, passes, items] = await Promise.all([
+      listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), at),
       listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, lastHour, { limit: 50 }),
       listCalendarItems(userId, { from: at, to: new Date(at.getTime() + 60 * 60_000) }).catch(() => []),
     ]);
     // Today's minutes on this app before this session began.
-    const sessions = appUseSessions(records, at);
     const appMinutesToday =
       appUseTotals(sessions, todayStart, at).find((t) => t.app.toLowerCase() === app.toLowerCase())?.minutes ?? 0;
     const pass = passes.find(
@@ -322,14 +332,13 @@ export async function getPhoneNudgeView(userId: string, now: Date = new Date()):
     todayStart.setHours(0, 0, 0, 0);
     const since = new Date(todayStart);
     since.setDate(since.getDate() - 8);
-    const [records, settings, pauses] = await Promise.all([
-      listAppUseSince(userId, since),
+    const [sessions, settings, pauses] = await Promise.all([
+      listPhoneSessionsSince(userId, since, now),
       getPhoneWatchSettings(userId),
       countPausesSince(userId, todayStart),
     ]);
-    if (records.length === 0) return null;
-    const sessions = appUseSessions(records, now);
-    const firstSignalAt = records[records.length - 1]?.at ?? null;
+    if (sessions.length === 0) return null;
+    const firstSignalAt = sessions[0]?.start ?? null;
     const seen = new Map<string, string>();
     for (const s of sessions) if (!seen.has(s.app.toLowerCase())) seen.set(s.app.toLowerCase(), s.app);
     return {
@@ -368,5 +377,119 @@ export async function countPauseOpensSince(userId: string, since: Date): Promise
   } catch (error) {
     console.error("countPauseOpensSince failed", error);
     return 0;
+  }
+}
+
+// ── Screen Time from the Mac ───────────────────────────────────────────────
+
+export type ScreenTimeSyncInput = {
+  from: Date;
+  through: Date;
+  /** Apps the Mac looked for in [from, through]. */
+  apps: string[];
+  sessions: { app: string; start: Date; end: Date }[];
+};
+
+/** Store one Mac sync. Sessions outside [from, through] or over 6 h are dropped. */
+export async function recordScreenTimeSync(
+  userId: string,
+  input: ScreenTimeSyncInput,
+): Promise<{ stored: number }> {
+  requireCan(userId, "phone", "write");
+  const from = input.from.getTime();
+  const through = input.through.getTime();
+  const sessions = input.sessions
+    .map((session) => ({ app: normalizeAppName(session.app), start: session.start, end: session.end }))
+    .filter(
+      (session): session is { app: string; start: Date; end: Date } =>
+        session.app != null &&
+        session.end.getTime() > session.start.getTime() &&
+        session.end.getTime() - session.start.getTime() <= 6 * 3_600_000 &&
+        session.end.getTime() <= through + 60_000 &&
+        session.end.getTime() >= from,
+    )
+    .slice(0, SCREEN_TIME_BATCH_MAX);
+  await recordEvent({
+    userId,
+    tool: "phone",
+    type: PHONE_SCREEN_TIME_SYNCED_EVENT,
+    meta: {
+      from: input.from.toISOString(),
+      through: input.through.toISOString(),
+      apps: input.apps.map((app) => normalizeAppName(app)).filter((app): app is string => app != null).slice(0, 40),
+      sessions: sessions.map((session) => ({
+        app: session.app,
+        start: session.start.toISOString(),
+        end: session.end.toISOString(),
+      })),
+    },
+  });
+  return { stored: sessions.length };
+}
+
+function batchFromMeta(meta: unknown): MacScreenTimeBatch | null {
+  if (!meta || typeof meta !== "object") return null;
+  const m = meta as { from?: unknown; through?: unknown; apps?: unknown; sessions?: unknown };
+  const from = typeof m.from === "string" ? new Date(m.from) : null;
+  const through = typeof m.through === "string" ? new Date(m.through) : null;
+  if (!from || !through || !Number.isFinite(from.getTime()) || !Number.isFinite(through.getTime())) return null;
+  const sessions: MacScreenTimeBatch["sessions"] = [];
+  for (const raw of Array.isArray(m.sessions) ? m.sessions : []) {
+    const r = raw as { app?: unknown; start?: unknown; end?: unknown };
+    if (typeof r.app !== "string" || typeof r.start !== "string" || typeof r.end !== "string") continue;
+    const start = new Date(r.start);
+    const end = new Date(r.end);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) continue;
+    sessions.push({ app: r.app, start, end });
+  }
+  const apps = Array.isArray(m.apps) ? m.apps.filter((a): a is string => typeof a === "string") : [];
+  return { from, through, apps, sessions };
+}
+
+/**
+ * Mac syncs that can hold sessions after `since`. A session is always synced
+ * after it happened, so syncs recorded before `since` can't hold later ones.
+ */
+async function listScreenTimeBatchesSince(userId: string, since: Date): Promise<MacScreenTimeBatch[]> {
+  try {
+    const events = await listEventsOfTypeSince(userId, PHONE_SCREEN_TIME_SYNCED_EVENT, since, { limit: 2000 });
+    return events.map((event) => batchFromMeta(event.meta)).filter((b): b is MacScreenTimeBatch => b != null);
+  } catch (error) {
+    console.error("listScreenTimeBatchesSince failed", error);
+    return [];
+  }
+}
+
+/**
+ * Phone app sessions since a moment: the Mac's Screen Time sessions where it
+ * has synced, the Shortcuts signals everywhere else. Never throws.
+ */
+export async function listPhoneSessionsSince(
+  userId: string,
+  since: Date,
+  now: Date = new Date(),
+): Promise<AppUseSession[]> {
+  requireCan(userId, "phone", "read");
+  const [records, batches] = await Promise.all([
+    listAppUseSince(userId, since),
+    listScreenTimeBatchesSince(userId, since),
+  ]);
+  return mergeMacSessions(appUseSessions(records, now), macSessionsFromBatches(batches)).filter(
+    (session) => session.end.getTime() > since.getTime(),
+  );
+}
+
+/** Where the Mac job should resume, and when it last synced. */
+export async function getScreenTimeSyncState(
+  userId: string,
+): Promise<{ lastThrough: string | null; lastSyncAt: string | null }> {
+  requireCan(userId, "phone", "read");
+  try {
+    const event = await findLatestEvent(userId, PHONE_SCREEN_TIME_SYNCED_EVENT);
+    const batch = event ? batchFromMeta(event.meta) : null;
+    return { lastThrough: batch?.through.toISOString() ?? null, lastSyncAt: event?.at.toISOString() ?? null };
+  } catch (error) {
+    console.error("getScreenTimeSyncState failed", error);
+    return { lastThrough: null, lastSyncAt: null };
   }
 }

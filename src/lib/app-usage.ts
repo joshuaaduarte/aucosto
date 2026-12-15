@@ -29,6 +29,8 @@ export type AppUseSession = {
   ongoing: boolean;
   /** Ended by the cap or by another app opening, not by a real close. */
   inferredEnd: boolean;
+  /** Read from the iPhone's own Screen Time record (synced to the Mac). */
+  fromMac?: boolean;
 };
 
 export type AppUseTotal = {
@@ -209,4 +211,95 @@ export function phoneDaySummary(
     duringEntries,
     sessionCount: inWindow.length,
   };
+}
+
+// ── Screen Time sessions from the Mac ──────────────────────────────────────
+// The iPhone's Screen Time record syncs to the Mac (Share Across Devices); a
+// Mac job sends watched-app sessions with the window it read ([from, through]).
+// Inside that window the Mac's sessions are the truth (real opens and closes,
+// locking included); outside it the Shortcuts signals still count.
+
+export type MacScreenTimeBatch = {
+  from: Date;
+  through: Date;
+  /** Apps the Mac looked for. Shortcuts signals for other apps still count. */
+  apps: string[];
+  sessions: { app: string; start: Date; end: Date }[];
+};
+
+export type MacSessions = {
+  sessions: AppUseSession[];
+  /** Per app (lowercase): merged windows the Mac has read. */
+  covered: Map<string, [number, number][]>;
+};
+
+function mergeWindows(windows: [number, number][]): [number, number][] {
+  const sorted = [...windows].sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  for (const [a, b] of sorted) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+/** Mac sessions (deduped by app + start) and the windows each app is covered. */
+export function macSessionsFromBatches(batches: MacScreenTimeBatch[]): MacSessions {
+  const byKey = new Map<string, AppUseSession>();
+  const windows = new Map<string, [number, number][]>();
+  for (const batch of batches) {
+    if (batch.through.getTime() > batch.from.getTime()) {
+      for (const raw of batch.apps) {
+        const app = normalizeAppName(raw);
+        if (!app) continue;
+        const list = windows.get(app.toLowerCase()) ?? [];
+        list.push([batch.from.getTime(), batch.through.getTime()]);
+        windows.set(app.toLowerCase(), list);
+      }
+    }
+    for (const raw of batch.sessions) {
+      const app = normalizeAppName(raw.app);
+      if (!app || !(raw.end.getTime() > raw.start.getTime())) continue;
+      const key = `${app.toLowerCase()}|${raw.start.getTime()}`;
+      const prev = byKey.get(key);
+      if (prev && prev.end.getTime() >= raw.end.getTime()) continue;
+      byKey.set(key, { app, start: raw.start, end: raw.end, ongoing: false, inferredEnd: false, fromMac: true });
+    }
+  }
+  const covered = new Map<string, [number, number][]>();
+  for (const [app, list] of windows) covered.set(app, mergeWindows(list));
+  return {
+    sessions: [...byKey.values()].sort((a, b) => a.start.getTime() - b.start.getTime()),
+    covered,
+  };
+}
+
+/**
+ * Every Mac session, plus Shortcuts sessions outside the windows the Mac has
+ * read for that app. A Shortcuts session that straddles a window edge keeps
+ * only the part outside it.
+ */
+export function mergeMacSessions(shortcuts: AppUseSession[], mac: MacSessions): AppUseSession[] {
+  const kept: AppUseSession[] = [];
+  for (const session of shortcuts) {
+    let pieces: [number, number][] = [[session.start.getTime(), session.end.getTime()]];
+    for (const [a, b] of mac.covered.get(session.app.toLowerCase()) ?? []) {
+      const next: [number, number][] = [];
+      for (const [s, e] of pieces) {
+        if (e <= a || s >= b) {
+          next.push([s, e]);
+          continue;
+        }
+        if (s < a) next.push([s, a]);
+        if (e > b) next.push([b, e]);
+      }
+      pieces = next;
+    }
+    for (const [s, e] of pieces) {
+      if (e - s < 1_000) continue;
+      kept.push({ ...session, start: new Date(s), end: new Date(e) });
+    }
+  }
+  return [...kept, ...mac.sessions].sort((a, b) => a.start.getTime() - b.start.getTime());
 }

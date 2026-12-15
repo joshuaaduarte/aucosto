@@ -9,9 +9,9 @@
 import { redirect } from "next/navigation";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import { appLink, fmtMinutes, pauseWaitSeconds, pickPutOffTask } from "@/lib/phone-nudges";
-import { appUseSessions, appUseTotals, normalizeAppName } from "@/lib/app-usage";
+import { appUseTotals, normalizeAppName } from "@/lib/app-usage";
 import { localDayKey } from "@/lib/do-dates";
-import { countPauseOpensSince, listAppUseSince } from "@/lib/services/phone";
+import { countPauseOpensSince, listPhoneSessionsSince } from "@/lib/services/phone";
 import { listDoItems } from "@/lib/services/do";
 import { getWorkContextForDoItems, getWorkspaceNamesByProjectId } from "@/lib/services/work";
 import { requireViewerContext } from "@/lib/viewer-context";
@@ -29,7 +29,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   todayStart.setHours(0, 0, 0, 0);
 
   const [records, opensToday, tasks, workTasks, workProjects] = await Promise.all([
-    listAppUseSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000)),
+    listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
     countPauseOpensSince(userId, todayStart),
     listDoItems(userId).catch(() => []),
     getWorkContextForDoItems(userId).catch(() => new Map()),
@@ -37,7 +37,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   ]);
   const key = app.toLowerCase();
   const minutes =
-    appUseTotals(appUseSessions(records, now), todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
+    appUseTotals(records, todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
   // Work = linked to the Work hub, in a work project, or bucketed "work".
   const task = pickPutOffTask(tasks, localDayKey(now), now, {
     isWorkTask: (t) =>
