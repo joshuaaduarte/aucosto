@@ -9,6 +9,7 @@ const EVENT_LABELS: Record<string, string> = {
   "time.started": "started a timer",
   "time.overrun_notified": "was asked about a timer running long",
   "time.overrun_snoozed": "kept a long timer going for a bit",
+  "time.auto_stopped": "stopped a timer that ran long with no answer",
   "time.stopped": "stopped a timer",
   "time.activity_alias_set": "joined two activity names",
   "time.activity_alias_declined": "kept two activity names apart",

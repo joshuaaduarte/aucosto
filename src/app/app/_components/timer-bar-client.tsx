@@ -14,7 +14,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { formatDuration } from "@/lib/time";
-import { stopEntry, updateEntryNotes } from "../time/actions";
+import { keepTimerGoing, stopEntry, updateEntryNotes } from "../time/actions";
 import {
   BackdatedStopModal,
   ClockRewindIcon,
@@ -47,7 +47,13 @@ export function TimerBarClient({
    * When to ask "Still on …?": planned length + 15 min, a quarter past the
    * usual length once there's history, else 4 hours (src/lib/learned-durations.ts).
    */
-  check: { checkAtIso: string; line: string; reason: "plan" | "history" | "fallback" };
+  check: {
+    checkAtIso: string;
+    line: string;
+    reason: "plan" | "history" | "fallback";
+    /** "No answer by 12:30 PM and it will be set to end at 11:45 AM." */
+    stopLine: string;
+  };
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -158,12 +164,21 @@ export function TimerBarClient({
             <p className="min-w-0 text-[0.8125rem]" style={{ color: "var(--text)" }}>
               Still on <strong>{entryLabel}</strong>? It&apos;s been {formatDuration(elapsedMs)}.
               {check.line ? ` ${check.line}` : ""}
+              {check.stopLine ? (
+                <span className="block text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+                  {check.stopLine}
+                </span>
+              ) : null}
             </p>
             <div className="flex shrink-0 gap-1.5">
               <button
                 type="button"
                 className="btn-ghost h-8 px-2.5 text-[0.75rem]"
-                onClick={() => setAskAtMs(now + snoozeMs)}
+                onClick={() => {
+                  setAskAtMs(now + snoozeMs);
+                  // Recorded so the automatic stop waits too.
+                  void keepTimerGoing(entryId, Math.round(snoozeMs / 60_000));
+                }}
               >
                 Keep going
               </button>

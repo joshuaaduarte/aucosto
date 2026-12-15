@@ -1,7 +1,8 @@
 "use client";
 
-// "From your phone today" — what the iPhone's motion record changed without a
-// tap: a timer stopped at the minute you drove off, a drive logged. Each line
+// "Filled in for you" — what changed without a tap: a timer stopped at the
+// minute you drove off, a drive logged, a forgotten timer that ran long with
+// no answer stopped at its planned end (src/lib/timer-autostop.ts). Each line
 // has Undo (a stopped timer goes back to running from its original start).
 // Rows hide locally on undo, and no transition wraps the refresh (on the hub
 // that left buttons stuck).
@@ -72,10 +73,10 @@ export function PhoneChangesCard({ rows }: { rows: PhoneChangeRow[] }) {
       style={{ background: "var(--bg-page)", borderColor: "var(--border-faint)" }}
     >
       <p className="text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
-        From your phone today
+        Filled in for you
       </p>
       <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-        Your iPhone saw you move, so these were filled in. Undo anything that looks wrong.
+        From what your iPhone saw, or timers that ran long with no answer. Undo anything that looks wrong.
       </p>
 
       {shown.length > 0 ? (

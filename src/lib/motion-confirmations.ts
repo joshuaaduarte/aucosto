@@ -4,7 +4,7 @@
 // time services only (no prisma here). Pure rules: src/lib/motion-trips.ts.
 //
 // Drives are logged, and forgotten timers stopped, without a tap (the
-// catch-up; each change is undoable from the hub's "From your phone today").
+// catch-up; each change is undoable from the hub's "Filled in for you").
 // Walks and rides wait for a tap.
 //
 // Trips aren't stored in a table of their own: each sync that finds new ones
@@ -45,6 +45,8 @@ import {
 } from "@/lib/services/time";
 import { setEntryCalendarLink } from "@/lib/services/time-calendar";
 import { listTimeCategories } from "@/lib/services/time-categories";
+import { TIMER_AUTO_STOPPED_EVENT, UNDO_KEEPS_GOING_MINUTES } from "@/lib/timer-autostop";
+import { OVERRUN_SNOOZED_EVENT } from "@/lib/timer-overrun";
 
 export const MOTION_SYNCED_EVENT = "location.motion_synced";
 export const MOTION_TRIP_LOGGED_EVENT = "location.trip_logged";
@@ -375,7 +377,7 @@ export async function loadMotionOverview(
   };
 }
 
-// ── "From your phone today": what the catch-up changed, with Undo ───────────
+// ── "Filled in for you": what the catch-up changed, with Undo ────────────
 
 export type PhoneChange = {
   /** The event's id: what Undo is called with. */
@@ -386,14 +388,16 @@ export type PhoneChange = {
   /** stopped: when the timer was ended. logged: the trip's window. started: when you arrived. */
   at: Date;
   endsAt: Date | null;
-  /** "left_place": you left the saved place that had started it. */
-  reason: "left" | "arrived" | "left_place" | null;
+  /** "left_place": you left the saved place that had started it. "ran_long": a forgotten timer stopped itself. */
+  reason: "left" | "arrived" | "left_place" | "ran_long" | null;
   tripKind: TripKind;
   linked: boolean;
   /** The saved place behind a start, or a stop on leaving it. */
   place: string | null;
   /** A walk interrupted this timer: it can pick up again from here. */
   resumeAt: Date | null;
+  /** ran_long: the entry's notes before the stop added "(est.)", put back on Undo. */
+  notesBefore?: string | null;
 };
 
 function toChange(event: { id: string; type: string; refId: string | null; meta: unknown }): PhoneChange | null {
@@ -416,6 +420,24 @@ function toChange(event: { id: string; type: string; refId: string | null; meta:
       linked: typeof meta.calendarEventId === "string",
       place,
       resumeAt: null,
+    };
+  }
+  if (event.type === TIMER_AUTO_STOPPED_EVENT) {
+    const at = new Date(String(meta.at));
+    if (Number.isNaN(at.getTime())) return null;
+    return {
+      id: event.id,
+      kind: "stopped",
+      entryId: event.refId,
+      label: meta.label,
+      at,
+      endsAt: null,
+      reason: "ran_long",
+      tripKind,
+      linked: false,
+      place: null,
+      resumeAt: null,
+      notesBefore: typeof meta.notesBefore === "string" ? meta.notesBefore : null,
     };
   }
   if (event.type === MOTION_AUTO_STOPPED_EVENT) {
@@ -459,16 +481,17 @@ function toChange(event: { id: string; type: string; refId: string | null; meta:
 /** Changes the phone made since `since` that haven't been undone, newest first. Never throws. */
 export async function loadPhoneChanges(userId: string, since: Date): Promise<PhoneChange[]> {
   try {
-    const [stops, logs, starts, undone, resumed] = await Promise.all([
+    const [stops, logs, starts, undone, resumed, ranLong] = await Promise.all([
       listEventsOfTypeSince(userId, MOTION_AUTO_STOPPED_EVENT, since),
       listEventsOfTypeSince(userId, MOTION_AUTO_LOGGED_EVENT, since),
       listEventsOfTypeSince(userId, PLACE_AUTO_STARTED_EVENT, since),
       listEventsOfTypeSince(userId, MOTION_AUTO_UNDONE_EVENT, since),
       listEventsOfTypeSince(userId, MOTION_AUTO_RESUMED_EVENT, since),
+      listEventsOfTypeSince(userId, TIMER_AUTO_STOPPED_EVENT, since),
     ]);
     const undoneIds = new Set(undone.map((event) => event.refId).filter((id): id is string => Boolean(id)));
     const resumedIds = new Set(resumed.map((event) => event.refId).filter((id): id is string => Boolean(id)));
-    return [...stops, ...logs, ...starts]
+    return [...stops, ...logs, ...starts, ...ranLong]
       .filter((event) => !undoneIds.has(event.id))
       .sort((a, b) => b.at.getTime() - a.at.getTime())
       .map(toChange)
@@ -502,6 +525,22 @@ export async function undoPhoneChange(userId: string, changeId: string, now: Dat
       throw new Error("That entry has changed since. Fix it on the Time page.");
     }
     await resumeEntry(userId, change.entryId);
+    if (change.reason === "ran_long") {
+      // Undo says "I was still on it": put the notes back and hold off the
+      // next automatic stop as a "Keep going" would.
+      await updateEntry(userId, change.entryId, { notes: change.notesBefore ?? null });
+      await recordEvent({
+        userId,
+        tool: "time",
+        type: OVERRUN_SNOOZED_EVENT,
+        refId: change.entryId,
+        meta: {
+          minutes: UNDO_KEEPS_GOING_MINUTES,
+          until: new Date(now.getTime() + UNDO_KEEPS_GOING_MINUTES * 60_000).toISOString(),
+          via: "undo",
+        },
+      });
+    }
   }
   await recordEvent({
     userId,

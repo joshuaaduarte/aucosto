@@ -12,7 +12,7 @@
 // 4. arriving starts the planned block that is due, else the place's own
 //    default (rules: `pickArrivalStart`). Home starts nothing.
 //
-// Every change is an event listed in "From your phone today" with Undo.
+// Every change is an event listed in "Filled in for you" with Undo.
 // Composes services only (no prisma here).
 
 import "server-only";
