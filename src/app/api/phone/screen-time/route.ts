@@ -3,8 +3,9 @@
 // (scripts/mac-screen-time/) reads the watched apps' opens and closes and
 // posts them here. See docs/phone-app-use.md.
 //
-// Auth: the assistant bearer key (ASSISTANT_API_SECRET / _SECRETS), the
-// Shortcuts bearer (LOCATION_WEBHOOK_SECRET), or a signed-in owner session.
+// Auth: the narrow Mac key (ast1.…, shown at /app/time/mac-key), the
+// assistant bearer key (ASSISTANT_API_SECRET / _SECRETS), the Shortcuts
+// bearer (LOCATION_WEBHOOK_SECRET), or a signed-in owner session.
 //
 //   POST { from, through, apps: ["Instagram", …], sessions: [{ app, start, end }] }
 //   GET  → { lastThrough, lastSyncAt }  (where the Mac job resumes)
@@ -15,6 +16,7 @@ import { logger } from "@/lib/logger";
 import { bearerMatches } from "@/lib/bearer";
 import { resolveAssistantAuth } from "@/lib/assistant-auth";
 import { resolveOwnerUserId } from "@/lib/owner";
+import { SCREEN_TIME_KEY_PREFIX, screenTimeKeyMatches } from "@/lib/screen-time-key";
 import {
   SCREEN_TIME_BATCH_MAX,
   getScreenTimeSyncState,
@@ -34,6 +36,12 @@ const bodySchema = z.object({
 });
 
 async function resolveUser(request: Request): Promise<string | null> {
+  const authorization = request.headers.get("authorization");
+  if (authorization?.includes(`${SCREEN_TIME_KEY_PREFIX}.`)) {
+    const ownerId = await resolveOwnerUserId();
+    const secret = process.env.AUTH_SECRET ?? "";
+    return ownerId && screenTimeKeyMatches(authorization, ownerId, secret) ? ownerId : null;
+  }
   const assistant = await resolveAssistantAuth(request);
   if (assistant) return assistant.userId;
   const secret = process.env.LOCATION_WEBHOOK_SECRET?.trim();
