@@ -7,6 +7,10 @@
 //   "Is Closed" automation can cover every app).
 // - Opening another app ends the one before it (iOS has one foreground app).
 // - A session with no close is capped (default 2 h) instead of running on.
+// - A session whose end is only a guess (no close came: the phone was locked,
+//   or another app opened much later) counts at most APP_USE_GUESS_MINUTES.
+//   iOS has no "phone locked" automation, so open Instagram + lock the phone
+//   sends no close at all (Josh, 2026-12-15).
 // - A repeated "opened" for an app that's already open is ignored.
 
 export type AppUseAction = "opened" | "closed";
@@ -34,6 +38,8 @@ export type AppUseTotal = {
 };
 
 export const APP_USE_DEFAULT_CAP_MINUTES = 120;
+/** How long a session with no close is assumed to have lasted, at most. */
+export const APP_USE_GUESS_MINUTES = 15;
 export const APP_NAME_MAX = 60;
 
 /** Trim, collapse spaces, cap the length; "" means "no app given". */
@@ -46,9 +52,10 @@ export function normalizeAppName(raw: string | null | undefined): string | null 
 export function appUseSessions(
   signals: AppUseSignal[],
   now: Date,
-  options: { capMinutes?: number } = {},
+  options: { capMinutes?: number; guessMinutes?: number } = {},
 ): AppUseSession[] {
   const capMs = (options.capMinutes ?? APP_USE_DEFAULT_CAP_MINUTES) * 60_000;
+  const guessMs = Math.min(capMs, (options.guessMinutes ?? APP_USE_GUESS_MINUTES) * 60_000);
   const sorted = [...signals]
     .filter((s) => Number.isFinite(s.at.getTime()))
     .sort((a, b) => a.at.getTime() - b.at.getTime());
@@ -58,7 +65,7 @@ export function appUseSessions(
 
   const close = (at: Date, inferred: boolean) => {
     if (!open) return;
-    const capEnd = open.start.getTime() + capMs;
+    const capEnd = open.start.getTime() + (inferred ? guessMs : capMs);
     const capped = at.getTime() > capEnd;
     sessions.push({
       app: open.app,
@@ -86,7 +93,7 @@ export function appUseSessions(
 
   if (open) {
     const current: { app: string; start: Date } = open;
-    const capEnd = current.start.getTime() + capMs;
+    const capEnd = current.start.getTime() + guessMs;
     if (now.getTime() <= capEnd) {
       sessions.push({ app: current.app, start: current.start, end: now, ongoing: true, inferredEnd: false });
     } else {
