@@ -39,6 +39,7 @@
 		B669367D46536D353965E05A /* TimerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223015E581341245F37AE696 /* TimerWidget.swift */; };
 		B9EDCC34A7871C2AA3B6DDB2 /* AucostoShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A33DC6FD1143809346E475AA /* AucostoShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BE762B4DB3607B954EB9A652 /* AppViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B12DC2AF5F3A0B70E00578 /* AppViewController.swift */; };
+		BE762B4DB3607B954EB9A6F1 /* LoadFailureFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B12DC2AF5F3A0B70E005F1 /* LoadFailureFilter.swift */; };
 		C6B9783C8EDB1461D3F95672 /* AucostoIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE7FDD4D04836E424BF1950C /* AucostoIntents.swift */; };
 		D43AF57519720CF7150A8A97 /* TodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C74B127052F0FDFF98E9FC1 /* TodayWidget.swift */; };
 		D4F0270E35C5E56758B8519A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 01975FDEF311024D7B0A2199 /* Foundation.framework */; };
@@ -121,6 +122,7 @@
 		D056BD95ADD365DFD84B2056 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		E02E5962298D0870AF29238D /* AucostoShortcuts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AucostoShortcuts.swift; sourceTree = "<group>"; };
 		E7B12DC2AF5F3A0B70E00578 /* AppViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppViewController.swift; sourceTree = "<group>"; };
+		E7B12DC2AF5F3A0B70E005F1 /* LoadFailureFilter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LoadFailureFilter.swift; sourceTree = "<group>"; };
 		ECC297FAE10354E5F7FE1A0C /* TodayModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayModels.swift; sourceTree = "<group>"; };
 		F34E6CEAF3C051904F5F9300 /* LiveActivityController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -232,6 +234,7 @@
 			isa = PBXGroup;
 			children = (
 				E7B12DC2AF5F3A0B70E00578 /* AppViewController.swift */,
+				E7B12DC2AF5F3A0B70E005F1 /* LoadFailureFilter.swift */,
 				AA9924DD21C5E03B38DA50AF /* AucostoBridgePlugin.swift */,
 				E02E5962298D0870AF29238D /* AucostoShortcuts.swift */,
 				F34E6CEAF3C051904F5F9300 /* LiveActivityController.swift */,
@@ -403,6 +406,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				BE762B4DB3607B954EB9A652 /* AppViewController.swift in Sources */,
+				BE762B4DB3607B954EB9A6F1 /* LoadFailureFilter.swift in Sources */,
 				DF41C689749C807297DB7B1B /* AucostoBridgePlugin.swift in Sources */,
 				57FE8AA19F4AC82FD5880238 /* AucostoShortcuts.swift in Sources */,
 				08FA96C61D436BADC70E2BC1 /* LiveActivityController.swift in Sources */,
