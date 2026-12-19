@@ -411,7 +411,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -907,6 +907,15 @@ with a project attached, so every time path links one:
   projects season, the stretch the three Now projects are chosen for. The
   latest one wins; the board and hub show it, and the wrap-up screen
   (`/app/projects/season`) opens in its last three days.
+- `set_project_links` (`projectName`/`projectId`, any of `github` owner/repo
+  or URL, `linear` linear.app team or project URL, `vercel` team/project or
+  URL, `slack` channel URL, `notion` page URL; low risk) links a project to its
+  outside tools. Fields left out keep their link; `""` clears one. Saved as a
+  `project.links_set` event. The project page shows one-tap buttons, and with
+  `GITHUB_TOKEN` / `LINEAR_API_KEY` / `VERCEL_TOKEN` set in the environment,
+  Today's For you list shows what waits on you (review requests, overdue or
+  cycle Linear issues, a failed production deploy). Rules in
+  `src/lib/project-tools.ts`, live reads in `src/lib/project-tools-api.ts`.
 
 A project's next step (`nextAction` in lists and the snapshot) is its stored
 step unless that names a Do List task already done; otherwise the first open

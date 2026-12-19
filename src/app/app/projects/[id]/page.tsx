@@ -12,6 +12,8 @@ import {
 import { EditProjectSheet, type ProjectEditView } from "../_components/edit-project-sheet";
 import { ProjectDetailBody } from "../_components/health-panel";
 import { ProjectPlanSection } from "../_components/project-plan-section";
+import { ProjectToolsSection } from "../_components/project-tools-section";
+import { getProjectToolsView } from "@/lib/services/project-tools";
 
 export const dynamic = "force-dynamic";
 
@@ -35,10 +37,11 @@ export default async function ProjectDetailPage({
   const userId = await resolveActiveUserId();
   const now = new Date();
 
-  const [detail, areas, plan] = await Promise.all([
+  const [detail, areas, plan, tools] = await Promise.all([
     getBoardProject(userId, id),
     listAreas(userId),
     getProjectPlan(userId, id).catch(() => null),
+    getProjectToolsView(userId, id, now).catch(() => null),
   ]);
   if (!detail) notFound();
 
@@ -118,6 +121,12 @@ export default async function ProjectDetailPage({
           <EditProjectSheet project={editView} areas={areas} />
         </header>
       </div>
+
+      {tools && (
+        <div className="fade-in-delay-1">
+          <ProjectToolsSection projectId={project.id} view={tools} />
+        </div>
+      )}
 
       {plan && (
         <div className="fade-in-delay-1">

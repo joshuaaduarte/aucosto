@@ -158,6 +158,7 @@ const EVENT_LABELS: Record<string, string> = {
   "project.entry_tagged": "tagged a time entry to a project",
   "project.time_linked": "counted past time toward a project",
   "project.season_set": "set the project season",
+  "project.links_set": "linked a project's tools",
   "project.timer_started": "started a timer for a project",
 
   // rhythms
