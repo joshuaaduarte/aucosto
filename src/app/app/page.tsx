@@ -67,6 +67,9 @@ import { after } from "next/server";
 import { syncStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { ConfirmEventsCard } from "./_components/confirm-events-card";
 import { EveningCheckIn } from "./_components/evening-check-in";
+import { loadPhoneLock } from "./_components/phone-lock-data";
+import { LockTaskPicker } from "./_components/lock-task-picker";
+import { LOCK_UNLOCK_MINUTES, lockDayLine } from "@/lib/app-lock";
 import { loadConfirmRows } from "./_components/confirm-events-data";
 import { loadCloseoutOffers } from "@/lib/services/do/closeout";
 import { loadTidyNotice, runDailyTaskSink } from "@/lib/services/do/tidy";
@@ -230,6 +233,9 @@ export default async function HubPage() {
     userId && context?.role !== "partner"
       ? await loadPhoneToday(userId, entries8w, startOfToday(), now)
       : null;
+  // The app lock: today's picked tasks and, in the evening, tomorrow's pick.
+  // Null unless the phone sends app signals and a lock is on; never throws.
+  const phoneLock = userId && context?.role !== "partner" ? await loadPhoneLock(userId, now) : null;
   // Last night's sleep and steps so far, for the glance row's Health tile.
   // Null until the phone has sent something; never throws.
   const healthGlance =
@@ -556,6 +562,7 @@ export default async function HubPage() {
     <EveningCheckIn
       key="reflect"
       phoneLine={phoneToday?.headline ? headlineText(phoneToday.headline) : null}
+      lockLine={phoneLock ? lockDayLine(phoneLock.state) : null}
       habits={allHabits
         // Focus habits only when any are marked; never "later" ones.
         .filter((habit) =>
@@ -632,6 +639,31 @@ export default async function HubPage() {
       detail: "When you went to bed and woke up",
       needsAnswer: true,
       body: sleepCard,
+    });
+  }
+  if (phoneLock?.pick) {
+    const { day, dayKey: pickDay, options, pickedIds } = phoneLock.pick;
+    const picked = options.filter((option) => pickedIds.includes(option.id));
+    forYou.push({
+      key: "lock-pick",
+      icon: "🔒",
+      title: picked.length > 0 ? `Picked for ${day}` : `Pick ${day}'s three`,
+      detail:
+        picked.length > 0
+          ? picked.map((option) => option.title).join(", ")
+          : `Closing them opens ${phoneLock.app} for ${LOCK_UNLOCK_MINUTES} minutes`,
+      needsAnswer: picked.length === 0,
+      body: <LockTaskPicker key={pickDay} dayKey={pickDay} options={options} pickedIds={pickedIds} />,
+    });
+  }
+  if (phoneLock?.state.status === "tasks") {
+    const open = phoneLock.state.tasks.filter((task) => !task.done);
+    forYou.push({
+      key: "lock-today",
+      icon: "🔒",
+      title: `${phoneLock.app} is locked: ${phoneLock.state.tasks.length - open.length} of ${phoneLock.state.needed} done`,
+      detail: open.map((task) => task.title).join(", "),
+      href: `/app/pause?app=${encodeURIComponent(phoneLock.app)}`,
     });
   }
   if (userId && !reflectedYesterday) {

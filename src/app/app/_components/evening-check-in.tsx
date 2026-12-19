@@ -15,11 +15,14 @@ import { logHabitDone } from "../habits/actions";
 export function EveningCheckIn({
   habits,
   phoneLine = null,
+  lockLine = null,
 }: {
   /** Habits due today and not done yet. */
   habits: Array<{ id: string; title: string }>;
   /** Today's phone facts ("Instagram 2h 10m · opened 31×"), part of the look back. */
   phoneLine?: string | null;
+  /** The app lock today: picked tasks closed, minutes earned, emergency unlocks. */
+  lockLine?: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -64,6 +67,11 @@ export function EveningCheckIn({
           {phoneLine ? (
             <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }} data-testid="evening-phone">
               Phone: {phoneLine}
+            </p>
+          ) : null}
+          {lockLine ? (
+            <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }} data-testid="evening-lock">
+              {lockLine}
             </p>
           ) : null}
           <div className="mt-2 flex gap-1.5" role="group" aria-label="Today's mood">

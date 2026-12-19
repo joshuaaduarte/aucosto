@@ -5,16 +5,21 @@
 // One plain fact, one task that's been waiting with a "Do 5 min instead"
 // button, and "Open anyway" after a wait that grows with each open today.
 // No guilt copy (see phone-nudges.ts for why).
+//
+// A locked app (src/lib/app-lock.ts) gets the locked screen instead: the
+// tasks that unlock it, and no "Open" button.
 
 import { redirect } from "next/navigation";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import { appLink, fmtMinutes, pauseWaitSeconds, pickPutOffTask } from "@/lib/phone-nudges";
 import { appUseTotals, normalizeAppName } from "@/lib/app-usage";
 import { localDayKey } from "@/lib/do-dates";
-import { countPauseOpensSince, listPhoneSessionsSince } from "@/lib/services/phone";
+import { lockHeadline, lockHint } from "@/lib/app-lock";
+import { countPauseOpensSince, getAppLock, listPhoneSessionsSince } from "@/lib/services/phone";
 import { listDoItems } from "@/lib/services/do";
 import { getWorkContextForDoItems, getWorkspaceNamesByProjectId } from "@/lib/services/work";
 import { requireViewerContext } from "@/lib/viewer-context";
+import { LockScreen } from "./lock-screen";
 import { PauseChoice } from "./pause-choice";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +33,8 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
 
-  const [records, opensToday, tasks, workTasks, workProjects] = await Promise.all([
+  const [lock, records, opensToday, tasks, workTasks, workProjects] = await Promise.all([
+    getAppLock(userId, now, app),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
     countPauseOpensSince(userId, todayStart),
     listDoItems(userId).catch(() => []),
@@ -45,6 +51,33 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
       (t.projectId ? workProjects.has(t.projectId) : false) ||
       t.bucket?.toLowerCase() === "work",
   });
+
+  if (lock.status !== "off" && lock.status !== "no_tasks") {
+    // Used up: any task earns more, so offer the one that has waited longest.
+    const shown =
+      lock.status === "tasks"
+        ? lock.tasks.map(({ id, title, done }) => ({ id, title, done }))
+        : lock.status === "spent" && task
+          ? [{ id: task.id, title: task.title, done: false }]
+          : [];
+    return (
+      <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-7 px-2 py-10 text-center">
+        <div>
+          <p className="text-[2rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="lock-headline">
+            {lock.emergencyUntil
+              ? `${app} is open until ${lock.emergencyUntil.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
+              : lockHeadline(lock, app)}
+          </p>
+          {lock.emergencyUntil ? null : (
+            <p className="mt-2 text-[0.9375rem]" style={{ color: "var(--text-muted)" }}>
+              {lockHint(lock)}
+            </p>
+          )}
+        </div>
+        <LockScreen app={app} link={appLink(app)} locked={lock.locked} focus={lock.status === "focus"} tasks={shown} />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-7 px-2 py-10 text-center">

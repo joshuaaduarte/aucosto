@@ -34,6 +34,10 @@ vi.mock("@/lib/services/do", () => ({ listDoItems: mocks.listDoItems }));
 vi.mock("@/lib/services/events", () => ({
   listRecentEvents: mocks.listRecentEvents,
 }));
+vi.mock("@/lib/services/app-lock", () => ({
+  getLockTasks: async () => [],
+  loadAppLock: async () => null,
+}));
 vi.mock("@/lib/services/habits", () => ({ listHabits: mocks.listHabits }));
 vi.mock("@/lib/services/finance", () => ({
   listAccounts: mocks.listAccounts,

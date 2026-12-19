@@ -21,7 +21,9 @@ import { listBlockWork } from "@/lib/services/time-calendar";
 import { isBlockClosed, type BlockWork } from "@/lib/block-work";
 import { listDoItems } from "@/lib/services/do";
 import { listRecentEvents } from "@/lib/services/events";
-import { getPhoneDaySummary, getPhoneNudgeView } from "@/lib/services/phone";
+import { getAppLock, getPhoneDaySummary, getPhoneNudgeView } from "@/lib/services/phone";
+import { getLockTasks } from "@/lib/services/app-lock";
+import { lockDayLine } from "@/lib/app-lock";
 import { headlineText } from "@/lib/phone-nudges";
 import { loadHealthDay, type HealthDayRead } from "@/lib/health-confirmations";
 import { loadGame } from "@/lib/game-data";
@@ -557,6 +559,8 @@ export async function buildAssistantSnapshot(
     getPhoneDaySummary(userId, phoneEntries, todayStart, tomorrowStart, now),
   );
   const phoneNudges = await section("phone.nudges", null, () => getPhoneNudgeView(userId, now));
+  const phoneLock = await section("phone.lock", null, () => getAppLock(userId, now));
+  const lockTomorrow = await section("phone.lockTomorrow", [], () => getLockTasks(userId, dayKey(tomorrowStart)));
   const healthToday = await section("health.today", null, () => loadHealthDay(userId, todayKey));
   const gameToday = await section("game.today", null, async () => {
     const game = await loadGame(
@@ -597,6 +601,19 @@ export async function buildAssistantSnapshot(
           shown: phoneNudges?.headline?.pausesShown ?? 0,
           skipped: phoneNudges?.headline?.pausesSkipped ?? 0,
         },
+        // The app lock: tasks picked today that open Instagram, and emergency unlocks.
+        lock:
+          phoneLock && phoneLock.status !== "off"
+            ? {
+                status: phoneLock.status,
+                line: lockDayLine(phoneLock),
+                tasks: phoneLock.tasks.map((task) => ({ title: task.title, done: task.done })),
+                earnedMinutes: phoneLock.earnedMinutes,
+                minutesLeft: phoneLock.minutesLeft,
+                emergencyUnlocks: phoneLock.emergencies.map((at) => at.toISOString()),
+                pickedForTomorrow: lockTomorrow.map((task) => task.title),
+              }
+            : null,
       }
     : null;
 
