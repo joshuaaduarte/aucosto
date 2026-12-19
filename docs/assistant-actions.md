@@ -411,7 +411,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -1321,3 +1321,14 @@ as a failure; don't add that wording in replies either.
 Agent writes that record what the owner *did* (`time.logged/started/stopped/
 resumed`, `habit.logged`, `reflect.saved`, `rhythm.*`, `do.completed`) count
 toward the weekly app streak and "finished this week"; planning writes don't.
+
+## Low days (`set_low_day`)
+
+A low day is a deliberately tiny day: shower, coffee, one 25-minute block, a walk, and one must-do. Finishing that list counts as a full day, and Today shows it instead of the plan (the plan folds away). Today offers one after a night under 6 hours; agents switch it when the owner agrees.
+
+```json
+{ "action": "set_low_day", "input": { "on": true } }
+{ "action": "set_low_day", "input": { "step": "coffee", "done": true } }
+```
+
+Steps: `shower`, `coffee`, `block`, `walk`. Read state from `facts.today.lowDay` (`on`, `stepsDone`, `complete`). Project rows also carry `pace`, an honest line against the weekly budget ("Behind: 42m of 7h this week, about 3h by now").

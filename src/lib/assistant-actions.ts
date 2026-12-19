@@ -124,6 +124,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Start a 7-day challenge today, only when the owner asked for one: habitName (exact habit) or showUp: true (show up in the app), and target days of 7 (3-7, default 7). One runs at a time; a new one replaces the running one. stop: true ends the running challenge. Progress shows on Today and in the snapshot (facts.game)",
   },
+  set_low_day: {
+    action: "set_low_day",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Switch today to a low day (on: true) or back to a full day (on: false). A low day is a deliberately tiny day: shower, coffee, one 25-minute block, a walk, one must-do; finishing that list counts as a full day. Use it after a short night (under 6 hours) or a heavy week, when the owner agrees. Optional step + done ticks one step (shower, coffee, block, walk). State shows in facts.today.lowDay",
+  },
   create_habit: {
     action: "create_habit",
     risk: "low",

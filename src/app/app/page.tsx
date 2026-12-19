@@ -96,6 +96,12 @@ import { milestoneLine, sharedWeekLine, winsLine } from "@/lib/game";
 import { PeopleCard, peopleReminderLine } from "./_components/people-card";
 import { loadPeopleReminders } from "@/lib/services/rolodex-reminders";
 import { loadPeopleCardExtras } from "@/lib/services/rolodex-autolink";
+import { LowDayCard, LowDayOffer, LowDaySwitch } from "./_components/low-day-card";
+import { getLowDay, listRestDays } from "@/lib/services/streaks";
+import { lowDayOffer, restPickForDay } from "@/lib/low-day";
+import { streakDayKey } from "@/lib/app-streak";
+import { DeadlinesList } from "./_components/deadlines-list";
+import { deadlinesHeadline, deadlinesView } from "@/lib/deadlines";
 import { deriveDailyDigest } from "./_lib/daily-digest";
 import { deriveHubPrompts } from "./_lib/hub-prompts";
 import { buildTodayTimeline, pickNowCards } from "./_lib/hub-now";
@@ -240,6 +246,16 @@ export default async function HubPage() {
   // Null until the phone has sent something; never throws.
   const healthGlance =
     userId && context?.role !== "partner" ? await loadHealthGlance(userId, now) : null;
+  // Low-day mode: today's state, the rest menu, and whether today is a rest
+  // day (no low-day offer then). Owner only; never throws.
+  const todayKey = streakDayKey(now);
+  const [lowDay, restDaysToday] =
+    userId && context?.role !== "partner"
+      ? await Promise.all([
+          getLowDay(userId, todayKey, now),
+          listRestDays(userId, startOfToday()).catch(() => new Set<string>()),
+        ])
+      : [null, new Set<string>()];
   const staleNotices =
     userId && context?.role !== "partner"
       ? await loadStaleNotices({
@@ -599,7 +615,7 @@ export default async function HubPage() {
       morningCard
     ) : card === "reflect-today" ? (
       reflectToday
-    ) : hubPlanBlocks.length > 0 ? null : (
+    ) : hubPlanBlocks.length > 0 || lowDay?.state.on ? null : (
       // With a plan, the plan card below already says what is next.
       <FocusModuleCard key="focus" focus={focus} />
     ),
@@ -611,6 +627,30 @@ export default async function HubPage() {
   const firstPerson = peopleReminders[0] ? peopleReminderLine(peopleReminders[0]) : null;
   const confirmCount = confirmRows.length + taskCloseRows.length;
   const forYou: ForYouItem[] = [];
+  // Low day: offered after a short night (rules in src/lib/low-day.ts).
+  const lastNightMinutes =
+    healthGlance?.sleepMinutes ??
+    wakeStatus?.sleepMinutes ??
+    (nowHour < 18 && cycleSleep?.endedAt ? cycleSleep.durationMinutes ?? null : null);
+  const lowDayIsOn = lowDay?.state.on ?? false;
+  const lowOffer = lowDay
+    ? lowDayOffer({
+        sleepMinutes: lastNightMinutes,
+        state: lowDay.state,
+        declinedToday: lowDay.declinedToday,
+        resting: restDaysToday.has(todayKey),
+      })
+    : null;
+  if (lowOffer) {
+    forYou.push({
+      key: "low-day",
+      icon: "🌱",
+      title: "Short night. Low day?",
+      detail: lowOffer.line,
+      needsAnswer: true,
+      body: <LowDayOffer line={lowOffer.line} />,
+    });
+  }
   if (confirmCount > 0) {
     forYou.push({
       key: "confirm",
@@ -690,6 +730,19 @@ export default async function HubPage() {
       title: reviewState.heading,
       detail: `${reviewOutcomes.filter((outcome) => outcome.done).length} of ${reviewOutcomes.length} done`,
       body: <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} />,
+    });
+  }
+  // Deadlines: each project's finish date counted down (src/lib/deadlines.ts).
+  const deadlines = ownerView ? deadlinesView(boardProjects, now) : null;
+  const deadlineTitle = deadlines ? deadlinesHeadline(deadlines) : null;
+  if (deadlines && deadlineTitle) {
+    const more = deadlines.rows.length + deadlines.undated.length - 1;
+    forYou.push({
+      key: "deadlines",
+      icon: "⏳",
+      title: deadlineTitle,
+      detail: more > 0 ? `Deadlines · ${more} more` : "Deadlines",
+      body: <DeadlinesList view={deadlines} />,
     });
   }
   if (projectSeasonStatus?.wrapDue) {
@@ -791,6 +844,20 @@ export default async function HubPage() {
 
       <div className="space-y-5 sm:space-y-6 xl:grid xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start xl:gap-8 xl:space-y-0">
       <div className="min-w-0 space-y-5 sm:space-y-6" data-testid="today-main">
+      {lowDay && lowDayIsOn ? (
+        <LowDayCard
+          view={{
+            done: [...lowDay.state.done],
+            mustDo: (() => {
+              const task = allTasks.find((item) => item.status !== "done" && item.effectiveLane === "today");
+              return task ? { id: task.id, title: task.title } : null;
+            })(),
+            restMenu: lowDay.restMenu,
+            restPick: restPickForDay(lowDay.restMenu, todayKey),
+          }}
+        />
+      ) : null}
+
       {/* Now: only what fits this hour (focus, sleep, morning or reflection). */}
       {userId ? (
         nowSlot.some(Boolean) ? <div className="space-y-3">{nowSlot}</div> : null
@@ -798,10 +865,28 @@ export default async function HubPage() {
         <FocusModuleCard focus={focus} />
       )}
 
+
       {quietDay ? <QuietDayCard key={`${quietDay.day}-${quietDay.state}`} view={quietDay} /> : null}
 
-      {/* Today: what's now, large, then the rest of the plan as one timeline. */}
-      {userId ? (
+      {/* Today: what's now, large, then the rest of the plan as one timeline.
+          On a low day the plan folds away: it's there, but not today's job. */}
+      {userId && lowDayIsOn ? (
+        <details className="rounded-lg border px-4 py-3" style={{ borderColor: "var(--border-faint)" }}>
+          <summary className="cursor-pointer text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+            The full plan (not today&apos;s job)
+          </summary>
+          <div className="mt-3">
+            <TodayPlanCard
+              blocks={hubPlanBlocks}
+              runningLabel={runningEntry?.label ?? null}
+              canPlanToday={canPlanToday}
+              fit={null}
+              live={null}
+            />
+          </div>
+        </details>
+      ) : null}
+      {userId && !lowDayIsOn ? (
         <TodayPlanCard
           blocks={hubPlanBlocks}
           runningLabel={runningEntry?.label ?? null}
@@ -819,6 +904,7 @@ export default async function HubPage() {
           }
         />
       ) : null}
+      {lowDay && !lowDayIsOn && !lowOffer ? <LowDaySwitch /> : null}
       {sameNameOffers.length > 0 ? <SameActivityCard suggestions={sameNameOffers} /> : null}
 
       </div>

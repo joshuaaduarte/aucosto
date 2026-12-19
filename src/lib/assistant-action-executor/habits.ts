@@ -10,9 +10,17 @@ import {
   mergeHabits,
   type HabitSummary,
 } from "@/lib/services/habits";
-import { ArchiveHabitInput, CreateHabitInput, LogHabitInput, MergeHabitsInput, StartChallengeInput } from "./schemas";
+import {
+  ArchiveHabitInput,
+  CreateHabitInput,
+  LogHabitInput,
+  MergeHabitsInput,
+  SetLowDayInput,
+  StartChallengeInput,
+} from "./schemas";
+import { streakDayKey } from "@/lib/app-streak";
 import { currentChallenge } from "@/lib/game";
-import { listChallenges, startChallenge, stopChallenge } from "@/lib/services/streaks";
+import { listChallenges, setLowDay, setLowDayStep, startChallenge, stopChallenge } from "@/lib/services/streaks";
 import {
   classifyNameMatch,
   err,
@@ -356,5 +364,44 @@ export async function executeStartChallenge(
     };
   } catch (error) {
     return err2(error instanceof Error ? error.message : "Could not start the challenge.");
+  }
+}
+
+// ── set_low_day ────────────────────────────────────────────────────────────
+
+export async function previewSetLowDay(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = SetLowDayInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { on, step, done } = parsed.data;
+  const day = streakDayKey(new Date());
+  const parts: string[] = [];
+  if (on !== undefined) parts.push(on ? `Make today (${day}) a low day` : `Switch today (${day}) back to a full day`);
+  if (step) parts.push(`${done === false ? "Untick" : "Tick"} the low-day step "${step}"`);
+  return {
+    ok: true,
+    previewText: parts.join("; "),
+    normalizedInput: { day, on: on ?? null, step: step ?? null, done: done ?? true },
+    warnings: [],
+  };
+}
+
+export async function executeSetLowDay(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  try {
+    const day = String(n.day);
+    if (typeof n.on === "boolean") await setLowDay(userId, day, n.on);
+    if (typeof n.step === "string") await setLowDayStep(userId, day, n.step, n.done !== false);
+    return {
+      ok: true,
+      recordId: day,
+      recordType: "LowDay",
+      summary:
+        typeof n.on === "boolean"
+          ? n.on
+            ? "Today is a low day"
+            : "Today is a full day again"
+          : `Low-day step ${String(n.step)} ${n.done === false ? "unticked" : "ticked"}`,
+    };
+  } catch (error) {
+    return err2(error instanceof Error ? error.message : "Could not switch the day.");
   }
 }
