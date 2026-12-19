@@ -64,6 +64,7 @@ const EVENT_LABELS: Record<string, string> = {
   "finance.bill_paid": "marked a bill paid",
   "finance.bill_archived": "removed a bill",
   "finance.money_date_done": "finished the weekly money date",
+  "finance.enough_set": "set the enough number",
 
   // finance — day-to-day tracking
   "finance.entry_added": "logged spending",

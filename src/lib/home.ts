@@ -146,3 +146,29 @@ export function personInitial(name: string | null | undefined): string {
   const trimmed = (name ?? "").trim();
   return trimmed ? trimmed[0]!.toUpperCase() : "?";
 }
+
+// ── The owner's share ──────────────────────────────────────────────────────
+// A few home things fully owned by one person (not rotating), plus a
+// "Plan a date" chore every two weeks, shown at the top of Home so both
+// people can see them. Owning a thing means planning it too, not being asked.
+
+export const SHARE_TARGET = 2;
+export const DATE_CHORE_TITLE = "Plan a date";
+export const DATE_CHORE_CADENCE_DAYS = 14;
+
+const DATE_CHORE = /\b(plan|book)\b.*\bdate\b|\bdate night\b/i;
+
+export function isDateChore(title: string): boolean {
+  return DATE_CHORE.test(title);
+}
+
+export function personShare<T extends { title: string; assigneeUserId: string | null; rotate: boolean }>(
+  tasks: T[],
+  personId: string,
+): { mine: T[]; date: T | null; needMore: number } {
+  const date = tasks.find((task) => isDateChore(task.title)) ?? null;
+  const mine = tasks.filter(
+    (task) => task.assigneeUserId === personId && !task.rotate && !isDateChore(task.title),
+  );
+  return { mine, date, needMore: Math.max(0, SHARE_TARGET - mine.length) };
+}

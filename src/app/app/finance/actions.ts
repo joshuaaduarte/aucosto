@@ -11,6 +11,7 @@ import type {
 import { parseTransactionsCsv } from "@/lib/csv";
 import { withFinanceUser } from "@/lib/server-action";
 import { parseCurrencyToCents } from "@/lib/finance-accounts";
+import { parseEnoughAmount } from "@/lib/finance-enough";
 import { setFinanceScope } from "../settings/household-actions";
 import * as financeService from "@/lib/services/finance";
 import { z } from "zod";
@@ -375,6 +376,40 @@ export async function completeMoneyDate(weekKey: string): Promise<PlanningState>
   return withFinanceUser<PlanningState>(async (userId) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(weekKey)) throw new Error("Bad week.");
     await financeService.markMoneyDateDone(userId, weekKey);
+    revalidateFinance();
+    return { ok: true };
+  }, "Could not save.");
+}
+
+const EnoughInput = z.object({
+  downPayment: z.string().max(20),
+  yearlySpend: z.string().max(20),
+  familySupportYearly: z.string().max(20),
+  founderMonthly: z.string().max(20),
+  partnerMonthly: z.string().max(20),
+  companyMonthly: z.string().max(20),
+});
+
+/** Save the floor + runway numbers ("enough"). Blank fields count as $0. */
+export async function saveEnough(input: unknown): Promise<PlanningState> {
+  return withFinanceUser<PlanningState>(async (userId) => {
+    const parsed = EnoughInput.safeParse(input);
+    if (!parsed.success) throw new Error("Check the amounts.");
+    const read = (raw: string) => {
+      if (!raw.trim()) return 0;
+      const cents = parseEnoughAmount(raw);
+      if (cents === null) throw new Error(`"${raw}" isn't an amount.`);
+      return cents;
+    };
+    const d = parsed.data;
+    await financeService.setEnough(userId, {
+      downPaymentCents: read(d.downPayment),
+      yearlySpendCents: read(d.yearlySpend),
+      familySupportYearlyCents: read(d.familySupportYearly),
+      founderMonthlyCents: read(d.founderMonthly),
+      partnerMonthlyCents: read(d.partnerMonthly),
+      companyMonthlyCents: read(d.companyMonthly),
+    });
     revalidateFinance();
     return { ok: true };
   }, "Could not save.");

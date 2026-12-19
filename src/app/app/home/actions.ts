@@ -5,6 +5,7 @@ import { withHomeUser } from "@/lib/server-action";
 import { listHouseholdMembers } from "@/lib/household";
 import { requireViewerContext } from "@/lib/viewer-context";
 import * as home from "@/lib/services/home";
+import { DATE_CHORE_CADENCE_DAYS, DATE_CHORE_TITLE, isDateChore } from "@/lib/home";
 
 export type HomeState = { ok: true; message?: string } | { ok: false; error: string } | undefined;
 
@@ -109,4 +110,28 @@ export async function archiveTask(taskId: string): Promise<HomeState> {
     revalidateHome();
     return { ok: true };
   }, "Could not remove the task.");
+}
+
+/** The owner's "Plan a date" chore: every two weeks, theirs, first due in 3 days. */
+export async function addDateChore(): Promise<HomeState> {
+  return withHomeUser<HomeState>(async ({ userId }) => {
+    const context = await requireViewerContext();
+    if (context.role !== "owner") throw new Error("Only the owner can add this.");
+    const tasks = await home.listHomeTasks(userId);
+    if (tasks.some((task) => isDateChore(task.title))) return { ok: true };
+    const due = new Date();
+    due.setDate(due.getDate() + 3);
+    due.setHours(9, 0, 0, 0);
+    await home.saveHomeTask(userId, {
+      kind: "chore",
+      title: DATE_CHORE_TITLE,
+      notes: "Pick the day and the place, then share the plan. Before being asked.",
+      cadenceDays: DATE_CHORE_CADENCE_DAYS,
+      assigneeUserId: context.ownerUserId,
+      rotate: false,
+      nextDueAt: due,
+    });
+    revalidateHome();
+    return { ok: true };
+  }, "Could not add the date chore.");
 }

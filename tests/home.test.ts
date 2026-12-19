@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   cadenceLabel,
+  isDateChore,
+  personShare,
   homeFreshness,
   personInitial,
   groupHomeTasks,
@@ -106,5 +108,22 @@ describe("personInitial", () => {
   it("takes the first letter", () => {
     expect(personInitial("ana duarte")).toBe("A");
     expect(personInitial("")).toBe("?");
+  });
+});
+
+describe("personShare", () => {
+  const t = (id: string, title: string, assigneeUserId: string | null, rotate = false) => ({ id, title, assigneeUserId, rotate });
+  it("counts fixed chores a person owns and finds the date chore", () => {
+    const share = personShare(
+      [t("1", "Trash", "josh"), t("2", "Dishes", "josh", true), t("3", "Plan a date", "josh"), t("4", "Laundry", "ana")],
+      "josh",
+    );
+    expect(share.mine.map((x) => x.id)).toEqual(["1"]);
+    expect(share.date?.id).toBe("3");
+    expect(share.needMore).toBe(1);
+  });
+  it("knows date chores", () => {
+    expect(isDateChore("Book date night")).toBe(true);
+    expect(isDateChore("Update the dates on bills")).toBe(false);
   });
 });
