@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { NOW_LIMIT, formatBudgetMinutes, groupBoard } from "@/lib/projects";
+import { NOW_LIMIT, budgetPace, formatBudgetMinutes, groupBoard } from "@/lib/projects";
 
 export type HubProject = {
   id: string;
@@ -19,6 +19,13 @@ export function hubProjectNudge(project: HubProject, nowMs: number): string | nu
   if (!project.lastWorkedAt || nowMs - project.lastWorkedAt.getTime() > WEEK_MS) {
     return "No time in 7 days";
   }
+  // Honest mirror: moving isn't on track when the week is far under budget.
+  const pace = budgetPace({
+    weekMinutes: project.weekMinutes,
+    budgetMinutes: project.timeBudgetMinutes,
+    now: new Date(nowMs),
+  });
+  if (pace?.behind) return pace.line;
   return null;
 }
 

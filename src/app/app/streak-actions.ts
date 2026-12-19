@@ -6,7 +6,14 @@ import { restDayRange, streakDayKey } from "@/lib/app-streak";
 import { withViewer } from "@/lib/server-action";
 import { challengeProgress, type ChallengeProgress } from "@/lib/game";
 import { listHabitEntriesBetween, listHabits } from "@/lib/services/habits";
-import { setRestDays, startChallenge, stopChallenge } from "@/lib/services/streaks";
+import {
+  setLowDay,
+  setLowDayStep,
+  setRestDays,
+  setRestMenu,
+  startChallenge,
+  stopChallenge,
+} from "@/lib/services/streaks";
 
 export type RestDaysResult = { ok: true } | { ok: false; error: string };
 
@@ -112,4 +119,48 @@ export async function stopChallengeAction(id: string): Promise<ChallengeResult> 
     revalidateStreaks();
     return { ok: true as const, progress: null };
   }, "Could not stop the challenge.");
+}
+
+// ── Low days and the rest menu ─────────────────────────────────────────────
+
+export type LowDayResult = { ok: true } | { ok: false; error: string };
+
+/** Today becomes a low day (or a full day again). */
+export async function setLowDayAction(on: boolean): Promise<LowDayResult> {
+  const value = z.boolean().safeParse(on);
+  if (!value.success) return { ok: false, error: "Bad request." };
+  return withViewer(async (userId) => {
+    await setLowDay(userId, streakDayKey(new Date()), value.data);
+    revalidateStreaks();
+    return { ok: true as const };
+  }, "Could not switch the day.");
+}
+
+const StepInput = z.object({ step: z.string().min(1).max(20), done: z.boolean() });
+
+/** Tick one step of today's low-day list. */
+export async function setLowDayStepAction(input: { step: string; done: boolean }): Promise<LowDayResult> {
+  const parsed = StepInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Bad request." };
+  return withViewer(async (userId) => {
+    await setLowDayStep(userId, streakDayKey(new Date()), parsed.data.step, parsed.data.done);
+    revalidateStreaks();
+    return { ok: true as const };
+  }, "Could not save that.");
+}
+
+const MenuInput = z.array(z.string().max(200)).max(20);
+
+/** Save the rest menu; returns what was kept. */
+export async function setRestMenuAction(
+  items: string[],
+): Promise<{ ok: true; items: string[] } | { ok: false; error: string }> {
+  const parsed = MenuInput.safeParse(items);
+  if (!parsed.success) return { ok: false, error: "Too many items." };
+  return withViewer(async (userId) => {
+    const saved = await setRestMenu(userId, parsed.data);
+    revalidatePath("/app");
+    revalidatePath("/app/pause");
+    return { ok: true as const, items: saved };
+  }, "Could not save the menu.");
 }

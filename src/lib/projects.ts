@@ -346,7 +346,19 @@ export function computeMomentum(input: MomentumInput): Momentum {
     };
   }
 
-  // 🟢 Alive — logged time recently with no deadline pressure.
+  // 🟡 Behind — moving, but well under the weekly hours it was given. The
+  // honest read: "some time this week" isn't "on track" when the budget
+  // says seven hours and the week shows forty minutes.
+  if (budgetUsedFraction !== null && budgetUsedFraction < 0.5) {
+    return {
+      level: "slowing",
+      emoji: "🟡",
+      label: "Behind",
+      hint: "Under half its weekly hours",
+    };
+  }
+
+  // 🟢 Alive — logged time recently, on pace, with no deadline pressure.
   return {
     level: "alive",
     emoji: "🟢",
@@ -550,4 +562,30 @@ export function pickNextStep(
       return a.createdAt.getTime() - b.createdAt.getTime();
     });
   return open[0]?.title ?? null;
+}
+
+/**
+ * Honest pace for a weekly time budget: minutes so far against what the
+ * week should show by now (budget × share of the week gone, Monday start).
+ * Null when there is no budget. "behind" below half the expected pace, but
+ * never before the expected amount reaches an hour (Monday morning is fine).
+ */
+export function budgetPace(input: {
+  weekMinutes: number;
+  budgetMinutes: number | null;
+  now: Date;
+}): { line: string; behind: boolean; expectedMinutes: number } | null {
+  const { weekMinutes, budgetMinutes, now } = input;
+  if (!budgetMinutes || budgetMinutes <= 0) return null;
+  const day = (now.getDay() + 6) % 7; // Monday = 0
+  const hourShare = (now.getHours() + now.getMinutes() / 60) / 24;
+  const weekShare = Math.min(1, (day + hourShare) / 7);
+  const expected = Math.round(budgetMinutes * weekShare);
+  const behind = expected >= 60 && weekMinutes < expected * 0.5;
+  const base = `${formatBudgetMinutes(weekMinutes)} of ${formatBudgetMinutes(budgetMinutes)} this week`;
+  return {
+    line: behind ? `Behind: ${base}, about ${formatBudgetMinutes(expected)} by now` : base,
+    behind,
+    expectedMinutes: expected,
+  };
 }

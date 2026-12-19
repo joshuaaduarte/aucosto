@@ -25,10 +25,11 @@ import { getPhoneDaySummary, getPhoneNudgeView } from "@/lib/services/phone";
 import { headlineText } from "@/lib/phone-nudges";
 import { loadHealthDay, type HealthDayRead } from "@/lib/health-confirmations";
 import { loadGame } from "@/lib/game-data";
+import { getLowDay } from "@/lib/services/streaks";
 import { challengeLine, milestoneLine, winsLine } from "@/lib/game";
 import { listHabits } from "@/lib/services/habits";
 import { listAccounts } from "@/lib/services/finance";
-import { boardSectionOf, type BoardSectionKey } from "@/lib/projects";
+import { boardSectionOf, budgetPace, type BoardSectionKey } from "@/lib/projects";
 import { listBoardProjects } from "@/lib/services/projects";
 import {
   listProjectPlanSummaries,
@@ -173,6 +174,8 @@ export type AssistantSnapshot = {
         weekMinutes: number;
         /** Hours-per-week budget × 60, or null. */
         weeklyBudgetMinutes: number | null;
+        /** Honest pace against the budget, e.g. "Behind: 42m of 7h this week, about 3h by now". Null without a budget. */
+        pace: string | null;
         /** Now: the finish date. Parked: the date to look again. YYYY-MM-DD. */
         targetDate: string | null;
         blockers: string[];
@@ -227,6 +230,13 @@ export type AssistantSnapshot = {
         challengeDoneToday: boolean | null;
         milestone: string | null;
       } | null;
+
+      /**
+       * Low-day mode: on = today is a deliberately tiny day (shower, coffee,
+       * one 25-minute block, a walk, one must-do). Plan and check in against
+       * that list, not the full plan. Switch with set_low_day.
+       */
+      lowDay: { on: boolean; stepsDone: string[]; complete: boolean } | null;
     };
 
     yesterday: {
@@ -545,6 +555,9 @@ export async function buildAssistantSnapshot(
         doneWhen: plan?.goal ?? null,
         weekMinutes: project.weekMinutes,
         weeklyBudgetMinutes: project.timeBudgetMinutes,
+        pace:
+          budgetPace({ weekMinutes: project.weekMinutes, budgetMinutes: project.timeBudgetMinutes, now })?.line ??
+          null,
         targetDate: project.targetDate ? project.targetDate.toLocaleDateString("en-CA") : null,
         blockers: plan?.blockers ?? [],
         missingNextAction: section === "now" && !project.nextAction,
@@ -569,6 +582,10 @@ export async function buildAssistantSnapshot(
       challengeDoneToday: game.challenge ? game.challenge.doneToday : null,
       milestone: game.milestones ? milestoneLine(game.milestones) : null,
     };
+  });
+  const lowDayToday = await section("lowDay.today", null, async () => {
+    const view = await getLowDay(userId, todayKey, now);
+    return { on: view.state.on, stepsDone: [...view.state.done], complete: view.state.complete };
   });
   const phoneToday = phoneSummary
     ? {
@@ -689,6 +706,7 @@ export async function buildAssistantSnapshot(
       phone: phoneToday,
       health: healthToday,
       game: gameToday,
+      lowDay: lowDayToday,
     },
     yesterday: {
       trackedMinutes: yesterdayTrackedMinutes,

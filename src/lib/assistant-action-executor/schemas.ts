@@ -377,6 +377,16 @@ export const StartChallengeInput = z
     message: "give habitName or showUp: true (not both), or stop: true",
   });
 
+export const SetLowDayInput = z
+  .object({
+    on: z.boolean().optional(),
+    step: z.enum(["shower", "coffee", "block", "walk"]).optional(),
+    done: z.boolean().optional(),
+  })
+  .refine((v) => v.on !== undefined || v.step !== undefined, {
+    message: "give on: true/false, or a step to tick",
+  });
+
 export const JoinActivityNamesInput = z
   .object({
     from: z.string().trim().min(1).max(200),
@@ -554,6 +564,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   shift_rest_of_day: ShiftRestOfDayInput,
   join_activity_names: JoinActivityNamesInput,
   start_challenge: StartChallengeInput,
+  set_low_day: SetLowDayInput,
   log_sleep: LogSleepInput,
   suggest_purchase: SuggestPurchaseInput,
   suggest_purchases: SuggestPurchasesInput,

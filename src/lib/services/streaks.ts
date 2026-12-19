@@ -18,6 +18,18 @@ import {
   type ChallengeKind,
 } from "@/lib/game";
 import type { Prisma } from "@/generated/prisma/client";
+import {
+  LOW_DAY_SET_EVENT,
+  LOW_DAY_STEP_EVENT,
+  REST_MENU_SET_EVENT,
+  cleanRestMenu,
+  declinedLowDay,
+  isDayKey,
+  isLowDayStep,
+  lowDayStateFor,
+  restMenuFrom,
+  type LowDayState,
+} from "@/lib/low-day";
 
 /**
  * Rest days on or after `since`. Rest days are set at most
@@ -107,4 +119,62 @@ export async function stopChallenge(userId: string, id: string): Promise<void> {
     refId: id,
     meta: { id },
   });
+}
+
+// ── Low days and the rest menu (event log only, see src/lib/low-day.ts) ────
+
+export type LowDayView = {
+  state: LowDayState;
+  declinedToday: boolean;
+  restMenu: string[];
+};
+
+/**
+ * Today's low-day state plus the rest menu. Empty-safe: on failure it reads
+ * as an ordinary full day with the default menu.
+ */
+export async function getLowDay(userId: string, day: string, now: Date = new Date()): Promise<LowDayView> {
+  requireCan(userId, "streak", "read");
+  try {
+    const since = new Date(now.getTime() - 2 * 86_400_000);
+    const [setEvents, stepEvents, menuEvents] = await Promise.all([
+      listEventsOfTypeSince(userId, LOW_DAY_SET_EVENT, since, { limit: 100 }),
+      listEventsOfTypeSince(userId, LOW_DAY_STEP_EVENT, since, { limit: 200 }),
+      listEventsOfTypeSince(userId, REST_MENU_SET_EVENT, new Date(0), { limit: 1 }),
+    ]);
+    return {
+      state: lowDayStateFor(day, setEvents, stepEvents),
+      declinedToday: declinedLowDay(day, setEvents),
+      restMenu: restMenuFrom(menuEvents),
+    };
+  } catch (error) {
+    console.error("getLowDay failed", error);
+    return {
+      state: { on: false, done: new Set(), complete: false },
+      declinedToday: false,
+      restMenu: restMenuFrom([]),
+    };
+  }
+}
+
+/** Switch a day to a low day, or back to a full day. */
+export async function setLowDay(userId: string, day: string, on: boolean): Promise<void> {
+  requireCan(userId, "streak", "write");
+  if (!isDayKey(day)) throw new Error("Bad day.");
+  await recordEvent({ userId, tool: "streak", type: LOW_DAY_SET_EVENT, refId: day, meta: { day, on } });
+}
+
+/** Tick or untick one low-day step. */
+export async function setLowDayStep(userId: string, day: string, step: string, done: boolean): Promise<void> {
+  requireCan(userId, "streak", "write");
+  if (!isDayKey(day) || !isLowDayStep(step)) throw new Error("Unknown step.");
+  await recordEvent({ userId, tool: "streak", type: LOW_DAY_STEP_EVENT, refId: day, meta: { day, step, done } });
+}
+
+/** Save the rest menu (cleaned; an empty list restores the defaults). */
+export async function setRestMenu(userId: string, items: string[]): Promise<string[]> {
+  requireCan(userId, "streak", "write");
+  const cleaned = cleanRestMenu(items);
+  await recordEvent({ userId, tool: "streak", type: REST_MENU_SET_EVENT, meta: { items: cleaned } });
+  return cleaned.length > 0 ? cleaned : restMenuFrom([]);
 }
