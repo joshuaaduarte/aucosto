@@ -6,6 +6,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logMeal } from "@/lib/health-confirmations";
 import { isTeethHabitTitle, TEETH_HABIT_TITLE } from "@/lib/mini-me";
+import { loadMiniFocus } from "@/lib/mini-me-data";
+import { isShopItemKey } from "@/lib/mini-me-focus";
+import { recordMiniPurchase } from "@/lib/services/mini-me";
 import { withViewer } from "@/lib/server-action";
 import { createHabit, listHabits, logHabitProgress } from "@/lib/services/habits";
 import { startEntry } from "@/lib/services/time";
@@ -66,4 +69,21 @@ export async function miniMeFixAction(action: string): Promise<MiniMeActionResul
         return { ok: true as const, note: "Focus timer started." };
     }
   }, "Could not do that.");
+}
+
+/** Buy a room item or outfit with parts. Checked against what he's earned. */
+export async function buyMiniItemAction(item: string): Promise<MiniMeActionResult> {
+  if (!isShopItemKey(item)) return { ok: false, error: "Unknown item." };
+  return withViewer(async (userId) => {
+    const focus = await loadMiniFocus({ userId, financeUserId: null, financeVisible: false });
+    const entry = focus.shop.find((s) => s.key === item);
+    if (!entry) return { ok: false as const, error: "Unknown item." };
+    if (entry.owned) return { ok: false as const, error: "He already has it." };
+    if (focus.parts < entry.cost) {
+      return { ok: false as const, error: `Needs ${entry.cost - focus.parts} more parts.` };
+    }
+    await recordMiniPurchase(userId, entry.key, entry.cost);
+    refresh();
+    return { ok: true as const, note: `${entry.name} is in his room.` };
+  }, "Could not buy that.");
 }

@@ -1,0 +1,145 @@
+"use client";
+
+// Mini Josh's page: his room in 3D with him in it. Shows his picture at
+// once, then swaps in the live room when the models load (three.js loads
+// here only). Drag sideways to turn the room a little. Without WebGL the
+// picture stays.
+
+import { useEffect, useRef, useState } from "react";
+import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
+
+type Props = { mood: MoodKey; stage: number; building: boolean; pieces: string[]; picture: string; label: string };
+
+const MAX_YAW = 0.45;
+const FRAME_MS = 1000 / 30;
+
+export function MiniJoshLive({ mood, stage, building, pieces, picture, label }: Props) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const key = JSON.stringify({ mood, stage, building, pieces });
+
+  useEffect(() => {
+    const el = wrap.current;
+    const cv = canvas.current;
+    if (!el || !cv) return;
+    let disposed = false;
+    let cleanup = () => {};
+    const opts = JSON.parse(key) as Pick<Props, "mood" | "stage" | "building" | "pieces">;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    import("./room-live-scene")
+      .then(async ({ buildLiveRoom }) => {
+        const rect = el.getBoundingClientRect();
+        const hour = new Date().getHours();
+        const room = await buildLiveRoom(cv, rect.width, rect.height, {
+          roomUrl: "/mini-me/room.glb",
+          joshUrl: moodModel(opts.mood),
+          pieces: opts.pieces,
+          light: roomLight(opts.stage, hour, opts.building),
+          motion: !reduce,
+        });
+        if (disposed) {
+          room.dispose();
+          return;
+        }
+        let yaw = 0;
+        let raf = 0;
+        let last = 0;
+        let visible = true;
+        const start = performance.now();
+        const loop = (now: number) => {
+          raf = requestAnimationFrame(loop);
+          if (!visible || now - last < FRAME_MS) return;
+          last = now;
+          // A short swing in so it reads as 3D.
+          const k = Math.min(1, (now - start) / 1400);
+          if (k < 1 && !reduce) room.setYaw(yaw - 0.3 * (1 - k) * (1 - k));
+          else if (k >= 1 && k < 1.1) room.setYaw(yaw);
+          room.frame(now);
+        };
+        if (reduce) room.frame(0);
+        else raf = requestAnimationFrame(loop);
+        setReady(true);
+
+        let dragX: number | null = null;
+        let dragYaw = 0;
+        const down = (e: PointerEvent) => {
+          dragX = e.clientX;
+          dragYaw = yaw;
+        };
+        const move = (e: PointerEvent) => {
+          if (dragX === null) return;
+          yaw = Math.max(-MAX_YAW, Math.min(MAX_YAW, dragYaw - (e.clientX - dragX) / 300));
+          room.setYaw(yaw);
+          if (reduce) room.frame(0);
+        };
+        const up = () => {
+          dragX = null;
+        };
+        el.addEventListener("pointerdown", down);
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        const resize = new ResizeObserver(() => {
+          const r = el.getBoundingClientRect();
+          room.resize(r.width, r.height);
+          room.frame(performance.now());
+        });
+        resize.observe(el);
+        // Stop drawing when he's scrolled away or the tab is hidden.
+        const seen = new IntersectionObserver(([entry]) => {
+          visible = Boolean(entry?.isIntersecting) && !document.hidden;
+        });
+        seen.observe(el);
+        const onHide = () => {
+          visible = !document.hidden;
+        };
+        document.addEventListener("visibilitychange", onHide);
+        cleanup = () => {
+          cancelAnimationFrame(raf);
+          resize.disconnect();
+          seen.disconnect();
+          document.removeEventListener("visibilitychange", onHide);
+          el.removeEventListener("pointerdown", down);
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          room.dispose();
+        };
+      })
+      .catch((error) => {
+        console.error("[mini-me] live room failed", error);
+        if (!disposed) setFailed(true);
+      });
+    return () => {
+      disposed = true;
+      cleanup();
+    };
+  }, [key]);
+
+  return (
+    <div
+      ref={wrap}
+      className="relative h-full w-full touch-pan-y select-none overflow-hidden"
+      style={{ cursor: ready ? "grab" : "default" }}
+      role="img"
+      aria-label={label}
+      data-testid="mini-me-live"
+      data-ready={ready ? "true" : "false"}
+    >
+      <canvas
+        ref={canvas}
+        className="absolute inset-0 h-full w-full transition-opacity duration-500"
+        style={{ opacity: ready ? 1 : 0 }}
+        aria-hidden="true"
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element -- a fixed local picture, shown until the 3D room loads */}
+      <img
+        src={picture}
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-[4%] mx-auto h-[88%] w-auto object-contain transition-opacity duration-500"
+        style={{ opacity: ready && !failed ? 0 : 1 }}
+      />
+    </div>
+  );
+}

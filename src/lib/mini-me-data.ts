@@ -16,12 +16,15 @@ import {
   type MiniMeInput,
   type MiniMeView,
 } from "@/lib/mini-me";
+import { deriveFocus, FOCUS_LOOKBACK_DAYS, NO_FOCUS, type FocusView } from "@/lib/mini-me-focus";
+import { moodKey } from "@/lib/mini-me-look";
 import { DEFAULT_WATCHED_APPS } from "@/lib/phone-nudges";
 import { listCompletedDoItemsSince } from "@/lib/services/do";
 import { findLatestEvent, listEventDayRows, listEventsOfTypeSince } from "@/lib/services/events";
 import { listOpenPurchaseSuggestions } from "@/lib/services/finance/suggestions";
 import { listHabits, type HabitSummary } from "@/lib/services/habits";
 import { getPhoneWatchSettings, listPhoneSessionsSince } from "@/lib/services/phone";
+import { listMiniPurchases } from "@/lib/services/mini-me";
 import { getLowDay } from "@/lib/services/streaks";
 import { listEntriesBetween } from "@/lib/services/time";
 
@@ -42,18 +45,25 @@ async function safe<T>(label: string, fn: () => Promise<T>, fallback: T): Promis
   }
 }
 
-export async function loadMiniMeInput(ctx: MiniMeContext, now: Date = new Date()): Promise<MiniMeInput> {
+export type MiniMeFull = MiniMeView & { focus: FocusView };
+
+type Loaded = { input: MiniMeInput; focus: FocusView };
+
+async function loadAll(ctx: MiniMeContext, now: Date): Promise<Loaded> {
   const { userId } = ctx;
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
   const lateStart = new Date(todayStart);
   lateStart.setHours(21, 0, 0, 0);
+  const lookback = new Date(todayStart);
+  lookback.setDate(lookback.getDate() - FOCUS_LOOKBACK_DAYS);
 
-  const [sessions, watch, entries, done, glance, blocks, mealsToday, lastMeal, habits, waiting, lowDay, rows] =
+  const [allSessions, watch, allEntries, purchases, done, glance, blocks, mealsToday, lastMeal, habits, waiting, lowDay, rows] =
     await Promise.all([
-      safe("phone", () => listPhoneSessionsSince(userId, todayStart, now), []),
+      safe("phone", () => listPhoneSessionsSince(userId, lookback, now), []),
       safe("watch", () => getPhoneWatchSettings(userId), null),
-      safe("time", () => listEntriesBetween(userId, { from: todayStart, to: now }), []),
+      safe("time", () => listEntriesBetween(userId, { from: lookback, to: now }), []),
+      safe("purchases", () => listMiniPurchases(userId), []),
       safe("tasks", () => listCompletedDoItemsSince(userId, todayStart), []),
       safe("health", () => loadHealthGlance(userId, now), null),
       safe("workouts", () => listEventsOfTypeSince(userId, HEALTH_BLOCK_LOGGED_EVENT, todayStart, { limit: 10 }), []),
@@ -66,6 +76,9 @@ export async function loadMiniMeInput(ctx: MiniMeContext, now: Date = new Date()
       safe("low day", () => getLowDay(userId, streakDayKey(now), now).then((view) => view.state.on), false),
       safe("points", () => listEventDayRows([userId]), []),
     ]);
+
+  const sessions = allSessions.filter((session) => session.end.getTime() > todayStart.getTime());
+  const entries = allEntries.filter((entry) => (entry.endedAt ?? now).getTime() > todayStart.getTime());
 
   // Phone: only the watched apps count.
   const watchedNames = new Set(
@@ -93,14 +106,28 @@ export async function loadMiniMeInput(ctx: MiniMeContext, now: Date = new Date()
 
   const active = habits.filter((habit) => !habit.archivedAt);
   const teethHabit = active.find((habit) => isTeethHabitTitle(habit.title)) ?? null;
-  const focus = active.filter((habit) => habit.focus === "focus" && habit !== teethHabit);
-  const watchedHabits = focus.length > 0 ? focus : active.filter((h) => h.cadence === "daily" && h !== teethHabit);
+  const focusHabits = active.filter((habit) => habit.focus === "focus" && habit !== teethHabit);
+  const watchedHabits = focusHabits.length > 0 ? focusHabits : active.filter((h) => h.cadence === "daily" && h !== teethHabit);
   const todayKey = streakDayKey(now);
   const habitsMissedTwice = watchedHabits
     .filter((habit) => missedTwiceInARow(habit.recentDays, todayKey))
     .map((habit) => habit.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ""));
 
-  return {
+  const focus = deriveFocus({
+    now,
+    entries: allEntries.map((entry) => ({
+      start: entry.startedAt,
+      end: entry.endedAt,
+      category: entry.category ?? null,
+      label: entry.label,
+    })),
+    apps: allSessions
+      .filter((session) => watchedNames.has(session.app.toLowerCase()))
+      .map((session) => ({ app: session.app, start: session.start, end: session.end })),
+    purchases,
+  });
+
+  const input: MiniMeInput = {
     now,
     phone: sessions.length > 0 ? { minutes, lateMinutes: late, topApp: top?.app ?? null } : null,
     trackedMinutesToday: trackedMinutes,
@@ -119,12 +146,24 @@ export async function loadMiniMeInput(ctx: MiniMeContext, now: Date = new Date()
     lowDay,
     points: pointsFromRows(rows),
   };
+  return { input, focus };
+}
+
+export async function loadMiniMeInput(ctx: MiniMeContext, now: Date = new Date()): Promise<MiniMeInput> {
+  return (await loadAll(ctx, now)).input;
+}
+
+/** The focus project and shop alone (for the buy action's checks). */
+export async function loadMiniFocus(ctx: MiniMeContext, now: Date = new Date()): Promise<FocusView> {
+  return (await loadAll(ctx, now)).focus;
 }
 
 /** Mini Josh for Today and his page. Null on any failure. */
-export async function loadMiniMe(ctx: MiniMeContext, now: Date = new Date()): Promise<MiniMeView | null> {
+export async function loadMiniMe(ctx: MiniMeContext, now: Date = new Date()): Promise<MiniMeFull | null> {
   try {
-    return deriveMiniMe(await loadMiniMeInput(ctx, now));
+    const { input, focus } = await loadAll(ctx, now);
+    const view = deriveMiniMe(input);
+    return { ...view, mood: moodKey(view.stage, focus.building), focus: focus ?? NO_FOCUS };
   } catch (error) {
     console.error("[mini-me] load failed", error);
     return null;

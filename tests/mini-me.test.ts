@@ -10,7 +10,7 @@ import {
   stageFromScore,
   type MiniMeInput,
 } from "@/lib/mini-me";
-import { characterLook, roomLook } from "@/lib/mini-me-look";
+import { moodKey, moodPicture, roomLight, roomPieces } from "@/lib/mini-me-look";
 
 function input(over: Partial<MiniMeInput> = {}): MiniMeInput {
   return {
@@ -51,10 +51,11 @@ describe("rot stage", () => {
 });
 
 describe("deriveMiniMe", () => {
-  it("a good day has nothing slipping and he stays Fresh", () => {
+  it("a good day has nothing slipping and he stays Bright", () => {
     const view = deriveMiniMe(input());
     expect(view.slipping).toBe(0);
-    expect(view.stageName).toBe("Fresh");
+    expect(view.stageName).toBe("Bright");
+    expect(view.mood).toBe("bright");
     expect(view.slips).toEqual({ tired: 0, teeth: 0, hungry: 0, stiff: 0, money: 0, habitsMissed: 0 });
     expect(view.fix).toBeNull();
   });
@@ -171,9 +172,63 @@ describe("helpers", () => {
     expect(expectedSteps(20, true)).toBe(3000);
   });
 
-  it("look numbers stay in range at the ends", () => {
-    expect(characterLook(-3).grin).toBe(1);
-    expect(characterLook(9).goo).toBe(1);
-    expect(roomLook(4).sun).toBe(0);
+});
+
+describe("look", () => {
+  const unlocks = { lamp: false, arlo: true, bed: true, shoes: false, poster: false, hoodie: false };
+  const slips = { tired: 0, teeth: 0, hungry: 0, stiff: 0, money: 0, habitsMissed: 0 };
+
+  it("moods follow the stage, and building a drone wins", () => {
+    expect(moodKey(-3)).toBe("bright");
+    expect(moodKey(0.8)).toBe("good");
+    expect(moodKey(2.1)).toBe("drifting");
+    expect(moodKey(3)).toBe("zoned");
+    expect(moodKey(9)).toBe("empty");
+    expect(moodKey(4, true)).toBe("focus");
+    expect(moodKey(Number.NaN)).toBe("bright");
+  });
+
+  it("pictures carry the outfits he owns", () => {
+    expect(moodPicture("good")).toBe("/mini-me/josh-good.webp");
+    expect(moodPicture("zoned", ["headphones", "beanie"])).toBe("/mini-me/josh-zoned-beanie-phones.webp");
+    expect(moodPicture("focus", ["telescope", "headphones"])).toBe("/mini-me/josh-focus-phones.webp");
+  });
+
+  it("the room shows each slip, unlock and purchase, and nothing gross", () => {
+    const calm = roomPieces({ stage: 0, slips, unlocks, building: false, owned: [] });
+    expect(calm).toEqual(expect.arrayContaining(["unlock_bed", "unlock_arlo_happy", "poster_chart", "plant_ok_1", "plant_ok_2", "hair"]));
+    expect(calm).not.toContain("mess_1");
+    const rough = roomPieces({
+      stage: 3.4,
+      slips: { ...slips, tired: 1, hungry: 1, money: 1, stiff: 1, habitsMissed: 2 },
+      unlocks,
+      building: true,
+      owned: ["beanie", "telescope"],
+    });
+    expect(rough).toEqual(
+      expect.arrayContaining([
+        "unlock_arlo_low",
+        "plant_wilt_1",
+        "plant_wilt_2",
+        "slip_tired",
+        "slip_hungry",
+        "slip_money",
+        "shoes_dusty",
+        "mess_1",
+        "mess_2",
+        "focus_drone",
+        "shop_telescope",
+        "acc_beanie",
+      ]),
+    );
+    expect(rough).not.toContain("hair");
+  });
+
+  it("the room dims with the mood and brightens while he builds", () => {
+    expect(roomLight(0, 12).night).toBe(false);
+    expect(roomLight(0, 21).night).toBe(true);
+    expect(roomLight(4, 12).dim).toBe(1);
+    expect(roomLight(4, 12, true).dim).toBe(0);
+    expect(roomLight(4, 12, true).phoneGlow).toBe(0);
   });
 });
