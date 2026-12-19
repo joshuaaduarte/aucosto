@@ -14,6 +14,7 @@ import {
 import { tagTimeEntry } from "@/lib/services/projects";
 import { updateSleepWakeTime as updateSleepWakeTimeService } from "@/lib/services/rhythms";
 import { resolveActiveUserId } from "@/lib/viewer-context";
+import { recordKeepGoing } from "@/lib/timer-overrun";
 import { windowFromFormData } from "@/lib/wall-clock";
 
 // "Logging time IS logging the habit": after any stop, credit the habit that
@@ -232,6 +233,23 @@ export async function updateEntryNotes(
       }
     }
     return { ok: Boolean(updated) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * "Keep going" on the running-long question: remembered so the automatic
+ * stop (src/lib/timer-autostop.ts) waits as well. Fails quietly.
+ */
+export async function keepTimerGoing(entryId: string, minutes: number): Promise<{ ok: boolean }> {
+  try {
+    const parsed = z
+      .object({ entryId: z.string().trim().min(1).max(100), minutes: z.number().int().min(5).max(240) })
+      .safeParse({ entryId, minutes });
+    if (!parsed.success) return { ok: false };
+    const userId = await resolveActiveUserId();
+    return { ok: await recordKeepGoing(userId, parsed.data.entryId, parsed.data.minutes) };
   } catch {
     return { ok: false };
   }

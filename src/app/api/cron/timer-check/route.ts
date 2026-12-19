@@ -1,7 +1,8 @@
 // "Running long" timer check. Sends one push per running timer once it passes
 // its check time (planned length + 15 min, or a quarter past the usual length
-// once there are 8+ real sessions; else 4 hours). Idempotent: safe to call as
-// often as you like: each timer gets at most one push.
+// once there are 8+ real sessions; else 4 hours), and stops a timer that is an
+// hour past that with no answer (src/lib/timer-autostop.ts). Idempotent: safe
+// to call as often as you like.
 //
 // Driven by the `timer-check` entry under `schedules` in vercel.json (every
 // 15 minutes from about 5 AM to midnight Pacific; Vercel sends CRON_SECRET as
@@ -23,5 +24,6 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
   const result = await runTimerChecks(new Date());
+  if (result.stopped > 0 || result.sent > 0) console.log("[cron/timer-check]", result);
   return NextResponse.json({ ok: true, ...result });
 }

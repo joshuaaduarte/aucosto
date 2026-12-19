@@ -118,6 +118,19 @@ export async function getRunningEntry(
   });
 }
 
+/**
+ * Every user with a timer running right now (the timer-check cron fans out
+ * over these). Infra-style read across users: callers must not show it.
+ */
+export async function listUserIdsWithRunningTimers(): Promise<string[]> {
+  const rows = await prisma.timeEntry.findMany({
+    where: { endedAt: null },
+    select: { userId: true },
+    distinct: ["userId"],
+  });
+  return rows.map((row) => row.userId);
+}
+
 export type RecentTimeEntry = TimeEntry & {
   doItem: Pick<DoItem, "id" | "title"> | null;
   habit: Pick<Habit, "id" | "title"> | null;

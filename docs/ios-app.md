@@ -89,7 +89,7 @@ ended; a drive nothing accounts for is logged with the note "(est.) from
 iPhone", under the planned block's name and linked to it when one matches
 ("Commute" within 30 min), so the plan stays put and the actual is real. Each
 change is a `location.auto_stopped` / `location.auto_logged` event shown in the
-hub's and Time page's "From your phone today" card with Undo (a stopped timer
+hub's and Time page's "Filled in for you" card with Undo (a stopped timer
 goes back to running via `resumeEntry`, unless the entry changed since).
 Finished entries are never changed by the catch-up.
 
@@ -149,7 +149,7 @@ and coordinates never reach the server. iOS only reports visits from when the
 permission is granted, so suggestions need a day or two.
 
 The phone shows one passive notification with what changed; everything is in
-"From your phone today" with Undo. A lock-screen timer for an auto-start needs
+"Filled in for you" with Undo. A lock-screen timer for an auto-start needs
 push-to-start (paid team): a Live Activity can't be started from a background
 location wake.
 

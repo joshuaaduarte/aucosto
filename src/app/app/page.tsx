@@ -717,8 +717,8 @@ export default async function HubPage() {
     forYou.push({
       key: "phone-changes",
       icon: "📍",
-      title: "From your phone today",
-      detail: `${phoneChangeRows.length} filled in from moving around`,
+      title: "Filled in for you",
+      detail: `${phoneChangeRows.length} change${phoneChangeRows.length === 1 ? "" : "s"} today, Undo if wrong`,
       body: <PhoneChangesCard rows={phoneChangeRows} />,
     });
   }
