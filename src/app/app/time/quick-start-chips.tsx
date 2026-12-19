@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { formatMinutes } from "@/lib/do";
 import { quickStartEntry } from "./actions";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
+import { SectionLabel } from "@/components/ui";
 
 export type QuickStartCategory = {
   id: string;
@@ -288,12 +289,9 @@ export function QuickStartChips({
             />
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
+                <SectionLabel>
                   {isSwitchMode ? "Switch timer" : "Start timer"}
-                </p>
+                </SectionLabel>
                 <h2
                   id="quick-start-picker-title"
                   className="mt-1 text-[1.125rem] font-semibold tracking-tight"
@@ -439,12 +437,9 @@ function PickerGroup({
 }) {
   return (
     <div className="space-y-2">
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel>
         {label}
-      </p>
+      </SectionLabel>
       <div className="space-y-1.5">{children}</div>
     </div>
   );

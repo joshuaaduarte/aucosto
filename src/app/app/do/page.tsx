@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import {
   DO_LANE_DESCRIPTIONS,
@@ -19,6 +18,7 @@ import { loadTidyNotice } from "@/lib/services/do/tidy";
 import { TidyTasksCard } from "../_components/tidy-tasks-card";
 import { DoCreateForm } from "./create-form";
 import { DoItemCard } from "./do-item-card";
+import { Card, EmptyState, PageHeader, SectionLabel, Segmented } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -39,13 +39,7 @@ function SectionCard({
 }) {
   const header = (
     <>
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
-        {eyebrow}
-        {count !== undefined ? ` · ${count}` : ""}
-      </p>
+      <SectionLabel count={count}>{eyebrow}</SectionLabel>
       <h2
         className="mt-1 text-[1rem] font-semibold tracking-tight"
         style={{ color: "var(--text)" }}
@@ -57,13 +51,7 @@ function SectionCard({
 
   if (collapsed) {
     return (
-      <details
-        className="group rounded-md border p-5"
-        style={{
-          borderColor: "var(--border-soft)",
-          background: "var(--bg-page)",
-        }}
-      >
+      <Card as="details" className="group">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
           <div>{header}</div>
           <span
@@ -75,21 +63,15 @@ function SectionCard({
           </span>
         </summary>
         <div className="mt-4">{children}</div>
-      </details>
+      </Card>
     );
   }
 
   return (
-    <section
-      className="rounded-md border p-5"
-      style={{
-        borderColor: "var(--border-soft)",
-        background: "var(--bg-page)",
-      }}
-    >
+    <Card as="section">
       {header}
       <div className="mt-4">{children}</div>
-    </section>
+    </Card>
   );
 }
 
@@ -240,88 +222,50 @@ export default async function DoPage({
 
   return (
     <div className="space-y-10">
-      <header className="fade-in flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p
-            className="text-[0.75rem] font-medium uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Do List
-          </p>
-          <h1
-            className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            Do List
-          </h1>
-        </div>
-        <div className="flex items-center gap-3 sm:flex-col sm:items-end">
-        <p
-          className="min-w-0 flex-1 text-[0.8125rem] sm:max-w-[38rem] sm:text-right"
-          style={{ color: "var(--text-muted)" }}
-        >
-          {activeFeedCount} active
-          {unscheduledTodayCount > 0
-            ? ` · ${unscheduledTodayCount} unscheduled today`
-            : " · today is covered"}
-          {activeProjectCount > 0
-            ? ` · ${activeProjectCount} linked project${
-                activeProjectCount === 1 ? "" : "s"
-              }`
-            : ""}
-        </p>
-        <DoCreateForm
-          projects={projects.map((project) => ({ id: project.id, name: project.name }))}
-        />
-        </div>
-      </header>
+      <PageHeader
+        title="Do List"
+        subtitle={
+          <>
+            {activeFeedCount} active
+            {unscheduledTodayCount > 0
+              ? ` · ${unscheduledTodayCount} unscheduled today`
+              : " · today is covered"}
+            {activeProjectCount > 0
+              ? ` · ${activeProjectCount} linked project${
+                  activeProjectCount === 1 ? "" : "s"
+                }`
+              : ""}
+          </>
+        }
+        actions={
+          <DoCreateForm
+            projects={projects.map((project) => ({ id: project.id, name: project.name }))}
+          />
+        }
+      />
 
       {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} /> : null}
 
       {workspaceName ? (
-        <nav className="fade-in flex gap-1" aria-label="Task context">
-          {(
-            [
-              { id: "all", label: "All", href: "/app/do" },
-              { id: "work", label: workspaceName, href: "/app/do?context=work" },
-              { id: "personal", label: "Personal", href: "/app/do?context=personal" },
-            ] as const
-          ).map((option) => {
-            const active = option.id === context;
-            return (
-              <Link
-                key={option.id}
-                href={option.href}
-                aria-current={active ? "page" : undefined}
-                className="rounded-full px-3 py-1 text-[0.75rem] font-medium transition-colors"
-                style={{
-                  background: active ? "var(--text)" : "transparent",
-                  color: active ? "var(--bg-page)" : "var(--text-muted)",
-                  border: `1px solid ${active ? "var(--text)" : "var(--border-faint)"}`,
-                }}
-              >
-                {option.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <Segmented
+          className="fade-in"
+          aria-label="Task context"
+          value={context}
+          options={[
+            { value: "all", label: "All", href: "/app/do" },
+            { value: "work", label: workspaceName, href: "/app/do?context=work" },
+            { value: "personal", label: "Personal", href: "/app/do?context=personal" },
+          ]}
+        />
       ) : null}
 
       {activeFeedCount === 0 ? (
-        <section
-          className="fade-in rounded-lg border px-5 py-8 text-center"
-          style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
-        >
-          <p className="text-[1.5rem]" aria-hidden>
-            ✓
-          </p>
-          <p className="mt-1 text-[0.9375rem] font-semibold" style={{ color: "var(--text)" }}>
-            Nothing on your list.
-          </p>
-          <p className="mx-auto mt-1 max-w-sm text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-            Add a task with New task, or press + from any page. Habits stay on the Habits page.
-          </p>
-        </section>
+        <EmptyState
+          className="fade-in"
+          icon="✓"
+          title="Nothing on your list."
+          body="Add a task with New task, or press + from any page. Habits stay on the Habits page."
+        />
       ) : (
       <section className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         {DO_LANES.map((lane) => (
@@ -343,12 +287,7 @@ export default async function DoPage({
               <div className="space-y-4">
                 {byLane[lane].tasks.length > 0 ? (
                   <div className="space-y-3">
-                    <p
-                      className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                      style={{ color: "var(--text-faint)" }}
-                    >
-                      One-off tasks
-                    </p>
+                    <SectionLabel>One-off tasks</SectionLabel>
                     <OverflowList
                       items={byLane[lane].tasks}
                       renderItem={(item) => (
@@ -400,9 +339,11 @@ export default async function DoPage({
               .join(" · ")}
           </p>
           {attention.length > 0 ? (
-            <ul
-              className="space-y-1.5 rounded-md border px-4 py-3 text-[0.8125rem]"
-              style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)", color: "var(--text-muted)" }}
+            <Card
+              as="ul"
+              padding="sm"
+              className="space-y-1.5 text-[0.8125rem]"
+              style={{ color: "var(--text-muted)" }}
             >
               {attention.map((line) => (
                 <li key={line} className="flex gap-2">
@@ -412,23 +353,17 @@ export default async function DoPage({
                   {line}
                 </li>
               ))}
-            </ul>
+            </Card>
           ) : null}
         </section>
       ) : null}
 
       {estimateSpark.ratios.length >= 3 ? (
-        <section
-          className="fade-in-delay-1 flex items-center gap-4 rounded-md border px-4 py-3"
-          style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
-        >
+        <Card as="section" padding="sm" className="fade-in-delay-1 flex items-center gap-4">
           <div className="min-w-0 flex-1">
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel>
               Estimation trend · last {estimateSpark.ratios.length} completed
-            </p>
+            </SectionLabel>
             {/* 1.0 = perfect estimate; above = ran long, below = ran short. */}
             <Sparkline values={estimateSpark.ratios} color="#8b5cf6" />
           </div>
@@ -444,7 +379,7 @@ export default async function DoPage({
               accuracy
             </p>
           ) : null}
-        </section>
+        </Card>
       ) : null}
 
       <SectionCard

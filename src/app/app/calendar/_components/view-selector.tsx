@@ -1,6 +1,6 @@
 "use client";
 
-// Segmented 1D · 2D · 3D · W control for the calendar timeline.
+// Segmented 1D · 2D · 3D · 5D · W · Month control for the calendar timeline.
 //
 // The chosen view drives both the URL (so the server can fetch the right span
 // of days) and localStorage (so it sticks between visits). The URL is the
@@ -10,6 +10,12 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  segmentedItemClass,
+  segmentedItemStyle,
+  segmentedTrackClass,
+  segmentedTrackStyle,
+} from "@/components/ui";
 import {
   CALENDAR_VIEWS,
   isCalendarView,
@@ -75,12 +81,14 @@ export function ViewSelector({
     if (next !== view) router.push(hrefFor(next, anchorDay), { scroll: false });
   };
 
+  // The shared Segmented look (buttons for the views, which also save the
+  // choice; Month is a plain link to its own page).
   return (
     <div
-      className="inline-flex items-center rounded-md border p-0.5"
+      className={segmentedTrackClass}
       role="group"
       aria-label="Calendar view"
-      style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
+      style={segmentedTrackStyle}
     >
       {CALENDAR_VIEWS.map((option) => {
         const active = option === view;
@@ -90,11 +98,8 @@ export function ViewSelector({
             type="button"
             aria-pressed={active}
             onClick={() => choose(option)}
-            className="rounded px-2 py-1 text-[0.75rem] font-semibold tabular transition-colors min-w-[2rem] [@media(pointer:coarse)]:min-h-[2.25rem]"
-            style={{
-              background: active ? "var(--bg-tint-strong)" : "transparent",
-              color: active ? "var(--text)" : "var(--text-muted)",
-            }}
+            className={`${segmentedItemClass} min-w-[2.25rem] px-2.5 tabular`}
+            style={segmentedItemStyle(active)}
           >
             {LABELS[option]}
           </button>
@@ -102,8 +107,8 @@ export function ViewSelector({
       })}
       <Link
         href="/app/calendar/month"
-        className="rounded px-2 py-1 text-[0.75rem] font-semibold transition-colors min-w-[2rem] [@media(pointer:coarse)]:min-h-[2.25rem] [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:items-center"
-        style={{ color: "var(--text-muted)" }}
+        className={`${segmentedItemClass} px-2.5`}
+        style={segmentedItemStyle(false)}
       >
         Month
       </Link>

@@ -8,6 +8,7 @@
 import { useActionState, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { HOME_LIST_PRESETS, personInitial } from "@/lib/home";
 import { categoryColor } from "@/lib/time-categories";
+import { AddButton, SegmentedButtons } from "@/components/ui";
 import { addItems, clearChecked, createList, deleteList, removeItem, toggleItem } from "../actions";
 
 export type ListView = {
@@ -58,35 +59,24 @@ export function HomeLists({ lists, showAttribution }: { lists: ListView[]; showA
 
   return (
     <div className="space-y-3">
-      <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Lists">
-        {lists.map((list) => {
-          const open = list.items.filter((i) => !i.checked).length;
-          return (
-            <button
-              key={list.id}
-              type="button"
-              role="tab"
-              aria-selected={!creating && active?.id === list.id}
-              onClick={() => pick(list.id)}
-              className="chip shrink-0"
-              data-on={(!creating && active?.id === list.id) || undefined}
-            >
-              {list.emoji ? <span aria-hidden>{list.emoji}</span> : null}
-              {list.name}
-              {open ? <span className="tabular" style={{ opacity: 0.65 }}>{open}</span> : null}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          className="chip shrink-0"
-          data-on={creating || undefined}
-          style={creating ? undefined : { borderStyle: "dashed" }}
-        >
-          + List
-        </button>
-      </div>
+      {lists.length ? (
+        <div className="flex items-center gap-2">
+          <SegmentedButtons
+            className="min-w-0"
+            aria-label="Lists"
+            value={creating ? "" : (active?.id ?? "")}
+            onChange={pick}
+            options={lists.map((list) => {
+              const open = list.items.filter((i) => !i.checked).length;
+              return {
+                value: list.id,
+                label: [list.emoji, list.name, open ? String(open) : null].filter(Boolean).join(" "),
+              };
+            })}
+          />
+          <AddButton label="New list" onClick={() => setCreating(true)} aria-pressed={creating} />
+        </div>
+      ) : null}
 
       {creating ? (
         <NewList existing={lists.map((l) => l.name)} onCancel={lists.length ? () => setCreating(false) : undefined} />

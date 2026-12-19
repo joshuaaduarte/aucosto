@@ -9,6 +9,7 @@ import { createCalendarBlockAction } from "./actions";
 import { CategoryPicker, type PickableCategory } from "./_components/category-picker";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
 import { usePageAdd } from "../_components/page-add-button";
+import { SectionLabel } from "@/components/ui";
 
 const QUICK_TEMPLATES = [
   { title: "Deep work", start: "09:00", end: "10:30" },
@@ -191,12 +192,9 @@ export function CalendarQuickAddModal({
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
+                <SectionLabel>
                   Add a block
-                </p>
+                </SectionLabel>
                 <h2
                   id="calendar-quick-add-title"
                   className="mt-1 text-[1.125rem] font-semibold tracking-tight"
@@ -232,12 +230,9 @@ export function CalendarQuickAddModal({
 
             {suggestedTasks.length > 0 ? (
               <div className="mt-4">
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
+                <SectionLabel>
                   From your Do List
-                </p>
+                </SectionLabel>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {suggestedTasks.map((task) => (
                     <button
@@ -256,12 +251,9 @@ export function CalendarQuickAddModal({
 
             {suggestedHabits.length > 0 ? (
               <div className="mt-4">
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
+                <SectionLabel>
                   From your habits
-                </p>
+                </SectionLabel>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {suggestedHabits.map((habit) => (
                     <button
@@ -280,12 +272,9 @@ export function CalendarQuickAddModal({
 
             {gapSuggestions.length > 0 ? (
               <div className="mt-4">
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
+                <SectionLabel>
                   Fits your open time
-                </p>
+                </SectionLabel>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {gapSuggestions.map((suggestion) => (
                     <button

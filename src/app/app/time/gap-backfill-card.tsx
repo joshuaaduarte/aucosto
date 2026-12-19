@@ -25,6 +25,7 @@ import {
 } from "./actions";
 import type { QuickStartCategory } from "./quick-start-chips";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
+import { SectionLabel } from "@/components/ui";
 
 type Mode = "one" | "multi" | "continue";
 
@@ -251,12 +252,9 @@ export function GapBackfillCard({
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel>
               {sinceWakeup ? "Since you woke up" : "Untracked time"}
-            </p>
+            </SectionLabel>
             <p
               className="mt-1 text-[1.0625rem] font-semibold tracking-tight"
               style={{ color: "var(--text)" }}
@@ -286,12 +284,9 @@ export function GapBackfillCard({
 
         {suggestions.length > 0 ? (
           <div className="mt-4">
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel>
               One tap
-            </p>
+            </SectionLabel>
             <div className="mt-2 grid gap-2">
               {suggestions.map((suggestion) => {
                 const partial =
@@ -347,12 +342,9 @@ export function GapBackfillCard({
                 <ErrorNote message={fillError} />
               </div>
             ) : null}
-            <p
-              className="mt-4 text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel className="mt-4">
               Or fill it yourself
-            </p>
+            </SectionLabel>
           </div>
         ) : null}
 
@@ -463,12 +455,9 @@ function ModalShell({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel>
               {eyebrow}
-            </p>
+            </SectionLabel>
             <h2
               id="gap-fill-title"
               className="mt-1 text-[1.125rem] font-semibold tracking-tight"

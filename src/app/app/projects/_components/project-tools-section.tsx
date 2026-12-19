@@ -2,6 +2,7 @@ import { TOOL_ENV_KEYS, TOOL_LABELS } from "@/lib/project-tools";
 import type { ProjectToolsView } from "@/lib/services/project-tools";
 import { NeedLines } from "../../_components/project-needs-list";
 import { ProjectToolsForm } from "./project-tools-form";
+import { SectionLabel } from "@/components/ui";
 
 // The project page's Tools section: one-tap buttons to the project's GitHub,
 // Linear, Vercel, Slack and Notion, what in them waits on you, a calm status
@@ -10,12 +11,9 @@ export function ProjectToolsSection({ projectId, view }: { projectId: string; vi
   const empty = view.buttons.length === 0;
   return (
     <section className="space-y-3" data-testid="project-tools">
-      <h2
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel as="h2">
         Tools
-      </h2>
+      </SectionLabel>
 
       {empty ? (
         <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>

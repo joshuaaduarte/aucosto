@@ -19,6 +19,7 @@ import { UndoToast, type UndoToastState } from "./undo-toast";
 import { CategoryBadge } from "./recent-entries";
 import { financeCategoryLook } from "@/lib/quick-capture";
 import Link from "next/link";
+import { SectionLabel } from "@/components/ui";
 
 export type EntryView = {
   id: string;
@@ -195,16 +196,13 @@ export function EntryList({
         <div className="space-y-5">
           {groups.map((group) => (
             <section key={group.day}>
-              <h3
-                className="mb-1 flex items-baseline justify-between text-[0.6875rem] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-faint)" }}
-              >
+              <SectionLabel as="h3" className="mb-1 flex items-baseline justify-between">
                 <span>{dayHeading(group.day)}</span>
                 {(() => {
                   const spent = group.items.reduce((sum, e) => (e.amount < 0 && !e.move ? sum - e.amount : sum), 0);
                   return spent ? <span className="tabular normal-case tracking-normal">{money(spent)} spent</span> : null;
                 })()}
-              </h3>
+              </SectionLabel>
               <ul>
                 {group.items.map((entry) => (
                   <EntryRow

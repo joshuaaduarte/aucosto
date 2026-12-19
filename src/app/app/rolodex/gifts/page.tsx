@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PageHeader } from "@/components/ui";
 import { getViewerContext } from "@/lib/viewer-context";
 import { listGiftIdeasByPerson, listPersons } from "@/lib/services/rolodex";
 import { listOccasions } from "@/lib/services/rolodex-gifts";
@@ -30,26 +30,12 @@ export default async function GiftsPage({
 
   return (
     <div className="space-y-6">
-      <div className="fade-in space-y-3">
-        <Link
-          href="/app/rolodex"
-          className="inline-flex items-center gap-1 text-[0.8125rem] font-medium hover:underline"
-          style={{ color: "var(--text-muted)" }}
-        >
-          ← Rolodex
-        </Link>
-        <header>
-          <h1
-            className="text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            Gifts
-          </h1>
-          <p className="mt-1 text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-            One list per occasion. Mark a gift bought and it can go to Money for approval.
-          </p>
-        </header>
-      </div>
+      <PageHeader
+        title="Gifts"
+        backHref="/app/rolodex"
+        backLabel="Rolodex"
+        subtitle="One list per occasion. Mark a gift bought and it can go to Money for approval."
+      />
 
       <GiftsBoard
         occasions={occasions.map((occasion) => ({

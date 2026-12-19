@@ -1,3 +1,4 @@
+import { Card, SectionLabel } from "@/components/ui";
 import type { CalendarItem } from "@/generated/prisma/client";
 import {
   type buildWeekDays,
@@ -18,15 +19,10 @@ export function WeekOverview({
   work?: Map<string, BlockWork>;
 }) {
   return (
-    <details className="group rounded-md border p-4 sm:p-5" style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}>
+    <Card as="details" padding="none" className="group p-4 sm:p-5">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
         <div>
-          <p
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            The week
-          </p>
+          <SectionLabel>The week</SectionLabel>
           <h2
             className="mt-1 text-[1.0625rem] font-semibold tracking-tight"
             style={{ color: "var(--text)" }}
@@ -58,12 +54,7 @@ export function WeekOverview({
                 className="pb-2"
                 style={{ borderBottom: "1px solid var(--border-faint)" }}
               >
-                <p
-                  className="text-[0.625rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
-                  {day.label}
-                </p>
+                <SectionLabel>{day.label}</SectionLabel>
                 <p
                   className="mt-0.5 text-[0.8125rem] font-semibold tracking-tight"
                   style={{ color: "var(--text)" }}
@@ -131,6 +122,6 @@ export function WeekOverview({
           );
         })}
       </div>
-    </details>
+    </Card>
   );
 }

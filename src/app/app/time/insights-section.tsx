@@ -8,6 +8,7 @@ import type {
   DayStack,
   TrackedCoverage,
 } from "@/lib/time-insights";
+import { SectionLabel } from "@/components/ui";
 
 export function InsightsSection({
   todayCategories,
@@ -45,12 +46,9 @@ export function InsightsSection({
 
       <div>
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <p
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
+          <SectionLabel>
             Last 7 days
-          </p>
+          </SectionLabel>
           {coverage.windowMs > 0 ? (
             <p className="text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
               <span className="tabular font-semibold" style={{ color: "var(--text)" }}>
@@ -128,12 +126,9 @@ function CategoryBreakdown({
 }) {
   return (
     <div>
-      <p
-        className="mb-3 text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel className="mb-3">
         {eyebrow}
-      </p>
+      </SectionLabel>
       {items.length === 0 ? (
         <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
           {empty}

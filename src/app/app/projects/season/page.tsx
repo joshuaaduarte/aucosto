@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PageHeader } from "@/components/ui";
 import { NOW_LIMIT, groupBoard, lookAgainLabel } from "@/lib/projects";
 import { seasonStartDate, seasonStatus, suggestNextSeason } from "@/lib/project-season";
 import { getProjectMinutesSince, getSeason, listBoardProjects } from "@/lib/services/projects";
@@ -53,25 +53,17 @@ export default async function SeasonPage() {
 
   return (
     <div className="space-y-6">
-      <header className="fade-in">
-        <p className="text-[0.75rem] font-medium uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-          <Link href="/app/projects" className="hover:underline">
-            Projects
-          </Link>{" "}
-          · Season
-        </p>
-        <h1
-          className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-          style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-        >
-          {status ? status.season.name : "Set your season"}
-        </h1>
-        <p className="mt-2 max-w-[38rem] text-[0.95rem] leading-[1.5]" style={{ color: "var(--text-muted)" }}>
-          {status
+      <PageHeader
+        title={status ? status.season.name : "Set your season"}
+        eyebrow={status ? "Season" : undefined}
+        backHref="/app/projects"
+        backLabel="Projects"
+        subtitle={
+          status
             ? `${status.label}. ${status.timing}.${status.wrapDue ? " Time to wrap it up: finish, keep or park each project, then pick what's next." : ""}`
-            : `A season is the 5 or 6 weeks your ${NOW_LIMIT} Now projects are chosen for. At its end, each one is finished, kept on purpose, or parked.`}
-        </p>
-      </header>
+            : `A season is the 5 or 6 weeks your ${NOW_LIMIT} Now projects are chosen for. At its end, each one is finished, kept on purpose, or parked.`
+        }
+      />
 
       <SeasonWrap
         nowRows={nowRows}

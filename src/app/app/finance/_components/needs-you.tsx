@@ -10,6 +10,7 @@ import { useState, useTransition } from "react";
 import { formatUSDFromCents } from "@/lib/money";
 import { answerPurchaseSuggestion, logAllPurchaseSuggestions, markCardBillPaid } from "../actions";
 import type { NeedsYouItem } from "../_lib/needs-you";
+import { SectionLabel } from "@/components/ui";
 
 export type { NeedsYouItem };
 
@@ -36,9 +37,9 @@ function todayKey() {
 export function NeedsYou({ items }: { items: NeedsYouItem[] }) {
   return (
     <section aria-labelledby="needs-you" className="space-y-2">
-      <h2 id="needs-you" className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+      <SectionLabel as="h2" id="needs-you">
         Needs you
-      </h2>
+      </SectionLabel>
       {items.length === 0 ? (
         <p
           className="flex items-center gap-2 rounded-md px-4 py-3 text-[0.875rem]"

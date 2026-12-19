@@ -8,6 +8,7 @@
 import { useState, useTransition } from "react";
 import { includesApp, DEFAULT_WATCHED_APPS, LOCKABLE_APPS, type PhoneWatchSettings } from "@/lib/phone-nudges";
 import { setPhoneWatchAction } from "../_components/phone-nudge-actions";
+import { SectionLabel } from "@/components/ui";
 
 function toggle(list: string[], app: string): string[] {
   return includesApp(list, app) ? list.filter((a) => a.toLowerCase() !== app.toLowerCase()) : [...list, app];
@@ -37,9 +38,9 @@ export function PhoneWatchToggles({ settings, seenApps }: { settings: PhoneWatch
 
   return (
     <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--border-faint)" }} data-testid="phone-watch">
-      <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+      <SectionLabel>
         Interrupt me on the iPhone
-      </p>
+      </SectionLabel>
       <ul className="mt-2 space-y-1.5">
         {apps.map((app) => {
           const nudge = includesApp(current.nudge, app);

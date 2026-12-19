@@ -45,6 +45,7 @@ import { deriveSalary, type SalaryView } from "./_lib/derive-salary";
 import { spendCategoryChoices } from "@/lib/finance-categories";
 import { PlanningSection } from "./_components/planning-section";
 import { LogButton } from "./_components/log-button";
+import { PageHeader, Segmented, StatGrid, StatTile } from "@/components/ui";
 import { NeedsYou } from "./_components/needs-you";
 import { RecentEntries } from "./_components/recent-entries";
 import { buildNeedsYou } from "./_lib/needs-you";
@@ -198,70 +199,44 @@ export default async function FinancePage({
 
   return (
     <div className="space-y-8 pb-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1
-            className="text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            Money
-          </h1>
-          <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-            {planning.sharedWith ? `Shared with ${planning.sharedWith}` : "Just you"}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {context.householdUserId && !context.isDemoMode ? (
-            <FinanceScopeSwitcher
-              scope={context.financeScope}
-              householdName={context.householdName ?? "Household"}
-            />
-          ) : null}
-          <LogButton autoOpen={params.add === "1"} className="btn-ink hidden lg:inline-flex" />
-        </div>
-      </header>
+      <PageHeader
+        title="Money"
+        subtitle={planning.sharedWith ? `Shared with ${planning.sharedWith}` : "Just you"}
+        actions={<LogButton autoOpen={params.add === "1"} className="hidden lg:inline-flex" />}
+      />
+      {context.householdUserId && !context.isDemoMode ? (
+        <FinanceScopeSwitcher
+          scope={context.financeScope}
+          householdName={context.householdName ?? "Household"}
+        />
+      ) : null}
 
-      <nav
-        className="sticky top-0 z-20 -mx-2 flex gap-1 overflow-x-auto px-2 py-2 sm:mx-0 sm:px-0"
+      <div
+        className="sticky top-0 z-20 -mx-2 px-2 py-2 sm:mx-0 sm:px-0"
         style={{
           background: "color-mix(in oklab, var(--bg-page) 92%, transparent)",
           backdropFilter: "blur(6px)",
           borderBottom: "1px solid var(--border-faint)",
         }}
-        aria-label="Finance sections"
       >
-        {TABS.map((t) => {
-          const active = t.key === tab;
-          const badge =
-            t.key === "spending" && tracking.toSortCount
-              ? tracking.toSortCount
-              : t.key === "accounts" && tracking.statementsDue.length
-                ? tracking.statementsDue.length
-                : null;
-          return (
-            <Link
-              key={t.key}
-              href={t.key === "overview" ? "/app/finance" : `/app/finance?tab=${t.key}`}
-              aria-current={active ? "page" : undefined}
-              className="shrink-0 rounded px-3 py-1.5 text-[0.875rem] font-medium transition-colors"
-              style={{
-                background: active ? "var(--bg-tint-strong)" : "transparent",
-                color: active ? "var(--text)" : "var(--text-muted)",
-              }}
-            >
-              {t.label}
-              {badge ? (
-                <span
-                  className="ml-1.5 rounded-full px-1.5 text-[0.6875rem] tabular"
-                  style={{ background: "var(--accent-tint-strong)", color: "var(--text)" }}
-                >
-                  {badge}
-                </span>
-              ) : null}
-            </Link>
-          );
-        })}
-      </nav>
+        <Segmented
+          aria-label="Finance sections"
+          value={tab}
+          options={TABS.map((t) => {
+            const badge =
+              t.key === "spending" && tracking.toSortCount
+                ? tracking.toSortCount
+                : t.key === "accounts" && tracking.statementsDue.length
+                  ? tracking.statementsDue.length
+                  : null;
+            return {
+              value: t.key,
+              label: badge ? `${t.label} · ${badge}` : t.label,
+              href: t.key === "overview" ? "/app/finance" : `/app/finance?tab=${t.key}`,
+            };
+          })}
+        />
+      </div>
 
       {tab === "overview" ? (
         <OverviewTab
@@ -608,8 +583,8 @@ function OverviewTab({
       <NeedsYou items={items} />
       <WhereMoneyIs map={tracking.moneyMap} />
       <RecentEntries entries={tracking.entries} />
-      <div className="grid grid-cols-2 gap-3">
-        <OverviewTile
+      <StatGrid columns={2} aria-label="Money at a glance">
+        <StatTile
           href="/app/finance?tab=accounts"
           label="Net worth"
           value={today ? fmt(today.totalCents) : "Add accounts"}
@@ -619,7 +594,7 @@ function OverviewTab({
               : "See accounts"
           }
         />
-        <OverviewTile
+        <StatTile
           href="/app/finance?tab=plan"
           label="Saved this month"
           value={savings.rate !== null ? `${Math.round(savings.rate * 100)}%` : fmt(savings.savedCents)}
@@ -631,7 +606,7 @@ function OverviewTab({
                 : "add paychecks under Plan"
           }
         />
-      </div>
+      </StatGrid>
     </div>
   );
 }
@@ -643,26 +618,6 @@ function dayKeyOf(d: Date): string {
 function netChangeLabel(cents: number): string {
   if (cents === 0) return "No change";
   return `${cents > 0 ? "+" : "−"}${fmt(Math.abs(cents))}`;
-}
-
-function OverviewTile({ href, label, value, hint }: { href: string; label: string; value: string; hint: string }) {
-  return (
-    <Link
-      href={href}
-      className="block rounded-md border px-4 py-3 transition-colors hover:bg-bg-hover"
-      style={{ borderColor: "var(--border-soft)" }}
-    >
-      <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-        {label}
-      </p>
-      <p className="mt-1 text-[1.25rem] font-semibold tabular" style={{ color: "var(--text)" }}>
-        {value}
-      </p>
-      <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-        {hint}
-      </p>
-    </Link>
-  );
 }
 
 function importBatchView(b: Awaited<ReturnType<typeof listImportBatches>>[number]): ImportBatchView {

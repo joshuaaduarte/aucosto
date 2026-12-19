@@ -6,6 +6,7 @@ import type { RolodexInteraction } from "@/lib/services/rolodex";
 import { addInteractionAction, updateFollowUpAction } from "../actions";
 import { removeAutoInteractionAction } from "../people-actions";
 import { categoryColor } from "@/lib/time-categories";
+import { SectionLabel } from "@/components/ui";
 
 const SOURCE_META: Record<string, { label: string; color: string; getHref: (id: string) => string | null }> = {
   time:       { label: "Time entry",  color: "#10b981", getHref: () => "/app/time" },
@@ -176,12 +177,9 @@ export function InteractionTimeline({
   return (
     <section className="fade-in-delay-2 space-y-4">
       <div className="flex items-center justify-between">
-        <h2
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
+        <SectionLabel as="h2">
           Interactions ({interactions.length})
-        </h2>
+        </SectionLabel>
         <button
           type="button"
           onClick={() => setShowAddForm((v) => !v)}
@@ -312,12 +310,7 @@ export function InteractionTimeline({
       {grouped.map((group) => (
         <div key={group.label} className="space-y-2">
           {(interactions.length > 1 || grouped.length > 1) && (
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-ghost)" }}
-            >
-              {group.label}
-            </p>
+            <SectionLabel>{group.label}</SectionLabel>
           )}
           <div className="space-y-2">
             {group.items.map((interaction) => {

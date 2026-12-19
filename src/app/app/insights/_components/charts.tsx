@@ -3,6 +3,7 @@
 // no chart library needed at this scale.
 
 import type { ReactNode } from "react";
+import { Card, SectionLabel } from "@/components/ui";
 
 export function SectionCard({
   eyebrow,
@@ -16,18 +17,10 @@ export function SectionCard({
   children: ReactNode;
 }) {
   return (
-    <section
-      className="rounded-md border p-4 sm:p-5"
-      style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
-    >
+    <Card as="section" padding="none" className="p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            {eyebrow}
-          </p>
+          <SectionLabel>{eyebrow}</SectionLabel>
           <h2
             className="mt-1 text-[1rem] font-semibold tracking-tight"
             style={{ color: "var(--text)" }}
@@ -38,7 +31,7 @@ export function SectionCard({
         {aside}
       </div>
       {children}
-    </section>
+    </Card>
   );
 }
 

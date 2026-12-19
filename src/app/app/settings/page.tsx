@@ -37,6 +37,7 @@ import {
   restDaysStatus,
   whoopStatus,
 } from "@/lib/settings-status";
+import { PageHeader } from "@/components/ui";
 
 // Settings: a short list of things you can change, in four groups (You, This
 // iPhone, Connections, Advanced). Every row is collapsed to its name and a
@@ -247,29 +248,10 @@ export default async function SettingsPage({
   return (
     <div className="space-y-8">
       <SettingsHashOpener />
-      <header className="fade-in flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p
-            className="text-[0.75rem] font-medium uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Settings
-          </p>
-          <h1
-            className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            Settings
-          </h1>
-        </div>
-        <p
-          className="text-[0.8125rem] sm:max-w-[38rem] sm:text-right"
-          style={{ color: "var(--text-muted)" }}
-        >
-          Change how things work here. Anything you need day to day is also offered where you
-          use it.
-        </p>
-      </header>
+      <PageHeader
+        title="Settings"
+        subtitle="Change how things work here. Anything you need day to day is also offered where you use it."
+      />
 
       {native ? (
         <>

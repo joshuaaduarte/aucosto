@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SectionLabel } from "@/components/ui";
 
 export function SummaryCard({
   label,
@@ -15,12 +16,9 @@ export function SummaryCard({
 }) {
   return (
     <div className={`min-w-0 ${className ?? ""}`}>
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel>
         {label}
-      </p>
+      </SectionLabel>
       <p
         className={`mt-1 min-w-0 overflow-hidden text-ellipsis break-words text-[1.5rem] font-semibold tracking-tight tabular sm:text-[1.75rem] ${valueClassName ?? ""}`}
         style={{
@@ -55,12 +53,9 @@ export function SectionCard({
   return (
     <div className={`relative ${className ?? ""}`}>
       <div className="mb-3">
-        <h2
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
+        <SectionLabel as="h2">
           {title}
-        </h2>
+        </SectionLabel>
         {subtitle && (
           <p
             className="mt-1 text-[0.875rem]"
@@ -89,12 +84,9 @@ export function QuickStat({
       className="min-w-0 px-3 py-2"
       style={{ borderLeft: "1px solid var(--border)" }}
     >
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel>
         {label}
-      </p>
+      </SectionLabel>
       <p
         className="mt-1 min-w-0 overflow-hidden text-ellipsis break-words text-[1rem] font-semibold tracking-tight tabular sm:text-[1.125rem]"
         style={{

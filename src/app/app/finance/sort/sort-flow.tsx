@@ -41,9 +41,9 @@ export function SortFlow({ initialQueue, categories }: { initialQueue: SortItem[
         <p className="text-[2.5rem]" aria-hidden>
           🎉
         </p>
-        <h1 className="text-[1.5rem] font-bold tracking-tight" style={{ color: "var(--text)" }}>
+        <h2 className="text-[1.5rem] font-bold tracking-tight" style={{ color: "var(--text)" }}>
           {total === 0 ? "Nothing to sort" : "All sorted"}
-        </h1>
+        </h2>
         <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
           {total === 0
             ? "Every purchase has a category."
@@ -93,9 +93,9 @@ export function SortFlow({ initialQueue, categories }: { initialQueue: SortItem[
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3">
-        <h1 className="flex-1 text-[0.9375rem] font-semibold" style={{ color: "var(--text)" }}>
+        <h2 className="flex-1 text-[0.9375rem] font-semibold" style={{ color: "var(--text)" }}>
           Sort {Math.min(position, total)} of {total}
-        </h1>
+        </h2>
         <button type="button" className="btn-ghost" onClick={() => setSkipped([...skipped, item.id])}>
           Skip
         </button>

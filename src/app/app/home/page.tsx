@@ -15,6 +15,7 @@ import { loadGame } from "@/lib/game-data";
 import { milestoneLine, sharedWeekLine } from "@/lib/game";
 import type { StreakView } from "@/lib/app-streak";
 import { HomeLists, type ListView } from "./_components/lists";
+import { PageHeader, SectionLabel, sectionLabelClass, sectionLabelStyle } from "@/components/ui";
 import { ChoreBoard, type MemberOption, type TaskView } from "./_components/tasks";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ export default async function HomePage() {
 
   if (!(await isHomeReady(userId))) {
     return (
-      <Shell title="Home" subtitle="Shared lists, chores and home maintenance.">
+      <Shell subtitle="Shared lists, chores and home maintenance.">
         <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
           The Home tables aren&apos;t in the database yet. Run{" "}
           <code className="font-mono text-[0.8125rem]">scripts/create-household-home.sql</code>{" "}
@@ -119,7 +120,7 @@ export default async function HomePage() {
     <Shell
       streak={streak}
       gameLines={gameLines}
-      title={context.householdName ?? "Home"}
+      eyebrow={context.householdName}
       subtitle={
         shared
           ? `Shared with ${memberOptions.filter((m) => m.userId !== context.ownerUserId).map((m) => m.name).join(", ") || "your household"}.`
@@ -186,7 +187,7 @@ export default async function HomePage() {
 
       {shared && events.length ? (
         <details className="group">
-          <summary className="cursor-pointer text-[0.6875rem] font-semibold uppercase tracking-wider" style={faint}>
+          <summary className={`cursor-pointer ${sectionLabelClass}`} style={sectionLabelStyle}>
             Recent activity
           </summary>
           <ul className="mt-3 space-y-1">
@@ -210,13 +211,14 @@ export default async function HomePage() {
 }
 
 function Shell({
-  title,
+  eyebrow,
   subtitle,
   streak = null,
   gameLines = [],
   children,
 }: {
-  title: string;
+  /** The household's own name, when it has one (the title is always "Home"). */
+  eyebrow?: string | null;
   subtitle: React.ReactNode;
   streak?: StreakView | null;
   /** Milestone + "our week" lines under the streak. */
@@ -225,19 +227,12 @@ function Shell({
 }) {
   return (
     <div className="space-y-10">
-      <header className="fade-in">
-        <p className="text-[0.75rem] font-medium uppercase tracking-wider" style={faint}>
-          Home
-        </p>
-        <h1
-          className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-          style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-        >
-          {title}
-        </h1>
-        <p className="mt-1 text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-          {subtitle}
-        </p>
+      <div>
+        <PageHeader
+          title="Home"
+          eyebrow={eyebrow && eyebrow.trim().toLowerCase() !== "home" ? eyebrow : undefined}
+          subtitle={subtitle}
+        />
         {streak ? (
           <div className="mt-2">
             <StreakLine view={streak} />
@@ -248,7 +243,7 @@ function Shell({
             ))}
           </div>
         ) : null}
-      </header>
+      </div>
       {children}
     </div>
   );
@@ -257,9 +252,7 @@ function Shell({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
-      <h2 className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={faint}>
-        {title}
-      </h2>
+      <SectionLabel as="h2">{title}</SectionLabel>
       {children}
     </section>
   );

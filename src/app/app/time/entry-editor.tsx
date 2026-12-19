@@ -11,6 +11,7 @@ import { fillIsoWindowFields } from "@/lib/wall-clock";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { saveEntryAction, type EntryFormState } from "./actions";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
+import { SectionLabel } from "@/components/ui";
 
 export type EditableEntry = {
   id: string;
@@ -173,12 +174,9 @@ export function EntryModal({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel>
               {entry ? "Edit entry" : "Add entry"}
-            </p>
+            </SectionLabel>
             <h2
               id="entry-editor-title"
               className="mt-1 text-[1.125rem] font-semibold tracking-tight"

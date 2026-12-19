@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { startEntry, type StartState } from "./actions";
+import { SectionLabel } from "@/components/ui";
 
 const initialState: StartState = undefined;
 
@@ -38,12 +39,9 @@ export function StartForm({
       }}
     >
       <header className="mb-4">
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
+        <SectionLabel>
           Start a session
-        </p>
+        </SectionLabel>
         <h2
           className="mt-1 text-[1rem] font-semibold tracking-tight"
           style={{ color: "var(--text)" }}

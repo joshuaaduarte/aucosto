@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { updatePersonAction, addInteractionAction, type RolodexFormState } from "../../actions";
 import type { RolodexPersonDetail } from "@/lib/services/rolodex";
+import { SectionLabel } from "@/components/ui";
 
 const CONTACT_KINDS = [
   { value: "person", label: "Person" },
@@ -88,12 +89,9 @@ export function EditPersonForm({
           className="space-y-3 rounded-xl p-4"
           style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
         >
-          <p
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
+          <SectionLabel>
             Basic info
-          </p>
+          </SectionLabel>
 
           <div>
             <label className="mb-1 block text-[0.8125rem] font-medium" style={{ color: "var(--text-muted)" }}>
@@ -199,12 +197,9 @@ export function EditPersonForm({
           className="space-y-3 rounded-xl p-4"
           style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
         >
-          <p
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
+          <SectionLabel>
             Context
-          </p>
+          </SectionLabel>
 
           <div>
             <label className="mb-1 block text-[0.8125rem] font-medium" style={{ color: "var(--text-muted)" }}>
@@ -281,12 +276,9 @@ export function EditPersonForm({
 
       {/* Add interaction */}
       <section className="fade-in-delay-2 space-y-3">
-        <h2
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
+        <SectionLabel as="h2">
           Log interaction
-        </h2>
+        </SectionLabel>
         <form
           onSubmit={handleAddInteraction}
           className="space-y-3 rounded-xl p-4"

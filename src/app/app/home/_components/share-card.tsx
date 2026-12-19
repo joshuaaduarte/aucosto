@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { addDateChore } from "../actions";
+import { SectionLabel } from "@/components/ui";
 
 export type ShareRow = { id: string; title: string; due: string; overdue: boolean };
 
@@ -44,9 +45,9 @@ export function ShareCard({
       style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
       data-testid="home-share"
     >
-      <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+      <SectionLabel>
         {heading}
-      </p>
+      </SectionLabel>
       {all.length > 0 ? (
         <ul className="mt-1.5 space-y-1">
           {all.map((row) => (

@@ -17,6 +17,7 @@ import {
 import { getWorkspaceNamesByProjectId } from "@/lib/services/work";
 import { NewProjectSheet } from "./_components/new-project-sheet";
 import { PageAddButton } from "../_components/page-add-button";
+import { PageHeader } from "@/components/ui";
 import { ProjectList } from "./_components/project-list";
 import type { ProjectCardView } from "./_components/project-card";
 import type { AllocationSegmentView } from "./_components/time-allocation-bar";
@@ -81,35 +82,28 @@ export default async function ProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="fade-in flex items-center justify-between gap-3">
-        <h1
-          className="text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-          style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-        >
-          Projects
-        </h1>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/app/projects/season"
-            className="whitespace-nowrap rounded-full px-3 py-1 text-[0.75rem] font-medium hover:underline"
-            style={{
-              background: season_?.wrapDue ? "var(--accent-tint)" : "var(--bg-elevated)",
-              color: season_?.wrapDue ? "var(--accent-strong)" : "var(--text-muted)",
-              border: "1px solid var(--border)",
-            }}
-          >
-            {season_ ? (
-              <>
-                <span className="hidden sm:inline">{season_.season.name} · </span>
-                {season_.timing}
-              </>
-            ) : (
-              "Set a season"
-            )}
-          </Link>
-          <PageAddButton target="project" label="New project" />
-        </div>
-      </header>
+      <PageHeader
+        title="Projects"
+        actions={
+          <>
+            <Link
+              href="/app/projects/season"
+              className="btn-ghost whitespace-nowrap"
+              style={season_?.wrapDue ? { color: "var(--accent-strong)" } : undefined}
+            >
+              {season_ ? (
+                <>
+                  <span className="hidden sm:inline">{season_.season.name} · </span>
+                  {season_.timing}
+                </>
+              ) : (
+                "Set a season"
+              )}
+            </Link>
+            <PageAddButton target="project" label="New project" />
+          </>
+        }
+      />
 
       <div className="fade-in-delay-1">
         <ProjectList

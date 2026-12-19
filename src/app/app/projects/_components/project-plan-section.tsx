@@ -11,6 +11,7 @@ import {
   removeProjectBlockerAction,
   setNextActionAction,
 } from "../plan-actions";
+import { SectionLabel } from "@/components/ui";
 
 // ── Inline text edit ──────────────────────────────────────────────────────
 
@@ -202,12 +203,9 @@ function PlanRow({
       className="rounded-lg px-3 py-2.5"
       style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
     >
-      <p
-        className="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel className="mb-1">
         {label}
-      </p>
+      </SectionLabel>
       {children}
     </div>
   );
@@ -233,12 +231,9 @@ export function ProjectPlanSection({
 
   return (
     <section className="space-y-3">
-      <h2
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel as="h2">
         Planning
-      </h2>
+      </SectionLabel>
 
       {/* Next Action — prominent */}
       <div

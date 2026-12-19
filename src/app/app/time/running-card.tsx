@@ -20,6 +20,7 @@ import {
 } from "./backdated-stop-modal";
 import type { StartPayload } from "./quick-start-chips";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
+import { SectionLabel } from "@/components/ui";
 
 export function RunningCard({
   entryId,
@@ -311,12 +312,9 @@ export function RunningCard({
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
+                <SectionLabel>
                   Stop session
-                </p>
+                </SectionLabel>
                 <h2
                   id="time-reflection-title"
                   className="mt-1 text-[1.125rem] font-semibold tracking-tight"
@@ -474,12 +472,9 @@ export function RunningCard({
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
+                <SectionLabel>
                   {switchPayload ? "Switching" : "Stop session"}
-                </p>
+                </SectionLabel>
                 <h2
                   id="habit-reflection-title"
                   className="mt-1 text-[1.125rem] font-semibold tracking-tight"

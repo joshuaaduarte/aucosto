@@ -8,6 +8,7 @@ import {
   formatMinutes,
   type DurationStat,
 } from "@/lib/learned-durations";
+import { SectionLabel } from "@/components/ui";
 
 const RECENT_DAYS = 30;
 const MAX_ROWS = 8;
@@ -37,12 +38,9 @@ export function DurationsSection({ rows }: { rows: DurationStat[] }) {
   return (
     <div>
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
+        <SectionLabel>
           How long things really take
-        </p>
+        </SectionLabel>
         <p className="text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
           Last 90 days
         </p>

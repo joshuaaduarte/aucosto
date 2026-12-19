@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Card, PageHeader } from "@/components/ui";
 import {
   defaultSlotsForDay,
   resolvePlanMode,
@@ -77,9 +78,10 @@ export default async function PlanPage() {
       ? "today"
       : targetDay.toLocaleDateString("en-US", { weekday: "long" });
 
+  // "Today's plan" would repeat the title, so the confirm view has no eyebrow.
   const eyebrow =
     mode.kind === "confirm"
-      ? "Today's plan"
+      ? undefined
       : mode.dayOffset === 0
         ? "Shape the day"
         : "Tonight";
@@ -97,82 +99,81 @@ export default async function PlanPage() {
       : "Two or three blocks is enough. Naming when you'll do something is most of what makes it happen.";
 
   return (
-    <div className="mx-auto w-full max-w-lg space-y-6 px-1 py-2">
-      <header className="space-y-1">
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
-          {eyebrow}
-        </p>
-        <h1
-          className="text-[1.375rem] font-semibold tracking-tight"
-          style={{ color: "var(--text)" }}
-        >
-          {heading}
-        </h1>
-        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          {lede}
-        </p>
-      </header>
+    <div className="space-y-6">
+      <PageHeader
+        title="Plan"
+        eyebrow={eyebrow}
+        subtitle={
+          <>
+            <span className="font-semibold" style={{ color: "var(--text)" }}>
+              {heading}
+            </span>{" "}
+            {lede}
+          </>
+        }
+      />
 
-      {loadNotes.length > 0 ? (
-        <ul
-          className="space-y-1.5 rounded-lg border px-4 py-3 text-[0.8125rem]"
-          style={{ borderColor: "var(--border-faint)", color: "var(--text-muted)" }}
-          data-testid="plan-load-notes"
-        >
-          {loadNotes.map((note) => (
-            <li key={note.key}>{note.line}</li>
-          ))}
-        </ul>
-      ) : null}
-
-      {mode.kind === "confirm" ? (
-        <ConfirmList
-          blocks={confirmBlocks}
-          runningLabel={running?.label ?? null}
-        />
-      ) : (
-        <>
-        {draft && (usualRows.length > 0 || draft.template.daysSeen > 0) ? (
-          <UsualDay
-            target={mode.dayOffset === 0 ? "today" : "tomorrow"}
-            heading={`Your usual ${targetDay.toLocaleDateString("en-US", { weekday: "long" })}`}
-            rows={usualRows}
-            learning={templateLearningLine(draft.template)}
-            calendarHref={`/app/calendar?view=1d&day=${localDayKey(targetDay)}`}
-          />
+      <div className="max-w-lg space-y-6">
+        {loadNotes.length > 0 ? (
+          <Card
+            as="ul"
+            padding="sm"
+            className="space-y-1.5 text-[0.8125rem]"
+            style={{ color: "var(--text-muted)" }}
+            data-testid="plan-load-notes"
+          >
+            {loadNotes.map((note) => (
+              <li key={note.key}>{note.line}</li>
+            ))}
+          </Card>
         ) : null}
-        <PlanForm
-          knownNames={knownNames}
-          target={mode.dayOffset === 0 ? "today" : "tomorrow"}
-          slots={defaultSlotsForDay({ now, dayOffset: mode.dayOffset })}
-          initial={targetBlocks
-            .slice()
-            .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-            .map((block) => ({
-              title: block.title,
-              startHour: block.startsAt.getHours(),
-              durationMinutes: Math.max(
-                5,
-                Math.round(
-                  (block.endsAt.getTime() - block.startsAt.getTime()) / 60000,
-                ),
-              ),
-            }))}
-        />
-        </>
-      )}
 
-      <div className="pt-2">
-        <Link
-          href="/app"
-          className="text-[0.8125rem] font-medium"
-          style={{ color: "var(--text-faint)" }}
-        >
-          ← Back to today
-        </Link>
+        {mode.kind === "confirm" ? (
+          <ConfirmList
+            blocks={confirmBlocks}
+            runningLabel={running?.label ?? null}
+          />
+        ) : (
+          <>
+          {draft && (usualRows.length > 0 || draft.template.daysSeen > 0) ? (
+            <UsualDay
+              target={mode.dayOffset === 0 ? "today" : "tomorrow"}
+              heading={`Your usual ${targetDay.toLocaleDateString("en-US", { weekday: "long" })}`}
+              rows={usualRows}
+              learning={templateLearningLine(draft.template)}
+              calendarHref={`/app/calendar?view=1d&day=${localDayKey(targetDay)}`}
+            />
+          ) : null}
+          <PlanForm
+            knownNames={knownNames}
+            target={mode.dayOffset === 0 ? "today" : "tomorrow"}
+            slots={defaultSlotsForDay({ now, dayOffset: mode.dayOffset })}
+            initial={targetBlocks
+              .slice()
+              .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+              .map((block) => ({
+                title: block.title,
+                startHour: block.startsAt.getHours(),
+                durationMinutes: Math.max(
+                  5,
+                  Math.round(
+                    (block.endsAt.getTime() - block.startsAt.getTime()) / 60000,
+                  ),
+                ),
+              }))}
+          />
+          </>
+        )}
+
+        <div className="pt-2">
+          <Link
+            href="/app"
+            className="text-[0.8125rem] font-medium"
+            style={{ color: "var(--text-faint)" }}
+          >
+            ← Back to today
+          </Link>
+        </div>
       </div>
     </div>
   );

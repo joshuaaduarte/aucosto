@@ -39,7 +39,7 @@ function tabTool(href: string, label?: string): TabTool {
   return { href, label: label ?? tool.label, icon: <NavIcon paths={tool.paths} size={18} /> };
 }
 
-const TABS: TabTool[] = [tabTool("/app"), tabTool("/app/do", "Do"), tabTool("/app/calendar")];
+const TABS: TabTool[] = [tabTool("/app"), tabTool("/app/do", "Do List"), tabTool("/app/calendar")];
 
 /** Partner's "Me" tab: their settings (sign-in, theme, notifications). */
 const ME_TOOL: TabTool = {
@@ -113,7 +113,7 @@ function TabLink({ tool, active }: { tool: { href: string; label: string; icon: 
       style={{ color: active ? "var(--text)" : "var(--text-faint)" }}
     >
       {tool.icon}
-      <span className="text-[0.625rem] font-medium">{tool.label}</span>
+      <span className="whitespace-nowrap text-[0.625rem] font-medium">{tool.label}</span>
     </Link>
   );
 }

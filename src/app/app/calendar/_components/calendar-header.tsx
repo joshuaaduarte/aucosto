@@ -1,4 +1,5 @@
 import { PageAddButton } from "../../_components/page-add-button";
+import { PageHeader } from "@/components/ui";
 
 function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -8,8 +9,8 @@ function formatMinutes(minutes: number): string {
 }
 
 /**
- * Calendar page header, Apple/Fantastical style: the selected day as the
- * title, one quiet summary line (planned · tracked · not tracked) and the
+ * Calendar page header: the shared PageHeader titled "Calendar", the
+ * selected day as the eyebrow, one quiet summary line (planned · tracked · not tracked) and the
  * page's one add button. The numbers come from the selected day's timeline
  * model, so they always match what the grid below shows.
  */
@@ -59,36 +60,23 @@ export function CalendarHeader({
   if (parts.length === 0) parts.push("Nothing planned yet");
 
   return (
-    <header className="fade-in" data-testid="calendar-header">
-      <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p
-            className="text-[0.75rem] font-medium"
-            style={{ color: "var(--text-faint)" }}
-          >
-            {dateLabel}
-          </p>
-          <h1
-            className="mt-0.5 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            {title}
-          </h1>
-        </div>
-        <PageAddButton target="calendar-block" label="New event" />
-      </div>
-      <p
-        className="mt-1.5 text-[0.8125rem] tabular"
-        style={{ color: "var(--text-muted)" }}
-      >
-        {parts.join(" · ")}
-        {weekPct !== null ? (
-          <span className="hidden sm:inline" style={{ color: "var(--text-faint)" }}>
-            {" "}
-            · last 7 days {weekPct}% of plan tracked
+    <div data-testid="calendar-header">
+      <PageHeader
+        title="Calendar"
+        eyebrow={title === "Today" ? `Today · ${dateLabel}` : dateLabel}
+        subtitle={
+          <span className="tabular">
+            {parts.join(" · ")}
+            {weekPct !== null ? (
+              <span className="hidden sm:inline" style={{ color: "var(--text-faint)" }}>
+                {" "}
+                · last 7 days {weekPct}% of plan tracked
+              </span>
+            ) : null}
           </span>
-        ) : null}
-      </p>
-    </header>
+        }
+        actions={<PageAddButton target="calendar-block" label="New event" />}
+      />
+    </div>
   );
 }

@@ -10,6 +10,7 @@ import {
   type HomeTaskKind,
 } from "@/lib/home";
 import { categoryColor } from "@/lib/time-categories";
+import { SegmentedButtons } from "@/components/ui";
 import { archiveTask, completeTask, saveTask } from "../actions";
 
 export type TaskView = {
@@ -72,21 +73,12 @@ export function ChoreBoard({
 
   return (
     <div className="space-y-3">
-      <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1" role="radiogroup" aria-label="Show">
-        {filters.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={filter === value}
-            onClick={() => setFilter(value)}
-            className="chip shrink-0"
-            data-on={filter === value || undefined}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedButtons
+        aria-label="Show"
+        value={filter}
+        onChange={setFilter}
+        options={filters.map(([value, label]) => ({ value, label }))}
+      />
       {visible.length === 0 ? (
         <p className="rounded-lg border px-4 py-6 text-center text-[0.875rem]" style={{ borderColor: "var(--border-soft)", color: "var(--text-faint)" }}>
           {tasks.length === 0
@@ -222,28 +214,18 @@ export function TaskForm({
       <input type="hidden" name="kind" value={kind} />
       {task ? <input type="hidden" name="id" value={task.id} /> : null}
       {!task ? (
-        <div className="seg max-w-xs" role="tablist" aria-label="Kind">
-          {(
-            [
-              ["chore", "Chore"],
-              ["maintenance", "Upkeep"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={kind === value}
-              className="seg-item"
-              onClick={() => {
-                setKind(value);
-                setCadence(value === "chore" ? 7 : 90);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedButtons
+          aria-label="Kind"
+          value={kind}
+          onChange={(value) => {
+            setKind(value);
+            setCadence(value === "chore" ? 7 : 90);
+          }}
+          options={[
+            { value: "chore", label: "Chore" },
+            { value: "maintenance", label: "Upkeep" },
+          ]}
+        />
       ) : null}
       {!task ? (
         <div className="flex flex-wrap gap-1.5">

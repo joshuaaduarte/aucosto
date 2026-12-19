@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import { SegmentedButtons } from "@/components/ui";
 import { switchFinanceScope } from "../actions";
 
 /** Household ⇄ Just me. Only rendered when the viewer belongs to a household. */
@@ -18,33 +19,16 @@ export function FinanceScopeSwitcher({
   ];
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <div
-        role="radiogroup"
+      <SegmentedButtons
         aria-label="Finance space"
-        className="inline-flex rounded-md border p-0.5"
-        style={{ borderColor: "var(--border-soft)", opacity: pending ? 0.6 : 1 }}
-      >
-        {options.map((option) => {
-          const active = option.value === scope;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              disabled={pending}
-              onClick={() => !active && start(() => switchFinanceScope(option.value))}
-              className="rounded px-3 py-1 text-[0.8125rem] font-medium"
-              style={{
-                background: active ? "var(--bg-active)" : "transparent",
-                color: active ? "var(--text)" : "var(--text-faint)",
-              }}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+        className={pending ? "pointer-events-none opacity-60" : ""}
+        value={scope}
+        onChange={(value) => {
+          if (pending || value === scope) return;
+          start(() => switchFinanceScope(value));
+        }}
+        options={options}
+      />
       <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
         {scope === "household"
           ? "Shared with everyone in the household."

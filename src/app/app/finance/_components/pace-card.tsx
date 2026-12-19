@@ -5,6 +5,7 @@
 import { formatUSDFromCents } from "@/lib/money";
 import type { Pacing, PaceStatus } from "@/lib/finance-pacing";
 import { FlexibleLimitForm } from "./tracking-forms";
+import { SectionLabel } from "@/components/ui";
 
 const STATUS_COLOR: Record<PaceStatus, string> = {
   good: "var(--positive)",
@@ -40,9 +41,9 @@ export function PaceCard({
   if (!pacing.limitCents) {
     return (
       <section className="rounded-md border p-5" style={{ borderColor: "var(--border-soft)" }}>
-        <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+        <SectionLabel>
           Spent this month
-        </p>
+        </SectionLabel>
         <p className="mt-1 text-[1.75rem] font-semibold tabular tracking-tight" style={{ color: "var(--text)", letterSpacing: "-0.025em" }}>
           {fmt(month.spentCents)}
         </p>

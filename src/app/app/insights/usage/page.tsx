@@ -19,6 +19,7 @@ import { listExecutedAuditTimes } from "@/lib/services/assistant-audit";
 import { listUsageEvents } from "@/lib/services/events";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { EmptyNote, SectionCard } from "../_components/charts";
+import { PageHeader, SectionLabel, StatGrid, StatTile } from "@/components/ui";
 import {
   buildMilestones,
   buildYearGrid,
@@ -139,30 +140,15 @@ export default async function UsagePage() {
 
   return (
     <div className="space-y-6">
-      <header className="fade-in">
-        <Link
-          href="/app/insights"
-          className="text-[0.75rem] font-medium uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
-          ← Insights
-        </Link>
-        <h1
-          className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-          style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-        >
-          Usage
-        </h1>
-        <p
-          className="mt-2 max-w-[38rem] text-[0.95rem] leading-[1.5]"
-          style={{ color: "var(--text-muted)" }}
-        >
-          {usageHeadline(report)}
-        </p>
-      </header>
+      <PageHeader
+        title="Usage"
+        backHref="/app/insights"
+        backLabel="Insights"
+        subtitle={usageHeadline(report)}
+      />
 
-      <section className="fade-in-delay-1 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile
+      <StatGrid columns={4} className="fade-in-delay-1" aria-label="Usage at a glance">
+        <UsageTile
           label="Last 7 days"
           value={`${report.goal.last7}`}
           unit="of 7 days"
@@ -173,7 +159,7 @@ export default async function UsagePage() {
           }
           good={report.goal.last7 >= USAGE_GOAL_DAYS}
         />
-        <StatTile
+        <UsageTile
           label="7 days before"
           value={`${report.goal.prior7}`}
           unit="of 7 days"
@@ -186,7 +172,7 @@ export default async function UsagePage() {
           }
           good={report.goal.prior7 >= USAGE_GOAL_DAYS}
         />
-        <StatTile
+        <UsageTile
           label="Weekly streak"
           value={`${weekly.weeksRunning}${weekly.capped ? "+" : ""}`}
           unit={weekly.weeksRunning === 1 && !weekly.capped ? "week" : "weeks"}
@@ -197,7 +183,7 @@ export default async function UsagePage() {
           }
           good={weekly.weeksRunning > 0}
         />
-        <StatTile
+        <UsageTile
           label="Your last entry"
           value={agoLabel(report.lastYouAt, now)}
           note={
@@ -208,9 +194,8 @@ export default async function UsagePage() {
                 })
               : "In the last 8 weeks"
           }
-          small
         />
-      </section>
+      </StatGrid>
 
       <div className="fade-in-delay-2 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <SectionCard eyebrow="Every day" title="The last 8 weeks">
@@ -241,12 +226,7 @@ export default async function UsagePage() {
           </p>
           {pastChallenges.length > 0 ? (
             <div className="mt-4">
-              <p
-                className="text-[0.72rem] font-medium uppercase tracking-wider"
-                style={{ color: "var(--text-faint)" }}
-              >
-                7-day challenges
-              </p>
+              <SectionLabel>7-day challenges</SectionLabel>
               <ul className="mt-1.5 space-y-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
                 {pastChallenges.map((p) => (
                   <li key={p.challenge.id}>
@@ -331,56 +311,31 @@ export default async function UsagePage() {
   );
 }
 
-function StatTile({
+function UsageTile({
   label,
   value,
   unit,
   note,
   good,
-  small,
 }: {
   label: string;
   value: string;
   unit?: string;
   note: string;
   good?: boolean;
-  small?: boolean;
 }) {
   return (
-    <div
-      className="rounded-md border p-3.5"
-      style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
-    >
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
-        {label}
-      </p>
-      <p className="mt-1.5 flex items-baseline gap-1.5" style={{ color: "var(--text)" }}>
-        <span
-          className={
-            small
-              ? "text-[1.15rem] font-semibold leading-[2rem] tracking-tight"
-              : "text-[1.75rem] font-bold leading-8 tracking-tight tabular-nums"
-          }
-        >
-          {value}
+    <StatTile
+      label={label}
+      value={value}
+      unit={unit}
+      hint={
+        <span style={good ? { color: "var(--positive)" } : undefined}>
+          {good ? "✓ " : ""}
+          {note}
         </span>
-        {unit ? (
-          <span className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
-            {unit}
-          </span>
-        ) : null}
-      </p>
-      <p
-        className="mt-1 text-[0.75rem]"
-        style={{ color: good ? "var(--positive)" : "var(--text-faint)" }}
-      >
-        {good ? "✓ " : ""}
-        {note}
-      </p>
-    </div>
+      }
+    />
   );
 }
 

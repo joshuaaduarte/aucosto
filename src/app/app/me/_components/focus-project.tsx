@@ -7,6 +7,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { DRONE_MINUTES, PARTS_PER_DRONE, type FocusView } from "@/lib/mini-me-focus";
+import { SectionLabel } from "@/components/ui";
 import { buyMiniItemAction, miniMeFixAction } from "../actions";
 
 function useMinutesSince(startMs: number | null): number {
@@ -43,9 +44,7 @@ export function FocusProject({ focus }: { focus: FocusView }) {
   return (
     <section className="space-y-4 rounded-xl border p-4" style={{ borderColor: "var(--border-soft)" }} data-testid="focus-project">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-[0.8125rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-          Focus project
-        </h2>
+        <SectionLabel as="h2">Focus project</SectionLabel>
         <span className="text-[0.8125rem] font-semibold" style={{ color: "var(--text)" }} data-testid="focus-parts">
           ⚙️ {focus.parts} {focus.parts === 1 ? "part" : "parts"}
         </span>
@@ -53,7 +52,7 @@ export function FocusProject({ focus }: { focus: FocusView }) {
 
       {focus.building ? (
         <div className="space-y-1.5" data-testid="focus-building">
-          <p className="text-[0.9375rem]" style={{ color: "var(--text)" }}>
+          <p className="text-[1rem]" style={{ color: "var(--text)" }}>
             Building a drone at his bench{focus.timerLabel ? ` while you do ${focus.timerLabel}` : ""}.
           </p>
           <div className="h-2 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
@@ -64,12 +63,12 @@ export function FocusProject({ focus }: { focus: FocusView }) {
           </p>
         </div>
       ) : focus.distracted ? (
-        <p className="text-[0.9375rem]" style={{ color: "var(--text)" }} data-testid="focus-dropped">
+        <p className="text-[1rem]" style={{ color: "var(--text)" }} data-testid="focus-dropped">
           He dropped the drone when {focus.lastDrop?.app ?? "a watched app"} opened. Close it and he starts a new one.
         </p>
       ) : (
         <div className="space-y-2">
-          <p className="text-[0.9375rem]" style={{ color: "var(--text)" }}>
+          <p className="text-[1rem]" style={{ color: "var(--text)" }}>
             Start a focus timer and he builds a drone. {DRONE_MINUTES} minutes off your watched apps earns {PARTS_PER_DRONE} parts.
           </p>
           <button

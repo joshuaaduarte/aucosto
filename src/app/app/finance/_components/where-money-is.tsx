@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { formatUSDFromCents } from "@/lib/money";
 import type { Freshness, MoneyMap, SpokenForPart } from "@/lib/finance-money-map";
+import { SectionLabel } from "@/components/ui";
 
 const PART_COLOR: Record<SpokenForPart["key"], string> = {
   cards: "var(--accent)",
@@ -145,9 +146,9 @@ export function WhereMoneyIs({ map }: { map: MoneyMap }) {
         ) : null}
       </ul>
 
-      <h3 className="mt-5 text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+      <SectionLabel as="h3" className="mt-5">
         Where it sits
-      </h3>
+      </SectionLabel>
       <ul className="mt-2 grid gap-2 sm:grid-cols-2">
         {map.cash.map((a) => (
           <li key={a.id} className="rounded-md px-3 py-2.5" style={{ background: "var(--bg-tint)" }}>
@@ -178,9 +179,9 @@ export function WhereMoneyIs({ map }: { map: MoneyMap }) {
       {map.longTerm.length ? (
         <div className="mt-5 rounded-md border px-3 py-2.5" style={{ borderColor: "var(--border-soft)" }}>
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+            <SectionLabel as="span">
               Long-term · not counted as ready
-            </span>
+            </SectionLabel>
             <span className="tabular text-[0.9375rem] font-semibold" style={{ color: "var(--text)" }}>
               {fmt(map.longTermCents)}
             </span>
@@ -252,9 +253,9 @@ function Figure({ label, cents, color, strong }: { label: string; cents: number;
 
 function Eyebrow({ children, id }: { children: React.ReactNode; id?: string }) {
   return (
-    <h2 id={id} className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+    <SectionLabel as="h2" id={id}>
       {children}
-    </h2>
+    </SectionLabel>
   );
 }
 

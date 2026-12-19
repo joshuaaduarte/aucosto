@@ -1,7 +1,7 @@
 // Statement check for one account: upload the statement, review what
 // matched your logged entries, confirm the ending balance, done.
 
-import Link from "next/link";
+import { PageHeader } from "@/components/ui";
 import { notFound, redirect } from "next/navigation";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { listAccounts, listStatementChecks } from "@/lib/services/finance";
@@ -27,21 +27,20 @@ export default async function StatementCheckPage({
   const last = checks.checks.find((c) => c.financeAccountId === accountId) ?? null;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 pb-10">
-      <div>
-        <Link href="/app/finance?tab=accounts" className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          ← Accounts
-        </Link>
-        <h1 className="mt-2 text-[1.5rem] font-bold tracking-tight" style={{ color: "var(--text)" }}>
-          Check a statement
-        </h1>
-        <p className="mt-1 text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-          {account.name} · {formatAccountKind(account.kind)}
-          {last
-            ? ` · last checked through ${last.periodEnd.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}`
-            : ""}
-        </p>
-      </div>
+    <div className="max-w-2xl space-y-6 pb-10">
+      <PageHeader
+        title="Check a statement"
+        backHref="/app/finance?tab=accounts"
+        backLabel="Accounts"
+        subtitle={
+          <>
+            {account.name} · {formatAccountKind(account.kind)}
+            {last
+              ? ` · last checked through ${last.periodEnd.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}`
+              : ""}
+          </>
+        }
+      />
       {checks.ready ? (
         <StatementCheck accountId={account.id} accountName={account.name} />
       ) : (

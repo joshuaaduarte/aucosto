@@ -3,6 +3,7 @@
 import { useTransition, useState } from "react";
 import type { CapturedInsight } from "@/lib/services/captured-insights";
 import { unlinkInsightFromPersonAction } from "../actions";
+import { SectionLabel } from "@/components/ui";
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
@@ -35,12 +36,9 @@ export function InsightsSection({
 
   return (
     <section className="fade-in-delay-1 space-y-2">
-      <h2
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel as="h2">
         Insights
-      </h2>
+      </SectionLabel>
       <div
         className="rounded-lg"
         style={{

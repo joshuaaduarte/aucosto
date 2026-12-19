@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { backfillEntry, backfillSegment } from "./actions";
 import type { QuickStartCategory } from "./quick-start-chips";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
+import { SectionLabel } from "@/components/ui";
 
 function formatDuration(minutes: number) {
   const safe = Math.max(0, Math.round(minutes));
@@ -167,12 +168,9 @@ function GapFillModal({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel>
               Untracked time
-            </p>
+            </SectionLabel>
             <h2
               id="gap-slot-title"
               className="mt-1 text-[1.125rem] font-semibold tracking-tight"

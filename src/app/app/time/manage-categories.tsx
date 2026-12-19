@@ -14,6 +14,7 @@ import {
   reorderCategoriesAction,
   updateCategoryAction,
 } from "./actions";
+import { SectionLabel } from "@/components/ui";
 
 export type ManageableCategory = {
   id: string;
@@ -123,12 +124,9 @@ function ManageSheet({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel>
               Time
-            </p>
+            </SectionLabel>
             <h2
               id="manage-categories-title"
               className="mt-1 text-[1.125rem] font-semibold tracking-tight"
@@ -277,12 +275,9 @@ function NewCategoryRow({
       className="mt-4 rounded-md p-3"
       style={{ background: "var(--bg-tint)" }}
     >
-      <p
-        className="mb-2 text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel className="mb-2">
         New category
-      </p>
+      </SectionLabel>
       <div className="flex items-center gap-2">
         <label
           className="relative h-8 w-8 shrink-0 cursor-pointer rounded-full"

@@ -2,7 +2,7 @@
 //   /app/finance/catch-up             catch up after a gap (every account)
 //   /app/finance/catch-up?only=invest monthly check-in (savings, 401k, brokerage)
 
-import Link from "next/link";
+import { PageHeader } from "@/components/ui";
 import { redirect } from "next/navigation";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { listAccountPlans, listAccounts, listTransactions } from "@/lib/services/finance";
@@ -68,20 +68,17 @@ export default async function CatchUpPage({
       : null;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 pb-10">
-      <div>
-        <Link href="/app/finance" className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          ← Money
-        </Link>
-        <h1 className="mt-2 text-[1.5rem] font-bold tracking-tight" style={{ color: "var(--text)" }}>
-          {mode === "monthly" ? "Monthly balance check-in" : "Catch up"}
-        </h1>
-        <p className="mt-1 text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-          {mode === "monthly"
+    <div className="max-w-2xl space-y-6 pb-10">
+      <PageHeader
+        title={mode === "monthly" ? "Monthly balance check-in" : "Catch up"}
+        backHref="/app/finance"
+        backLabel="Money"
+        subtitle={
+          mode === "monthly"
             ? "Open each app, type in today's total. About 5 minutes, once a month."
-            : "No need to enter the months you missed. Type in what each account says today and start fresh from here."}
-        </p>
-      </div>
+            : "No need to enter the months you missed. Type in what each account says today and start fresh from here."
+        }
+      />
       <BalanceCheckIn rows={rows} mode={mode} confirmBefore={confirmBefore} />
     </div>
   );

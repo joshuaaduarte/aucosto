@@ -29,6 +29,7 @@ import {
 } from "../actions";
 import { CategoryPicker, type PickableCategory } from "./category-picker";
 import type { TimelineBlock } from "../_lib/timeline";
+import { SectionLabel } from "@/components/ui";
 import { recurrenceLabel, type RecurrenceRule } from "@/lib/recurrence";
 
 export type TimelineItemPayload = {
@@ -309,12 +310,7 @@ function LinkedEventModal({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
-              {item.linkedCalendar}
-            </p>
+            <SectionLabel>{item.linkedCalendar}</SectionLabel>
             <h2
               id={headingId}
               className="mt-1 text-[1.125rem] font-semibold tracking-tight"
@@ -416,12 +412,7 @@ export function CalendarBlockModal({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
-              {mode === "create" ? "New block" : "Planned block"}
-            </p>
+            <SectionLabel>{mode === "create" ? "New block" : "Planned block"}</SectionLabel>
             <h2
               id={headingId}
               className="mt-1 text-[1.125rem] font-semibold tracking-tight"

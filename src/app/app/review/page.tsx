@@ -36,6 +36,7 @@ import {
 import { formatCents, formatHoursMs } from "../_components/hub-format";
 import { EmptyNote, SectionCard } from "../insights/_components/charts";
 import { ProjectReview } from "./project-review";
+import { Card, PageHeader, StatGrid, StatTile } from "@/components/ui";
 import { ReviewForm, type ReviewCandidate } from "./review-form";
 
 export const dynamic = "force-dynamic";
@@ -169,51 +170,36 @@ export default async function WeeklyReviewPage() {
 
   return (
     <div className="space-y-6">
-      <header className="fade-in">
-        <p
-          className="text-[0.75rem] font-medium uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
-          Weekly review{week.isCurrent ? " · this week so far" : ""}
-        </p>
-        <h1
-          className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-          style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-        >
-          {week.label}
-        </h1>
-        <p
-          className="mt-2 max-w-[38rem] text-[0.95rem] leading-[1.5]"
-          style={{ color: "var(--text-muted)" }}
-        >
-          {headline}
-        </p>
-      </header>
+      <PageHeader
+        title="Weekly review"
+        eyebrow={`${week.label}${week.isCurrent ? " · this week so far" : ""}`}
+        subtitle={<span className="block max-w-[38rem] leading-[1.5]">{headline}</span>}
+      />
 
-      <section className="fade-in-delay-1 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <StatGrid columns={4} className="fade-in-delay-1" aria-label="The week in numbers">
         <StatTile
           label="Days used"
           value={`${usedDays.size}`}
           unit={`of ${elapsedDayCount(week)}`}
-          note="Days you logged something"
+          hint="Days you logged something"
         />
         <StatTile
           label="Time tracked"
           value={time.totalMinutes > 0 ? minutesLabel(time.totalMinutes) : "None"}
-          note={time.daysTracked > 0 ? `Across ${plural(time.daysTracked, "day")}` : "No timers ran"}
+          hint={time.daysTracked > 0 ? `Across ${plural(time.daysTracked, "day")}` : "No timers ran"}
         />
         <StatTile
           label="Habit check-ins"
           value={`${habitReview.done}`}
           unit={habitReview.due > 0 ? `of ${habitReview.due}` : undefined}
-          note={habitReview.focusOnly ? "Focus habits" : "Active habits"}
+          hint={habitReview.focusOnly ? "Focus habits" : "Active habits"}
         />
         <StatTile
           label="Tasks finished"
           value={`${tasks.count}`}
-          note={tasks.count > 0 ? "From the Do List" : "None marked done"}
+          hint={tasks.count > 0 ? "From the Do List" : "None marked done"}
         />
-      </section>
+      </StatGrid>
 
       {previous && outcomes.length > 0 ? (
         <div className="fade-in-delay-1">
@@ -224,15 +210,16 @@ export default async function WeeklyReviewPage() {
       ) : null}
 
       {lastShip ? (
-        <p
-          className="fade-in-delay-1 rounded-md border px-4 py-3 text-[0.875rem]"
-          style={{ borderColor: "var(--border-soft)", color: "var(--text)" }}
+        <Card
+          padding="sm"
+          className="fade-in-delay-1 text-[0.875rem]"
+          style={{ color: "var(--text)" }}
           data-testid="review-last-ship"
         >
           {lastShip.shipped
             ? `You shared "${lastShip.title}". One more thing out in the world.`
             : `You planned to share "${lastShip.title}" and it didn't go out. Make this week's smaller.`}
-        </p>
+        </Card>
       ) : null}
 
       <div className="fade-in-delay-2 grid gap-6 lg:grid-cols-2">
@@ -261,7 +248,7 @@ export default async function WeeklyReviewPage() {
                 </li>
               ))}
               {tasks.count > tasks.titles.length ? (
-                <li className="pl-5 text-[0.8rem]" style={{ color: "var(--text-faint)" }}>
+                <li className="pl-5 text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
                   and {tasks.count - tasks.titles.length} more
                 </li>
               ) : null}
@@ -346,56 +333,17 @@ function OutcomeList({ outcomes }: { outcomes: PriorityOutcome[] }) {
             <span className="sr-only">{outcome.done ? " (done)" : " (not done)"}</span>
           </span>
           {outcome.missing ? (
-            <span className="text-[0.72rem]" style={{ color: "var(--text-faint)" }}>
+            <span className="text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
               deleted
             </span>
           ) : !outcome.done ? (
-            <span className="text-[0.72rem]" style={{ color: "var(--text-faint)" }}>
+            <span className="text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
               still open
             </span>
           ) : null}
         </li>
       ))}
     </ul>
-  );
-}
-
-function StatTile({
-  label,
-  value,
-  unit,
-  note,
-}: {
-  label: string;
-  value: string;
-  unit?: string;
-  note: string;
-}) {
-  return (
-    <div
-      className="rounded-md border p-3.5"
-      style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
-    >
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
-        {label}
-      </p>
-      <p className="mt-1.5 flex items-baseline gap-1.5" style={{ color: "var(--text)" }}>
-        <span className="text-[1.75rem] font-bold leading-8 tracking-tight tabular-nums">
-          {value}
-        </span>
-        {unit ? (
-          <span className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
-            {unit}
-          </span>
-        ) : null}
-      </p>
-      <p className="mt-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-        {note}
-      </p>
-    </div>
   );
 }
 
@@ -419,7 +367,7 @@ function ShareRows({
         const share = total > 0 ? row.amount / total : 0;
         return (
           <li key={row.name}>
-            <div className="flex items-baseline justify-between gap-3 text-[0.84rem]">
+            <div className="flex items-baseline justify-between gap-3 text-[0.875rem]">
               <span className="min-w-0 truncate" style={{ color: "var(--text)" }}>
                 {labelOf(row.name)}
               </span>
@@ -481,7 +429,7 @@ function MoneyBreakdown({ money }: { money: MoneyReview }) {
         <span className="text-[1.5rem] font-bold tracking-tight tabular-nums">
           {formatCents(money.spentCents)}
         </span>
-        <span className="text-[0.8rem]" style={{ color: "var(--text-muted)" }}>
+        <span className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
           across {plural(money.entryCount, "purchase")}
         </span>
       </p>
@@ -514,7 +462,7 @@ function HabitRows({ review }: { review: HabitReview }) {
         const share = row.due > 0 ? row.done / row.due : 0;
         return (
           <li key={row.id}>
-            <div className="flex items-baseline justify-between gap-3 text-[0.84rem]">
+            <div className="flex items-baseline justify-between gap-3 text-[0.875rem]">
               <span className="min-w-0 truncate" style={{ color: "var(--text)" }}>
                 {row.title}
               </span>

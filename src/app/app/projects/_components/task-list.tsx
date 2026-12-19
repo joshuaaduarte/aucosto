@@ -9,6 +9,7 @@ import {
   toggleTaskAction,
 } from "../actions";
 import type { ProjectTaskRecord } from "@/lib/services/projects";
+import { SectionLabel } from "@/components/ui";
 
 export function TaskList({
   projectId,
@@ -76,9 +77,9 @@ function Section({
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[0.75rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+        <SectionLabel>
           {title}
-        </p>
+        </SectionLabel>
         <span className="text-[0.6875rem]" style={{ color: "var(--text-ghost)" }}>
           {hint}
         </span>

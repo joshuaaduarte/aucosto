@@ -11,6 +11,7 @@ import {
   getRecentAudits,
   type AssistantActionAudit,
 } from "@/lib/services/assistant-audit";
+import { PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -57,27 +58,18 @@ function SnapshotView({
   ).length;
 
   return (
-    <div className="space-y-7 font-mono text-[0.8125rem]">
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-baseline gap-3">
-          <h1
-            className="text-[1rem] font-bold tracking-wide"
-            style={{ color: "var(--text)" }}
-          >
-            ASSISTANT SNAPSHOT
-          </h1>
-          <a
-            href="/api/assistant/snapshot"
-            className="text-[0.75rem] hover:underline"
-            style={{ color: "var(--text-faint)" }}
-          >
-            [JSON]
+    <div className="space-y-7">
+      <PageHeader
+        title="Assistant"
+        subtitle={`Snapshot generated at ${formatClockFromISO(generatedAt, user.timezone)}`}
+        actions={
+          <a href="/api/assistant/snapshot" className="btn-ghost">
+            JSON
           </a>
-        </div>
-        <span className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-          generated at {formatClockFromISO(generatedAt, user.timezone)}
-        </span>
-      </header>
+        }
+      />
+
+      <div className="space-y-7 font-mono text-[0.8125rem]">
 
       {/* ━━ STALE TIMER WARNING ━━━━━━━━━━━━━ */}
       {signals.possiblyStaleTimer && facts.today.time.runningTimer && (
@@ -529,6 +521,7 @@ function SnapshotView({
           </div>
         )}
       </Section>
+      </div>
     </div>
   );
 }

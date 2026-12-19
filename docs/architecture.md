@@ -342,6 +342,7 @@ unsorted entries one card at a time (`src/lib/finance-sort.ts`). View model: `_l
 
 ## Cross-cutting components (`src/app/app/_components/`)
 
+- Page building blocks (`PageHeader`, `AddButton`, `Segmented`, `SectionLabel`, `StatGrid`/`StatTile`, `Card`, `EmptyState`) live in `src/components/ui/` (barrel `@/components/ui`); rules in CLAUDE.md "Shared UI", enforced by `tests/ui-cohesion.test.ts`.
 - `running-timer-bar.tsx` / `timer-bar-client.tsx` — global timer bar
   (layout-rendered; publishes `--timer-bar-height` while visible).
 - `mobile-tab-bar.tsx` — bottom tabs (Today/Do/**+**/Calendar/More; partners get Home/Finance/+/Me) + More sheet

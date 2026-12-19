@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PageHeader } from "@/components/ui";
 import { notFound } from "next/navigation";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { boardStatusMeta, energyTypeMeta, momentumDotColor } from "@/lib/projects";
@@ -66,38 +66,26 @@ export default async function ProjectDetailPage({
 
   return (
     <div className="space-y-6">
-      <div className="fade-in space-y-4">
-        <Link
-          href="/app/projects"
-          className="inline-flex items-center gap-1 text-[0.8125rem] font-medium hover:underline"
-          style={{ color: "var(--text-muted)" }}
-        >
-          ← All projects
-        </Link>
-
-        <header className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <span
-                className="inline-block h-3 w-3 shrink-0 rounded-full"
-                style={{ background: momentumDotColor(project.momentum) }}
-                title={project.momentum?.hint ?? status.label}
-                aria-hidden
-              />
-              <h1
-                className="min-w-0 text-[1.5rem] font-bold leading-tight tracking-tight"
-                style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-              >
-                {project.name}
-              </h1>
-            </div>
-
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+      <div className="space-y-2">
+        <PageHeader
+          title={project.name}
+          backHref="/app/projects"
+          backLabel="All projects"
+          subtitle={
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ background: momentumDotColor(project.momentum) }}
+                  title={project.momentum?.hint ?? status.label}
+                  aria-hidden
+                />
+                <span style={{ color: status.color }}>{status.label}</span>
+              </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-2 w-2 rounded-full" style={{ background: stripColor }} aria-hidden />
                 {project.area?.name ?? "No area"}
               </span>
-              <span style={{ color: status.color }}>{status.label}</span>
               <span className="inline-flex items-center gap-1">
                 <span aria-hidden>{energy.emoji}</span>
                 {energy.label}
@@ -110,16 +98,16 @@ export default async function ProjectDetailPage({
                   {countdown}
                 </span>
               ) : null}
-            </div>
+            </span>
+          }
+          actions={<EditProjectSheet project={editView} areas={areas} />}
+        />
 
-            {project.intent ? (
-              <p className="mt-2 line-clamp-2 text-[0.9375rem] italic" style={{ color: "var(--text-muted)" }}>
-                “{project.intent}”
-              </p>
-            ) : null}
-          </div>
-          <EditProjectSheet project={editView} areas={areas} />
-        </header>
+        {project.intent ? (
+          <p className="fade-in line-clamp-2 text-[0.9375rem] italic" style={{ color: "var(--text-muted)" }}>
+            “{project.intent}”
+          </p>
+        ) : null}
       </div>
 
       {tools && (
