@@ -119,6 +119,17 @@ export const NAV_TOOLS: NavTool[] = [
     ),
   },
   {
+    href: "/app/me",
+    label: "Mini Josh",
+    group: "life",
+    paths: (
+      <>
+        <circle cx="7.5" cy="5" r="3" />
+        <path d="M2.75 13.5c.4-2.6 2.4-4.25 4.75-4.25s4.35 1.65 4.75 4.25" />
+      </>
+    ),
+  },
+  {
     href: "/app/reflect",
     label: "Reflect",
     group: "life",

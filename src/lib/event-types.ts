@@ -228,6 +228,7 @@ const EVENT_LABELS: Record<string, string> = {
   "health.block_logged": "logged a workout from Apple Health",
   "health.block_skipped": "skipped an Apple Health session",
   "health.weight_logged": "logged weight",
+  "health.meal_logged": "logged a meal",
 
   // work
   "work.area_created": "added a work area",
