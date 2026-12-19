@@ -32,6 +32,8 @@ import { sumDurations } from "@/lib/time-summary";
 import { getViewerContext } from "@/lib/viewer-context";
 import { ConnectionsSection } from "./_components/connections-section";
 import { GlanceRow } from "./_components/glance-row";
+import { MiniMeCard } from "./_components/mini-me-card";
+import { loadMiniMe } from "@/lib/mini-me-data";
 import { loadHealthGlance } from "@/lib/health-history";
 import { ForYouList, type ForYouItem } from "./_components/for-you-list";
 import { tidyHeadline } from "@/lib/do-tidy";
@@ -271,6 +273,11 @@ export default async function HubPage() {
           now,
         })
       : [];
+  // Mini Josh: how the day is going, as a little character (owner only).
+  const miniMe =
+    userId && context?.role !== "partner"
+      ? await loadMiniMe({ userId, financeUserId: financeUserId ?? userId, financeVisible }, now)
+      : null;
   const [savedReviews, shippedWeeks] =
     userId && context?.role !== "partner"
       ? await Promise.all([
@@ -863,6 +870,8 @@ export default async function HubPage() {
           ) : null
         }
       />
+
+      {miniMe ? <MiniMeCard view={miniMe} /> : null}
 
       {returnState.isReturning ? (
         <ReturnCard

@@ -58,6 +58,13 @@ export async function logWeight(userId: string, kg: number, at: Date = new Date(
   });
 }
 
+/** "I just ate": one event per meal; Mini Josh reads them (src/lib/mini-me.ts). */
+export const HEALTH_MEAL_LOGGED_EVENT = "health.meal_logged";
+
+export async function logMeal(userId: string, at: Date = new Date()): Promise<void> {
+  await recordEvent({ userId, tool: "health", type: HEALTH_MEAL_LOGGED_EVENT, meta: { at: at.toISOString() } });
+}
+
 const FROM_HEALTH_NOTE = "From Apple Health";
 /** How far back the app sends samples, and how long blocks stay on offer. */
 const LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;
