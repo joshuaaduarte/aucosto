@@ -49,6 +49,8 @@ export {
   saveBudgets,
   markBillPaid,
   markMoneyDateDone,
+  getEnough,
+  setEnough,
   saveBill,
   saveBudget,
   type SaveBillInput,

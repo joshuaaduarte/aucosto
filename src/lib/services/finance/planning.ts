@@ -10,6 +10,7 @@ import { findLatestEvent, recordEvent } from "@/lib/services/events";
 import { isMissingHouseholdTable } from "@/lib/household";
 import { advanceDueDate, isBillCadence } from "@/lib/finance-planning";
 import { normalizeCategory } from "@/lib/finance-categories";
+import { ENOUGH_SET_EVENT, parseEnough, type EnoughInputs } from "@/lib/finance-enough";
 import {
   PAY_KEY_PREFIX,
   RESERVED_BUDGET_PREFIX,
@@ -218,4 +219,24 @@ export async function markMoneyDateDone(userId: string, weekKey: string): Promis
     type: "finance.money_date_done",
     refId: weekKey,
   });
+}
+
+
+// ── "Enough": the floor and the runway (src/lib/finance-enough.ts) ─────────
+
+/** The newest saved "enough" numbers for this scope. Null on none or failure. */
+export async function getEnough(userId: string): Promise<EnoughInputs | null> {
+  requireCan(userId, "finance", "read");
+  try {
+    const event = await findLatestEvent(userId, ENOUGH_SET_EVENT);
+    return event ? parseEnough(event.meta) : null;
+  } catch (error) {
+    console.error("getEnough failed", error);
+    return null;
+  }
+}
+
+export async function setEnough(userId: string, inputs: EnoughInputs): Promise<void> {
+  requireCan(userId, "finance", "write");
+  await recordEvent({ userId, tool: "finance", type: ENOUGH_SET_EVENT, meta: { ...inputs } });
 }

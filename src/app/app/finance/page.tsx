@@ -71,6 +71,9 @@ import { ClearButton } from "./clear-button";
 import { deriveFinanceDashboard } from "./_lib/derive";
 import { deriveTracking, type TrackingView } from "./_lib/derive-tracking";
 import { WhereMoneyIs } from "./_components/where-money-is";
+import { EnoughCard } from "./_components/enough-card";
+import { getEnough as financeGetEnough } from "@/lib/services/finance";
+import { enoughFieldText, enoughView } from "@/lib/finance-enough";
 
 export const dynamic = "force-dynamic";
 
@@ -118,6 +121,7 @@ export default async function FinancePage({
     importBatches,
     paychecks,
     shopRules,
+    enough,
   ] = await Promise.all([
     listAccounts(userId),
     listGoals(userId),
@@ -136,6 +140,7 @@ export default async function FinancePage({
     listImportBatches(userId).catch(() => []),
     listPaychecks(userId),
     listShopRules(userId),
+    tab === "plan" ? financeGetEnough(userId) : Promise.resolve(null),
   ]);
 
   const data = deriveFinanceDashboard({ accounts, goals, history, count });
@@ -411,6 +416,33 @@ export default async function FinancePage({
               safeShortCents={tracking.safe && tracking.safe.safeCents < 0 ? -tracking.safe.safeCents : 0}
             />
           </div>
+          <SectionCard
+            title="Enough"
+            subtitle="Two numbers instead of a vague goal: what security costs, and a year of runway for the company."
+          >
+            <EnoughCard
+              view={
+                enough
+                  ? enoughView(enough, tracking.netWorthPoints.at(-1)?.totalCents ?? 0)
+                  : null
+              }
+              initial={{
+                downPayment: enoughFieldText(enough?.downPaymentCents ?? 0),
+                yearlySpend: enoughFieldText(enough?.yearlySpendCents ?? 0),
+                familySupportYearly: enoughFieldText(enough?.familySupportYearlyCents ?? 0),
+                founderMonthly: enoughFieldText(enough?.founderMonthlyCents ?? 0),
+                partnerMonthly: enoughFieldText(enough?.partnerMonthlyCents ?? 0),
+                companyMonthly: enoughFieldText(enough?.companyMonthlyCents ?? 0),
+              }}
+              suggestedYearlySpend={(() => {
+                const monthly =
+                  tracking.pacing.fixedMonthlyCents +
+                  tracking.pacing.occasionalMonthlyCents +
+                  (tracking.flexibleLimitCents ?? tracking.suggestedLimitCents ?? 0);
+                return monthly > 0 ? enoughFieldText(monthly * 12) : null;
+              })()}
+            />
+          </SectionCard>
           <SectionCard
             title="Paychecks"
             subtitle="Which pay you live on and which goes to saving and investing. The budget builds itself on the live-on pay."

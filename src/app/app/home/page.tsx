@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { householdMemberNames, listHouseholdMembers } from "@/lib/household";
 import { describeEventType } from "@/lib/event-types";
-import { homeDaysUntil } from "@/lib/home";
+import { homeDaysUntil, homeDueLabel, personShare } from "@/lib/home";
+import { ShareCard, type ShareRow } from "./_components/share-card";
 import { billsDueWithin, dueLabel } from "@/lib/finance-planning";
 import { formatUSDFromCents } from "@/lib/money";
 import { listEventsByTool } from "@/lib/services/events";
@@ -88,6 +89,18 @@ export default async function HomePage() {
   }));
   const billsSoon = billsDueWithin(bills, now, 7);
 
+  // The owner's share: what they fully own at home, plus the date chore.
+  // A partner sees it too (that's the point); only the owner gets buttons.
+  const householdOwnerId =
+    members.find((m) => m.role === "owner" && !m.removed)?.userId ?? context.ownerUserId;
+  const share = personShare(tasks, householdOwnerId);
+  const shareRow = (task: (typeof tasks)[number]): ShareRow => {
+    const days = homeDaysUntil(task.nextDueAt, now);
+    return { id: task.id, title: task.title, due: homeDueLabel(days), overdue: days < 0 };
+  };
+  const ownerName = (nameOf(householdOwnerId) ?? "Owner").split(/\s+/)[0]!;
+  const showShare = context.role === "owner" || share.mine.length > 0 || share.date !== null;
+
   const listViews: ListView[] = lists.map((list) => ({
     id: list.id,
     name: list.name,
@@ -121,6 +134,16 @@ export default async function HomePage() {
           )
       }
     >
+      {showShare ? (
+        <ShareCard
+          heading={shared ? `${ownerName}'s share` : "Your share"}
+          rows={share.mine.map(shareRow)}
+          date={share.date ? shareRow(share.date) : null}
+          needMore={share.needMore}
+          canEdit={context.role === "owner"}
+        />
+      ) : null}
+
       <Section title="Lists">
         <HomeLists lists={listViews} showAttribution={shared} />
       </Section>
