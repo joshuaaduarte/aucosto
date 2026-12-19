@@ -27,6 +27,9 @@ days, when a TestFlight build expires.
 - Web push (`public/sw.js`) does not work inside the app; native push (APNs)
   comes in a later PR.
 - No connection → `native-shell/offline.html` with a "Try again" button.
+  Capacitor shows it on any failed load, so `LoadFailureFilter.swift` sits in
+  front: a load cancelled by a newer one (the pause page over the first load)
+  is ignored, and a connection dropped in the background is retried once.
 
 ## Apple Health (in the app)
 

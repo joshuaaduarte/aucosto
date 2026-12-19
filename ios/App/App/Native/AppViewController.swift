@@ -9,11 +9,18 @@ final class AppViewController: CAPBridgeViewController {
     static weak var current: AppViewController?
     /// A page asked for before the web view existed (an intent woke the app).
     private static var pendingPath: String?
+    /// Held here because a web view keeps only a weak link to its delegate.
+    private var loadFailureFilter: LoadFailureFilter?
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         AppViewController.current = self
         bridge?.registerPluginInstance(AucostoBridgePlugin())
+        if let webView, let delegate = webView.navigationDelegate {
+            let filter = LoadFailureFilter(wrapping: delegate)
+            loadFailureFilter = filter
+            webView.navigationDelegate = filter
+        }
         if let path = AppViewController.pendingPath {
             AppViewController.pendingPath = nil
             // After Capacitor's own first load, which would replace ours.
