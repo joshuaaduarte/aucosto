@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { PRIORITY_LIMIT, REVIEW_NOTE_LIMIT } from "@/lib/weekly-review";
+import { PRIORITY_LIMIT, REVIEW_NOTE_LIMIT, REVIEW_SHIP_LIMIT } from "@/lib/weekly-review";
 import { saveWeeklyReview } from "./actions";
 
 export type ReviewCandidate = { id: string; title: string; detail: string };
@@ -19,6 +19,7 @@ export function ReviewForm({
   suggestedCount,
   initialIds,
   initialNote,
+  initialShip,
   savedAt,
 }: {
   nextWeekLabel: string;
@@ -26,6 +27,7 @@ export function ReviewForm({
   suggestedCount: number;
   initialIds: string[];
   initialNote: string;
+  initialShip: string;
   savedAt: string | null;
 }) {
   const router = useRouter();
@@ -37,6 +39,7 @@ export function ReviewForm({
     }),
   );
   const [note, setNote] = useState(initialNote);
+  const [ship, setShip] = useState(initialShip);
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(
@@ -76,6 +79,7 @@ export function ReviewForm({
         priorityIds: picks.flatMap((pick) => (pick.kind === "task" ? [pick.id] : [])),
         newTitles: picks.flatMap((pick) => (pick.kind === "new" ? [pick.title] : [])),
         note,
+        ship,
       });
       if (!result.ok) {
         setMessage({ tone: "error", text: result.error });
@@ -243,6 +247,28 @@ export function ReviewForm({
           ) : null}
         </div>
       ) : null}
+
+      <div className="mt-5">
+        <label
+          htmlFor="review-ship"
+          className="text-[0.8rem] font-medium"
+          style={{ color: "var(--text-muted)" }}
+        >
+          One thing you&apos;ll show someone outside this week
+        </label>
+        <input
+          id="review-ship"
+          className="field mt-1.5 w-full text-[0.875rem]"
+          maxLength={REVIEW_SHIP_LIMIT}
+          placeholder="A short post, a demo, a message to a possible user"
+          value={ship}
+          onChange={(event) => setShip(event.target.value)}
+          data-testid="review-ship"
+        />
+        <p className="mt-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+          Small and real beats big and private. Today shows it until you tick it.
+        </p>
+      </div>
 
       <div className="mt-5">
         <label

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { HubReviewState, PriorityOutcome } from "@/lib/weekly-review";
+import type { HubReviewState, PriorityOutcome, ShipOutcome } from "@/lib/weekly-review";
+import { ShipTick } from "./ship-tick";
 
 // The weekly review on Today: a nudge on Saturday to Monday while the week is
 // unreviewed, otherwise the three picks it produced, ticked off as they get
@@ -8,9 +9,11 @@ import type { HubReviewState, PriorityOutcome } from "@/lib/weekly-review";
 export function WeeklyReviewCard({
   state,
   outcomes,
+  ship = null,
 }: {
   state: HubReviewState | null;
   outcomes: PriorityOutcome[];
+  ship?: ShipOutcome | null;
 }) {
   if (!state) return null;
 
@@ -58,7 +61,7 @@ export function WeeklyReviewCard({
           className="text-[0.75rem] tabular-nums"
           style={{ color: "var(--text-faint)" }}
         >
-          {done} of {outcomes.length} done →
+          {outcomes.length > 0 ? `${done} of ${outcomes.length} done →` : "Review →"}
         </Link>
       </div>
       <ul className="mt-1.5 space-y-1">
@@ -84,6 +87,7 @@ export function WeeklyReviewCard({
           </li>
         ))}
       </ul>
+      {ship ? <ShipTick title={ship.title} shipped={ship.shipped} forWeek={state.review.forWeek} /> : null}
     </section>
   );
 }

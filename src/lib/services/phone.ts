@@ -164,7 +164,9 @@ export async function getPhoneDaySummary(
 // Settings and answers are events too (src/lib/phone-nudges.ts):
 //   phone.watch_set       meta { nudge: string[], pause: string[], lock: string[] } (newest wins)
 //   phone.pause_shown     meta { app, locked? }  (told to show the pause, or the locked screen)
-//   phone.pause_answered  meta { app, choice: "open" | "skip" }
+//   phone.pause_answered  meta { app, choice: "open" | "skip", chosen? }
+//                         (chosen: "I picked a video": a deliberate watch, so
+//                         it never makes the next wait longer)
 
 export const PHONE_WATCH_SET_EVENT = "phone.watch_set";
 export const PHONE_PAUSE_SHOWN_EVENT = "phone.pause_shown";
@@ -224,7 +226,7 @@ export async function recordPauseAnswer(
   userId: string,
   app: string,
   choice: "open" | "skip",
-  extra: { taskId?: string } = {},
+  extra: { taskId?: string; chosen?: boolean } = {},
 ): Promise<void> {
   requireCan(userId, "phone", "write");
   const name = normalizeAppName(app);
@@ -233,7 +235,12 @@ export async function recordPauseAnswer(
     userId,
     tool: "phone",
     type: PHONE_PAUSE_ANSWERED_EVENT,
-    meta: { app: name, choice, ...(extra.taskId ? { taskId: extra.taskId } : {}) },
+    meta: {
+      app: name,
+      choice,
+      ...(extra.taskId ? { taskId: extra.taskId } : {}),
+      ...(extra.chosen ? { chosen: true } : {}),
+    },
   });
 }
 
@@ -409,12 +416,16 @@ export async function getPhoneNudgeView(userId: string, now: Date = new Date()):
   }
 }
 
-/** Times "Open anyway" was picked since a moment, for any app. Never throws. */
+/** Times "Open anyway" was picked since a moment, for any app. A chosen watch
+ * ("I picked a video") doesn't count. Never throws. */
 export async function countPauseOpensSince(userId: string, since: Date): Promise<number> {
   requireCan(userId, "phone", "read");
   try {
     const answered = await listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, since, { limit: 500 });
-    return answered.filter((event) => (event.meta as { choice?: unknown } | null)?.choice === "open").length;
+    return answered.filter((event) => {
+      const meta = event.meta as { choice?: unknown; chosen?: unknown } | null;
+      return meta?.choice === "open" && meta.chosen !== true;
+    }).length;
   } catch (error) {
     console.error("countPauseOpensSince failed", error);
     return 0;

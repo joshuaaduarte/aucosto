@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { startOfMonth, startOfPreviousMonth } from "@/lib/money";
 import { listCalendarItems, listUpcomingCalendarItems } from "@/lib/services/calendar";
+import { restBlockCounts } from "@/lib/plan-load";
 import { listDoItems, listSuggestedDoItems } from "@/lib/services/do";
 import { listAccounts, listTransactions } from "@/lib/services/finance";
 import { listHabits, listSuggestedHabits } from "@/lib/services/habits";
@@ -78,8 +79,8 @@ import { QuietDayCard } from "./_components/quiet-day-card";
 import { getQuietDay } from "@/lib/services/quiet-day";
 import { StaleDataCard } from "./_components/stale-data-card";
 import { WeeklyReviewCard } from "./_components/weekly-review-card";
-import { listSavedReviews } from "@/lib/services/review";
-import { hubReviewState, priorityOutcomes } from "@/lib/weekly-review";
+import { listSavedReviews, listShippedWeeks } from "@/lib/services/review";
+import { hubReviewState, priorityOutcomes, shipOutcome } from "@/lib/weekly-review";
 import { loadStaleNotices } from "./_components/stale-data-data";
 import { AgentAddedCard } from "./_components/agent-added-card";
 import { PhoneChangesCard } from "./_components/phone-changes-card";
@@ -267,10 +268,13 @@ export default async function HubPage() {
           now,
         })
       : [];
-  const savedReviews =
+  const [savedReviews, shippedWeeks] =
     userId && context?.role !== "partner"
-      ? await listSavedReviews(userId, new Date(now.getTime() - 21 * 86_400_000))
-      : [];
+      ? await Promise.all([
+          listSavedReviews(userId, new Date(now.getTime() - 21 * 86_400_000)),
+          listShippedWeeks(userId, new Date(now.getTime() - 21 * 86_400_000)),
+        ])
+      : [[], new Set<string>()];
   const [appStreak, game] =
     context && context.role !== "partner"
       ? await Promise.all([loadAppStreak(context, now), loadGame(context, now)])
@@ -284,6 +288,7 @@ export default async function HubPage() {
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
   const reviewOutcomes =
     reviewState?.kind === "priorities" ? priorityOutcomes(reviewState.review, allTasks) : [];
+  const reviewShip = reviewState?.kind === "priorities" ? shipOutcome(reviewState.review, shippedWeeks) : null;
   const todayStart = startOfToday();
 
   // Sleep is always surfaced (like the running-timer bar) — never gated behind
@@ -491,9 +496,9 @@ export default async function HubPage() {
       return [
         item.id,
         {
-          done: state === "done" || state === "worked",
+          done: state === "done" || state === "worked" || restBlockCounts(item, now),
           inProgress: state === "in_progress",
-          label: blockWorkLabel(item, work),
+          label: blockWorkLabel(item, work) ?? (restBlockCounts(item, now) ? "Rest counts" : null),
           firstStartedAt: work?.firstStartedAt ?? null,
         },
       ] as const;
@@ -728,8 +733,16 @@ export default async function HubPage() {
       key: "review",
       icon: "🗺️",
       title: reviewState.heading,
-      detail: `${reviewOutcomes.filter((outcome) => outcome.done).length} of ${reviewOutcomes.length} done`,
-      body: <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} />,
+      detail: [
+        reviewOutcomes.length > 0
+          ? `${reviewOutcomes.filter((outcome) => outcome.done).length} of ${reviewOutcomes.length} done`
+          : null,
+        reviewShip ? (reviewShip.shipped ? "shared ✓" : "share one thing") : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      needsAnswer: reviewShip ? !reviewShip.shipped : undefined,
+      body: <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} ship={reviewShip} />,
     });
   }
   // Deadlines: each project's finish date counted down (src/lib/deadlines.ts).

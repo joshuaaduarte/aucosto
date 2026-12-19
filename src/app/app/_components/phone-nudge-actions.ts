@@ -25,15 +25,22 @@ async function ownerId(): Promise<string | null> {
 const answerSchema = z.object({
   app: z.string().trim().min(1).max(60),
   choice: z.enum(["open", "skip"]),
+  chosen: z.boolean().optional(),
 });
 
-export async function answerPauseAction(app: string, choice: "open" | "skip"): Promise<Result> {
+export async function answerPauseAction(
+  app: string,
+  choice: "open" | "skip",
+  options: { chosen?: boolean } = {},
+): Promise<Result> {
   const userId = await ownerId();
   if (!userId) return { ok: false, error: "Not signed in." };
-  const parsed = answerSchema.safeParse({ app, choice });
+  const parsed = answerSchema.safeParse({ app, choice, chosen: options.chosen });
   if (!parsed.success) return { ok: false, error: "Unknown app." };
   try {
-    await recordPauseAnswer(userId, parsed.data.app, parsed.data.choice);
+    await recordPauseAnswer(userId, parsed.data.app, parsed.data.choice, {
+      chosen: parsed.data.choice === "open" && parsed.data.chosen === true,
+    });
     revalidatePath("/app");
     return { ok: true };
   } catch (error) {
