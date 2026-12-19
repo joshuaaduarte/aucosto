@@ -1,5 +1,6 @@
-// Mini Josh's own page: his room in 3D with the drawn Mini Josh in it, what
-// is helping and hurting him today, his level and what it unlocks.
+// Mini Josh's own page: his room in 3D with him in it (models made in
+// Blender, public/mini-me/), what is helping and hurting him today, the
+// focus project and parts shop, his level and what it unlocks.
 // Owner only (a household partner is sent home; path rules block it too).
 //
 // Rules: src/lib/mini-me.ts. Loader: src/lib/mini-me-data.ts. Tone: one fact
@@ -11,9 +12,11 @@ import { redirect } from "next/navigation";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import type { Vital, VitalStatus } from "@/lib/mini-me";
 import { loadMiniMe } from "@/lib/mini-me-data";
+import { MOOD_BACKDROP, moodPicture, roomPieces } from "@/lib/mini-me-look";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LowDaySwitch } from "../_components/low-day-card";
-import { MiniJosh3D } from "./_components/mini-josh-3d";
+import { FocusProject } from "./_components/focus-project";
+import { MiniJoshLive } from "./_components/mini-josh-live";
 import { MiniMeFixButton } from "./_components/mini-me-fix-button";
 
 export const dynamic = "force-dynamic";
@@ -86,24 +89,38 @@ export default async function MiniMePage() {
     );
   }
 
-  const { level } = view;
+  const { level, focus } = view;
+  const pieces = roomPieces({
+    stage: view.stage,
+    slips: view.slips,
+    unlocks: view.unlocks,
+    building: focus.building,
+    owned: focus.owned,
+  });
   const pct = level.span > 0 ? Math.round((level.into / level.span) * 100) : 100;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6" data-testid="mini-me-page">
       <header>
         <p className="text-[0.75rem] font-medium uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-          Level {level.level} · {view.stageName}
+          Level {level.level} · {focus.building ? "Focused" : view.stageName}
         </p>
         <h1 className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]">Mini Josh</h1>
       </header>
 
       <div
         className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border sm:aspect-[16/10]"
-        style={{ borderColor: "var(--border-soft)", background: "#f4ead8" }}
+        style={{ borderColor: "var(--border-soft)", background: MOOD_BACKDROP[view.mood] }}
         data-testid="mini-me-room"
       >
-        <MiniJosh3D stage={view.stage} slips={view.slips} unlocks={view.unlocks} label={`Mini Josh: ${view.stageName}`} />
+        <MiniJoshLive
+          mood={view.mood}
+          stage={view.stage}
+          building={focus.building}
+          pieces={pieces}
+          picture={moodPicture(view.mood, focus.owned)}
+          label={`Mini Josh in his room: ${focus.building ? "building a drone" : view.stageName}`}
+        />
       </div>
 
       <section className="space-y-3">
@@ -112,6 +129,8 @@ export default async function MiniMePage() {
         </p>
         {view.fix ? <MiniMeFixButton fix={view.fix} testId="mini-me-page-fix" /> : null}
       </section>
+
+      <FocusProject focus={focus} />
 
       <section className="space-y-1.5" aria-label="Level">
         <div className="flex items-baseline justify-between text-[0.8125rem]">
@@ -183,12 +202,15 @@ export default async function MiniMePage() {
         </summary>
         <div className="mt-2 space-y-2">
           <p>
-            Phone time on your watched apps sets how far he rots: Fresh under 30 minutes, then Dull, Foggy, Rotting and Full rot past 3 hours. After 9 PM counts double. Every 2 minutes of tracked time takes 1 back, and each task you finish takes 5.
+            Phone time on your watched apps sets his mood: Bright under 30 minutes, then Good, Drifting, Zoned out, and Running on empty past 3 hours. After 9 PM counts double. Every 2 minutes of tracked time takes 1 back, and each task you finish takes 5. He gets tired, never gross, and his room dims with him.
           </p>
           <p>
-            Everything else leaves its own sign: bags and a Zzz after short sleep, a slump and dusty shoes when you haven&apos;t moved, a growl when nothing&apos;s been eaten for 6 hours, a grimace when teeth aren&apos;t brushed, wilting plants when a focus habit is missed twice in a row, bills on the wall when money waits in Needs you.
+            Everything else leaves its own sign in his room: coffee cups on the sill after short sleep, dusty shoes when you haven&apos;t moved, a takeout box when nothing&apos;s been eaten for 6 hours, drooping plants when a focus habit is missed twice in a row, bills on the wall when money waits in Needs you. Teeth not brushed pulls his mood down a notch.
           </p>
-          <p>Food and teeth only count once you&apos;ve set them up. A low day pauses food and money. Sleep resets most of it overnight, and he never dies.</p>
+          <p>
+            While a focus timer runs he builds a drone at his bench. 25 minutes off your watched apps finishes one and earns 5 parts; a timer that ends sooner still earns 1 part per 5 minutes. Parts buy things for his room and outfits.
+          </p>
+          <p>Food and teeth only count once you&apos;ve set them up. A low day pauses food and money. Sleep resets most of it overnight.</p>
         </div>
       </details>
     </div>

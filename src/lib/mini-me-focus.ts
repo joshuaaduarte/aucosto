@@ -108,7 +108,7 @@ export type ShopItem = { key: ShopItemKey; icon: string; name: string; cost: num
 
 export const SHOP_ITEMS: ShopItem[] = [
   { key: "drone_shelf", icon: "🛸", name: "Drone shelf", cost: 25, kind: "room", blurb: "Shows off the drones you've built." },
-  { key: "headphones", icon: "🎧", name: "Headphones", cost: 30, kind: "outfit", blurb: "Around his neck, ready for deep work." },
+  { key: "headphones", icon: "🎧", name: "Headphones", cost: 30, kind: "outfit", blurb: "On his ears for deep work." },
   { key: "beanie", icon: "🧶", name: "Knit beanie", cost: 35, kind: "outfit", blurb: "A warm hat for cold Fremont mornings." },
   { key: "fairy_lights", icon: "✨", name: "Fairy lights", cost: 45, kind: "room", blurb: "Warm lights strung along the wall." },
   { key: "bean_bag", icon: "🛋️", name: "Bean bag", cost: 60, kind: "room", blurb: "A comfy spot for Arlo, or a nap." },
