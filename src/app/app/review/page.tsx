@@ -9,7 +9,7 @@ import { listTransactions } from "@/lib/services/finance";
 import { listHabitEntriesBetween, listHabits } from "@/lib/services/habits";
 import { listCalendarItems } from "@/lib/services/calendar";
 import { listBoardProjects } from "@/lib/services/projects";
-import { listSavedReviews } from "@/lib/services/review";
+import { listSavedReviews, listShippedWeeks } from "@/lib/services/review";
 import { listEntriesBetween } from "@/lib/services/time";
 import { categoryColor, categoryLabel } from "@/lib/time-categories";
 import { requireViewerContext } from "@/lib/viewer-context";
@@ -26,6 +26,7 @@ import {
   reviewMoney,
   reviewTime,
   reviewWeekFor,
+  shipOutcome,
   weekKey,
   type HabitReview,
   type MoneyReview,
@@ -72,6 +73,7 @@ export default async function WeeklyReviewPage() {
     savedReviews,
     boardProjects,
     nextWeekItems,
+    shippedWeeks,
   ] = await Promise.all([
     listEntriesBetween(userId, range),
     listHabits(userId),
@@ -86,6 +88,7 @@ export default async function WeeklyReviewPage() {
     listSavedReviews(userId, reviewsSince),
     listBoardProjects(userId),
     listCalendarItems(userId, nextWeek).catch(() => []),
+    listShippedWeeks(userId, reviewsSince),
   ]);
 
   const usedDays = new Set<string>();
@@ -120,6 +123,7 @@ export default async function WeeklyReviewPage() {
   const saved = latestReviewFor(savedReviews, "reviewedWeek", weekKey(week.start));
   const previous = latestReviewFor(savedReviews, "forWeek", weekKey(week.start));
   const outcomes = previous ? priorityOutcomes(previous, allTasks) : [];
+  const lastShip = shipOutcome(previous, shippedWeeks);
 
   // Picks to offer: last time's unfinished ones first, then the Do List's own
   // suggestions, then everything else open (searchable in the form).
@@ -219,6 +223,18 @@ export default async function WeeklyReviewPage() {
         </div>
       ) : null}
 
+      {lastShip ? (
+        <p
+          className="fade-in-delay-1 rounded-md border px-4 py-3 text-[0.875rem]"
+          style={{ borderColor: "var(--border-soft)", color: "var(--text)" }}
+          data-testid="review-last-ship"
+        >
+          {lastShip.shipped
+            ? `You shared "${lastShip.title}". One more thing out in the world.`
+            : `You planned to share "${lastShip.title}" and it didn't go out. Make this week's smaller.`}
+        </p>
+      ) : null}
+
       <div className="fade-in-delay-2 grid gap-6 lg:grid-cols-2">
         <SectionCard eyebrow="Time" title="Where the hours went">
           <TimeBreakdown time={time} />
@@ -285,6 +301,7 @@ export default async function WeeklyReviewPage() {
           suggestedCount={suggestedCount}
           initialIds={saved?.priorities.map((pick) => pick.id).filter((id) => openById.has(id)) ?? []}
           initialNote={saved?.note ?? ""}
+          initialShip={saved?.ship ?? ""}
           savedAt={saved ? saved.at.toISOString() : null}
         />
       </div>

@@ -11,7 +11,10 @@
 
 import { redirect } from "next/navigation";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
-import { appLink, fmtMinutes, pauseWaitSeconds, pickPutOffTask } from "@/lib/phone-nudges";
+import { appLink, fmtMinutes, isChosenWatchApp, pauseWaitSeconds, pickPutOffTask } from "@/lib/phone-nudges";
+import { restPickForDay } from "@/lib/low-day";
+import { getLowDay } from "@/lib/services/streaks";
+import { streakDayKey } from "@/lib/app-streak";
 import { appUseTotals, normalizeAppName } from "@/lib/app-usage";
 import { localDayKey } from "@/lib/do-dates";
 import { lockHeadline, lockHint } from "@/lib/app-lock";
@@ -33,14 +36,22 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
 
-  const [lock, records, opensToday, tasks, workTasks, workProjects] = await Promise.all([
+  const [lock, records, opensToday, tasks, workTasks, workProjects, lowDay] = await Promise.all([
     getAppLock(userId, now, app),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
     countPauseOpensSince(userId, todayStart),
     listDoItems(userId).catch(() => []),
     getWorkContextForDoItems(userId).catch(() => new Map()),
     getWorkspaceNamesByProjectId(userId).catch(() => new Map()),
+    getLowDay(userId, streakDayKey(now), now).catch(() => null),
   ]);
+  // Never offer the app being paused as the rest ("One YouTube video" on YouTube's pause).
+  const restPick = lowDay
+    ? restPickForDay(
+        lowDay.restMenu.filter((item) => !item.toLowerCase().includes(app.toLowerCase())),
+        streakDayKey(now),
+      )
+    : null;
   const key = app.toLowerCase();
   const minutes =
     appUseTotals(records, todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
@@ -84,7 +95,18 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
       <p className="text-[2rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="pause-fact">
         {minutes > 0 ? `${fmtMinutes(minutes)} on ${app} today` : `First ${app} of the day`}
       </p>
-      <PauseChoice app={app} link={appLink(app)} task={task} waitSeconds={pauseWaitSeconds(opensToday)} />
+      {restPick ? (
+        <p className="-mt-3 text-[0.875rem]" style={{ color: "var(--text-muted)" }} data-testid="pause-rest">
+          Want rest instead? {restPick}.
+        </p>
+      ) : null}
+      <PauseChoice
+        app={app}
+        link={appLink(app)}
+        task={task}
+        waitSeconds={pauseWaitSeconds(opensToday)}
+        chosenWatch={isChosenWatchApp(app)}
+      />
     </div>
   );
 }

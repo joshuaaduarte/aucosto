@@ -21,6 +21,15 @@ import type { AppLockState } from "./app-lock";
 export const DEFAULT_WATCHED_APPS = ["Instagram", "TikTok", "YouTube", "LinkedIn", "Chess"] as const;
 /** Apps that can be locked until tasks are closed (src/lib/app-lock.ts). */
 export const LOCKABLE_APPS = ["Instagram"] as const;
+/** Apps where one picked thing is real rest (one video you chose, then stop),
+    unlike a feed. Their pause offers "I picked one", which opens straight
+    away and never makes the next wait longer. Feeds keep the full pause. */
+export const CHOSEN_WATCH_APPS = ["YouTube"] as const;
+
+export function isChosenWatchApp(app: string): boolean {
+  const key = app.trim().toLowerCase();
+  return CHOSEN_WATCH_APPS.some((name) => name.toLowerCase() === key);
+}
 /** The defaults before LinkedIn + Chess joined (2026-12-14). A saved setting
     without a `known` list was chosen against these, so newer defaults are
     added to it rather than counted as switched off. */

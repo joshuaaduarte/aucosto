@@ -7,11 +7,12 @@ import { listHabits, logHabitProgress } from "@/lib/services/habits";
 import { createCalendarItem } from "@/lib/services/calendar";
 import { updateProjectPlan } from "@/lib/services/project-planning";
 import { listBoardProjects } from "@/lib/services/projects";
-import { recordSavedReview } from "@/lib/services/review";
+import { recordSavedReview, setShipped } from "@/lib/services/review";
 import { requireViewerContext } from "@/lib/viewer-context";
 import {
   PRIORITY_LIMIT,
   REVIEW_NOTE_LIMIT,
+  REVIEW_SHIP_LIMIT,
   cleanPriorityIds,
   findWeeklyReviewHabit,
   reviewWeekFor,
@@ -22,6 +23,7 @@ const SaveReviewInput = z.object({
   priorityIds: z.array(z.string().min(1).max(64)).max(PRIORITY_LIMIT),
   newTitles: z.array(z.string().trim().min(1).max(200)).max(PRIORITY_LIMIT),
   note: z.string().max(REVIEW_NOTE_LIMIT).optional(),
+  ship: z.string().max(REVIEW_SHIP_LIMIT).optional(),
 });
 
 export type SaveReviewResult =
@@ -76,6 +78,7 @@ export async function saveWeeklyReview(input: unknown): Promise<SaveReviewResult
       forWeek: weekKey(week.end),
       priorities,
       note: parsed.data.note?.trim() || null,
+      ship: parsed.data.ship?.trim() || null,
     });
 
     revalidatePath("/app");
@@ -162,5 +165,28 @@ export async function bookProjectSlot(input: unknown): Promise<ProjectStepResult
   revalidatePath("/app/review");
   revalidatePath("/app/calendar");
   revalidatePath("/app");
+  return { ok: true };
+}
+
+// ── Share one thing ────────────────────────────────────────────────────────
+
+const ShippedInput = z.object({
+  forWeek: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  shipped: z.boolean(),
+});
+
+/** Tick (or untick) the week's "share one thing" from Today. */
+export async function markShippedAction(input: unknown): Promise<ProjectStepResult> {
+  const parsed = ShippedInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Unknown week." };
+  try {
+    const context = await requireViewerContext();
+    if (context.role !== "owner") return { ok: false, error: "The weekly review is the owner's." };
+    await setShipped(context.effectiveUserId, parsed.data.forWeek, parsed.data.shipped);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };
+  }
+  revalidatePath("/app");
+  revalidatePath("/app/review");
   return { ok: true };
 }

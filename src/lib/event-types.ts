@@ -185,6 +185,7 @@ const EVENT_LABELS: Record<string, string> = {
 
   // weekly review
   "review.saved": "did the weekly review",
+  "review.shipped": "shared the week's one thing",
 
   // streaks
   "streak.rest_days_set": "changed rest days",

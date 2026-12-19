@@ -302,6 +302,7 @@ export function findWeeklyReviewHabit<T extends { title: string; archivedAt?: Da
 // so there is no table: the event log is the record.
 
 export const REVIEW_NOTE_LIMIT = 500;
+export const REVIEW_SHIP_LIMIT = 200;
 
 export type SavedReview = {
   at: Date;
@@ -311,6 +312,9 @@ export type SavedReview = {
   forWeek: string;
   priorities: Array<{ id: string; title: string }>;
   note: string | null;
+  /** One thing to show someone outside this week (a post, a demo, a message).
+      Ticked with a "review.shipped" event for `forWeek`. */
+  ship: string | null;
 };
 
 export function weekKey(date: Date): string {
@@ -334,7 +338,8 @@ export function parseSavedReview(meta: unknown, at: Date): SavedReview | null {
       })
     : [];
   const note = typeof record.note === "string" && record.note.trim() ? record.note : null;
-  return { at, reviewedWeek, forWeek, priorities: priorities.slice(0, PRIORITY_LIMIT), note };
+  const ship = typeof record.ship === "string" && record.ship.trim() ? record.ship.trim() : null;
+  return { at, reviewedWeek, forWeek, priorities: priorities.slice(0, PRIORITY_LIMIT), note, ship };
 }
 
 /** The newest saved review for one week (saving again replaces the last one). */
@@ -370,6 +375,14 @@ export function priorityOutcomes(
   });
 }
 
+export type ShipOutcome = { title: string; shipped: boolean };
+
+/** The week's "share one thing", and whether it was ticked. */
+export function shipOutcome(review: SavedReview | null, shippedWeeks: Set<string>): ShipOutcome | null {
+  if (!review?.ship) return null;
+  return { title: review.ship, shipped: shippedWeeks.has(review.forWeek) };
+}
+
 export type HubReviewState =
   | { kind: "nudge"; label: string }
   | { kind: "priorities"; heading: string; review: SavedReview };
@@ -385,7 +398,7 @@ export function hubReviewState(now: Date, reviews: SavedReview[]): HubReviewStat
   const week = reviewWeekFor(now);
   const thisMonday = weekKey(now);
   const reviewed = latestReviewFor(reviews, "reviewedWeek", weekKey(week.start));
-  if (reviewed && reviewed.priorities.length > 0) {
+  if (reviewed && (reviewed.priorities.length > 0 || reviewed.ship)) {
     const forThisWeek = reviewed.forWeek === thisMonday;
     return {
       kind: "priorities",

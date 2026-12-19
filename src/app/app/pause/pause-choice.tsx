@@ -15,11 +15,13 @@ export function PauseChoice({
   link,
   task,
   waitSeconds,
+  chosenWatch = false,
 }: {
   app: string;
   link: string | null;
   task: PutOffTask | null;
   waitSeconds: number;
+  chosenWatch?: boolean;
 }) {
   const router = useRouter();
   const [left, setLeft] = useState(waitSeconds);
@@ -61,6 +63,14 @@ export function PauseChoice({
       else setNote(`OK. ${app} opens without this pause for ${PAUSE_PASS_MINUTES} minutes.`);
     });
 
+  // A video you picked is rest, not scrolling: open now, no growing wait.
+  const openChosen = () =>
+    startTransition(async () => {
+      await answerPauseAction(app, "open", { chosen: true });
+      if (link) window.location.href = link;
+      else setNote(`OK. Enjoy the one you picked. ${app} opens without this pause for ${PAUSE_PASS_MINUTES} minutes.`);
+    });
+
   const waiting = left > 0;
   return (
     <div className="space-y-5">
@@ -88,6 +98,17 @@ export function PauseChoice({
         </div>
       ) : null}
       <div className="space-y-2">
+        {chosenWatch ? (
+          <button
+            type="button"
+            className="btn-ghost w-full justify-center py-2.5 text-[0.9375rem]"
+            onClick={openChosen}
+            disabled={pending}
+            data-testid="pause-chosen"
+          >
+            I picked a video, open it
+          </button>
+        ) : null}
         <div
           aria-hidden
           className="mx-auto h-1.5 w-40 overflow-hidden rounded-full"

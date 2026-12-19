@@ -7,6 +7,7 @@ import {
   latestReviewFor,
   parseSavedReview,
   priorityOutcomes,
+  shipOutcome,
   weekKey,
   type SavedReview,
   isHabitDueOn,
@@ -234,6 +235,7 @@ describe("saved reviews", () => {
     forWeek,
     priorities: ids.map((id) => ({ id, title: `Task ${id}` })),
     note: null,
+    ship: null,
   });
 
   it("keys weeks by their Monday", () => {
@@ -262,9 +264,24 @@ describe("saved reviews", () => {
         { id: "b", title: "B" },
       ],
       note: null,
+      ship: null,
     });
     expect(parseSavedReview(null, at)).toBeNull();
     expect(parseSavedReview({ reviewedWeek: "Nov 2", forWeek: "2026-11-09" }, at)).toBeNull();
+  });
+
+  it("reads the week's one thing to share and whether it went out", () => {
+    const at = d(8);
+    const review = parseSavedReview(
+      { reviewedWeek: "2026-11-02", forWeek: "2026-11-09", priorities: [], note: null, ship: " Demo video " },
+      at,
+    )!;
+    expect(review.ship).toBe("Demo video");
+    expect(shipOutcome(review, new Set())).toEqual({ title: "Demo video", shipped: false });
+    expect(shipOutcome(review, new Set(["2026-11-09"]))).toEqual({ title: "Demo video", shipped: true });
+    expect(shipOutcome(null, new Set())).toBeNull();
+    // A review with only a thing to share still shows on Today.
+    expect(hubReviewState(d(8, 21), [review])).toMatchObject({ kind: "priorities" });
   });
 
   it("takes the newest save for a week", () => {

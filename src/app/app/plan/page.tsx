@@ -7,6 +7,8 @@ import {
 import { draftLengthLabel, templateLearningLine } from "@/lib/day-template";
 import { localDayKey } from "@/lib/plan-baseline";
 import { getDayDraft } from "@/lib/services/day-draft";
+import { listCalendarItems } from "@/lib/services/calendar";
+import { planLoadNotes } from "@/lib/plan-load";
 import { listPlannedBlocks } from "@/lib/services/day-plan";
 import { getRunningEntry } from "@/lib/services/time";
 import { resolveActiveUserId } from "@/lib/viewer-context";
@@ -52,6 +54,17 @@ export default async function PlanPage() {
     }));
 
   const targetDay = startOfDay(now, mode.dayOffset);
+  // Everything on the target day except mirrored calendars counts toward the
+  // load: blocks filed by the assistant are not "plan" blocks but still fill it.
+  const loadNotes = planLoadNotes(
+    (
+      await listCalendarItems(userId, { from: targetDay, to: startOfDay(now, mode.dayOffset + 1) }).catch(
+        () => [],
+      )
+    )
+      .filter((item) => item.sourceTool !== "feed" && item.sourceTool !== "phone" && !item.allDay)
+      .map((item) => ({ title: item.title, startsAt: item.startsAt, endsAt: item.endsAt })),
+  );
   const draft = mode.kind === "plan" ? await getDayDraft(userId, targetDay) : null;
   const usualRows: UsualDayRow[] = (draft?.blocks ?? []).map((block) => ({
     title: block.title,
@@ -102,6 +115,18 @@ export default async function PlanPage() {
           {lede}
         </p>
       </header>
+
+      {loadNotes.length > 0 ? (
+        <ul
+          className="space-y-1.5 rounded-lg border px-4 py-3 text-[0.8125rem]"
+          style={{ borderColor: "var(--border-faint)", color: "var(--text-muted)" }}
+          data-testid="plan-load-notes"
+        >
+          {loadNotes.map((note) => (
+            <li key={note.key}>{note.line}</li>
+          ))}
+        </ul>
+      ) : null}
 
       {mode.kind === "confirm" ? (
         <ConfirmList
