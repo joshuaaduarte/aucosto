@@ -1,17 +1,17 @@
 // The 3D room on Mini Josh's page: a small floating diorama built from
 // simple shapes (no model files), lit warm when he's well and dark at night
-// when he's rotting. The drawn Mini Josh stands in it as an overlay; this
-// module only reports where his feet are on screen. Loaded on his page
-// only, so three.js never reaches Today's bundle.
+// when he's rotting, with the toy Mini Josh (toy-josh-3d.ts) standing in it.
+// Loaded on his page only, so three.js never reaches Today's bundle.
 
 import * as THREE from "three";
 import type { MiniMeSlips, MiniMeUnlocks } from "@/lib/mini-me-look";
+import { buildToyJosh } from "./toy-josh-3d";
 
 export type RoomOptions = { stage: number; slips: MiniMeSlips; unlocks: MiniMeUnlocks };
 
 export type RoomHandle = {
-  /** Screen position (CSS px) of his feet and how tall he should be. */
-  figure: () => { x: number; y: number; height: number };
+  /** Idle motion; seconds since the page opened. */
+  tick: (seconds: number) => void;
   setYaw: (radians: number) => void;
   resize: (width: number, height: number) => void;
   render: () => void;
@@ -19,7 +19,6 @@ export type RoomHandle = {
 };
 
 const FEET = new THREE.Vector3(0.6, 0.1, 1.0);
-const HEAD = new THREE.Vector3(0.6, 4.4, 1.0);
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const mix = (a: string, b: string, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), clamp01(t));
@@ -250,21 +249,18 @@ export function buildRoom(canvas: HTMLCanvasElement, width: number, height: numb
     tail.rotation.z = sad ? 1.2 : -0.6;
   }
 
-  // A soft shadow where he stands.
-  const shadowGeo = new THREE.CircleGeometry(0.85, 28);
-  const shadowMat = new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.18 });
-  disposables.push(shadowGeo, shadowMat);
-  const shadow = new THREE.Mesh(shadowGeo, shadowMat);
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(FEET.x, 0.12, FEET.z);
-  pivot.add(shadow);
-
-  // Phone glow at night.
-  if (stage >= 1.5) {
-    const glow = new THREE.PointLight("#8FC8FF", 1.2 * clamp01(stage - 1.5), 3.5);
-    glow.position.set(FEET.x + 0.4, 2.4, FEET.z + 0.6);
-    scene.add(glow);
-  }
+  // Mini Josh himself, turned toward the camera.
+  const toy = buildToyJosh(stage, slips);
+  toy.group.position.copy(FEET);
+  toy.group.rotation.y = Math.PI / 4 - 0.1;
+  toy.group.scale.setScalar(1.22);
+  pivot.add(toy.group);
+  // A soft light on him from the camera side so he reads even at night.
+  const keyLight = new THREE.SpotLight("#FFE9CC", 14 + stage * 6, 14, 0.42, 0.8, 1.4);
+  keyLight.position.set(FEET.x + 4.5, 7.5, FEET.z + 4.5);
+  keyLight.target.position.set(FEET.x, 2.6, FEET.z);
+  pivot.add(keyLight, keyLight.target);
+  toy.tick(0);
 
   let yaw = 0;
   let w = width;
@@ -281,17 +277,8 @@ export function buildRoom(canvas: HTMLCanvasElement, width: number, height: numb
   };
   place();
 
-  const project = (v: THREE.Vector3) => {
-    const p = v.clone().project(camera);
-    return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
-  };
-
   return {
-    figure: () => {
-      const feet = project(FEET);
-      const head = project(HEAD);
-      return { x: feet.x, y: feet.y, height: Math.max(40, feet.y - head.y) };
-    },
+    tick: (seconds) => toy.tick(seconds),
     setYaw: (radians) => {
       yaw = radians;
       place();
@@ -304,6 +291,7 @@ export function buildRoom(canvas: HTMLCanvasElement, width: number, height: numb
     },
     render: () => renderer.render(scene, camera),
     dispose: () => {
+      toy.dispose();
       for (const d of disposables) d.dispose();
       renderer.dispose();
     },
