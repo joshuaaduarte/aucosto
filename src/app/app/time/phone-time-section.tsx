@@ -13,6 +13,7 @@ import { PhonePlacesLine } from "../_components/phone-places-line";
 import type { PhoneNudgeView } from "@/lib/services/phone";
 import { PhoneWeekBars } from "./phone-week-bars";
 import { PhoneWatchToggles } from "./phone-watch-toggles";
+import { SectionLabel } from "@/components/ui";
 
 function fmt(minutes: number) {
   if (minutes < 60) return `${minutes}m`;
@@ -68,12 +69,9 @@ export function PhoneTimeSection({
     >
       <PhoneAppUseExpander
         header={
-          <p
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
+          <SectionLabel>
             Phone today
-          </p>
+          </SectionLabel>
         }
         toggleLabel="Set up or change"
         panel={panel}

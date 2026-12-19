@@ -21,6 +21,7 @@ import type { TimelineBlockPayload } from "./timeline-block";
 import type { PickableCategory } from "./category-picker";
 import { ViewSelector, type CalendarView } from "./view-selector";
 import { MobileDateStrip } from "./mobile-date-strip";
+import { Card, SegmentedButtons } from "@/components/ui";
 
 const PX_PER_HOUR = 44;
 const HEADER_PX = 26;
@@ -69,34 +70,13 @@ function LayerSwitch({
   onChange: (layer: CalendarLayer) => void;
 }) {
   return (
-    <div
-      role="radiogroup"
+    <SegmentedButtons
       aria-label="Show"
-      className="inline-flex rounded-lg p-0.5"
-      style={{ background: "var(--bg-tint-strong)" }}
+      value={layer}
+      onChange={onChange}
+      options={LAYERS.map((option) => ({ value: option.id, label: option.label }))}
       data-testid="calendar-layer-switch"
-    >
-      {LAYERS.map((option) => {
-        const active = option.id === layer;
-        return (
-          <button
-            key={option.id}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(option.id)}
-            className="h-8 rounded-md px-3 text-[0.75rem] font-semibold [@media(pointer:coarse)]:h-9"
-            style={{
-              background: active ? "var(--bg-page)" : "transparent",
-              color: active ? "var(--text)" : "var(--text-muted)",
-              boxShadow: active ? "0 1px 2px rgb(0 0 0 / 0.08)" : undefined,
-            }}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+    />
   );
 }
 
@@ -457,10 +437,7 @@ export function CalendarTimeline({
       : 0;
 
   return (
-    <section
-      className="rounded-md border p-4 sm:p-5"
-      style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
-    >
+    <Card as="section" padding="none" className="p-4 sm:p-5">
       <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <LayerSwitch layer={layer} onChange={changeLayer} />
         <div className="flex items-center gap-2">
@@ -745,7 +722,7 @@ export function CalendarTimeline({
           </div>
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 

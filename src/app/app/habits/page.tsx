@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import {
   HABIT_DAY_PARTS,
   HABIT_DAY_PART_LABELS,
@@ -13,23 +12,12 @@ import { PageAddButton } from "../_components/page-add-button";
 import { DoneHabitChip, HabitCard } from "./habit-card";
 import { TemplatePicker } from "./_components/template-picker";
 import { FocusPicker } from "./_components/focus-picker";
+import { Card, PageHeader, SectionLabel, sectionLabelClass, sectionLabelStyle } from "@/components/ui";
 
 /** More active habits than this and none marked → offer the focus picker. */
 const FOCUS_PICKER_THRESHOLD = 5;
 
 export const dynamic = "force-dynamic";
-
-function SectionHeading({ children, count }: { children: ReactNode; count?: number }) {
-  return (
-    <p
-      className="mb-2.5 text-[0.6875rem] font-semibold uppercase tracking-wider"
-      style={{ color: "var(--text-faint)" }}
-    >
-      {children}
-      {count !== undefined ? ` · ${count}` : ""}
-    </p>
-  );
-}
 
 function currentTime() {
   return new Date();
@@ -80,42 +68,23 @@ export default async function HabitsPage() {
 
   return (
     <div className="space-y-8">
-      <header className="fade-in flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex items-end justify-between gap-3">
-        <div>
-          <p
-            className="text-[0.75rem] font-medium uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Habits
-          </p>
-          <h1
-            className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            {dueToday.length > 0
-              ? `${doneToday.length} of ${dueToday.length} today`
-              : "Habits"}
-          </h1>
-        </div>
-        <PageAddButton target="habit" label="New habit" />
-        </div>
-        <p
-          className="text-[0.8125rem] sm:text-right"
-          style={{ color: "var(--text-muted)" }}
-        >
-          {allActive.length === 0
+      <PageHeader
+        title="Habits"
+        subtitle={
+          allActive.length === 0
             ? "Pick a couple below to get rolling."
             : [
+                dueToday.length > 0 ? `${doneToday.length} of ${dueToday.length} today` : null,
                 bestStreak > 0 ? `🔥 best streak ${bestStreak}` : null,
                 needsSaveCount > 0
                   ? `${needsSaveCount} need${needsSaveCount === 1 ? "s" : ""} a save`
                   : "nothing slipping",
               ]
                 .filter(Boolean)
-                .join(" · ")}
-        </p>
-      </header>
+                .join(" · ")
+        }
+        actions={<PageAddButton target="habit" label="New habit" />}
+      />
 
       {showFocusPicker ? (
         <section className="fade-in-delay-1">
@@ -146,20 +115,14 @@ export default async function HabitsPage() {
           {/* Today, grouped by time of day. */}
           <section className="fade-in-delay-1 space-y-5">
             {pendingToday.length === 0 && dueToday.length > 0 ? (
-              <div
-                className="habit-pop rounded-[1rem] border px-4 py-4 text-center"
-                style={{
-                  borderColor: "var(--accent-tint-strong)",
-                  background: "var(--accent-tint)",
-                }}
-              >
+              <Card tone="accent" padding="none" className="habit-pop px-4 py-4 text-center">
                 <p className="text-[1rem] font-semibold" style={{ color: "var(--text)" }}>
                   ✓ All {dueToday.length} habits done today
                 </p>
                 <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
                   Nothing left on the board. Nice.
                 </p>
-              </div>
+              </Card>
             ) : null}
 
             {partOrder.map((part) => {
@@ -167,9 +130,9 @@ export default async function HabitsPage() {
               if (group.length === 0) return null;
               return (
                 <div key={part}>
-                  <SectionHeading count={group.length}>
+                  <SectionLabel className="mb-2.5" count={group.length}>
                     {HABIT_DAY_PART_LABELS[part]}
-                  </SectionHeading>
+                  </SectionLabel>
                   <ol className="space-y-2.5">
                     {group.map((habit) => (
                       <HabitCard key={habit.id} habit={habit} />
@@ -181,7 +144,7 @@ export default async function HabitsPage() {
 
             {doneToday.length > 0 && pendingToday.length > 0 ? (
               <div>
-                <SectionHeading count={doneToday.length}>Done today</SectionHeading>
+                <SectionLabel className="mb-2.5" count={doneToday.length}>Done today</SectionLabel>
                 <div className="flex flex-wrap gap-1.5">
                   {doneToday.map((habit) => (
                     <DoneHabitChip key={habit.id} habit={habit} />
@@ -203,8 +166,8 @@ export default async function HabitsPage() {
           {notDueToday.length > 0 ? (
             <details className="fade-in-delay-2 group">
               <summary
-                className="cursor-pointer list-none text-[0.6875rem] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-faint)" }}
+                className={`cursor-pointer list-none ${sectionLabelClass}`}
+                style={sectionLabelStyle}
               >
                 Not due today · {notDueToday.length}{" "}
                 <span className="inline-block transition-transform group-open:rotate-180">v</span>
@@ -220,8 +183,8 @@ export default async function HabitsPage() {
           {laterHabits.length > 0 ? (
             <details className="fade-in-delay-2 group">
               <summary
-                className="cursor-pointer list-none text-[0.6875rem] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-faint)" }}
+                className={`cursor-pointer list-none ${sectionLabelClass}`}
+                style={sectionLabelStyle}
               >
                 Later · {laterHabits.length}{" "}
                 <span className="inline-block transition-transform group-open:rotate-180">v</span>
@@ -257,8 +220,8 @@ export default async function HabitsPage() {
       {archivedHabits.length > 0 ? (
         <details className="group">
           <summary
-            className="cursor-pointer list-none text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
+            className={`cursor-pointer list-none ${sectionLabelClass}`}
+            style={sectionLabelStyle}
           >
             Archived · {archivedHabits.length}{" "}
             <span className="inline-block transition-transform group-open:rotate-180">v</span>

@@ -13,6 +13,7 @@ import {
   type ProjectionPoint,
 } from "@/lib/finance-networth";
 import { AccountPlanForm, UpdateBalanceButton } from "./tracking-forms";
+import { SectionLabel } from "@/components/ui";
 
 function fmt(cents: number) {
   return formatUSDFromCents(cents, { maximumFractionDigits: 0 });
@@ -55,9 +56,9 @@ export function NetWorthSummary({
   return (
     <section className="space-y-3">
       <div>
-        <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+        <SectionLabel>
           Net worth
-        </p>
+        </SectionLabel>
         <p className="mt-1 text-[1.75rem] font-semibold tracking-tight tabular" style={{ color: "var(--text)", letterSpacing: "-0.025em" }}>
           {today ? fmt(today.totalCents) : "—"}
         </p>
@@ -241,9 +242,9 @@ export function ProjectionCard({
       <div className="grid grid-cols-3 gap-3">
         {milestones.map((m) => (
           <div key={m.label}>
-            <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+            <SectionLabel>
               {m.label}
-            </p>
+            </SectionLabel>
             <p className="mt-1 text-[1.125rem] font-semibold tabular sm:text-[1.375rem]" style={{ color: "var(--text)" }}>
               {m.value === null ? "—" : compact(m.value)}
             </p>

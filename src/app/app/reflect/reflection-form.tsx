@@ -12,6 +12,7 @@ import {
 } from "@/lib/reflect";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { saveReflectionAction, type ReflectionFormState } from "./actions";
+import { SectionLabel } from "@/components/ui";
 
 const initialState: ReflectionFormState = undefined;
 
@@ -59,12 +60,7 @@ export function ReflectionForm({
       {RATING_FIELDS.map(({ field, label, question }) => (
         <fieldset key={field}>
           <legend className="flex items-baseline gap-2">
-            <span
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
-              {label}
-            </span>
+            <SectionLabel as="span">{label}</SectionLabel>
             <span
               className="text-[0.8125rem]"
               style={{ color: "var(--text-muted)" }}

@@ -31,6 +31,7 @@ import {
   StackedColumns,
 } from "./_components/charts";
 import { WellbeingChart } from "./_components/wellbeing-chart";
+import { Card, PageHeader, Segmented, SectionLabel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -117,56 +118,37 @@ export default async function InsightsPage({
 
   return (
     <div className="space-y-8">
-      <header className="fade-in flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p
-            className="text-[0.75rem] font-medium uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Insights
-          </p>
-          <h1
-            className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            Trends
-          </h1>
-          <Link
-            href="/app/insights/usage"
-            className="mt-1.5 inline-block text-[0.8rem] font-medium underline-offset-2 hover:underline"
-            style={{ color: "var(--text-muted)" }}
-          >
-            Is the app being used? See usage →
-          </Link>
-        </div>
-        <nav className="flex flex-wrap gap-1.5" aria-label="Time range">
-          {RANGE_OPTIONS.map((option) => (
+      <PageHeader
+        title="Insights"
+        subtitle={
+          <>
+            Trends ·{" "}
             <Link
-              key={option.key}
-              href={`/app/insights?range=${option.key}`}
-              aria-current={option.key === range ? "page" : undefined}
-              className="rounded px-2.5 py-1.5 text-[0.78rem] font-medium transition-colors"
-              style={{
-                background:
-                  option.key === range ? "var(--bg-tint-strong)" : "var(--bg-tint)",
-                color: option.key === range ? "var(--text)" : "var(--text-muted)",
-              }}
+              href="/app/insights/usage"
+              className="font-medium underline-offset-2 hover:underline"
+              style={{ color: "var(--text-muted)" }}
             >
-              {option.label}
+              Is the app being used? See usage →
             </Link>
-          ))}
-        </nav>
-      </header>
+          </>
+        }
+        actions={
+          <Segmented
+            aria-label="Time range"
+            value={range}
+            options={RANGE_OPTIONS.map((option) => ({
+              value: option.key,
+              label: option.label,
+              href: `/app/insights?range=${option.key}`,
+            }))}
+          />
+        }
+      />
 
       {/* Patterns first — the findings are the payoff. */}
       {patterns.length > 0 ? (
         <section className="fade-in-delay-1">
-          <p
-            className="mb-3 text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Patterns
-          </p>
+          <SectionLabel className="mb-3">Patterns</SectionLabel>
           <div className="grid gap-3 sm:grid-cols-2">
             {patterns.map((pattern) => (
               <article
@@ -496,17 +478,11 @@ export default async function InsightsPage({
       </div>
 
       {patterns.length === 0 ? (
-        <p
-          className="fade-in-delay-2 rounded-md border px-4 py-3 text-[0.85rem]"
-          style={{
-            borderColor: "var(--border-faint)",
-            color: "var(--text-muted)",
-          }}
-        >
+        <Card padding="sm" className="fade-in-delay-2 text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
           Keep tracking and reflecting — cross-tool patterns (mood × habits,
           focus × productivity, best days) appear here once there&apos;s enough
           data to be meaningful.
-        </p>
+        </Card>
       ) : null}
     </div>
   );

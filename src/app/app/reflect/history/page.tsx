@@ -11,6 +11,7 @@ import {
   type DailyReflectionRecord,
 } from "@/lib/services/reflect";
 import { resolveActiveUserId } from "@/lib/viewer-context";
+import { PageHeader, SectionLabel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -27,29 +28,16 @@ export default async function ReflectHistoryPage() {
   const reflections = await listReflections(userId, { limit: 90 });
 
   return (
-    <div className="mx-auto max-w-[40rem] space-y-8">
-      <header className="fade-in flex items-end justify-between gap-3">
-        <div>
-          <p
-            className="text-[0.75rem] font-medium uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Reflect
-          </p>
-          <h1
-            className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            History
-          </h1>
-        </div>
-        <Link href="/app/reflect" className="btn-ghost shrink-0">
-          Today
-        </Link>
-      </header>
+    <div className="space-y-8">
+      <PageHeader
+        title="History"
+        backHref="/app/reflect"
+        backLabel="Reflect"
+      />
 
+      <div className="max-w-[40rem]">
       {reflections.length === 0 ? (
-        <p className="fade-in-delay-1 text-[0.9rem]" style={{ color: "var(--text-muted)" }}>
+        <p className="fade-in-delay-1 text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
           No reflections yet. The first one takes about a minute —{" "}
           <Link
             href="/app/reflect"
@@ -67,6 +55,7 @@ export default async function ReflectHistoryPage() {
           ))}
         </ul>
       )}
+      </div>
     </div>
   );
 }
@@ -93,11 +82,11 @@ function HistoryRow({ reflection }: { reflection: DailyReflectionRecord }) {
       <details>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3">
           <span className="flex min-w-0 items-center gap-2.5">
-            <span className="text-[1.05rem]" aria-hidden>
+            <span className="text-[1.125rem]" aria-hidden>
               {moodEmoji(reflection.mood)}
             </span>
             <span
-              className="truncate text-[0.9rem] font-medium"
+              className="truncate text-[0.875rem] font-medium"
               style={{ color: "var(--text)" }}
             >
               {formatDateKey(reflection.dateKey)}
@@ -108,7 +97,7 @@ function HistoryRow({ reflection }: { reflection: DailyReflectionRecord }) {
               <span
                 key={rating.label}
                 title={`${rating.label}: ${MOOD_SCALE.find((s) => s.value === rating.value)?.label ?? rating.value ?? "not rated"}`}
-                className="inline-flex items-center gap-1 text-[0.7rem] tabular"
+                className="inline-flex items-center gap-1 text-[0.6875rem] tabular"
                 style={{ color: "var(--text-faint)" }}
               >
                 <span
@@ -127,7 +116,7 @@ function HistoryRow({ reflection }: { reflection: DailyReflectionRecord }) {
           style={{ borderColor: "var(--border-faint)" }}
         >
           {reflection.contextSnapshot ? (
-            <p className="text-[0.78rem]" style={{ color: "var(--text-faint)" }}>
+            <p className="text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
               {summarizeSnapshot(reflection.contextSnapshot)}
             </p>
           ) : null}
@@ -138,14 +127,9 @@ function HistoryRow({ reflection }: { reflection: DailyReflectionRecord }) {
           ) : (
             prose.map((section) => (
               <div key={section.label}>
+                <SectionLabel>{section.label}</SectionLabel>
                 <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
-                  {section.label}
-                </p>
-                <p
-                  className="mt-0.5 whitespace-pre-line text-[0.85rem] leading-[1.55]"
+                  className="mt-0.5 whitespace-pre-line text-[0.875rem] leading-[1.55]"
                   style={{ color: "var(--text-muted)" }}
                 >
                   {section.text}

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PageHeader } from "@/components/ui";
 import { notFound } from "next/navigation";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { getPerson } from "@/lib/services/rolodex";
@@ -23,21 +23,7 @@ export default async function EditPersonPage({
 
   return (
     <div className="space-y-6">
-      <header className="fade-in">
-        <Link
-          href={`/app/rolodex/${id}`}
-          className="inline-flex items-center gap-1 text-[0.8125rem] font-medium hover:underline"
-          style={{ color: "var(--text-muted)" }}
-        >
-          ← {person.displayName}
-        </Link>
-        <h1
-          className="mt-2 text-[1.5rem] font-bold tracking-tight"
-          style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-        >
-          Edit contact
-        </h1>
-      </header>
+      <PageHeader title="Edit contact" backHref={`/app/rolodex/${id}`} backLabel={person.displayName} />
 
       <EditPersonForm id={id} person={person} />
     </div>

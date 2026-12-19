@@ -22,6 +22,7 @@ import { useMemo, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
 import { stopEntryAt } from "./actions";
+import { SectionLabel } from "@/components/ui";
 
 function fmtTime(date: Date) {
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -199,12 +200,9 @@ export function BackdatedStopModal({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel>
               Stop earlier
-            </p>
+            </SectionLabel>
             <h2
               id="backdated-stop-title"
               className="mt-1 text-[1.125rem] font-semibold tracking-tight"

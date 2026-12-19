@@ -64,6 +64,7 @@ import { timerCheckLine } from "@/lib/learned-durations";
 import { getPhoneDaySummary, getPhoneNudgeView, summarizeAppUse } from "@/lib/services/phone";
 import { headers } from "next/headers";
 import { PhoneTimeSection } from "./phone-time-section";
+import { Card, PageHeader, SectionLabel, StatGrid, StatTile } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -673,35 +674,20 @@ export default async function TimePage() {
 
   return (
     <div className="space-y-10">
-      <header className="fade-in flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p
-            className="text-[0.75rem] font-medium uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Time
-          </p>
-          <h1
-            className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            Sessions
-          </h1>
-        </div>
-        <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
-          <PipLaunchButton state={pipState} />
-          <p
-            className="text-[0.8125rem] sm:max-w-[38rem] sm:text-right"
-            style={{ color: "var(--text-muted)" }}
-          >
+      <PageHeader
+        title="Time"
+        subtitle={
+          <>
+            Sessions ·{" "}
             {running
               ? `1 running now · ${formatHM(weekTotalMs)} logged this week`
               : hasArchive
                 ? `${closedTodayCount} closed today · ${formatHM(weekTotalMs)} this week`
                 : "No session running yet"}
-          </p>
-        </div>
-      </header>
+          </>
+        }
+        actions={<PipLaunchButton state={pipState} className="btn-ghost inline-flex items-center gap-1.5" />}
+      />
 
       {/* Timers stopped and drives logged from the phone's motion record */}
       {phoneChangeRows.length > 0 ? (
@@ -793,26 +779,20 @@ export default async function TimePage() {
       </section>
 
       {/* Quick stats */}
-      <section className="fade-in-delay-2 grid grid-cols-3 gap-px overflow-hidden rounded-md"
-               style={{ background: "var(--border-faint)", border: "1px solid var(--border-faint)" }}>
-        <Stat label="Today" value={formatHM(todayTotalMs)} hint={closedTodayCount === 1 ? "1 session closed" : `${closedTodayCount} sessions closed`} />
-        <Stat label="This week" value={formatHM(weekTotalMs)} hint="since Monday" />
-        <Stat
+      <StatGrid columns={3} className="fade-in-delay-2" aria-label="Time at a glance">
+        <StatTile label="Today" value={formatHM(todayTotalMs)} hint={closedTodayCount === 1 ? "1 session closed" : `${closedTodayCount} sessions closed`} />
+        <StatTile label="This week" value={formatHM(weekTotalMs)} hint="since Monday" />
+        <StatTile
           label="Coverage"
           value={coverage.windowMs > 0 ? `${coverage.pct}%` : "—"}
           hint="of waking hours today"
         />
-      </section>
+      </StatGrid>
 
       {/* Sessions come before the charts: the log is what this page is for. */}
       <section className="fade-in-delay-4">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <p
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Recent sessions
-          </p>
+          <SectionLabel>Recent sessions</SectionLabel>
           <AddEntryButton tasks={linkableTasks} />
         </div>
 
@@ -827,12 +807,9 @@ export default async function TimePage() {
           <div className="space-y-5">
             {groupedDays.map((group) => (
               <div key={group.label}>
-                <h3
-                  className="px-1 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
+                <SectionLabel as="h3" className="px-1 pb-1">
                   {group.label}
-                </h3>
+                </SectionLabel>
                 <ul>
                   {/* Bedtime sits at the top: it's the latest event of this
                       day, and the list is newest-first. */}
@@ -1032,11 +1009,11 @@ export default async function TimePage() {
           something to act on, so it sits behind one line. */}
       <details className="group" data-testid="time-patterns">
         <summary
-          className="flex cursor-pointer list-none items-center justify-between rounded-md border px-4 py-3 text-[0.875rem] font-medium [&::-webkit-details-marker]:hidden"
+          className="flex cursor-pointer list-none items-center justify-between rounded-lg border px-4 py-3 text-[0.875rem] font-medium [&::-webkit-details-marker]:hidden"
           style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)", color: "var(--text)" }}
         >
           <span>Patterns</span>
-          <span className="text-[0.78rem] font-normal" style={{ color: "var(--text-muted)" }}>
+          <span className="text-[0.8125rem] font-normal" style={{ color: "var(--text-muted)" }}>
             {formatHM(weeklySpark.currentMs)} this week
             <span className="group-open:hidden"> · Show charts</span>
             <span className="hidden group-open:inline"> · Hide</span>
@@ -1045,21 +1022,13 @@ export default async function TimePage() {
         <div className="mt-4 space-y-6">
           {/* 8-week trend strip */}
           {weeklySpark.values.some((value) => value > 0) ? (
-            <section
-              className="fade-in-delay-2 flex items-center gap-4 rounded-md border px-4 py-3"
-              style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
-            >
+            <Card as="section" padding="sm" className="fade-in-delay-2 flex items-center gap-4">
               <div className="min-w-0 flex-1">
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
-                  8-week trend
-                </p>
+                <SectionLabel>8-week trend</SectionLabel>
                 <Sparkline values={weeklySpark.values} color="#10b981" />
               </div>
               <p
-                className="shrink-0 text-right text-[0.78rem] leading-snug"
+                className="shrink-0 text-right text-[0.8125rem] leading-snug"
                 style={{ color: "var(--text-muted)" }}
               >
                 {formatHM(weeklySpark.currentMs)} this week
@@ -1082,7 +1051,7 @@ export default async function TimePage() {
                   </>
                 ) : null}
               </p>
-            </section>
+            </Card>
           ) : null}
 
           {/* Learned durations */}
@@ -1110,39 +1079,6 @@ export default async function TimePage() {
       {/* Captured insights */}
       <CapturedTodaySection userId={userId} todayStart={todayStart} />
 
-    </div>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-}) {
-  return (
-    <div className="px-3 py-3 sm:px-4 sm:py-4" style={{ background: "var(--bg-page)" }}>
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
-        {label}
-      </p>
-      <p
-        className="mt-1 text-[1.25rem] font-semibold tracking-tight tabular sm:text-[1.5rem]"
-        style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-      >
-        {value}
-      </p>
-      <p
-        className="mt-0.5 text-[0.75rem]"
-        style={{ color: "var(--text-faint)" }}
-      >
-        {hint}
-      </p>
     </div>
   );
 }

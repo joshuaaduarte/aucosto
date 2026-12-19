@@ -9,6 +9,7 @@ import {
   setOccasionBudgetAction,
   unmarkGiftBoughtAction,
 } from "../people-actions";
+import { SectionLabel } from "@/components/ui";
 
 type GiftView = { id: string; idea: string; priceCents: number | null; status: "idea" | "bought" };
 type OccasionView = {
@@ -116,9 +117,9 @@ function AddGiftForm({
         });
       }}
     >
-      <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+      <SectionLabel>
         Add a gift
-      </p>
+      </SectionLabel>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="space-y-1">
           <span className="text-[0.75rem]" style={{ color: "var(--text-muted)" }}>

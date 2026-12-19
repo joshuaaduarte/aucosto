@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PRIORITY_LIMIT, REVIEW_NOTE_LIMIT, REVIEW_SHIP_LIMIT } from "@/lib/weekly-review";
 import { saveWeeklyReview } from "./actions";
+import { Card, SectionLabel } from "@/components/ui";
 
 export type ReviewCandidate = { id: string; title: string; detail: string };
 
@@ -97,17 +98,14 @@ export function ReviewForm({
   }
 
   return (
-    <section
-      className="rounded-md border p-4 sm:p-5"
-      style={{ borderColor: "var(--border)", background: "var(--bg-page)" }}
+    <Card
+      as="section"
+      padding="none"
+      className="p-4 sm:p-5"
+      style={{ borderColor: "var(--border)" }}
       aria-labelledby="review-next-week"
     >
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
-        Next week · {nextWeekLabel}
-      </p>
+      <SectionLabel>Next week · {nextWeekLabel}</SectionLabel>
       <h2
         id="review-next-week"
         className="mt-1 text-[1.125rem] font-semibold tracking-tight"
@@ -115,7 +113,7 @@ export function ReviewForm({
       >
         Pick the three things that matter most
       </h2>
-      <p className="mt-1 text-[0.84rem]" style={{ color: "var(--text-muted)" }}>
+      <p className="mt-1 text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
         They move to the top of your Do List and show on Today all week.
       </p>
 
@@ -133,7 +131,7 @@ export function ReviewForm({
               }}
             >
               <span
-                className="w-4 shrink-0 text-center text-[0.84rem] font-semibold tabular-nums"
+                className="w-4 shrink-0 text-center text-[0.875rem] font-semibold tabular-nums"
                 style={{ color: "var(--text-faint)" }}
               >
                 {index + 1}
@@ -158,7 +156,7 @@ export function ReviewForm({
                   </button>
                 </>
               ) : (
-                <span className="text-[0.84rem]" style={{ color: "var(--text-faint)" }}>
+                <span className="text-[0.875rem]" style={{ color: "var(--text-faint)" }}>
                   {index === picks.length ? "Choose below, or type a new one" : "Empty"}
                 </span>
               )}
@@ -296,13 +294,13 @@ export function ReviewForm({
         {message ? (
           <p
             role="status"
-            className="text-[0.84rem]"
+            className="text-[0.875rem]"
             style={{ color: message.tone === "ok" ? "var(--positive)" : "var(--attention)" }}
           >
             {message.text}
           </p>
         ) : null}
       </div>
-    </section>
+    </Card>
   );
 }

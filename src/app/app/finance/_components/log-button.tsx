@@ -5,9 +5,10 @@
 // shortcut and old links) opens it once on arrival.
 
 import { useEffect, useRef } from "react";
+import { AddButton } from "@/components/ui";
 import { openQuickCapture } from "../../_components/quick-capture";
 
-export function LogButton({ autoOpen = false, className = "btn-ink" }: { autoOpen?: boolean; className?: string }) {
+export function LogButton({ autoOpen = false, className = "" }: { autoOpen?: boolean; className?: string }) {
   const opened = useRef(false);
   useEffect(() => {
     if (!autoOpen || opened.current) return;
@@ -16,12 +17,5 @@ export function LogButton({ autoOpen = false, className = "btn-ink" }: { autoOpe
     const t = window.setTimeout(() => openQuickCapture("spend"), 50);
     return () => window.clearTimeout(t);
   }, [autoOpen]);
-  return (
-    <button type="button" onClick={() => openQuickCapture("spend")} className={className}>
-      <span aria-hidden className="mr-1.5">
-        +
-      </span>
-      Log spending
-    </button>
-  );
+  return <AddButton label="Log spending" onClick={() => openQuickCapture("spend")} className={className} />;
 }

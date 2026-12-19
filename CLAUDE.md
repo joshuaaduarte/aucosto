@@ -194,7 +194,7 @@ Pattern for adding a new tool, e.g. `meals`:
 1. Add `prisma/schema/meals.prisma` with the model(s) → `npm run db:migrate`.
 2. Add `"meals"` to the `Tool` union in `src/lib/auth/can.ts`.
 3. Create `src/lib/services/meals.ts` (`import "server-only"`, every fn calls `requireCan`, mutations call `recordEvent`); add event labels to `src/lib/event-types.ts`.
-4. Create `src/app/app/meals/` with `page.tsx`, `actions.ts` (all `"use server"`, gated by viewer context / `auth()`, delegating DB ops to the service), and any client components.
+4. Create `src/app/app/meals/` with `page.tsx` (opens with `<PageHeader title="…">`, title = the nav label — see "Shared UI"), `actions.ts` (all `"use server"`, gated by viewer context / `auth()`, delegating DB ops to the service), and any client components.
 5. Create `src/lib/widgets/meals.tsx` exporting an async Server Component using `<WidgetCard name="..." href="/app/meals">`. Read via the service.
 6. Register it in `src/lib/widgets/index.tsx`. Add it to the nav model (`src/app/app/_components/nav-model.tsx`, shared by the sidebar and the phone's More sheet).
 7. Add `tests/meals.test.ts` for any meaningful pure logic.
@@ -218,6 +218,19 @@ Decision: **Server Actions stay for the UI**; future agent endpoints will be rou
 ### Time / timezone
 
 Timestamps are stored in UTC. Display-side, the **server runtime is pinned to the owner's timezone** via `src/instrumentation.ts` (sets `process.env.TZ`, default `America/Los_Angeles`, override with `APP_TIMEZONE`). This makes server-rendered `toLocaleX(...)` calls and day/week-boundary math (`startOfToday`, timeline windows, gap detection) agree with what the browser renders — without it, Vercel's UTC servers shift every displayed time. `User.timezone` exists in the schema but is currently unused. No date library is bundled — plain `Date` + `toLocaleX(...)` with explicit options. If formatting needs grow (e.g. multi-timezone), install `date-fns` and thread `User.timezone` through instead.
+
+### Shared UI (one look for every page)
+
+Presentational components in `src/components/ui/`, imported from the `@/components/ui` barrel (server-safe; `SegmentedButtons` carries its own client boundary):
+
+- `PageHeader` — the top of every tool page: title, optional eyebrow / subtitle / `actions` / `backHref`.
+- `AddButton` — the one "+ New …" button, in PageHeader `actions` (`PageAddButton` wraps it for header buttons that open a page's form).
+- `Segmented` (links, URL carries the choice) / `SegmentedButtons` (in-page state) — every view switch, range picker and filter row. Style constants (`segmented*`) are exported for custom tracks like the calendar's.
+- `SectionLabel` (or `sectionLabelClass` on a `<summary>`) — small uppercase group labels.
+- `StatGrid` + `StatTile` — rows of number tiles (`stat*` constants for tiles with extra content, e.g. Today's glance row).
+- `Card` — the standard content surface (`padding`, `tone`); `EmptyState` — what a page or section shows when empty.
+
+Rules: page title = its nav label (`nav-model.tsx`), never a live number; the eyebrow never repeats the title; one AddButton look in the header; one Segmented for views/ranges/filters; SectionLabel for small uppercase labels; StatGrid/StatTile for number tiles; no page-level narrower centred column (pages use the layout's width); text sizes from the scale 0.625 / 0.6875 / 0.75 / 0.8125 / 0.875 / 1 / 1.125 / 1.25 / 1.5 / 1.875 rem. `tests/ui-cohesion.test.ts` enforces the header + title rules and ratchets hand-written uppercase labels and off-scale sizes — lower its ceilings when you convert more, never raise them.
 
 ### Shared color palette
 

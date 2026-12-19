@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
+import { PageHeader, SegmentedButtons } from "@/components/ui";
 import { createPersonAction, type RolodexFormState } from "../actions";
 
 const CONTACT_KINDS = [
@@ -32,21 +33,7 @@ export default function NewPersonPage() {
 
   return (
     <div className="space-y-6">
-      <header className="fade-in">
-        <Link
-          href="/app/rolodex"
-          className="inline-flex items-center gap-1 text-[0.8125rem] font-medium hover:underline"
-          style={{ color: "var(--text-muted)" }}
-        >
-          ← Rolodex
-        </Link>
-        <h1
-          className="mt-2 text-[1.5rem] font-bold tracking-tight"
-          style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-        >
-          Add contact
-        </h1>
-      </header>
+      <PageHeader title="Add contact" backHref="/app/rolodex" backLabel="Rolodex" />
 
       <form action={action} className="fade-in-delay-1 space-y-4">
         <input type="hidden" name="contactKind" value={contactKind} />
@@ -65,23 +52,12 @@ export default function NewPersonPage() {
             <label className="mb-1 block text-[0.8125rem] font-medium" style={{ color: "var(--text-muted)" }}>
               Kind
             </label>
-            <div className="flex gap-1.5">
-              {CONTACT_KINDS.map((k) => (
-                <button
-                  key={k.value}
-                  type="button"
-                  onClick={() => setContactKind(k.value)}
-                  className="rounded-full px-3 py-1.5 text-[0.8125rem] font-medium transition-colors"
-                  style={{
-                    background: contactKind === k.value ? "var(--text)" : "var(--bg-page)",
-                    color: contactKind === k.value ? "var(--bg-page)" : "var(--text-muted)",
-                    border: "1px solid var(--border-faint)",
-                  }}
-                >
-                  {k.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedButtons
+              aria-label="Kind"
+              value={contactKind}
+              onChange={setContactKind}
+              options={CONTACT_KINDS}
+            />
           </div>
 
           <div>

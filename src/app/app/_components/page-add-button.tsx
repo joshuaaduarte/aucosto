@@ -6,6 +6,7 @@
 // through a window event, which keeps the sheet's state where it already lives.
 
 import { useEffect } from "react";
+import { AddButton } from "@/components/ui/add-button";
 
 const EVENT = "aucosto:page-add";
 
@@ -27,12 +28,6 @@ export function usePageAdd(target: PageAddTarget, onOpen: () => void) {
 }
 
 export function PageAddButton({ target, label }: { target: PageAddTarget; label: string }) {
-  return (
-    <button type="button" className="btn-ghost shrink-0" onClick={() => openPageAdd(target)}>
-      <span aria-hidden className="mr-1 text-[1rem] leading-none">
-        +
-      </span>
-      {label}
-    </button>
-  );
+  // Same look as every page's add button (src/components/ui/add-button).
+  return <AddButton label={label} onClick={() => openPageAdd(target)} />;
 }

@@ -6,6 +6,7 @@ import type { RolodexRelation } from "@/lib/rolodex";
 import { RELATION_TYPES } from "@/lib/rolodex";
 import type { RolodexPersonSummary } from "@/lib/services/rolodex";
 import { createRelationAction, deleteRelationAction } from "../actions";
+import { SectionLabel } from "@/components/ui";
 
 const TYPE_LABELS: Record<string, string> = {
   spouse: "Spouse",
@@ -88,12 +89,9 @@ export function RelationshipsSection({
   return (
     <section className="fade-in-delay-2 space-y-3">
       <div className="flex items-center justify-between">
-        <h2
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
+        <SectionLabel as="h2">
           Relationships ({relations.length})
-        </h2>
+        </SectionLabel>
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}

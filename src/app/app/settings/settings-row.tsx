@@ -6,6 +6,8 @@
 // opens the row a #anchor points at). No hooks, so client components (the
 // iPhone panel) can use these too.
 
+import { Card, SectionLabel } from "@/components/ui";
+
 export function SettingsGroup({
   id,
   title,
@@ -19,23 +21,17 @@ export function SettingsGroup({
 }) {
   return (
     <section id={id} className="scroll-mt-4 space-y-2" aria-label={title}>
-      <h2
-        className="px-1 text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel as="h2" className="px-1">
         {title}
-      </h2>
+      </SectionLabel>
       {intro ? (
         <p className="px-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
           {intro}
         </p>
       ) : null}
-      <div
-        className="divide-y overflow-hidden rounded-md border"
-        style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
-      >
+      <Card padding="none" className="divide-y overflow-hidden" style={{ borderColor: "var(--border-soft)" }}>
         {children}
-      </div>
+      </Card>
     </section>
   );
 }

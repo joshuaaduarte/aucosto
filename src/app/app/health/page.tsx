@@ -10,7 +10,6 @@
 // Tone: facts and trends, compared only with the person's own usual. No red,
 // no "missed", no scores Aucosto would have to make up.
 
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
@@ -36,6 +35,7 @@ import {
   type SessionGroup,
 } from "@/lib/health-trends";
 import { categoryColor } from "@/lib/time-categories";
+import { PageHeader, Segmented, StatGrid, StatTile } from "@/components/ui";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { EmptyNote, SectionCard, StackedColumns } from "../insights/_components/charts";
 import { DayBars, SleepTiming, StageBar, TrendLine } from "./_components/health-charts";
@@ -101,39 +101,26 @@ export default async function HealthPage({
 
   return (
     <div className="space-y-5 sm:space-y-6" data-testid="health-page">
-      <header className="fade-in flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p
-            className="text-[0.75rem] font-medium uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Health
-          </p>
-          <h1
-            className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            Sleep, movement and body
-          </h1>
-          <p className="mt-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }} data-testid="health-sync-line">
-            {relativeSync(history.lastSyncAt, now)}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <HealthConnect variant="button" hasSynced={history.lastSyncAt !== null} />
-          <RangeSwitch range={range} />
-        </div>
-      </header>
+      <PageHeader
+        title="Health"
+        subtitle={
+          <>
+            Sleep, movement and body ·{" "}
+            <span data-testid="health-sync-line">{relativeSync(history.lastSyncAt, now)}</span>
+          </>
+        }
+        actions={
+          <>
+            <HealthConnect variant="button" hasSynced={history.lastSyncAt !== null} />
+            <RangeSwitch range={range} />
+          </>
+        }
+      />
 
       <HealthConnect variant="card" hasSynced={history.lastSyncAt !== null} />
 
       {/* Today in four numbers, each against your usual. */}
-      <section
-        className="fade-in-delay-1 grid grid-cols-2 gap-px overflow-hidden rounded-xl sm:grid-cols-4"
-        style={{ background: "var(--border)", border: "1px solid var(--border)" }}
-        aria-label="Health today"
-        data-testid="health-today"
-      >
+      <StatGrid columns={4} className="fade-in-delay-1" aria-label="Health today" data-testid="health-today">
         <Tile
           label="Sleep last night"
           value={lastNight ? formatDuration(nightMinutes(lastNight)) : "No night yet"}
@@ -172,7 +159,7 @@ export default async function HealthPage({
           value={String(history.sessionsThisWeek)}
           note={thisWeek && thisWeek.total > 0 ? groupsLine(thisWeek.groups) : "Walks, strength and mobility count"}
         />
-      </section>
+      </StatGrid>
 
       <div className="fade-in-delay-2 grid gap-5 sm:gap-6 lg:grid-cols-2">
         {/* Sleep */}
@@ -460,28 +447,17 @@ export default async function HealthPage({
 
 function RangeSwitch({ range }: { range: HealthRange }) {
   return (
-    <nav
-      className="inline-flex overflow-hidden rounded-lg border text-[0.8125rem]"
-      style={{ borderColor: "var(--border)" }}
+    <Segmented
       aria-label="Range"
       data-testid="health-range"
-    >
-      {HEALTH_RANGES.map((days) => (
-        <Link
-          key={days}
-          href={`/app/health?range=${days}`}
-          className="px-3 py-1.5 font-medium transition-colors"
-          aria-current={days === range ? "page" : undefined}
-          style={{
-            background: days === range ? "var(--text)" : "transparent",
-            color: days === range ? "var(--bg-page)" : "var(--text-muted)",
-          }}
-          scroll={false}
-        >
-          {days}d
-        </Link>
-      ))}
-    </nav>
+      scroll={false}
+      value={String(range)}
+      options={HEALTH_RANGES.map((days) => ({
+        value: String(days),
+        label: `${days}d`,
+        href: `/app/health?range=${days}`,
+      }))}
+    />
   );
 }
 
@@ -499,30 +475,23 @@ function Tile({
   muted?: boolean;
 }) {
   return (
-    <div className="px-3 py-3 sm:px-4 sm:py-3.5" style={{ background: "var(--bg-page)" }}>
-      <span
-        className="block text-[0.625rem] font-semibold uppercase tracking-wider sm:text-[0.6875rem]"
-        style={{ color: "var(--text-faint)" }}
-      >
-        {label}
-      </span>
-      <span
-        className="mt-1 block text-[1.05rem] font-semibold tracking-tight tabular sm:text-[1.2rem]"
-        style={{ color: muted ? "var(--text-muted)" : "var(--text)", letterSpacing: "-0.02em" }}
-      >
-        {value}
-      </span>
-      {note ? (
-        <span className="mt-0.5 block text-[0.6875rem] leading-[1.4] sm:text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-          {note}
-        </span>
-      ) : null}
-      {detail ? (
-        <span className="mt-0.5 block text-[0.6875rem] sm:text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
-          {detail}
-        </span>
-      ) : null}
-    </div>
+    <StatTile
+      label={label}
+      value={value}
+      muted={muted}
+      hint={
+        note || detail ? (
+          <>
+            {note}
+            {detail ? (
+              <span className="block" style={{ color: "var(--text-muted)" }}>
+                {detail}
+              </span>
+            ) : null}
+          </>
+        ) : null
+      }
+    />
   );
 }
 

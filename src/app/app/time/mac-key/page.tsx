@@ -6,6 +6,7 @@ import { getViewerContext } from "@/lib/viewer-context";
 import { screenTimeKey } from "@/lib/screen-time-key";
 import { resolveOwnerUserId } from "@/lib/owner";
 import { CopyKeyButton } from "./copy-key-button";
+import { PageHeader } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -19,13 +20,19 @@ export default async function MacKeyPage() {
   const secret = process.env.AUTH_SECRET ?? "";
   const key = secret ? screenTimeKey(ownerId, secret) : null;
   return (
-    <main className="mx-auto max-w-md space-y-4 py-10">
-      <h1 className="text-xl font-semibold">Connect your Mac</h1>
-      <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-        Press Copy. Your Mac picks the key up from the clipboard and starts sending your iPhone&apos;s
-        Screen Time minutes. This key only works for that.
-      </p>
-      {key ? <CopyKeyButton value={key} /> : <p className="text-sm">The server has no AUTH_SECRET set.</p>}
-    </main>
+    <div className="max-w-md space-y-6">
+      <PageHeader
+        title="Connect your Mac"
+        backHref="/app/time"
+        backLabel="Time"
+        subtitle={
+          <>
+            Press Copy. Your Mac picks the key up from the clipboard and starts sending your iPhone&apos;s
+            Screen Time minutes. This key only works for that.
+          </>
+        }
+      />
+      {key ? <CopyKeyButton value={key} /> : <p className="text-[0.875rem]">The server has no AUTH_SECRET set.</p>}
+    </div>
   );
 }

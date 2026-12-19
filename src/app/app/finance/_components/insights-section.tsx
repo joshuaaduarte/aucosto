@@ -2,6 +2,7 @@ import { formatTransactionType } from "@/lib/finance-types";
 import { formatUSDFromCents } from "@/lib/money";
 import type { FinanceDashboard } from "../_lib/derive";
 import { SectionCard, typeTone } from "./ui";
+import { SectionLabel } from "@/components/ui";
 
 export function InsightsSection({ data }: { data: FinanceDashboard }) {
   const {
@@ -16,12 +17,9 @@ export function InsightsSection({ data }: { data: FinanceDashboard }) {
   return (
     <section id="insights" className="space-y-12">
       <header>
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
+        <SectionLabel>
           Patterns
-        </p>
+        </SectionLabel>
         <h2
           className="mt-1 text-[1.25rem] font-semibold tracking-tight"
           style={{ color: "var(--text)" }}
@@ -176,12 +174,9 @@ function CashTile({
       className="py-2"
       style={{ borderLeft: "1px solid var(--border)", paddingLeft: "1rem" }}
     >
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel>
         {label}
-      </p>
+      </SectionLabel>
       <p
         className="mt-1 text-[1.125rem] font-semibold tracking-tight tabular"
         style={{

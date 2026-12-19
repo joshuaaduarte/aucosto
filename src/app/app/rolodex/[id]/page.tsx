@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageHeader, SectionLabel } from "@/components/ui";
 import { notFound } from "next/navigation";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import {
@@ -92,50 +93,41 @@ export default async function PersonDetailPage({
 
   const dueFollowUps = person.interactions.filter((i) => i.followUpNeeded);
 
+  const personMeta = [
+    person.relationshipType,
+    person.organization,
+    person.birthday ? `🎂 ${formatBirthday(person.birthday)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="fade-in space-y-3">
-        <Link
-          href="/app/rolodex"
-          className="inline-flex items-center gap-1 text-[0.8125rem] font-medium hover:underline"
-          style={{ color: "var(--text-muted)" }}
-        >
-          ← Rolodex
-        </Link>
-
-        <header className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xl font-semibold"
-              style={{ background: "var(--border)", color: "var(--text-muted)" }}
-              aria-hidden
-            >
-              {person.displayName.charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <h1
-                className="text-[1.5rem] font-bold tracking-tight"
-                style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-              >
-                {person.displayName}
-              </h1>
-              <p className="flex items-center gap-1.5 text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-                {person.contactKind === "pet" && <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}>🐾 Pet</span>}
-                {person.contactKind === "organization" && <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}>🏢 Org</span>}
-                {person.contactKind === "group" && <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}>👥 Group</span>}
-                <span>{[person.relationshipType, person.organization, person.birthday ? `🎂 ${formatBirthday(person.birthday)}` : null].filter(Boolean).join(" · ")}</span>
-              </p>
-            </div>
-          </div>
-          <Link
-            href={`/app/rolodex/${id}/edit`}
-            className="btn-ghost shrink-0 px-3 py-1.5 text-[0.875rem] font-medium"
-            style={{ color: "var(--text-muted)" }}
-          >
-            Edit
-          </Link>
-        </header>
+      <div className="space-y-3">
+        <PageHeader
+          title={person.displayName}
+          backHref="/app/rolodex"
+          backLabel="Rolodex"
+          subtitle={
+            person.contactKind === "pet" ||
+            person.contactKind === "organization" ||
+            person.contactKind === "group" ||
+            personMeta ? (
+            <span className="flex flex-wrap items-center gap-1.5">
+              {person.contactKind === "pet" && <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}>🐾 Pet</span>}
+              {person.contactKind === "organization" && <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}>🏢 Org</span>}
+              {person.contactKind === "group" && <span className="shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-medium" style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}>👥 Group</span>}
+              {personMeta ? <span>{personMeta}</span> : null}
+            </span>
+            ) : undefined
+          }
+          actions={
+            <Link href={`/app/rolodex/${id}/edit`} className="btn-ghost">
+              Edit
+            </Link>
+          }
+        />
         {person.contactKind === "person" || person.contactKind === "pet" ? (
           <KeepInTouchControl
             personId={id}
@@ -214,9 +206,9 @@ export default async function PersonDetailPage({
       {/* On gift lists */}
       {gifts.length > 0 && (
         <section className="fade-in-delay-1 space-y-2">
-          <h2 className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+          <SectionLabel as="h2">
             On gift lists
-          </h2>
+          </SectionLabel>
           <ul className="space-y-1">
             {gifts.map((gift) => (
               <li key={gift.id}>
@@ -242,12 +234,9 @@ export default async function PersonDetailPage({
       {/* Gift ideas */}
       {person.giftIdeas.length > 0 && (
         <section className="fade-in-delay-1 space-y-2">
-          <h2
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
+          <SectionLabel as="h2">
             Gift ideas
-          </h2>
+          </SectionLabel>
           <div className="flex flex-wrap gap-2">
             {person.giftIdeas.map((idea) => (
               <span
@@ -287,12 +276,9 @@ export default async function PersonDetailPage({
       {/* Linked calendar events */}
       {linkedCalendar.length > 0 && (
         <section className="fade-in-delay-2 space-y-2">
-          <h2
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
+          <SectionLabel as="h2">
             Calendar events
-          </h2>
+          </SectionLabel>
           <div className="space-y-1">
             {linkedCalendar.map((item) => (
               <Link
@@ -314,12 +300,9 @@ export default async function PersonDetailPage({
       {/* Linked time entries */}
       {linkedTime.length > 0 && (
         <section className="fade-in-delay-2 space-y-2">
-          <h2
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
+          <SectionLabel as="h2">
             Time entries
-          </h2>
+          </SectionLabel>
           <div className="space-y-1">
             {linkedTime.map((entry) => (
               <Link
@@ -341,12 +324,9 @@ export default async function PersonDetailPage({
       {/* Contact info */}
       {(person.emails.length > 0 || person.phones.length > 0) && (
         <section className="fade-in-delay-2 space-y-2">
-          <h2
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
+          <SectionLabel as="h2">
             Contact info
-          </h2>
+          </SectionLabel>
           <div className="space-y-1">
             {person.emails.map((e) => (
               <p key={e.value} className="text-[0.875rem]" style={{ color: "var(--text)" }}>

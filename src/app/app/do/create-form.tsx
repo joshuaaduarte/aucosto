@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DO_BUCKET_SUGGESTIONS, DO_LANE_LABELS, DO_LANES } from "@/lib/do";
 import { MentionTextarea } from "@/components/mention-textarea";
+import { AddButton } from "@/components/ui/add-button";
 import { createDoItemAction, type DoState } from "./actions";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
 import { TaskDateChips, TaskDateFields, useTaskDateParse } from "./task-date-preview";
@@ -74,16 +75,13 @@ export function DoCreateForm({
   return (
     <>
       {/* Lives in the page header; on phones the tab bar's "+" also adds a task. */}
-      <button
-        type="button"
-        className="btn-ink shrink-0"
+      <AddButton
+        label="New task"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls="do-quick-add"
-      >
-        + New task
-      </button>
+      />
 
       {/* Portalled: the trigger sits in the animated page header, and a
           transformed ancestor would trap position: fixed (lessons #6). */}

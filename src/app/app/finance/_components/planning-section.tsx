@@ -3,6 +3,7 @@ import { summarizeGoal } from "@/lib/finance-goals";
 import { formatSignedUSDFromCents, formatUSDFromCents } from "@/lib/money";
 import type { FinanceDashboard } from "../_lib/derive";
 import { ProgressBar, SectionCard, SummaryCard } from "./ui";
+import { SectionLabel } from "@/components/ui";
 
 export function PlanningSection({
   data,
@@ -32,12 +33,9 @@ export function PlanningSection({
   return (
     <section id="planning" className="space-y-10">
       <header>
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
+        <SectionLabel>
           Goals
-        </p>
+        </SectionLabel>
         <h2
           className="mt-1 text-[1.25rem] font-semibold tracking-tight"
           style={{ color: "var(--text)" }}
@@ -172,12 +170,9 @@ export function PlanningSection({
                   border: "1px solid var(--border-faint)",
                 }}
               >
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
+                <SectionLabel>
                   Projected true spend
-                </p>
+                </SectionLabel>
                 <p
                   className="mt-1 text-[1.875rem] font-semibold tracking-tight tabular"
                   style={{

@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatEnoughCents, SPEND_MULTIPLE, type EnoughView } from "@/lib/finance-enough";
 import { saveEnough } from "../actions";
+import { SectionLabel } from "@/components/ui";
 
 export type EnoughFields = {
   downPayment: string;
@@ -80,9 +81,9 @@ export function EnoughCard({
       {view ? (
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
-            <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+            <SectionLabel>
               The floor
-            </p>
+            </SectionLabel>
             <p className="mt-1 text-[1.5rem] font-semibold tabular" style={{ color: "var(--text)" }} data-testid="enough-floor">
               {formatEnoughCents(view.floorCents)}
             </p>
@@ -95,9 +96,9 @@ export function EnoughCard({
             </p>
           </div>
           <div>
-            <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+            <SectionLabel>
               A year of runway
-            </p>
+            </SectionLabel>
             <p className="mt-1 text-[1.5rem] font-semibold tabular" style={{ color: "var(--text)" }} data-testid="enough-runway">
               {formatEnoughCents(view.runwayCents)}
             </p>

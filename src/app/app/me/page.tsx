@@ -15,6 +15,7 @@ import { requireViewerContext } from "@/lib/viewer-context";
 import { LowDaySwitch } from "../_components/low-day-card";
 import { MiniJosh3D } from "./_components/mini-josh-3d";
 import { MiniMeFixButton } from "./_components/mini-me-fix-button";
+import { Card, PageHeader, SectionLabel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +81,7 @@ export default async function MiniMePage() {
   if (!view) {
     return (
       <div className="space-y-4">
-        <h1 className="text-[1.5rem] font-bold tracking-tight">Mini Josh</h1>
+        <PageHeader title="Mini Josh" />
         <p style={{ color: "var(--text-muted)" }}>He couldn&apos;t load just now. Try again in a minute.</p>
       </div>
     );
@@ -90,13 +91,8 @@ export default async function MiniMePage() {
   const pct = level.span > 0 ? Math.round((level.into / level.span) * 100) : 100;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6" data-testid="mini-me-page">
-      <header>
-        <p className="text-[0.75rem] font-medium uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-          Level {level.level} · {view.stageName}
-        </p>
-        <h1 className="mt-1 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]">Mini Josh</h1>
-      </header>
+    <div className="space-y-6" data-testid="mini-me-page">
+      <PageHeader title="Mini Josh" eyebrow={`Level ${level.level} · ${view.stageName}`} />
 
       <div
         className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border sm:aspect-[16/10]"
@@ -130,16 +126,16 @@ export default async function MiniMePage() {
         </p>
       </section>
 
-      <section className="rounded-xl border px-4" style={{ borderColor: "var(--border-soft)" }}>
-        <h2 className="pt-3 text-[0.8125rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+      <Card as="section" padding="none" className="px-4">
+        <SectionLabel as="h2" className="pt-3">
           What helps and hurts him today
-        </h2>
+        </SectionLabel>
         <ul className="divide-y" style={{ borderColor: "var(--border-soft)" }}>
           {view.vitals.map((vital) => (
             <VitalRow key={vital.key} vital={vital} />
           ))}
         </ul>
-      </section>
+      </Card>
 
       {view.lowDay ? (
         <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
@@ -150,9 +146,7 @@ export default async function MiniMePage() {
       )}
 
       <section className="space-y-3">
-        <h2 className="text-[0.8125rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-          His room grows with you
-        </h2>
+        <SectionLabel as="h2">His room grows with you</SectionLabel>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {view.unlockList.map((u) => (
             <li
@@ -177,7 +171,7 @@ export default async function MiniMePage() {
         </ul>
       </section>
 
-      <details className="rounded-xl border px-4 py-3 text-[0.8125rem]" style={{ borderColor: "var(--border-soft)", color: "var(--text-muted)" }}>
+      <Card as="details" padding="sm" className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
         <summary className="cursor-pointer font-semibold" style={{ color: "var(--text)" }}>
           How it works
         </summary>
@@ -190,7 +184,7 @@ export default async function MiniMePage() {
           </p>
           <p>Food and teeth only count once you&apos;ve set them up. A low day pauses food and money. Sleep resets most of it overnight, and he never dies.</p>
         </div>
-      </details>
+      </Card>
     </div>
   );
 }

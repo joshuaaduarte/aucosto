@@ -4,6 +4,7 @@ import type {
   WorkPersonSummary,
   WorkProjectSummary,
 } from "@/lib/work";
+import { Card, SectionLabel } from "@/components/ui";
 
 // Small server-side presentational pieces shared by the Work Hub sections.
 // Dense, hairline-separated blocks — no decorative cards.
@@ -19,18 +20,10 @@ export function Section({
 }) {
   return (
     <section className="fade-in">
-      <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <h2
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
-          {title}
-        </h2>
-        {aside}
-      </div>
-      <div className="rounded-lg" style={{ border: "1px solid var(--border-soft)" }}>
-        {children}
-      </div>
+      <SectionLabel as="h2" className="mb-1.5" action={aside}>
+        {title}
+      </SectionLabel>
+      <Card padding="none">{children}</Card>
     </section>
   );
 }

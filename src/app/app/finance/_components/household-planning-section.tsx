@@ -14,6 +14,7 @@ import {
   RemoveBudgetButton,
 } from "./planning-forms";
 import { ProgressBar, SectionCard } from "./ui";
+import { SectionLabel } from "@/components/ui";
 
 export type HouseholdPlanningData = {
   budgets: Array<BudgetProgress & { id: string }>;
@@ -32,9 +33,9 @@ export function HouseholdPlanningSection({ data }: { data: HouseholdPlanningData
   return (
     <section id="budgets" className="space-y-10">
       <header>
-        <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={faint}>
+        <SectionLabel>
           Limits and bills
-        </p>
+        </SectionLabel>
         <h2 className="mt-1 text-[1.25rem] font-semibold tracking-tight" style={{ color: "var(--text)" }}>
           Category limits and recurring bills
         </h2>

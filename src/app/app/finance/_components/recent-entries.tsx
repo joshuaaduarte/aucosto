@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatUSDFromCents } from "@/lib/money";
 import { financeCategoryLook } from "@/lib/quick-capture";
 import type { EntryView } from "./entry-list";
+import { SectionLabel } from "@/components/ui";
 
 export function CategoryBadge({ category, size = "md" }: { category: string | null; size?: "sm" | "md" }) {
   const look = financeCategoryLook(category);
@@ -26,9 +27,9 @@ export function RecentEntries({ entries, limit = 5 }: { entries: EntryView[]; li
   return (
     <section aria-labelledby="recent-entries" className="space-y-2">
       <div className="flex items-baseline justify-between">
-        <h2 id="recent-entries" className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+        <SectionLabel as="h2" id="recent-entries">
           Recent
-        </h2>
+        </SectionLabel>
         <Link href="/app/finance?tab=spending" className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
           See all ›
         </Link>

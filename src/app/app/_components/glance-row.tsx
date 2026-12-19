@@ -8,6 +8,14 @@ import { fmtMinutes, usualPhrase, type PhoneHeadline } from "@/lib/phone-nudges"
 import { categoryColor } from "@/lib/time-categories";
 import type { DailyDigestLine } from "../_lib/daily-digest";
 import { StreakTile } from "./streak-line";
+import {
+  statCellStyle,
+  statGridClass,
+  statGridStyle,
+  statLabelClass,
+  statTileLinkClass,
+  statValueClass,
+} from "@/components/ui";
 
 // Today's glance row: the day in a few numbers, right under the greeting.
 //
@@ -24,8 +32,10 @@ const LINE_COLOR: Record<DailyDigestLine["key"], string> = {
   finance: "var(--accent)",
 };
 
-const labelClass = "block text-[0.625rem] font-semibold uppercase tracking-wider sm:text-[0.6875rem]";
-const valueClass = "text-[1.05rem] font-semibold tracking-tight tabular sm:text-[1.2rem]";
+// Tile frame, label and value styles are shared with StatTile/StatGrid
+// (src/components/ui) so every stat row in the app looks like this one.
+const labelClass = statLabelClass;
+const valueClass = statValueClass;
 const detailClass = "mt-1 hidden text-[0.75rem] leading-[1.45] sm:line-clamp-2";
 
 function TileLink({
@@ -46,7 +56,7 @@ function TileLink({
       id={id}
       href={href}
       data-testid={testId}
-      className="block h-full px-3 py-3 transition-colors hover:bg-bg-hover sm:px-4 sm:py-3.5"
+      className={statTileLinkClass}
       style={{ opacity: subtle ? 0.65 : 1 }}
     >
       {children}
@@ -193,8 +203,8 @@ export function GlanceRow({
     <section className="fade-in-delay-1 space-y-2.5" aria-label="Today at a glance" data-testid="glance-row">
       {tiles.length > 0 ? (
         <div
-          className={`grid ${tiles.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-px overflow-hidden rounded-xl ${wide}`}
-          style={{ background: "var(--border)", border: "1px solid var(--border)" }}
+          className={`${statGridClass} ${tiles.length === 3 ? "grid-cols-3" : "grid-cols-2"} ${wide}`}
+          style={statGridStyle}
         >
           {tiles.map((tile, index) => (
             <div
@@ -205,7 +215,7 @@ export function GlanceRow({
                   ? "col-span-2 sm:col-span-1"
                   : undefined
               }
-              style={{ background: "var(--bg-page)" }}
+              style={statCellStyle}
             >
               {tile.node}
             </div>

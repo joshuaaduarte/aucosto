@@ -6,6 +6,7 @@ import Link from "next/link";
 import { listCalendarItems } from "@/lib/services/calendar";
 import { calendarFeedNames, FEED_SOURCE_TOOL } from "@/lib/services/calendar-feeds";
 import { resolveActiveUserId } from "@/lib/viewer-context";
+import { PageHeader, SectionLabel } from "@/components/ui";
 import { PhoneCalendarsOffer } from "../_components/phone-calendars-offer";
 import { calendarItemColor, formatShortTime } from "../_lib/derive";
 import {
@@ -60,21 +61,18 @@ export default async function CalendarMonthPage({
 
   return (
     <div className="space-y-6" style={{ paddingBottom: "calc(var(--bottom-inset) + 2rem)" }}>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-            Calendar
-          </p>
-          <h1 className="text-[1.5rem] font-semibold tracking-tight" style={{ color: "var(--text)" }}>
-            <span className="hidden sm:inline">{title}</span>
-            <span className="sm:hidden">Coming up</span>
-          </h1>
-        </div>
-        <nav className="flex items-center gap-2 text-[0.8125rem]">
-          <Link href="/app/calendar" className="btn-ghost">
-            Day view
-          </Link>
-          <span className="hidden items-center gap-1 sm:inline-flex">
+      <PageHeader
+        title={title}
+        backHref="/app/calendar"
+        backLabel="Day view"
+        subtitle={
+          <>
+            <span className="sm:hidden">Coming up in the next 30 days</span>
+            <span className="hidden sm:inline">Tap a day to open it on the timeline.</span>
+          </>
+        }
+        actions={
+          <nav aria-label="Month" className="hidden items-center gap-1 sm:inline-flex">
             <Link href={`/app/calendar/month?m=${monthParam(shiftMonth(monthStart, -1))}`} className="btn-ghost" aria-label="Previous month">
               ‹
             </Link>
@@ -84,14 +82,14 @@ export default async function CalendarMonthPage({
             <Link href={`/app/calendar/month?m=${monthParam(shiftMonth(monthStart, 1))}`} className="btn-ghost" aria-label="Next month">
               ›
             </Link>
-          </span>
-        </nav>
-      </header>
+          </nav>
+        }
+      />
 
       <PhoneCalendarsOffer />
 
       <section className="hidden sm:block" aria-label={title}>
-        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-md border" style={{ borderColor: "var(--border-faint)", background: "var(--border-faint)" }}>
+        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border" style={{ borderColor: "var(--border-faint)", background: "var(--border-faint)" }}>
           {WEEKDAYS.map((day) => (
             <div key={day} className="px-2 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ background: "var(--bg-page)", color: "var(--text-faint)" }}>
               {day}
@@ -139,9 +137,9 @@ export default async function CalendarMonthPage({
       </section>
 
       <section className="space-y-4 sm:pt-2" aria-label="Next 30 days">
-        <h2 className="hidden text-[0.6875rem] font-semibold uppercase tracking-wider sm:block" style={{ color: "var(--text-faint)" }}>
+        <SectionLabel as="h2" className="hidden sm:block">
           Next 30 days
-        </h2>
+        </SectionLabel>
         {agenda.length === 0 ? (
           <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
             Nothing planned in the next 30 days.

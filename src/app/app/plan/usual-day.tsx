@@ -8,6 +8,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { draftUsualDayAction } from "./actions";
+import { Card } from "@/components/ui";
 
 export type UsualDayRow = {
   title: string;
@@ -54,10 +55,7 @@ export function UsualDay({
   };
 
   return (
-    <section
-      className="rounded-lg border px-4 py-3.5"
-      style={{ background: "var(--bg-page)", borderColor: "var(--border-faint)" }}
-    >
+    <Card as="section" padding="none" className="px-4 py-3.5">
       <p className="text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
         {heading}
       </p>
@@ -99,6 +97,6 @@ export function UsualDay({
           {note}
         </p>
       ) : null}
-    </section>
+    </Card>
   );
 }

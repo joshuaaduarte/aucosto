@@ -24,6 +24,7 @@ import { ProjectRow } from "./project-row";
 import { TimeAllocationBar, type AllocationSegmentView } from "./time-allocation-bar";
 import { EditProjectSheet, type ProjectEditView } from "./edit-project-sheet";
 import type { AreaView } from "./area-badge";
+import { SectionLabel } from "@/components/ui";
 
 function toEditView(view: ProjectCardView): ProjectEditView {
   return {
@@ -368,9 +369,9 @@ function QuickActionSheet({
         </div>
 
         {/* Status */}
-        <p className="mt-5 text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+        <SectionLabel className="mt-5">
           Status
-        </p>
+        </SectionLabel>
         <div className="mt-2 flex flex-wrap gap-2">
           {BOARD_STATUSES.map((value) => {
             const meta = boardStatusMeta(value);

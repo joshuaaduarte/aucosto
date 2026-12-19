@@ -9,6 +9,7 @@ import {
 import { UnresolvedMentionsBanner } from "./unresolved-mentions";
 import { daysUntilBirthday } from "@/lib/rolodex-reminders";
 import { splitByHistory } from "@/lib/person-names";
+import { AddButton, EmptyState, PageHeader, Segmented, SectionLabel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -211,30 +212,17 @@ export default async function RolodexPage({
         </div>
       )}
 
-      <header className="fade-in flex items-start justify-between gap-3">
-        <h1
-          className="text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-          style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-        >
-          Rolodex
-        </h1>
-        <div className="flex shrink-0 items-center gap-1">
-          <Link
-            href="/app/rolodex/gifts"
-            className="btn-ghost px-3 py-1.5 text-[0.875rem] font-medium"
-            style={{ color: "var(--text-muted)" }}
-          >
-            🎁 Gifts
-          </Link>
-          <Link
-            href="/app/rolodex/new"
-            className="btn-ghost px-3 py-1.5 text-[0.875rem] font-medium"
-            style={{ color: "var(--accent)" }}
-          >
-            + Add
-          </Link>
-        </div>
-      </header>
+      <PageHeader
+        title="Rolodex"
+        actions={
+          <>
+            <Link href="/app/rolodex/gifts" className="btn-ghost">
+              🎁 Gifts
+            </Link>
+            <AddButton href="/app/rolodex/new" label="New person" />
+          </>
+        }
+      />
 
       <PhoneContactsOffer />
 
@@ -247,9 +235,9 @@ export default async function RolodexPage({
           className="lg:hidden rounded-xl p-3 space-y-1.5"
           style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
         >
-          <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+          <SectionLabel>
             Needs attention
-          </p>
+          </SectionLabel>
           {urgentFollowUps.slice(0, 3).map((fu) => (
             <Link
               key={`fu-${fu.id}`}
@@ -311,65 +299,41 @@ export default async function RolodexPage({
               </button>
             </form>
 
-            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 no-scrollbar sm:flex-wrap sm:overflow-x-visible sm:pb-0">
-              {KIND_FILTERS.map((filter) => {
-                const active = (kind ?? "") === filter.value && !type;
-                return (
-                  <Link
-                    key={`kind-${filter.value}`}
-                    href={`/app/rolodex?${filter.value ? `kind=${filter.value}` : ""}${q ? `&q=${q}` : ""}`}
-                    className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[0.8125rem] font-medium transition-colors [@media(pointer:coarse)]:min-h-[2.75rem] [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:items-center"
-                    style={{
-                      background: active ? "var(--text)" : "var(--bg-tint)",
-                      color: active ? "var(--bg-page)" : "var(--text-muted)",
-                      border: "1px solid var(--border-faint)",
-                    }}
-                  >
-                    {filter.label}
-                  </Link>
-                );
-              })}
-              <span className="hidden sm:inline-block self-center text-[0.75rem]" style={{ color: "var(--border)" }}>|</span>
-              {RELATIONSHIP_FILTERS.map((filter) => {
-                const active = (type ?? "") === filter.value;
-                return (
-                  <Link
-                    key={`type-${filter.value}`}
-                    href={`/app/rolodex?type=${filter.value}${q ? `&q=${q}` : ""}`}
-                    className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[0.8125rem] font-medium transition-colors [@media(pointer:coarse)]:min-h-[2.75rem] [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:items-center"
-                    style={{
-                      background: active ? "var(--text)" : "var(--bg-tint)",
-                      color: active ? "var(--bg-page)" : "var(--text-muted)",
-                      border: "1px solid var(--border-faint)",
-                    }}
-                  >
-                    {filter.label}
-                  </Link>
-                );
-              })}
-            </div>
+            <Segmented
+              aria-label="Filter contacts"
+              value={type ? `type:${type}` : `kind:${kind ?? ""}`}
+              options={[
+                ...KIND_FILTERS.map((filter) => ({
+                  value: `kind:${filter.value}`,
+                  label: filter.label,
+                  href: `/app/rolodex?${filter.value ? `kind=${filter.value}` : ""}${q ? `&q=${q}` : ""}`,
+                })),
+                ...RELATIONSHIP_FILTERS.map((filter) => ({
+                  value: `type:${filter.value}`,
+                  label: filter.label,
+                  href: `/app/rolodex?type=${filter.value}${q ? `&q=${q}` : ""}`,
+                })),
+              ]}
+            />
           </div>
 
           {/* Person list */}
           <div className="fade-in-delay-3 space-y-2">
             {persons.length === 0 ? (
-              <div
-                className="rounded-xl p-8 text-center"
-                style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
-              >
-                <p className="text-[0.9375rem] font-medium" style={{ color: "var(--text-muted)" }}>
-                  {q || type || kind ? "No contacts match your filter." : "Your Rolodex is empty — add someone to get started."}
-                </p>
-                {!q && !type && !kind && (
-                  <Link
-                    href="/app/rolodex/new"
-                    className="mt-3 inline-block text-[0.875rem] font-medium"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    Add your first contact →
-                  </Link>
-                )}
-              </div>
+              <EmptyState
+                title={q || type || kind ? "No contacts match your filter." : "Your Rolodex is empty. Add someone to get started."}
+                action={
+                  !q && !type && !kind ? (
+                    <Link
+                      href="/app/rolodex/new"
+                      className="text-[0.875rem] font-medium"
+                      style={{ color: "var(--accent)" }}
+                    >
+                      Add your first contact →
+                    </Link>
+                  ) : undefined
+                }
+              />
             ) : (
               <>
                 {seen.map(renderPerson)}
@@ -394,12 +358,9 @@ export default async function RolodexPage({
         {/* Right column: attention panel (desktop only, only if there's something to show) */}
         {hasAttentionItems && (
           <aside className="hidden lg:block space-y-5">
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
+            <SectionLabel>
               Needs attention
-            </p>
+            </SectionLabel>
 
             {/* Unresolved mentions */}
             {unresolvedMentions.length > 0 && (

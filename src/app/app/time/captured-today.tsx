@@ -1,6 +1,7 @@
 import {
   listRecentInsights,
 } from "@/lib/services/captured-insights";
+import { SectionLabel } from "@/components/ui";
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -31,12 +32,9 @@ export async function CapturedTodaySection({
 
   return (
     <section className="fade-in-delay-3 space-y-2">
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
+      <SectionLabel>
         Today&apos;s captures
-      </p>
+      </SectionLabel>
       <div
         className="rounded-lg"
         style={{

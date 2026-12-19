@@ -1,3 +1,4 @@
+import { Card, SectionLabel } from "@/components/ui";
 import type { CalendarGapSuggestion } from "../_lib/derive";
 import { formatShortTime } from "../_lib/derive";
 
@@ -9,18 +10,10 @@ export function OpenTimeSection({
   if (gapSuggestions.length === 0) return null;
 
   return (
-    <section
-      className="rounded-md border p-4 sm:p-5"
-      style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
-    >
+    <Card as="section" padding="none" className="p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p
-            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-faint)" }}
-          >
-            Open time
-          </p>
+          <SectionLabel>Open time</SectionLabel>
           <h2
             className="mt-1 text-[1rem] font-semibold tracking-tight"
             style={{ color: "var(--text)" }}
@@ -59,6 +52,6 @@ export function OpenTimeSection({
           </li>
         ))}
       </ol>
-    </section>
+    </Card>
   );
 }

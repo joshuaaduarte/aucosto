@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PageHeader, Segmented } from "@/components/ui";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import {
   getOrCreateDefaultWorkspace,
@@ -51,9 +51,7 @@ export default async function WorkPage({
   if (!workspace) {
     return (
       <div className="space-y-3">
-        <h1 className="text-[1.5rem] font-bold tracking-tight" style={{ color: "var(--text)" }}>
-          Work
-        </h1>
+        <PageHeader title="Work" />
         <p className="callout text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
           Work couldn&apos;t load just now. Pull to refresh or try again in a minute.
         </p>
@@ -85,48 +83,18 @@ export default async function WorkPage({
 
   return (
     <div className="space-y-5">
-      <header className="fade-in">
-        <div className="flex items-baseline gap-2">
-          <h1
-            className="text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
-            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-          >
-            Work
-          </h1>
-          <span className="text-[0.9375rem] font-medium" style={{ color: "var(--text-faint)" }}>
-            · {workspace.name}
-          </span>
-        </div>
-        {workspace.description && (
-          <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-            {workspace.description}
-          </p>
-        )}
-      </header>
+      <PageHeader title="Work" eyebrow={workspace.name} subtitle={workspace.description || undefined} />
 
-      <nav
-        className="no-scrollbar fade-in-delay-1 -mx-1 flex gap-1 overflow-x-auto px-1"
+      <Segmented
+        className="fade-in-delay-1"
         aria-label="Work sections"
-      >
-        {TABS.map((t) => {
-          const active = t.id === tab;
-          return (
-            <Link
-              key={t.id}
-              href={t.id === "today" ? "/app/work" : `/app/work?tab=${t.id}`}
-              aria-current={active ? "page" : undefined}
-              className="shrink-0 rounded-full px-3 py-1.5 text-[0.8125rem] font-medium transition-colors"
-              style={{
-                background: active ? "var(--text)" : "transparent",
-                color: active ? "var(--bg-page)" : "var(--text-muted)",
-                border: `1px solid ${active ? "var(--text)" : "var(--border-faint)"}`,
-              }}
-            >
-              {t.label}
-            </Link>
-          );
-        })}
-      </nav>
+        value={tab}
+        options={TABS.map((t) => ({
+          value: t.id,
+          label: t.label,
+          href: t.id === "today" ? "/app/work" : `/app/work?tab=${t.id}`,
+        }))}
+      />
 
       <div className="fade-in-delay-2">
         {tab === "today" && isEmptyWorkspace ? (

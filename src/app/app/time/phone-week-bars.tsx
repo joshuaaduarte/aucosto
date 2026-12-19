@@ -1,4 +1,5 @@
 import { fmtMinutes, type PhoneDayBar } from "@/lib/phone-nudges";
+import { SectionLabel } from "@/components/ui";
 
 // The last 7 days of phone app time, today last. One bar per day with its
 // minutes and opens, so a heavy day stands out without a chart library.
@@ -10,9 +11,9 @@ export function PhoneWeekBars({ week }: { week: PhoneDayBar[] }) {
   const average = Math.round(week.slice(0, -1).reduce((sum, d) => sum + d.minutes, 0) / Math.max(1, week.length - 1));
   return (
     <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--border-faint)" }} data-testid="phone-week">
-      <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+      <SectionLabel>
         Last 7 days · {fmtMinutes(average)} a day before today
-      </p>
+      </SectionLabel>
       <ul className="mt-2 space-y-1">
         {week.map((d, index) => {
           const today = index === week.length - 1;
