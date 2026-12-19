@@ -1,16 +1,18 @@
 // Mini Josh: a little character who looks the way the day is going.
 //
-// Phone time on the watched apps sets how far he rots (stage 0 to 4). Real
+// Phone time on the watched apps sets his mood (stage 0 to 4: Bright, Good,
+// Drifting, Zoned out, Running on empty; tired, never gross). Real
 // tracked time and done tasks pull him back. Every other part of the day
 // adds its own sign so you can tell which one it is: short sleep, not
 // moving, nothing eaten, teeth not brushed, focus habits missed twice in a
 // row, money waiting in Needs you. Each comes with one fact and one way
 // back, never a lecture. Levels come from things done and never go down.
 //
-// Pure rules only. The loader is src/lib/mini-me-data.ts, the drawing
-// src/app/app/me/_components/, the look numbers src/lib/mini-me-look.ts.
+// Pure rules only. The loader is src/lib/mini-me-data.ts, the room and
+// picture choices src/lib/mini-me-look.ts, the 3D scene
+// src/app/app/me/_components/.
 
-import { NO_SLIPS, type MiniMeSlips, type MiniMeUnlocks } from "@/lib/mini-me-look";
+import { MOOD_NAMES, moodKey, NO_SLIPS, type MiniMeSlips, type MiniMeUnlocks, type MoodKey } from "@/lib/mini-me-look";
 
 export const MEAL_LOGGED_EVENT = "health.meal_logged";
 
@@ -85,7 +87,10 @@ export type MiniMeInput = {
 
 export type MiniMeView = {
   stage: number;
+  /** Mood name: Bright, Good, Drifting, Zoned out, Running on empty. */
   stageName: string;
+  /** Picture/model key; the loader turns it to "focus" while he builds. */
+  mood: MoodKey;
   slips: MiniMeSlips;
   vitals: Vital[];
   /** One fact and one way back, from the first slipping vital. */
@@ -100,7 +105,6 @@ export type MiniMeView = {
 
 export type LevelView = { level: number; points: number; into: number; span: number; toNext: number };
 
-const STAGE_NAMES = ["Fresh", "Dull", "Foggy", "Rotting", "Full rot"];
 
 export function fmtMinutes(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
@@ -124,13 +128,13 @@ export function levelFor(points: number): LevelView {
   return { level, points: p, into: p - start, span, toNext: start + span - p };
 }
 
-/** Rot score from phone time, minus real time and done tasks. Never below 0. */
+/** Mood score from phone time, minus real time and done tasks. Never below 0. */
 export function rotScore(input: Pick<MiniMeInput, "phone" | "trackedMinutesToday" | "tasksDoneToday">): number {
   const phone = input.phone ? input.phone.minutes + input.phone.lateMinutes : 0;
   return Math.max(0, phone - input.trackedMinutesToday * 0.5 - input.tasksDoneToday * 5);
 }
 
-/** Score to a smooth stage: Fresh under 30, Dull 30-75, Foggy 75-120, Rotting 120-180, Full rot 180+. */
+/** Score to a smooth stage: Bright under 30, Good 30-75, Drifting 75-120, Zoned out 120-180, Running on empty 180+. */
 export function stageFromScore(score: number): number {
   const cuts = [0, 30, 75, 120, 180] as const;
   if (score >= 180) return 4;
@@ -143,7 +147,7 @@ export function stageFromScore(score: number): number {
 }
 
 export function stageLabel(stage: number): string {
-  return STAGE_NAMES[Math.min(4, Math.max(0, Math.floor(stage + 0.25)))] ?? "Fresh";
+  return MOOD_NAMES[Math.min(4, Math.max(0, Math.floor(stage + 0.25)))] ?? "Bright";
 }
 
 /** Steps expected by this hour: the day's target spread over 7 AM to 8 PM. */
@@ -173,7 +177,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
         `${fmtMinutes(minutes)} on watched apps` +
         (topApp && minutes >= 5 ? `, most on ${topApp}` : "") +
         (lateMinutes > 0 ? ` · ${fmtMinutes(lateMinutes)} after 9 PM counts double` : ""),
-      shows: "phone in hand, fog, mold, mushrooms. Sets how far he rots.",
+      shows: "his mood: phone out, then heavy eyes, then a dim room",
       source: "Mac Screen Time + Shortcuts",
       fix: slipping ? { kind: "action", label: "Start 25 min of focus", action: "start_focus" } : null,
     });
@@ -184,7 +188,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       label: "Phone",
       status: "unknown",
       value: "No phone time arrived today",
-      shows: "phone in hand, fog, mold, mushrooms. Sets how far he rots.",
+      shows: "his mood: phone out, then heavy eyes, then a dim room",
       source: "Mac Screen Time + Shortcuts",
       fix: { kind: "link", label: "Phone setup", href: "/app/time#phone" },
     });
@@ -198,7 +202,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       label: "Sleep",
       status: "unknown",
       value: "Last night didn't arrive yet",
-      shows: "bags, heavy lids, Zzz, coffee cups on the sill",
+      shows: "coffee cups on the windowsill",
       source: "Apple Health",
       fix: { kind: "link", label: "Health", href: "/app/health" },
     });
@@ -212,7 +216,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       label: "Sleep",
       status: short ? "slipping" : "ok",
       value: `${fmtMinutes(input.sleepMinutes)} last night`,
-      shows: "bags, heavy lids, Zzz, coffee cups on the sill",
+      shows: "coffee cups on the windowsill",
       source: "Apple Health",
       fix: short ? { kind: "link", label: "In bed by 9 tonight", href: "/app/health" } : null,
     });
@@ -226,7 +230,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       label: "Move",
       status: "unknown",
       value: "No steps arrived today",
-      shows: "slump, stiff neck, dusty shoes",
+      shows: "dusty shoes by the door",
       source: "Apple Health",
       fix: { kind: "action", label: "Start a 20-min walk", action: "start_walk" },
     });
@@ -244,7 +248,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
         `${steps.toLocaleString("en-US")} steps` +
         (input.workoutToday ? " and a workout" : "") +
         (input.lowDay ? " (low day: 3,000)" : ""),
-      shows: "slump, stiff neck, dusty shoes",
+      shows: "dusty shoes by the door",
       source: "Apple Health",
       fix: slipping ? { kind: "action", label: "Start a 20-min walk", action: "start_walk" } : null,
     });
@@ -252,7 +256,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
 
   // Food: only counts once the log has been used, and waits on a low day.
   if (input.lowDay) {
-    vitals.push(pausedVital("food", "🍳", "Food", "belly growl, takeout box, empty plate", "Food log"));
+    vitals.push(pausedVital("food", "🍳", "Food", "a takeout box and an empty plate", "Food log"));
   } else if (!input.meals.everLogged) {
     vitals.push({
       key: "food",
@@ -260,7 +264,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       label: "Food",
       status: "setup",
       value: "Not tracked yet. One tap each time you eat.",
-      shows: "belly growl, takeout box, empty plate",
+      shows: "a takeout box and an empty plate",
       source: "Food log (new)",
       fix: { kind: "action", label: "I just ate", action: "log_meal" },
     });
@@ -278,7 +282,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
           ? "Nothing logged today"
           : `${input.meals.today} ${input.meals.today === 1 ? "meal" : "meals"} logged` +
             (input.meals.lastAt ? `, last at ${timeLabel(input.meals.lastAt)}` : ""),
-      shows: "belly growl, takeout box, empty plate",
+      shows: "a takeout box and an empty plate",
       source: "Food log",
       fix: { kind: "action", label: "I just ate", action: "log_meal" },
     });
@@ -292,7 +296,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       label: "Teeth",
       status: "setup",
       value: "Not tracked yet",
-      shows: "yellow teeth, green breath",
+      shows: "pulls his mood down a notch",
       source: "A Brush teeth habit",
       fix: { kind: "action", label: "Add Brush teeth", action: "add_teeth_habit" },
     });
@@ -305,7 +309,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       label: "Teeth",
       status: slipping ? "slipping" : "ok",
       value: input.teeth.doneToday ? "Brushed today" : "Not brushed yet today",
-      shows: "yellow teeth, green breath",
+      shows: "pulls his mood down a notch",
       source: "Habits",
       fix: input.teeth.doneToday ? null : { kind: "action", label: "Brushed", action: "brushed" },
     });
@@ -323,7 +327,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       missed.length === 0
         ? "No focus habit missed twice in a row"
         : `${listNames(missed)} missed twice in a row`,
-    shows: "shelf plants wilt (only after two misses in a row)",
+    shows: "shelf plants droop (only after two misses in a row)",
     source: "Habits",
     fix: missed.length > 0 ? { kind: "link", label: "Open habits", href: "/app/habits" } : null,
   });
@@ -331,7 +335,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
   // Money.
   if (input.moneyWaiting !== null) {
     if (input.lowDay) {
-      vitals.push(pausedVital("money", "✉️", "Money", "unopened envelopes, bills taped to the wall", "Money · Needs you"));
+      vitals.push(pausedVital("money", "✉️", "Money", "bills taped up, envelopes on the floor", "Money · Needs you"));
     } else {
       const waiting = input.moneyWaiting;
       slips.money = waiting > 0 ? Math.min(1, 0.5 + waiting / 10) : 0;
@@ -341,7 +345,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
         label: "Money",
         status: waiting > 0 ? "slipping" : "ok",
         value: waiting > 0 ? `${waiting} ${waiting === 1 ? "purchase" : "purchases"} waiting in Needs you` : "All caught up",
-        shows: "unopened envelopes, bills taped to the wall",
+        shows: "bills taped up, envelopes on the floor",
         source: "Money · Needs you",
         fix: waiting > 0 ? { kind: "link", label: `Review ${waiting}`, href: "/app/finance" } : null,
       });
@@ -381,6 +385,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
   return {
     stage,
     stageName: stageLabel(stage),
+    mood: moodKey(stage),
     slips,
     vitals,
     fact,
