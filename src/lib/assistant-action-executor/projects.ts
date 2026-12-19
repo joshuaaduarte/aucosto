@@ -6,9 +6,11 @@ import { seasonStatus, validateSeason } from "@/lib/project-season";
 import { boardStatusMeta, isNowStatus, normalizeBoardStatus, nowSlotError } from "@/lib/projects";
 import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject, setSeason } from "@/lib/services/projects";
 import { updateProjectPlan, addProjectQuestion, addProjectBlocker, getProjectPlan } from "@/lib/services/project-planning";
-import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
+import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetProjectLinksInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
 import { err, err2, errAmbiguous, fmtMinutes, resolveProjectRef, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
+import { getProjectLinks, setProjectLinks } from "@/lib/services/project-tools";
+import { TOOL_KINDS, TOOL_LABELS, normalizeLinks, type ProjectLinksMeta } from "@/lib/project-tools";
 
 export async function previewUpdateProject(
   userId: string,
@@ -505,5 +507,58 @@ export async function executeSetSeason(userId: string, n: Record<string, unknown
     recordId: null,
     recordType: "Season",
     summary: `Season set: ${saved.name} (${saved.start} to ${saved.end})`,
+  };
+}
+
+async function mergedLinks(
+  userId: string,
+  projectId: string,
+  input: Record<string, unknown>,
+): Promise<ProjectLinksMeta> {
+  const { meta } = await getProjectLinks(userId, projectId);
+  const next: ProjectLinksMeta = { ...meta };
+  for (const kind of TOOL_KINDS) {
+    if (typeof input[kind] === "string") next[kind] = input[kind] as string;
+  }
+  return next;
+}
+
+export async function previewSetProjectLinks(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = SetProjectLinksInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { projectName, projectId, ...fields } = parsed.data;
+  if (!TOOL_KINDS.some((kind) => fields[kind] !== undefined)) {
+    return err("Pass at least one of: github, linear, vercel, slack, notion");
+  }
+  const ref = await resolveProjectRef(userId, { projectName, projectId });
+  if (!ref.ok) return errAmbiguous(ref.error, ref.candidates);
+  const merged = await mergedLinks(userId, ref.project.id, fields);
+  const { meta, errors } = normalizeLinks(merged);
+  const bad = Object.entries(errors);
+  if (bad.length > 0) return err(bad.map(([kind, why]) => `${kind}: ${why}`).join(" "));
+  const linked = TOOL_KINDS.filter((kind) => meta[kind]).map((kind) => TOOL_LABELS[kind]);
+  return {
+    ok: true,
+    previewText: linked.length
+      ? `Link ${ref.project.name} to ${linked.join(", ")}`
+      : `Clear ${ref.project.name}'s tool links`,
+    normalizedInput: { projectId: ref.project.id, projectName: ref.project.name, ...fields },
+    warnings: [],
+  };
+}
+
+export async function executeSetProjectLinks(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  const projectId = String(n.projectId);
+  const merged = await mergedLinks(userId, projectId, n);
+  const result = await setProjectLinks(userId, projectId, merged);
+  if (!result.ok) {
+    return err2(Object.values(result.errors).join(" "));
+  }
+  const linked = TOOL_KINDS.filter((kind) => result.meta[kind]).map((kind) => TOOL_LABELS[kind]);
+  return {
+    ok: true,
+    recordId: projectId,
+    recordType: "ProjectLinks",
+    summary: `${String(n.projectName ?? "Project")} linked to ${linked.join(", ") || "no tools"}`,
   };
 }

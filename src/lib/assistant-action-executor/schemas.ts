@@ -461,6 +461,16 @@ export const SetSeasonInput = z.object({
   end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "end must be YYYY-MM-DD"),
 });
 
+export const SetProjectLinksInput = z.object({
+  projectName: z.string().min(1).max(200).optional(),
+  projectId: z.string().min(1).max(64).optional(),
+  github: z.string().max(500).optional(),
+  linear: z.string().max(500).optional(),
+  vercel: z.string().max(500).optional(),
+  slack: z.string().max(500).optional(),
+  notion: z.string().max(500).optional(),
+});
+
 export const CreateRolodexPersonInput = z.object({
   displayName: z.string().min(1).max(200),
   firstName: z.string().max(100).optional(),
@@ -582,6 +592,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   set_project_next_action: SetProjectNextActionInput,
   link_time_to_project: LinkTimeToProjectInput,
   set_season: SetSeasonInput,
+  set_project_links: SetProjectLinksInput,
   create_rolodex_person: CreateRolodexPersonInput,
   update_rolodex_person: UpdateRolodexPersonInput,
   add_rolodex_interaction: AddRolodexInteractionInput,

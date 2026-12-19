@@ -102,6 +102,9 @@ import { getLowDay, listRestDays } from "@/lib/services/streaks";
 import { lowDayOffer, restPickForDay } from "@/lib/low-day";
 import { streakDayKey } from "@/lib/app-streak";
 import { DeadlinesList } from "./_components/deadlines-list";
+import { ProjectNeedsList } from "./_components/project-needs-list";
+import { listProjectNeeds } from "@/lib/services/project-tools";
+import { needsHeadline } from "@/lib/project-tools";
 import { deadlinesHeadline, deadlinesView } from "@/lib/deadlines";
 import { deriveDailyDigest } from "./_lib/daily-digest";
 import { deriveHubPrompts } from "./_lib/hub-prompts";
@@ -461,7 +464,7 @@ export default async function HubPage() {
   const formatHubTime = (date: Date) =>
     date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone });
   const ownerView = Boolean(userId) && context?.role !== "partner";
-  const [blockWork, fitPlan, liveDay, sameNameOffers] = userId
+  const [blockWork, fitPlan, liveDay, sameNameOffers, projectNeeds] = userId
     ? await Promise.all([
         listBlockWork(userId, todayEvents).catch(() => new Map<string, BlockWork>()),
         getTaskFitPlan(userId, now, now),
@@ -471,8 +474,10 @@ export default async function HubPage() {
         ownerView && now.getHours() >= 17
           ? getActivityJoinSuggestions(userId, now, 1)
           : Promise.resolve([]),
+        // What waits on you in linked project tools (cosmetic: [] on failure).
+        ownerView ? listProjectNeeds(userId, now) : Promise.resolve([]),
       ])
-    : [new Map<string, BlockWork>(), null, null, []];
+    : [new Map<string, BlockWork>(), null, null, [], []];
   const liveRows = new Map(
     (liveDay?.day.rows ?? []).map((row) => {
       const source = todayEvents.find((item) => item.id === row.id)?.sourceTool;
@@ -743,6 +748,19 @@ export default async function HubPage() {
         .join(" · "),
       needsAnswer: reviewShip ? !reviewShip.shipped : undefined,
       body: <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} ship={reviewShip} />,
+    });
+  }
+  // Project tools: reviews, Linear issues, failed deploys (src/lib/project-tools.ts).
+  const needsTitle = needsHeadline(projectNeeds);
+  if (needsTitle) {
+    const lineCount = projectNeeds.reduce((sum, project) => sum + project.lines.length, 0);
+    forYou.push({
+      key: "project-tools",
+      icon: "🧰",
+      title: needsTitle,
+      detail: `${lineCount === 1 ? "1 thing" : `${lineCount} things`} in your project tools`,
+      needsAnswer: projectNeeds.some((project) => project.lines.some((line) => line.urgent)) || undefined,
+      body: <ProjectNeedsList projects={projectNeeds} />,
     });
   }
   // Deadlines: each project's finish date counted down (src/lib/deadlines.ts).

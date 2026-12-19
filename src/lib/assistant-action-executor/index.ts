@@ -29,7 +29,7 @@ import {
 } from "./finance";
 import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
-import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeLinkTimeToProject, executeSetSeason, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewLinkTimeToProject, previewSetSeason, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
+import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeLinkTimeToProject, executeSetSeason, executeSetProjectLinks, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewLinkTimeToProject, previewSetSeason, previewSetProjectLinks, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
 import { executeAddReflection, previewAddReflection } from "./reflect";
 import { executeAddGiftIdea, executeAddPersonFollowup, executeAddRolodexInteraction, executeCreateRolodexPerson, executeUpdateRolodexPerson, previewAddGiftIdea, previewAddPersonFollowup, previewAddRolodexInteraction, previewCreateRolodexPerson, previewUpdateRolodexPerson } from "./rolodex";
 import {
@@ -94,6 +94,7 @@ const PREVIEWS: Record<
   set_project_next_action: previewSetProjectNextAction,
   link_time_to_project: previewLinkTimeToProject,
   set_season: previewSetSeason,
+  set_project_links: previewSetProjectLinks,
   // rolodex
   create_rolodex_person: previewCreateRolodexPerson,
   update_rolodex_person: previewUpdateRolodexPerson,
@@ -153,6 +154,7 @@ const EXECUTES: Record<
   set_project_next_action: executeSetProjectNextAction,
   link_time_to_project: executeLinkTimeToProject,
   set_season: executeSetSeason,
+  set_project_links: executeSetProjectLinks,
   // rolodex
   create_rolodex_person: executeCreateRolodexPerson,
   update_rolodex_person: executeUpdateRolodexPerson,

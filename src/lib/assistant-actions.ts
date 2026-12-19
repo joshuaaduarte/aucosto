@@ -314,6 +314,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Set the projects season: the named stretch of weeks (name, start, end as YYYY-MM-DD, 16 weeks max) the three Now projects are chosen for. Replaces the current season.",
   },
+  set_project_links: {
+    action: "set_project_links",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Link a project to its outside tools so Aucosto shows one-tap buttons and what waits on you: github (owner/repo or URL), linear (linear.app team or project URL), vercel (team/project or URL), slack (channel URL), notion (page URL). Fields left out stay as they are; \"\" clears one.",
+  },
   set_project_next_action: {
     action: "set_project_next_action",
     risk: "low",
