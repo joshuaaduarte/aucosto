@@ -485,3 +485,10 @@ export function isTeethHabitTitle(title: string): boolean {
 }
 
 export const TEETH_HABIT_TITLE = "🪥 Brush teeth";
+
+/** The phone line the household partner reads on Home: today's watched-app minutes and the top app. */
+export function partnerPhoneLine(name: string, phone: { minutes: number; topApp: string | null } | null): string {
+  if (!phone || phone.minutes < 1) return `No phone time from ${name} yet today.`;
+  const top = phone.topApp && phone.minutes >= 5 ? `, most on ${phone.topApp}` : "";
+  return `${fmtMinutes(phone.minutes)} on his phone apps today${top}.`;
+}
