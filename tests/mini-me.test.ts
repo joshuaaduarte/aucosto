@@ -5,6 +5,7 @@ import {
   isTeethHabitTitle,
   levelFor,
   missedTwiceInARow,
+  nextPhoneMood,
   pointsFromRows,
   rotScore,
   stageFromScore,
@@ -230,5 +231,22 @@ describe("look", () => {
     expect(roomLight(4, 12).dim).toBe(1);
     expect(roomLight(4, 12, true).dim).toBe(0);
     expect(roomLight(4, 12, true).phoneGlow).toBe(0);
+  });
+});
+
+describe("phone mood on the pause page", () => {
+  it("says how many phone minutes until the next mood down", () => {
+    const view = deriveMiniMe(input());
+    expect(view.stageName).toBe("Bright");
+    expect(view.phoneMood).toEqual({ minutes: 20, topApp: "Instagram", next: { name: "Good", inMinutes: 3 } });
+  });
+
+  it("counts minutes after 9 PM double", () => {
+    expect(nextPhoneMood(input({ now: new Date(2026, 11, 19, 21, 30) }), 0)).toEqual({ name: "Good", inMinutes: 2 });
+  });
+
+  it("has no next mood at the bottom, and no phone mood without phone data", () => {
+    expect(deriveMiniMe(input({ phone: { minutes: 300, lateMinutes: 0, topApp: "Instagram" } })).phoneMood?.next).toBeNull();
+    expect(deriveMiniMe(input({ phone: null })).phoneMood).toBeNull();
   });
 });
