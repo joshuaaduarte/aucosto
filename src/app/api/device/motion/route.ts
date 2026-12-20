@@ -13,6 +13,7 @@ import { isOwnerViewer, resolveDeviceViewer } from "@/lib/device-auth";
 import { loadDeviceToday } from "@/lib/device-today";
 import { applyPhoneSync } from "@/lib/place-timers";
 import { syncPhonePlaces } from "@/lib/services/places";
+import { recordPhoneStops } from "@/lib/services/stops";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +78,30 @@ const bodySchema = z.object({
     )
     .max(20)
     .optional(),
+  // Every stay iOS noticed, saved place or not, with the businesses Apple
+  // Maps knows nearby. Sent only when "Your day" is on for this phone.
+  stops: z
+    .array(
+      z.object({
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        arrivedAt: isoDate,
+        departedAt: isoDate.nullish(),
+        area: z.string().trim().max(120).nullish(),
+        nearby: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).max(100),
+              category: z.string().trim().max(60).nullish(),
+              meters: z.number().min(0).max(2000),
+            }),
+          )
+          .max(25)
+          .default([]),
+      }),
+    )
+    .max(500)
+    .default([]),
   removedPlaces: z
     .array(z.object({ id: z.string().trim().min(1).max(64), at: isoDate }))
     .max(100)
@@ -90,6 +115,22 @@ export async function POST(request: Request) {
   const parsed = bodySchema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: "Invalid body." }, { status: 400 });
   try {
+    const stops = await recordPhoneStops(
+      viewer.effectiveUserId,
+      parsed.data.stops.map((stop) => ({
+        latitude: stop.latitude,
+        longitude: stop.longitude,
+        arrivedAt: new Date(stop.arrivedAt),
+        departedAt: stop.departedAt ? new Date(stop.departedAt) : null,
+        area: stop.area || null,
+        candidates: stop.nearby.map((item) => ({ name: item.name, category: item.category || null, meters: item.meters })),
+      })),
+    ).catch((error) => {
+      // Stops are extra: they must never hold up timers and drives.
+      console.error("[device/motion] stops failed", error);
+      return 0;
+    });
+    if (stops > 0) for (const path of ["/app", "/app/day"]) revalidatePath(path);
     const result = await applyPhoneSync(viewer.effectiveUserId, {
       segments: parsed.data.segments.map((segment) => ({
         activity: segment.activity,

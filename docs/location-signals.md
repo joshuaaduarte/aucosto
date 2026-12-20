@@ -1,6 +1,7 @@
 # Location signals
 
-aucosto doesn't track your location. It receives **arrive/leave signals at
+By default aucosto doesn't track your location (the one exception, "Your day",
+is a switch; see the end). It receives **arrive/leave signals at
 named places** from iOS Shortcuts geofence automations — the useful primitive
 is "arrived at the gym", not a coordinate trail. Signals power the hub's
 "📍 At Gym since 6:12pm" line and land in the event log.
@@ -81,3 +82,33 @@ crossings 100–200 m past the edge, worse indoors. For room-level spots (couch,
 desk, bed), put an NFC sticker there and make a Shortcuts personal automation
 ("When NFC tag is scanned", Run Immediately) that POSTs
 `{"place":"Couch","kind":"arrive"}` to `/api/location/ingest` as above.
+
+## Your day: every stop, named (2026-12-20)
+
+`/app/day` draws the day from the stays iOS notices (CLVisit), saved place or
+not, and turns each into a time entry with one tap. Off until it's turned on in
+the iPhone app (Today, `/app/day`, or Settings → This iPhone → Places);
+while off, unsaved stays never leave the phone.
+
+1. **Phone** (`PhonePlaces.swift`): for each stay outside a saved place, asks
+   Apple Maps what's within 150 m (`MKLocalPointsOfInterestRequest`) and sends
+   `stops` with the `/api/device/motion` sync: the last 4 days, 30 the first
+   time. Needs no Mac and no open app; iOS wakes the app for each stay.
+2. **Store** (`services/stops.ts`): event log only, one `location.stop_seen`
+   row per stop. Exact spots are really deleted after 30 days unless the stop
+   was confirmed (the answer keeps its spot: that is the memory); the nudges cron
+   sees to it even when the phone has stopped sending. "Erase my stops" deletes all of it, and
+   the phone resending recent days does not bring it back.
+3. **Guess** (`src/lib/day-stops.ts`, pure, tested): clean up iOS's raw stays
+   (it repeats them, overlaps them, and can miss a departure by days), then
+   saved place, else nearby businesses ranked by distance, hour and length of
+   stay, with past answers, card charges and the calendar as evidence. It says
+   how sure it is: sure / likely / ask.
+4. **Answer** (`src/lib/day-recap.ts`): Yes / another name / Something else /
+   Skip, all with Undo. Only the part of a stop no entry covers is logged. A
+   planned block at that time is logged as that block. Two visits to the same
+   new place offer it for the Places map.
+
+What it can't know: what you did at home, and which of two neighbouring shops
+it was without other evidence. Agents read stops without coordinates
+(`GET /api/assistant/stops`).

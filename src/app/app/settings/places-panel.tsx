@@ -4,7 +4,7 @@
 // "Gym"; the phone then notices arrivals and departures and Aucosto starts
 // and stops timers from them (src/lib/place-timers.ts). Saved places are
 // kept in Aucosto too (the map at /app/places); stays that weren't saved
-// stay on the phone.
+// stay on the phone unless "Send my stops for Your day" is on.
 // Renders nothing on an app build without places.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import type { PlacesState } from "@/lib/native/bridge";
 import { suggestPlaces, suggestionDetail, type PlaceSuggestion } from "@/lib/place-suggestions";
 import { isHomePlace } from "@/lib/location-visits";
+import { StopsSwitch } from "../day/_components/stops-switch";
 
 const bridgeModule = () => import("@/lib/native/bridge");
 const QUICK_NAMES = ["Home", "Office", "Gym"];
@@ -336,6 +337,8 @@ export function PlacesPanel({
           </button>
         </div>
       ) : null}
+
+      {allowed ? <StopsSwitch mode="setting" /> : null}
 
       {message ? (
         <p className="mt-2 text-[0.8125rem]" style={{ color: "var(--text-muted)" }} role="status">

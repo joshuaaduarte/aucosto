@@ -148,7 +148,8 @@ is "Work" (starts "Work"), and any other spot seen on 2 days or 3 times is
 offered under a name from Apple's geocoder (`describePlace`). Add saves it with
 `savePlaceAt`; "Not now" is remembered in the web view's storage. Today shows
 one line when there is something to add (`place-suggestions-nudge.tsx`). Stays
-and coordinates never reach the server. iOS only reports visits from when the
+and coordinates never reach the server unless "Send my stops for Your day" is
+on (`stopsStatus` / `setStopsSharing`; see `docs/location-signals.md`). iOS only reports visits from when the
 permission is granted, so suggestions need a day or two.
 
 The phone shows one passive notification with what changed; everything is in
