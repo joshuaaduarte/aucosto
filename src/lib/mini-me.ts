@@ -412,7 +412,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
   const unlockList: MiniMeView["unlockList"] = [
     { key: "lamp", icon: "💡", name: "A warm lamp", when: "Level 2", unlocked: unlocks.lamp },
     { key: "arlo", icon: "🐕", name: "Arlo on his cushion", when: "Level 3", unlocked: unlocks.arlo },
-    { key: "bed", icon: "🛏️", name: "A proper bed", when: "Level 4", unlocked: unlocks.bed },
+    { key: "bed", icon: "🛏️", name: "A throw and cushions for your bed", when: "Level 4", unlocked: unlocks.bed },
     { key: "shoes", icon: "👟", name: "Running shoes by the door", when: "Level 5", unlocked: unlocks.shoes },
     { key: "poster", icon: "🚀", name: "Dash poster on the wall", when: "Level 7", unlocked: unlocks.poster },
     { key: "hoodie", icon: "🧥", name: "Skydio hoodie", when: "Your first day at Skydio", unlocked: unlocks.hoodie },

@@ -45,13 +45,13 @@ describe("mini me routine", () => {
     expect(activityForTimer({ label: "woodworking", category: null }, ctx)).toBe("tinkering");
   });
 
-  it("sleeps from 9:30 PM to 4:30 AM, on the rug before the bed unlocks", () => {
+  it("sleeps from 9:30 PM to 4:30 AM, in the double bed", () => {
     expect(isSleepTime(at(21, 29))).toBe(false);
     expect(isSleepTime(at(21, 30))).toBe(true);
     expect(isSleepTime(at(4, 29))).toBe(true);
     expect(isSleepTime(at(4, 30))).toBe(false);
     expect(planRoutine(base({ now: at(23) })).now).toMatchObject({ key: "sleeping", station: "bed" });
-    expect(planRoutine(base({ now: at(23), unlocks: { bed: false, arlo: false } })).now.station).toBe("center");
+    expect(planRoutine(base({ now: at(23), unlocks: { bed: false, arlo: false } })).now.station).toBe("bed");
   });
 
   it("free time loops through what he has, by time of day", () => {
