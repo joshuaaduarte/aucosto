@@ -7,7 +7,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { DRONE_MINUTES, PARTS_PER_DRONE, type FocusView } from "@/lib/mini-me-focus";
+import {
+  DRONE_MINUTES,
+  PARTS_PER_DRONE,
+  type FocusView,
+} from "@/lib/mini-me-focus";
 import { SectionLabel } from "@/components/ui";
 import { miniMeFixAction } from "../actions";
 
@@ -24,7 +28,14 @@ function useMinutesSince(startMs: number | null): number {
   return Math.max(0, (now - startMs) / 60_000);
 }
 
-export function FocusProject({ focus }: { focus: FocusView }) {
+/** Inside the "Right now" card: the drone build while a focus timer runs, or a way to start one. */
+export function FocusProject({
+  focus,
+  showStart = true,
+}: {
+  focus: FocusView;
+  showStart?: boolean;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<string | null>(null);
@@ -33,7 +44,9 @@ export function FocusProject({ focus }: { focus: FocusView }) {
   const into = Math.min(DRONE_MINUTES, minutes % DRONE_MINUTES);
   const pct = Math.round((into / DRONE_MINUTES) * 100);
 
-  const run = (fn: () => Promise<{ ok: boolean; note?: string; error?: string }>) => {
+  const run = (
+    fn: () => Promise<{ ok: boolean; note?: string; error?: string }>,
+  ) => {
     setNote(null);
     startTransition(async () => {
       const result = await fn();
@@ -43,53 +56,76 @@ export function FocusProject({ focus }: { focus: FocusView }) {
   };
 
   return (
-    <section className="space-y-4 rounded-xl border p-4" style={{ borderColor: "var(--border-soft)" }} data-testid="focus-project">
-      <div className="flex items-baseline justify-between gap-3">
-        <SectionLabel as="h2">Focus project</SectionLabel>
-      </div>
+    <div
+      className="space-y-2.5 border-t pt-3"
+      style={{ borderColor: "var(--border-soft)" }}
+      data-testid="focus-project"
+    >
+      <SectionLabel as="h3">Focus project</SectionLabel>
 
       {focus.building ? (
         <div className="space-y-1.5" data-testid="focus-building">
-          <p className="text-[1rem]" style={{ color: "var(--text)" }}>
-            Building a drone at his bench{focus.timerLabel ? ` while you do ${focus.timerLabel}` : ""}.
+          <p className="text-[0.875rem]" style={{ color: "var(--text)" }}>
+            Building a drone at his bench
+            {focus.timerLabel ? ` while you do ${focus.timerLabel}` : ""}.
           </p>
-          <div className="h-2 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
-            <div className="h-full rounded-full transition-[width]" style={{ width: `${pct}%`, background: "#5D9A6B" }} />
+          <div
+            className="h-2 overflow-hidden rounded-full"
+            style={{ background: "var(--bg-hover)" }}
+          >
+            <div
+              className="h-full rounded-full transition-[width]"
+              style={{ width: `${pct}%`, background: "#5D9A6B" }}
+            />
           </div>
           <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-            {Math.floor(into)} of {DRONE_MINUTES} min. Stay off your watched apps and it&apos;s done, worth {PARTS_PER_DRONE} parts.
+            {Math.floor(into)} of {DRONE_MINUTES} min. Stay off your watched
+            apps and it&apos;s done, worth {PARTS_PER_DRONE} parts.
           </p>
         </div>
       ) : focus.distracted ? (
-        <p className="text-[1rem]" style={{ color: "var(--text)" }} data-testid="focus-dropped">
-          He dropped the drone when {focus.lastDrop?.app ?? "a watched app"} opened. Close it and he starts a new one.
+        <p
+          className="text-[0.875rem]"
+          style={{ color: "var(--text)" }}
+          data-testid="focus-dropped"
+        >
+          He dropped the drone when {focus.lastDrop?.app ?? "a watched app"}{" "}
+          opened. Close it and he starts a new one.
         </p>
       ) : (
         <div className="space-y-2">
-          <p className="text-[1rem]" style={{ color: "var(--text)" }}>
-            Start a focus timer and he builds a drone. {DRONE_MINUTES} minutes off your watched apps earns {PARTS_PER_DRONE} parts.
+          <p className="text-[0.875rem]" style={{ color: "var(--text)" }}>
+            Start a focus timer and he builds a drone. {DRONE_MINUTES} minutes
+            off your watched apps earns {PARTS_PER_DRONE} parts.
           </p>
-          <button
-            type="button"
-            className="btn-ghost text-[0.8125rem]"
-            disabled={pending}
-            onClick={() => run(() => miniMeFixAction("start_focus"))}
-            data-testid="focus-start"
-          >
-            Start a focus timer
-          </button>
+          {showStart ? (
+            <button
+              type="button"
+              className="btn-ghost text-[0.8125rem]"
+              disabled={pending}
+              onClick={() => run(() => miniMeFixAction("start_focus"))}
+              data-testid="focus-start"
+            >
+              Start a focus timer
+            </button>
+          ) : null}
         </div>
       )}
 
       <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-        {`${focus.dronesBuilt} ${focus.dronesBuilt === 1 ? "drone" : "drones"} built in the last 30 days.`} Opening a watched app mid-timer makes him drop the one he&apos;s on.
+        {`${focus.dronesBuilt} ${focus.dronesBuilt === 1 ? "drone" : "drones"} built in the last 30 days.`}{" "}
+        Opening a watched app mid-timer makes him drop the one he&apos;s on.
       </p>
 
       {note ? (
-        <p className="text-[0.75rem]" style={{ color: "var(--text-muted)" }} role="status">
+        <p
+          className="text-[0.75rem]"
+          style={{ color: "var(--text-muted)" }}
+          role="status"
+        >
           {note}
         </p>
       ) : null}
-    </section>
+    </div>
   );
 }

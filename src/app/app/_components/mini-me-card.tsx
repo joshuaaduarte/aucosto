@@ -18,16 +18,18 @@ export function MiniMeCard({ view }: { view: MiniMeFull }) {
     >
       <Link
         href="/app/me"
-        className="relative block w-[6.5rem] shrink-0 overflow-hidden rounded-lg sm:w-[8rem]"
-        style={{ background: MOOD_BACKDROP[view.mood], aspectRatio: "302 / 498" }}
+        className="relative block w-[7rem] shrink-0 overflow-hidden rounded-lg sm:w-[8.5rem]"
+        style={{ background: MOOD_BACKDROP[view.mood], aspectRatio: "302 / 330" }}
         aria-label="Open Mini Josh"
       >
         <Image
           src={moodPicture(view.mood, view.focus.owned)}
           alt={`Mini Josh: ${moodLine}`}
           fill
-          sizes="(min-width: 640px) 8rem, 6.5rem"
-          className="object-contain"
+          sizes="(min-width: 640px) 8.5rem, 7rem"
+          className="object-cover"
+          // The picture's blank sky is trimmed so his face is bigger (he fills y 105-441 of 498).
+          style={{ objectPosition: "50% 57%" }}
           data-testid="mini-me-picture"
         />
       </Link>

@@ -3,10 +3,12 @@
 // Mini Josh's page: his room in 3D with him in it. Shows his picture at
 // once, then swaps in the live room when the models load (three.js loads
 // here only). In the room he walks between his stations; a caption says
-// what he's doing. Drag sideways to turn the room a little. Without WebGL
-// the picture stays.
+// what he's doing. The camera starts close and follows him so his face
+// reads on a phone; a corner button backs off to the whole room. Drag
+// sideways to turn the room a little. Without WebGL the picture stays.
 
 import { useEffect, useRef, useState } from "react";
+import type { LiveRoomHandle } from "./room-live-scene";
 import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
 import type { Activity, FitKey, SceneKey } from "@/lib/mini-me-routine";
 
@@ -31,6 +33,13 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [doing, setDoing] = useState<number>(0);
+  const [close, setClose] = useState(true);
+  const handle = useRef<LiveRoomHandle | null>(null);
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+    handle.current?.setClose(close);
+  }, [close]);
   const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, outfit });
 
   useEffect(() => {
@@ -63,6 +72,8 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           room.dispose();
           return;
         }
+        handle.current = room;
+        room.setClose(closeRef.current, true);
         let yaw = 0;
         let raf = 0;
         let last = 0;
@@ -123,6 +134,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           el.removeEventListener("pointerdown", down);
           window.removeEventListener("pointermove", move);
           window.removeEventListener("pointerup", up);
+          handle.current = null;
           room.dispose();
         };
       })
@@ -160,6 +172,25 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
         className="pointer-events-none absolute inset-x-0 bottom-[4%] mx-auto h-[88%] w-auto object-contain transition-opacity duration-500"
         style={{ opacity: ready && !failed ? 0 : 1 }}
       />
+      {ready && !failed ? (
+        <button
+          type="button"
+          className="absolute right-2.5 top-2.5 rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm"
+          style={{ background: "rgba(255,255,255,0.88)", color: "#3b3428" }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            setClose((c) => !c);
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+              handle.current?.setClose(!close, true);
+              handle.current?.frame(0);
+            }
+          }}
+          aria-pressed={!close}
+          data-testid="mini-me-zoom"
+        >
+          {close ? "Whole room" : "Close up"}
+        </button>
+      ) : null}
       {ready && !failed && cycle.length > 0 ? (
         <p
           className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm"
