@@ -7,8 +7,8 @@ import { z } from "zod";
 import { logMeal } from "@/lib/health-confirmations";
 import { isTeethHabitTitle, TEETH_HABIT_TITLE } from "@/lib/mini-me";
 import { loadMiniFocus } from "@/lib/mini-me-data";
-import { isShopItemKey } from "@/lib/mini-me-focus";
-import { recordMiniPurchase } from "@/lib/services/mini-me";
+import { FIT_OF_ITEM, isShopItemKey } from "@/lib/mini-me-focus";
+import { recordMiniFitPick, recordMiniPurchase } from "@/lib/services/mini-me";
 import { withViewer } from "@/lib/server-action";
 import { createHabit, listHabits, logHabitProgress } from "@/lib/services/habits";
 import { startEntry } from "@/lib/services/time";
@@ -87,9 +87,26 @@ export async function buyMiniItemAction(item: string): Promise<MiniMeActionResul
     const note =
       entry.kind === "station"
         ? `${entry.name} built. He'll use it in his free time, and every task or habit you finish now counts toward what he makes there.`
-        : entry.kind === "outfit"
+        : entry.kind === "fit"
+          ? `${entry.name} is in his closet. Tap Wear to put it on.`
+          : entry.kind === "outfit"
           ? `He's wearing the ${entry.name.toLowerCase()}.`
           : `${entry.name} is in his room.`;
     return { ok: true as const, note };
   }, "Could not buy that.");
+}
+
+/** Pick what he wears day to day: "everyday" or a fit he owns. */
+export async function wearMiniFitAction(fit: string): Promise<MiniMeActionResult> {
+  if (!["everyday", ...Object.values(FIT_OF_ITEM)].includes(fit)) return { ok: false, error: "Unknown fit." };
+  return withViewer(async (userId) => {
+    if (fit !== "everyday") {
+      const focus = await loadMiniFocus({ userId, financeUserId: null, financeVisible: false });
+      const item = Object.entries(FIT_OF_ITEM).find(([, name]) => name === fit)?.[0];
+      if (!item || !focus.owned.includes(item as never)) return { ok: false as const, error: "He doesn't have that yet." };
+    }
+    await recordMiniFitPick(userId, fit);
+    refresh();
+    return { ok: true as const, note: fit === "everyday" ? "Back in his usual jacket." : "Changed." };
+  }, "Could not change his clothes.");
 }

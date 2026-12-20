@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
-import type { Activity } from "@/lib/mini-me-routine";
+import type { Activity, FitKey, SceneKey } from "@/lib/mini-me-routine";
 
 type Props = {
   mood: MoodKey;
@@ -18,18 +18,20 @@ type Props = {
   picture: string;
   label: string;
   cycle: Activity[];
+  scene: SceneKey;
+  outfit: FitKey;
 };
 
 const MAX_YAW = 0.45;
 const FRAME_MS = 1000 / 30;
 
-export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle }: Props) {
+export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, outfit }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [doing, setDoing] = useState<number>(0);
-  const key = JSON.stringify({ mood, stage, building, pieces, cycle });
+  const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, outfit });
 
   useEffect(() => {
     const el = wrap.current;
@@ -37,7 +39,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     if (!el || !cv) return;
     let disposed = false;
     let cleanup = () => {};
-    const opts = JSON.parse(key) as Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle">;
+    const opts = JSON.parse(key) as Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle" | "scene" | "outfit">;
     const asleep = opts.cycle[0]?.key === "sleeping";
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     import("./room-live-scene")
@@ -45,7 +47,9 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
         const rect = el.getBoundingClientRect();
         const hour = new Date().getHours();
         const room = await buildLiveRoom(cv, rect.width, rect.height, {
-          roomUrl: "/mini-me/room.glb",
+          sceneUrl: `/mini-me/${opts.scene}.glb`,
+          scene: opts.scene,
+          outfit: opts.outfit,
           joshUrl: asleep ? "/mini-me/josh-sleep.glb" : moodModel(opts.mood),
           pieces: opts.pieces,
           light: roomLight(opts.stage, hour, opts.building),

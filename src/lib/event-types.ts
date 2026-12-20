@@ -232,6 +232,7 @@ const EVENT_LABELS: Record<string, string> = {
   "health.weight_logged": "logged weight",
   "health.meal_logged": "logged a meal",
   "mini.item_bought": "bought something for Mini Josh with parts",
+  "mini.fit_worn": "picked what Mini Josh wears",
 
   // work
   "work.area_created": "added a work area",

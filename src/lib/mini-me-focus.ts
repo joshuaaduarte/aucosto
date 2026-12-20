@@ -117,14 +117,18 @@ export type ShopItemKey =
   | "beanie"
   | "fairy_lights"
   | "bean_bag"
-  | "telescope";
+  | "telescope"
+  | "fit_denim"
+  | "fit_flannel"
+  | "fit_varsity"
+  | "fit_suit";
 
 export type ShopItem = {
   key: ShopItemKey;
   icon: string;
   name: string;
   cost: number;
-  kind: "station" | "room" | "outfit";
+  kind: "station" | "room" | "outfit" | "fit";
   blurb: string;
 };
 
@@ -137,6 +141,10 @@ export const SHOP_ITEMS: ShopItem[] = [
   { key: "fairy_lights", icon: "✨", name: "Fairy lights", cost: 45, kind: "room", blurb: "Warm lights strung along the wall." },
   { key: "bean_bag", icon: "🛋️", name: "Bean bag", cost: 60, kind: "room", blurb: "His reading spot." },
   { key: "telescope", icon: "🔭", name: "Telescope", cost: 80, kind: "room", blurb: "Pointed at the window for the stars." },
+  { key: "fit_denim", icon: "👖", name: "Denim jacket", cost: 30, kind: "fit", blurb: "Light wash, white collar." },
+  { key: "fit_flannel", icon: "🌲", name: "Green flannel", cost: 35, kind: "fit", blurb: "Weekend-in-the-woods shirt." },
+  { key: "fit_varsity", icon: "🏈", name: "Varsity jacket", cost: 45, kind: "fit", blurb: "Red with cream trim." },
+  { key: "fit_suit", icon: "👔", name: "Navy suit", cost: 70, kind: "fit", blurb: "For the big meetings." },
 ];
 
 export function isShopItemKey(value: unknown): value is ShopItemKey {
@@ -300,4 +308,29 @@ export function doneMoments(
     tasks: firstBy(tasks, (r) => r.refId ?? `t${r.at.getTime()}`),
     habits: firstBy(habits, (r) => `${r.refId ?? "h"}|${dayKey(r.at)}`),
   };
+}
+
+// ------------------------------------------------------------------ fits
+
+export const FIT_WORN_EVENT = "mini.fit_worn";
+
+/** Bought fits by their everyday name (what the routine and scene call them). */
+export const FIT_OF_ITEM: Partial<Record<ShopItemKey, "denim" | "flannel" | "varsity" | "suit">> = {
+  fit_denim: "denim",
+  fit_flannel: "flannel",
+  fit_varsity: "varsity",
+  fit_suit: "suit",
+};
+
+export type WornFit = "everyday" | "denim" | "flannel" | "varsity" | "suit";
+
+/** The fit he wears day to day: the newest pick he owns, else his usual jacket. */
+export function wornFit(events: Array<{ meta: unknown; at: Date }>, owned: readonly ShopItemKey[]): WornFit {
+  const newest = [...events].sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+  const fit = (newest?.meta as { fit?: unknown } | undefined)?.fit;
+  if (fit === "everyday") return "everyday";
+  for (const [item, name] of Object.entries(FIT_OF_ITEM)) {
+    if (name === fit && owned.includes(item as ShopItemKey)) return name;
+  }
+  return "everyday";
 }
