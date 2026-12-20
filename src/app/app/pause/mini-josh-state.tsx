@@ -8,13 +8,14 @@ import { MOOD_BACKDROP, moodKey, moodPicture } from "@/lib/mini-me-look";
 import { loadMiniMe, type MiniMeContext } from "@/lib/mini-me-data";
 import { fmtMinutes } from "@/lib/mini-me";
 
-const BOX = "mx-auto flex w-full max-w-sm items-center gap-3 rounded-xl border p-2.5 text-left";
+// A column: a big picture framed on his head and shoulders, then the words.
+const BOX = "mx-auto flex w-full max-w-sm flex-col items-center gap-2.5 rounded-2xl border px-3 pb-3.5 pt-3 text-center";
 
 export function MiniJoshStateFallback() {
   return (
     <div
       className={BOX}
-      style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)", minHeight: "7.5rem" }}
+      style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)", minHeight: "17rem" }}
       aria-hidden
     />
   );
@@ -42,13 +43,24 @@ export async function MiniJoshState({ ctx }: { ctx: MiniMeContext }) {
       style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
       data-testid="pause-mini-josh"
     >
+      {/* The picture's blank sky is trimmed so his face fills the frame
+          (content runs y 105-441 of 498; this shows about 95-365). */}
       <div
-        className="relative w-[5.5rem] shrink-0 overflow-hidden rounded-lg"
-        style={{ background: MOOD_BACKDROP[mood], aspectRatio: "302 / 498" }}
+        className="relative w-[11rem] overflow-hidden rounded-xl"
+        style={{ background: MOOD_BACKDROP[mood], aspectRatio: "302 / 270" }}
+        data-testid="pause-mini-picture"
       >
-        <Image src={moodPicture(mood, view.focus.owned)} alt={`Mini Josh, ${name}`} fill sizes="5.5rem" className="object-contain" />
+        <Image
+          src={moodPicture(mood, view.focus.owned)}
+          alt={`Mini Josh, ${name}`}
+          fill
+          sizes="11rem"
+          className="object-cover"
+          style={{ objectPosition: "50% 42%" }}
+          priority
+        />
       </div>
-      <div className="min-w-0 flex-1 leading-snug">
+      <div className="leading-snug">
         <p className="text-[1rem] font-semibold" style={{ color: "var(--text)" }} data-testid="pause-mini-mood">
           Mini Josh is {name}
         </p>

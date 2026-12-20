@@ -1,7 +1,9 @@
-// Mini Josh's own page: his room in 3D with him living in it (models made
-// in Blender, public/mini-me/), what he's doing right now and why, building
-// his room with parts from things done, the focus project, what is helping
-// and hurting him today, his level and what it unlocks.
+// Mini Josh's own page, top to bottom: his room in 3D with him living in it
+// (models made in Blender, public/mini-me/; the camera starts close on him),
+// three tiles (mood, parts, level), a "Right now" card (what he's doing and
+// why, one fact + one fix, the focus project), then one switch between
+// Today (what helps and hurts him), Build (parts, stations, room things),
+// Closet and Unlocks, and "How it works".
 // Owner only (a household partner is sent home; path rules block it too).
 //
 // Rules: src/lib/mini-me.ts. Loader: src/lib/mini-me-data.ts. Tone: one fact
@@ -20,7 +22,8 @@ import { BuildRoom } from "./_components/build-room";
 import { FocusProject } from "./_components/focus-project";
 import { MiniJoshLive } from "./_components/mini-josh-live";
 import { MiniMeFixButton } from "./_components/mini-me-fix-button";
-import { Card, PageHeader, SectionLabel } from "@/components/ui";
+import { Card, PageHeader, SectionLabel, StatGrid, StatTile } from "@/components/ui";
+import { MiniTabs } from "./_components/mini-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -109,7 +112,7 @@ export default async function MiniMePage() {
       <PageHeader title="Mini Josh" eyebrow={`Level ${level.level} · ${focus.building ? "Focused" : view.stageName}`} />
 
       <div
-        className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border sm:aspect-[16/10]"
+        className="relative aspect-[1/1] w-full overflow-hidden rounded-2xl border sm:aspect-[16/10]"
         style={{ borderColor: "var(--border-soft)", background: MOOD_BACKDROP[view.mood] }}
         data-testid="mini-me-room"
       >
@@ -126,93 +129,135 @@ export default async function MiniMePage() {
         />
       </div>
 
-      <section className="space-y-1" data-testid="mini-me-now">
-        <SectionLabel>Right now</SectionLabel>
-        <p className="text-[1.125rem] font-semibold" style={{ color: "var(--text)" }}>
-          {routine.now.label}
-        </p>
-        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          {routine.reason}.
-          {routine.live
-            ? " He stays with it until that changes."
-            : loop.length > 1
-              ? ` Today he goes between: ${loop.map((l) => l.charAt(0).toLowerCase() + l.slice(1)).join(", ")}.`
-              : ""}
-        </p>
-      </section>
+      <StatGrid columns={3} aria-label="How he's doing" data-testid="mini-me-stats">
+        <StatTile label="Mood" value={focus.building ? "Focused" : view.stageName} data-testid="mini-stat-mood" />
+        <StatTile label="Parts" value={`⚙️ ${focus.parts}`} hint="Spend in Build" data-testid="mini-stat-parts" />
+        <StatTile
+          label="Level"
+          value={level.level}
+          hint={
+            <span className="block">
+              <span className="mb-1 mt-1 block h-1.5 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
+                <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: "var(--accent)" }} />
+              </span>
+              {level.toNext} to level {level.level + 1}
+            </span>
+          }
+          data-testid="mini-stat-level"
+        />
+      </StatGrid>
 
-      <section className="space-y-3">
-        <p className="text-[1rem] leading-snug" style={{ color: "var(--text)" }} data-testid="mini-me-page-fact">
-          {view.fact}
-        </p>
-        {view.fix ? <MiniMeFixButton fix={view.fix} testId="mini-me-page-fix" /> : null}
-      </section>
-
-      <BuildRoom focus={focus} workshop={workshop} fit={view.fit} />
-
-      <FocusProject focus={focus} />
-
-      <section className="space-y-1.5" aria-label="Level">
-        <div className="flex items-baseline justify-between text-[0.8125rem]">
-          <span className="font-semibold" style={{ color: "var(--text)" }}>
-            Level {level.level}
-          </span>
-          <span style={{ color: "var(--text-faint)" }}>
-            {level.toNext} points to level {level.level + 1}
-          </span>
+      <Card as="section" className="space-y-3" data-testid="mini-me-now">
+        <div className="space-y-1">
+          <SectionLabel as="h2">Right now</SectionLabel>
+          <p className="text-[1.125rem] font-semibold" style={{ color: "var(--text)" }}>
+            {routine.now.label}
+          </p>
+          <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+            {routine.reason}.
+            {routine.live
+              ? " He stays with it until that changes."
+              : loop.length > 1
+                ? ` Today he goes between: ${loop.map((l) => l.charAt(0).toLowerCase() + l.slice(1)).join(", ")}.`
+                : ""}
+          </p>
         </div>
-        <div className="h-2 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
-          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--accent)" }} />
+        <div className="space-y-2">
+          <p className="text-[0.875rem] leading-snug" style={{ color: "var(--text)" }} data-testid="mini-me-page-fact">
+            {view.fact.replace(/ more below\.$/, " more under Today.")}
+          </p>
+          {view.fix ? <MiniMeFixButton fix={view.fix} testId="mini-me-page-fix" /> : null}
         </div>
-        <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-          Points come from things done: a timer finished, a habit, a task, a meal logged, money caught up. Levels never go down.
-        </p>
-      </section>
-
-      <Card as="section" padding="none" className="px-4">
-        <SectionLabel as="h2" className="pt-3">
-          What helps and hurts him today
-        </SectionLabel>
-        <ul className="divide-y" style={{ borderColor: "var(--border-soft)" }}>
-          {view.vitals.map((vital) => (
-            <VitalRow key={vital.key} vital={vital} />
-          ))}
-        </ul>
+        <FocusProject
+          focus={focus}
+          showStart={!(view.fix?.kind === "action" && view.fix.action === "start_focus")}
+        />
       </Card>
 
-      {view.lowDay ? (
-        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          Low day is on: food and money wait until tomorrow. <Link href="/app" className="underline">Back to Today</Link>
-        </p>
-      ) : (
-        <LowDaySwitch />
-      )}
-
-      <section className="space-y-3">
-        <SectionLabel as="h2">His room grows with you</SectionLabel>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {view.unlockList.map((u) => (
-            <li
-              key={u.key}
-              className="flex items-center gap-2 rounded-lg border px-3 py-2"
-              style={{ borderColor: "var(--border-soft)", opacity: u.unlocked ? 1 : 0.55 }}
-              data-testid={`unlock-${u.key}`}
-            >
-              <span className="text-[1.25rem]" aria-hidden>
-                {u.unlocked ? u.icon : "🔒"}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
-                  {u.name}
-                </span>
-                <span className="block text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
-                  {u.unlocked ? "In his room" : u.when}
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <MiniTabs
+        tabs={[
+          {
+            value: "today",
+            label: "Today",
+            content: (
+              <div className="space-y-4">
+                <Card as="section" padding="none" className="px-4">
+                  <SectionLabel as="h2" className="pt-3">
+                    What helps and hurts him today
+                  </SectionLabel>
+                  <ul className="divide-y" style={{ borderColor: "var(--border-soft)" }}>
+                    {view.vitals.map((vital) => (
+                      <VitalRow key={vital.key} vital={vital} />
+                    ))}
+                  </ul>
+                </Card>
+                {view.lowDay ? (
+                  <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                    Low day is on: food and money wait until tomorrow.{" "}
+                    <Link href="/app" className="underline">
+                      Back to Today
+                    </Link>
+                  </p>
+                ) : (
+                  <LowDaySwitch />
+                )}
+              </div>
+            ),
+          },
+          {
+            value: "build",
+            label: "Build",
+            content: <BuildRoom part="build" focus={focus} workshop={workshop} fit={view.fit} />,
+          },
+          {
+            value: "closet",
+            label: "Closet",
+            content: <BuildRoom part="closet" focus={focus} workshop={workshop} fit={view.fit} />,
+          },
+          {
+            value: "unlocks",
+            label: "Unlocks",
+            content: (
+              <section className="space-y-3" data-testid="mini-unlocks">
+                <div className="flex items-baseline justify-between gap-3">
+                  <SectionLabel as="h2">His room grows with you</SectionLabel>
+                  <span className="text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
+                    Level {level.level} · {level.toNext} to go
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
+                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--accent)" }} />
+                </div>
+                <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                  Points come from things done: a timer finished, a habit, a task, a meal logged, money caught up. Levels never go down.
+                </p>
+                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {view.unlockList.map((u) => (
+                    <li
+                      key={u.key}
+                      className="flex items-center gap-2 rounded-lg border px-3 py-2"
+                      style={{ borderColor: "var(--border-soft)", opacity: u.unlocked ? 1 : 0.55 }}
+                      data-testid={`unlock-${u.key}`}
+                    >
+                      <span className="text-[1.25rem]" aria-hidden>
+                        {u.unlocked ? u.icon : "🔒"}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
+                          {u.name}
+                        </span>
+                        <span className="block text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
+                          {u.unlocked ? "In his room" : u.when}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ),
+          },
+        ]}
+      />
 
       <Card as="details" padding="sm" className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
         <summary className="cursor-pointer font-semibold" style={{ color: "var(--text)" }}>

@@ -34,6 +34,8 @@ export type LiveRoomOptions = {
 
 export type LiveRoomHandle = {
   setYaw: (radians: number) => void;
+  /** Close up (the camera follows him) or the whole room. Eases over; snaps when not animating. */
+  setClose: (close: boolean, snap?: boolean) => void;
   resize: (width: number, height: number) => void;
   /** Move him on to `ms` and draw one frame. */
   frame: (ms: number) => void;
@@ -403,17 +405,39 @@ export async function buildLiveRoom(
   let yaw = 0;
   let w = width;
   let h = height;
+  // Close up, the camera follows him so his face reads on a phone; the
+  // whole room backs off to show everything. Both ease (see follow()).
+  let close = true;
+  const look = LOOK_AT.clone();
+  let dist = 0;
+  const lookGoal = new THREE.Vector3();
+  const fullDistance = () => 27 * Math.max(1, 1.36 / Math.max(0.6, w / h));
+  const goalDistance = () => (close ? 16 * Math.max(1, 1.1 / Math.max(0.6, w / h)) : fullDistance());
+  const goalLook = () => {
+    if (!close) return lookGoal.copy(LOOK_AT);
+    // Stay inside the room so the frame never swings out past a wall.
+    const x = Math.max(-2.6, Math.min(2.6, josh.position.x));
+    const z = Math.max(-2.8, Math.min(2.6, josh.position.z));
+    return lookGoal.set(x, 1.75 + josh.position.y * 0.7, z);
+  };
   const place = () => {
-    const aspect = w / h;
-    // Back off on tall screens so the whole room fits.
-    const r = 27 * Math.max(1, 1.36 / Math.max(0.6, aspect));
     const a = Math.PI / 4 + yaw;
-    camera.position.set(Math.sin(a) * r * 0.74, r * 0.56, Math.cos(a) * r * 0.74);
-    camera.aspect = aspect;
-    camera.lookAt(LOOK_AT);
+    camera.position.set(
+      look.x + Math.sin(a) * dist * 0.74,
+      look.y - LOOK_AT.y + dist * 0.56,
+      look.z + Math.cos(a) * dist * 0.74,
+    );
+    camera.aspect = w / h;
+    camera.lookAt(look);
     camera.updateProjectionMatrix();
   };
-  place();
+  /** Ease the camera toward its goal; k = 1 snaps. */
+  const follow = (k: number) => {
+    look.lerp(goalLook(), k);
+    dist += (goalDistance() - dist) * k;
+    place();
+  };
+  dist = goalDistance();
 
   // ---------------------------------------------------------------- his day
   let index = 0;
@@ -540,10 +564,15 @@ export async function buildLiveRoom(
     if (phoneGlow.intensity > 0) phoneGlow.position.set(pos.x + Math.sin(facing) * 0.9, 2.3 + lift, pos.y + Math.cos(facing) * 0.9);
   };
 
+  let camMs = -1;
   return {
     setYaw: (radians) => {
       yaw = radians;
       place();
+    },
+    setClose: (value, snap = false) => {
+      close = value;
+      if (snap) follow(1);
     },
     resize: (nw, nh) => {
       w = nw;
@@ -554,6 +583,9 @@ export async function buildLiveRoom(
     frame: (ms) => {
       if (opts.motion) step(ms);
       apply(opts.motion ? ms : 0);
+      const dt = camMs < 0 || !opts.motion ? 1 : Math.min(0.1, (ms - camMs) / 1000);
+      camMs = ms;
+      follow(dt >= 1 ? 1 : 1 - Math.exp(-dt * 2.2));
       renderer.render(scene, camera);
     },
     dispose: () => {
