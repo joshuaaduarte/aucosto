@@ -290,7 +290,7 @@ export function RunningCard({
               className="mb-3 text-[0.6875rem] font-semibold uppercase tracking-wider"
               style={{ color: "var(--accent-strong)" }}
             >
-              Switch — one tap stops this and starts the next
+              Switch: one tap stops this and starts the next
             </p>
             {switchPanelNode}
           </div>

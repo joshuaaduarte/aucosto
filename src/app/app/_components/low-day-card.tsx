@@ -10,6 +10,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { TaskMeta, TaskRow } from "@/components/ui";
 import { LOW_DAY_STEPS } from "@/lib/low-day";
 import { setLowDayAction, setLowDayStepAction, setRestMenuAction } from "../streak-actions";
 
@@ -109,31 +110,29 @@ export function LowDayCard({ view }: { view: LowDayCardView }) {
         {LOW_DAY_STEPS.map((step) => {
           const checked = done.has(step.key);
           return (
-            <li key={step.key}>
-              <label className="flex cursor-pointer items-center gap-2.5 py-1">
+            <TaskRow
+              key={step.key}
+              as="li"
+              size="sm"
+              className="py-1"
+              done={checked}
+              check={
                 <input
+                  id={`low-day-step-${step.key}`}
                   type="checkbox"
-                  className="h-5 w-5 shrink-0"
+                  className="list-check"
                   checked={checked}
                   onChange={(event) => toggle(step.key, event.target.checked)}
                   data-testid={`low-day-step-${step.key}`}
                 />
-                <span
-                  className="text-[0.875rem]"
-                  style={{
-                    color: checked ? "var(--text-faint)" : "var(--text)",
-                    textDecoration: checked ? "line-through" : undefined,
-                  }}
-                >
+              }
+              title={
+                <label htmlFor={`low-day-step-${step.key}`} className="cursor-pointer">
                   {step.label}
-                </span>
-                {step.hint ? (
-                  <span className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-                    {step.hint}
-                  </span>
-                ) : null}
-              </label>
-            </li>
+                </label>
+              }
+              meta={step.hint ? <TaskMeta>{step.hint}</TaskMeta> : null}
+            />
           );
         })}
       </ul>

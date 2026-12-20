@@ -12,6 +12,7 @@ import {
   createTaskAction,
   saveShutdownAction,
 } from "../actions";
+import { PersonChip } from "@/components/ui";
 import { WorkForm } from "./work-form";
 import { TaskList } from "./task-list";
 import { Disclosure, Empty, FieldLabel, LinkSelects, Meta, Section, type WorkNameMaps } from "./ui";
@@ -54,7 +55,10 @@ export function TodaySection({
                   {meeting.title}
                 </span>
                 {meeting.personId && maps.people.has(meeting.personId) && (
-                  <Meta>· {maps.people.get(meeting.personId)}</Meta>
+                  <PersonChip
+                    name={maps.people.get(meeting.personId)!}
+                    id={maps.rolodexPeople.get(meeting.personId)}
+                  />
                 )}
                 {meeting.agenda && (
                   <span className="w-full truncate text-[0.75rem]" style={{ color: "var(--text-faint)" }}>

@@ -9,7 +9,7 @@ import {
 import { UnresolvedMentionsBanner } from "./unresolved-mentions";
 import { daysUntilBirthday } from "@/lib/rolodex-reminders";
 import { splitByHistory } from "@/lib/person-names";
-import { AddButton, EmptyState, PageHeader, Segmented, SectionLabel } from "@/components/ui";
+import { AddButton, EmptyState, PageHeader, PersonAvatar, Segmented, SectionLabel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -140,13 +140,7 @@ export default async function RolodexPage({
                     style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
                   >
                     <div className="flex items-center gap-3">
-                      <div
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[0.9375rem] font-semibold"
-                        style={{ background: "var(--border)", color: "var(--text-muted)" }}
-                        aria-hidden
-                      >
-                        {person.displayName.charAt(0).toUpperCase()}
-                      </div>
+                      <PersonAvatar name={person.displayName} size="md" />
                       <div className="min-w-0 flex-1">
                         <p className="flex items-center gap-1.5 truncate text-[0.9375rem] font-semibold" style={{ color: "var(--text)" }}>
                           <span className="truncate">{person.displayName}</span>

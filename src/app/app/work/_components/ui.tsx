@@ -4,7 +4,7 @@ import type {
   WorkPersonSummary,
   WorkProjectSummary,
 } from "@/lib/work";
-import { Card, SectionLabel } from "@/components/ui";
+import { Card, PersonChip, ProjectChip, SectionLabel } from "@/components/ui";
 
 // Small server-side presentational pieces shared by the Work Hub sections.
 // Dense, hairline-separated blocks — no decorative cards.
@@ -104,6 +104,10 @@ export interface WorkNameMaps {
   projects: Map<string, string>;
   people: Map<string, string>;
   meetings: Map<string, string>;
+  /** Work project id → linked Aucosto Project id (only linked ones). */
+  linkedProjects: Map<string, string>;
+  /** Work person id → linked Rolodex person id (only linked ones). */
+  rolodexPeople: Map<string, string>;
 }
 
 export function buildNameMaps(
@@ -117,24 +121,55 @@ export function buildNameMaps(
     projects: new Map(projects.map((p) => [p.id, p.name])),
     people: new Map(people.map((p) => [p.id, p.name])),
     meetings: new Map(meetings.map((m) => [m.id, m.title])),
+    linkedProjects: new Map(
+      projects.flatMap((p) => (p.linkedProjectId ? [[p.id, p.linkedProjectId] as const] : [])),
+    ),
+    rolodexPeople: new Map(
+      people.flatMap((p) => (p.rolodexPersonId ? [[p.id, p.rolodexPersonId] as const] : [])),
+    ),
   };
 }
 
-export function linkLabels(
+/**
+ * The cross-object refs on a task / note / meeting row: an area or meeting as
+ * quiet "· name" text, a project as the shared ProjectChip (links to the
+ * Aucosto project when linked) and a person as the shared PersonChip (links
+ * to their Rolodex record when linked). Order: area, project, person, meeting.
+ */
+export function LinkRefs({
+  refs,
+  maps,
+}: {
   refs: {
     areaId?: string | null;
     projectId?: string | null;
     personId?: string | null;
     meetingId?: string | null;
-  },
-  maps: WorkNameMaps,
-): string[] {
-  const out: string[] = [];
-  if (refs.areaId && maps.areas.has(refs.areaId)) out.push(maps.areas.get(refs.areaId)!);
-  if (refs.projectId && maps.projects.has(refs.projectId)) out.push(maps.projects.get(refs.projectId)!);
-  if (refs.personId && maps.people.has(refs.personId)) out.push(maps.people.get(refs.personId)!);
-  if (refs.meetingId && maps.meetings.has(refs.meetingId)) out.push(maps.meetings.get(refs.meetingId)!);
-  return out;
+  };
+  maps: WorkNameMaps;
+}) {
+  const area = refs.areaId ? maps.areas.get(refs.areaId) : undefined;
+  const project = refs.projectId ? maps.projects.get(refs.projectId) : undefined;
+  const person = refs.personId ? maps.people.get(refs.personId) : undefined;
+  const meeting = refs.meetingId ? maps.meetings.get(refs.meetingId) : undefined;
+  return (
+    <>
+      {area && <Meta>· {area}</Meta>}
+      {project && (
+        <ProjectChip
+          name={project}
+          id={refs.projectId ? maps.linkedProjects.get(refs.projectId) : null}
+        />
+      )}
+      {person && (
+        <PersonChip
+          name={person}
+          id={refs.personId ? maps.rolodexPeople.get(refs.personId) : null}
+        />
+      )}
+      {meeting && <Meta>· {meeting}</Meta>}
+    </>
+  );
 }
 
 /** Optional link selects (area / project / person / meeting) for task & note forms. */

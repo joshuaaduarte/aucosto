@@ -913,3 +913,8 @@ button.list-check:not([data-checked]):hover { border-color: var(--text-muted); }
   button.list-check { width: 1.5rem; height: 1.5rem; }
 }
 .list-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* TaskCheck: a ≥2.5rem hit area on touch without growing the circle. */
+button.list-check { position: relative; }
+@media (pointer: coarse) {
+  button.list-check::before { content: ""; position: absolute; inset: -0.5rem; border-radius: 999px; }
+}

@@ -51,7 +51,7 @@ export async function undoQuietDayAction(): Promise<{ ok: true; removed: number 
   }, "Could not take them back.");
 }
 
-/** "Not today": hide the card until tomorrow. */
+/** "Not now": hide the card until tomorrow. */
 export async function dismissQuietDayAction(): Promise<{ ok: true } | { ok: false; error: string }> {
   return withViewer(async (userId) => {
     await dismissQuietDay(userId);

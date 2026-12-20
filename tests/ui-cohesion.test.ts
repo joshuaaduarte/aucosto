@@ -9,6 +9,12 @@
 //   c. Hand-written small uppercase labels (uppercase + tracking-wider in a file
 //      that doesn't use @/components/ui) can only go down. Ratchet.
 //   d. Off-scale text-[…rem] sizes can only go down. Ratchet.
+//   Round 2 (the same thing looks and acts the same everywhere):
+//   e. Banned button words ("Take back", "Put back", "Revert"…): use "Undo".
+//   f. Hand-drawn task checks / struck-through titles outside files that use
+//      TaskRow / TaskCheck can only go down. Ratchet.
+//   g. Hand-drawn initial avatars outside files that use PersonAvatar /
+//      PersonChip can only go down. Ratchet.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -153,16 +159,16 @@ describe("ui cohesion: page title is the nav label", () => {
 // c + d. Ratchets
 // ---------------------------------------------------------------------------
 
-// Lower this number when you convert more; never raise it. (65 on 2026-12-19.)
+// Lower this number when you convert more; never raise it. (62 on 2026-12-20.)
 // Hand-written uppercase+tracking-wider labels in .tsx files under src/app/app
 // and src/lib/widgets that don't import "@/components/ui" — use SectionLabel
 // (or sectionLabelClass) instead.
-const MAX_HANDWRITTEN_SECTION_LABELS = 65;
+const MAX_HANDWRITTEN_SECTION_LABELS = 58;
 
-// Lower this number when you convert more; never raise it. (212 on 2026-12-19.)
+// Lower this number when you convert more; never raise it. (211 on 2026-12-20.)
 // text-[…rem] sizes outside TEXT_SCALE under src/app/app, src/lib/widgets and
 // src/components.
-const MAX_OFF_SCALE_TEXT_SIZES = 212;
+const MAX_OFF_SCALE_TEXT_SIZES = 201;
 
 const TEXT_SCALE = new Set([0.625, 0.6875, 0.75, 0.8125, 0.875, 1, 1.125, 1.25, 1.5, 1.875]);
 
@@ -214,5 +220,137 @@ describe("ui cohesion: ratchets", () => {
         `If you converted some, lower MAX_OFF_SCALE_TEXT_SIZES to ${total}.\n  ` +
         top(hits.map((h) => `${h.file}: ${h.sizes.join(", ")}`)),
     ).toBeLessThanOrEqual(MAX_OFF_SCALE_TEXT_SIZES);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// e–g. Round 2: tasks, people and button words
+// ---------------------------------------------------------------------------
+
+/** .tsx under the app, widgets and src/components, minus the shared kit itself. */
+const round2Files = () =>
+  tsxUnder("src/app/app", "src/lib/widgets", "src/components").filter((f) => !rel(f).startsWith("src/components/ui/"));
+
+const importsFromUi = (src: string, names: string[]) => {
+  const blocks = [...src.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']@\/components\/ui["']/g)].map((m) => m[1]!);
+  return blocks.some((block) => names.some((name) => new RegExp(`\\b${name}\\b`).test(block)));
+};
+
+// e. "Undo" is the one word for taking something back. A banned phrase counts
+// when it is a whole label: JSX text (`>Take back<`, or alone on its line) or
+// a whole string literal ("Take back", "Revert…"). Sentences that merely
+// contain the words don't count.
+// Lower this number when you convert more; never raise it. (0 on 2026-12-20.)
+const MAX_BANNED_BUTTON_WORDS = 0;
+const BANNED_WORDS = "(?:Take (?:it )?back|Put (?:it )?back|Revert)";
+const BANNED_LABEL = new RegExp(
+  `>\\s*${BANNED_WORDS}[.…]*\\s*<|^\\s*${BANNED_WORDS}[.…]*\\s*$|["'\`]${BANNED_WORDS}[.…]*["'\`]`,
+  "gim",
+);
+
+function bannedButtonWords(): Array<{ file: string; count: number }> {
+  const hits: Array<{ file: string; count: number }> = [];
+  for (const file of sourceUnder("src/app/app")) {
+    const count = [...read(file).matchAll(BANNED_LABEL)].length;
+    if (count) hits.push({ file: rel(file), count });
+  }
+  return hits;
+}
+
+// f. A task is drawn with TaskRow / TaskCheck (src/components/ui/task.tsx).
+// In files that import neither, count:
+//   - every `line-through` (a struck-through done title; also catches gifts,
+//     shopping items and plan blocks, which are listed as "leave" in the
+//     round 2 site list, so they stay inside the ceiling),
+//   - every direct `list-check` class (the shared circle used by hand),
+//   - every hand-drawn round check button: an aria-label/title about
+//     done/complete/reopen with a `rounded-full` within 6 lines of it.
+// Lower this number when you convert more; never raise it. (14 on 2026-12-20.)
+const MAX_HANDDRAWN_TASK_CHECKS = 7;
+const CHECK_LABEL = /(aria-label|title)=[^\n]*\b(done|complete|reopen)/i;
+
+function handDrawnTaskChecks(): Array<{ file: string; count: number }> {
+  const hits: Array<{ file: string; count: number }> = [];
+  for (const file of round2Files()) {
+    const src = read(file);
+    if (importsFromUi(src, ["TaskRow", "TaskCheck"])) continue;
+    const lines = src.split("\n");
+    let count = 0;
+    let lastCheck = -Infinity; // one hit per control: its aria-label and title sit together
+    lines.forEach((line, i) => {
+      if (/line-through/.test(line)) count++;
+      if (/\blist-check\b/.test(line)) count++;
+      if (
+        i - lastCheck > 6 &&
+        CHECK_LABEL.test(line) &&
+        lines.slice(Math.max(0, i - 6), i + 7).some((l) => /\brounded-full\b/.test(l))
+      ) {
+        count++;
+        lastCheck = i;
+      }
+    });
+    if (count) hits.push({ file: rel(file), count });
+  }
+  return hits;
+}
+
+// g. A person's initial circle is PersonAvatar (src/components/ui/person.tsx).
+// In files that import neither PersonAvatar nor PersonChip, count initials
+// computed by hand: personInitial(…), initials(…), x.charAt(0).toUpperCase()
+// (not followed by `+`, which is capitalising a word) and x[0].toUpperCase().
+// Lower this number when you convert more; never raise it. (2 on 2026-12-20.)
+const MAX_HANDDRAWN_AVATARS = 0;
+const INITIAL_CALL = /personInitial\(|\binitials\(|\.charAt\(0\)\.toUpperCase\(\)(?!\s*\+)|\[0\][!?]?\.toUpperCase\(\)(?!\s*\+)/g;
+
+function handDrawnAvatars(): Array<{ file: string; count: number }> {
+  const hits: Array<{ file: string; count: number }> = [];
+  for (const file of round2Files()) {
+    const src = read(file);
+    if (importsFromUi(src, ["PersonAvatar", "PersonChip"])) continue;
+    const count = [...src.replace(/^import[^;]*;/gm, "").matchAll(INITIAL_CALL)].length;
+    if (count) hits.push({ file: rel(file), count });
+  }
+  return hits;
+}
+
+describe("ui cohesion: round 2 (tasks, people, words)", () => {
+  it("the banned-label regex sees what it should", () => {
+    const sample = '<button>Take back</button> "Put it back" label="Revert…" Undo "Take it back later, maybe"';
+    expect([...sample.matchAll(BANNED_LABEL)].length).toBe(3);
+  });
+
+  it('no "Take back" / "Put back" / "Revert" button labels (use "Undo")', () => {
+    const hits = bannedButtonWords().sort((a, b) => b.count - a.count);
+    const total = hits.reduce((n, h) => n + h.count, 0);
+    expect(
+      total,
+      `${total} banned button labels (ceiling ${MAX_BANNED_BUTTON_WORDS}). "Undo" takes back something that was done; ` +
+        `see CLAUDE.md "One word per action". If you converted some, lower MAX_BANNED_BUTTON_WORDS to ${total}.\n  ` +
+        top(hits.map((h) => `${h.file}: ${h.count}`)),
+    ).toBeLessThanOrEqual(MAX_BANNED_BUTTON_WORDS);
+  });
+
+  it("no new hand-drawn task checks or struck-through titles", () => {
+    const hits = handDrawnTaskChecks().sort((a, b) => b.count - a.count);
+    const total = hits.reduce((n, h) => n + h.count, 0);
+    expect(
+      total,
+      `${total} hand-drawn task checks / line-through titles (ceiling ${MAX_HANDDRAWN_TASK_CHECKS}). ` +
+        `Use <TaskRow> / <TaskCheck> from "@/components/ui". ` +
+        `If you converted some, lower MAX_HANDDRAWN_TASK_CHECKS to ${total}.\n  ` +
+        top(hits.map((h) => `${h.file}: ${h.count}`)),
+    ).toBeLessThanOrEqual(MAX_HANDDRAWN_TASK_CHECKS);
+  });
+
+  it("no new hand-drawn initial avatars", () => {
+    const hits = handDrawnAvatars().sort((a, b) => b.count - a.count);
+    const total = hits.reduce((n, h) => n + h.count, 0);
+    expect(
+      total,
+      `${total} hand-drawn initial avatars (ceiling ${MAX_HANDDRAWN_AVATARS}). ` +
+        `Use <PersonAvatar> / <PersonChip> from "@/components/ui". ` +
+        `If you converted some, lower MAX_HANDDRAWN_AVATARS to ${total}.\n  ` +
+        top(hits.map((h) => `${h.file}: ${h.count}`)),
+    ).toBeLessThanOrEqual(MAX_HANDDRAWN_AVATARS);
   });
 });

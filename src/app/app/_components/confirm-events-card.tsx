@@ -272,7 +272,7 @@ export function ConfirmEventsCard({
                   className="btn-ghost h-8 px-2.5 text-[0.75rem]"
                   onClick={() => answerTask(row, false)}
                 >
-                  Not yet
+                  Not now
                 </button>
               </div>
             </li>

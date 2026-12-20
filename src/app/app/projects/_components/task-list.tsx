@@ -9,7 +9,7 @@ import {
   toggleTaskAction,
 } from "../actions";
 import type { ProjectTaskRecord } from "@/lib/services/projects";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel, TaskCheck, TaskRow } from "@/components/ui";
 
 export function TaskList({
   projectId,
@@ -50,7 +50,7 @@ export function TaskList({
           </summary>
           <ol className="mt-2 space-y-1">
             {done.map((task) => (
-              <TaskRow key={task.id} projectId={projectId} task={task} />
+              <ProjectTaskRow key={task.id} projectId={projectId} task={task} />
             ))}
           </ol>
         </details>
@@ -91,7 +91,7 @@ function Section({
       ) : (
         <ol className="space-y-1">
           {tasks.map((task) => (
-            <TaskRow key={task.id} projectId={projectId} task={task} />
+            <ProjectTaskRow key={task.id} projectId={projectId} task={task} />
           ))}
         </ol>
       )}
@@ -100,15 +100,26 @@ function Section({
   );
 }
 
-function TaskRow({ projectId, task }: { projectId: string; task: ProjectTaskRecord }) {
+function ProjectTaskRow({ projectId, task }: { projectId: string; task: ProjectTaskRecord }) {
   const [pending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(task.title);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (editing) inputRef.current?.focus();
+    const el = inputRef.current;
+    if (!editing || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
   }, [editing]);
+
+  // The rename field grows to show the whole title.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
+  }, [editing, draft]);
 
   function saveRename() {
     const next = draft.trim();
@@ -121,87 +132,75 @@ function TaskRow({ projectId, task }: { projectId: string; task: ProjectTaskReco
   }
 
   return (
-    <li
-      className="group flex items-center gap-2.5 rounded-md px-2 py-1.5"
+    <TaskRow
+      as="li"
+      size="sm"
+      className="group rounded-md px-2 py-1.5"
       style={{ opacity: pending ? 0.55 : 1 }}
-    >
-      <button
-        type="button"
-        onClick={() =>
-          startTransition(() => toggleTaskAction(projectId, task.id, !task.done, task.source))
-        }
-        aria-label={task.done ? "Mark not done" : "Mark done"}
-        className="flex h-[1.15rem] w-[1.15rem] shrink-0 items-center justify-center rounded-full border transition-colors"
-        style={{
-          borderColor: task.done ? "#10b981" : "var(--border)",
-          background: task.done ? "#10b981" : "transparent",
-        }}
-      >
-        {task.done ? (
-          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M2.5 6.2l2.3 2.3 4.7-5" />
-          </svg>
-        ) : null}
-      </button>
-
-      {editing ? (
-        <input
-          ref={inputRef}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={saveRename}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              saveRename();
-            } else if (event.key === "Escape") {
-              setDraft(task.title);
-              setEditing(false);
-            }
-          }}
-          className="field"
-          style={{ minHeight: "2rem", paddingBlock: "0.25rem" }}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          className="min-w-0 flex-1 truncate text-left text-[0.875rem]"
-          style={{
-            color: task.done ? "var(--text-faint)" : "var(--text)",
-            textDecoration: task.done ? "line-through" : undefined,
-          }}
-        >
-          {task.title}
-        </button>
-      )}
-
-      {task.source === "do" && !editing ? (
-        <Link
-          href="/app/do"
-          title="This task lives on your Do List"
-          className="shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-medium"
-          style={{ background: "var(--bg-tint)", color: "var(--text-faint)" }}
-        >
-          Do List
-        </Link>
-      ) : null}
-
-      {!task.done && !editing ? (
-        <button
-          type="button"
+      done={task.done}
+      check={
+        <TaskCheck
+          checked={task.done}
           onClick={() =>
-            startTransition(() =>
-              setTaskTodayAction(projectId, task.id, !task.isToday, task.source),
-            )
+            startTransition(() => toggleTaskAction(projectId, task.id, !task.done, task.source))
           }
-          className="shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-medium opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 [@media(pointer:coarse)]:opacity-100"
-          style={{ background: "var(--bg-tint)", color: "var(--text-muted)" }}
-        >
-          {task.isToday ? "← Backlog" : "→ Today"}
-        </button>
-      ) : null}
-    </li>
+          aria-label={task.done ? "Mark not done" : "Mark done"}
+        />
+      }
+      title={task.title}
+      onTitleClick={editing ? undefined : () => setEditing(true)}
+      body={
+        editing ? (
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value.replace(/[\r\n]+/g, " "))}
+            onBlur={saveRename}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                saveRename();
+              } else if (event.key === "Escape") {
+                setDraft(task.title);
+                setEditing(false);
+              }
+            }}
+            className="field resize-none overflow-hidden [overflow-wrap:anywhere]"
+            style={{ minHeight: "2rem", paddingBlock: "0.25rem" }}
+          />
+        ) : undefined
+      }
+      trailing={
+        <>
+          {task.source === "do" && !editing ? (
+            <Link
+              href="/app/do"
+              title="This task lives on your Do List"
+              className="shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-medium"
+              style={{ background: "var(--bg-tint)", color: "var(--text-faint)" }}
+            >
+              Do List
+            </Link>
+          ) : null}
+
+          {!task.done && !editing ? (
+            <button
+              type="button"
+              onClick={() =>
+                startTransition(() =>
+                  setTaskTodayAction(projectId, task.id, !task.isToday, task.source),
+                )
+              }
+              className="shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-medium opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              style={{ background: "var(--bg-tint)", color: "var(--text-muted)" }}
+            >
+              {task.isToday ? "← Backlog" : "→ Today"}
+            </button>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 

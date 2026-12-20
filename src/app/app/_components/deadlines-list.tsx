@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ProjectChip } from "@/components/ui";
 import type { DeadlinesView } from "@/lib/deadlines";
 
 // The For you row's body for deadlines (rules in src/lib/deadlines.ts): each
@@ -15,9 +16,13 @@ export function DeadlinesList({ view }: { view: DeadlinesView }) {
                 href={`/app/projects/${row.id}`}
                 className="flex items-baseline justify-between gap-3 rounded-md py-1 hover:opacity-80"
               >
-                <span className="min-w-0 truncate text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
-                  {row.name}
-                </span>
+                <ProjectChip
+                  name={row.name}
+                  linked={false}
+                  size="md"
+                  className="font-medium"
+                  style={{ color: "var(--text)" }}
+                />
                 <span
                   className="shrink-0 tabular-nums text-[0.75rem]"
                   style={{ color: row.overdue || row.days <= 7 ? "var(--accent-strong)" : "var(--text-muted)" }}
@@ -35,9 +40,7 @@ export function DeadlinesList({ view }: { view: DeadlinesView }) {
           {view.undated.map((project, index) => (
             <span key={project.id}>
               {index > 0 ? ", " : ""}
-              <Link href={`/app/projects/${project.id}`} className="underline underline-offset-2 hover:opacity-80">
-                {project.name}
-              </Link>
+              <ProjectChip name={project.name} id={project.id} />
             </span>
           ))}
           . Big goals start when there&apos;s a date someone else holds you to: a race, a demo, a talk.

@@ -12,6 +12,7 @@ import {
 import type { DoItemSummary } from "@/lib/services/do";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { categoryColor } from "@/lib/time-categories";
+import { DueChip, ProjectChip, SectionLabel, TaskCheck, TaskMeta, TaskRow } from "@/components/ui";
 import {
   REPEAT_CHOICES,
   dayLabel,
@@ -45,12 +46,7 @@ function DetailRow({
       className="rounded-md border px-3 py-2.5"
       style={{ borderColor: "var(--border-faint)" }}
     >
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
-        {label}
-      </p>
+      <SectionLabel>{label}</SectionLabel>
       <p className="mt-1 text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
         {value}
       </p>
@@ -101,33 +97,55 @@ function DeleteTaskButton({ id }: { id: string }) {
   );
 }
 
+/**
+ * The rename field: a one-line-acting textarea that grows to show the whole
+ * title. Enter still submits the form (like the input it replaces) and
+ * pasted line breaks become spaces, so a title stays one line of text.
+ */
+function TitleField({ id, defaultValue }: { id: string; defaultValue: string }) {
+  const fit = (el: HTMLTextAreaElement) => {
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
+  };
+  return (
+    <textarea
+      id={id}
+      name="title"
+      defaultValue={defaultValue}
+      required
+      rows={1}
+      ref={(el) => {
+        if (el) fit(el);
+      }}
+      onInput={(event) => {
+        const el = event.currentTarget;
+        if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/[\r\n]+/g, " ");
+        fit(el);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.currentTarget.form?.requestSubmit();
+        }
+      }}
+      className="field resize-none overflow-hidden [overflow-wrap:anywhere]"
+    />
+  );
+}
+
 /** When / deadline / repeat chips, plus why it is in Today. */
 function DateChips({ item, todayKey }: { item: DoItemSummary; todayKey: string }) {
   if (item.status === "done") return null;
   const reason = todayReason(item, todayKey);
-  const chips: Array<{ key: string; text: string; strong?: boolean }> = [];
-  if (reason) chips.push({ key: "reason", text: reason, strong: true });
-  if (item.startOn && item.startOn > todayKey) chips.push({ key: "when", text: dayLabel(item.startOn, todayKey) });
-  if (item.dueOn && !(reason && reason === dueLabel(item.dueOn, todayKey))) {
-    chips.push({ key: "due", text: dueLabel(item.dueOn, todayKey) });
-  }
-  if (item.repeat) chips.push({ key: "repeat", text: repeatLabel(item.repeat) });
-  if (chips.length === 0) return null;
+  const showWhen = Boolean(item.startOn && item.startOn > todayKey);
+  const showDue = Boolean(item.dueOn && !(reason && reason === dueLabel(item.dueOn, todayKey)));
+  if (!reason && !showWhen && !showDue && !item.repeat) return null;
   return (
     <span className="mt-1 flex flex-wrap gap-1">
-      {chips.map((chip) => (
-        <span
-          key={chip.key}
-          className="rounded-full border px-1.5 py-px text-[0.6875rem] leading-4"
-          data-testid={`task-chip-${chip.key}`}
-          style={{
-            borderColor: chip.strong ? "var(--attention)" : "var(--border-faint)",
-            color: chip.strong ? "var(--attention)" : "var(--text-muted)",
-          }}
-        >
-          {chip.text}
-        </span>
-      ))}
+      {reason ? <DueChip label={reason} tone="attention" data-testid="task-chip-reason" /> : null}
+      {showWhen ? <DueChip startOn={item.startOn} todayKey={todayKey} data-testid="task-chip-when" /> : null}
+      {showDue ? <DueChip dueOn={item.dueOn} todayKey={todayKey} data-testid="task-chip-due" /> : null}
+      {item.repeat ? <DueChip repeat={item.repeat} data-testid="task-chip-repeat" /> : null}
     </span>
   );
 }
@@ -209,15 +227,10 @@ function CompletionModal({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p
-              className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-faint)" }}
-            >
-              Mark done
-            </p>
+            <SectionLabel>Mark done</SectionLabel>
             <h2
               id={`do-complete-title-${item.id}`}
-              className="mt-1 text-[1.125rem] font-semibold tracking-tight"
+              className="mt-1 text-[1.125rem] font-semibold tracking-tight [overflow-wrap:anywhere]"
               style={{ color: "var(--text)" }}
             >
               Close the loop on {item.title}
@@ -323,8 +336,6 @@ export function DoItemCard({
   // One quiet line instead of a row of pills; "Next"/"Ready" are implied by
   // the lane the card sits in, so only the unusual states are named.
   const meta = [
-    item.bucket,
-    item.projectName,
     item.habitTitle ? `From ${item.habitTitle}` : null,
     item.status !== "ready" && item.status !== "done" ? DO_STATUS_LABELS[item.status] : null,
     item.estimatedMinutes
@@ -343,78 +354,83 @@ export function DoItemCard({
         className="rounded-md border"
         style={{ borderColor: open ? "var(--border-soft)" : "var(--border-faint)" }}
       >
-        <div className="flex items-center gap-2.5 px-3 py-2.5">
-          {done ? (
-            <form action={reopenDoItemAction} className="shrink-0">
-              <input type="hidden" name="id" value={item.id} />
-              <button type="submit" className="list-check" data-checked aria-label={`Reopen ${item.title}`} title="Reopen" />
-            </form>
-          ) : (
-            <button
-              type="button"
-              className="list-check shrink-0"
-              onClick={() => setCompleteOpen(true)}
-              aria-label={`Mark ${item.title} done`}
-              title="Mark done"
-            />
-          )}
-
-          <button
-            type="button"
-            className="min-w-0 flex-1 text-left"
-            onClick={() => setOpen((value) => !value)}
-            aria-expanded={open}
-          >
-            <span
-              className="block truncate text-[0.9375rem]"
-              style={{
-                color: done ? "var(--text-faint)" : "var(--text)",
-                textDecoration: done ? "line-through" : undefined,
-              }}
-            >
-              {item.title}
-            </span>
-            {meta.length ? (
-              <span className="mt-0.5 flex items-center gap-1.5 truncate text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-                {item.bucket ? (
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ background: categoryColor(item.bucket) }}
-                    aria-hidden
-                  />
-                ) : null}
-                <span className="truncate">{meta.join(" · ")}</span>
-              </span>
-            ) : null}
-            <DateChips item={item} todayKey={todayKey} />
-          </button>
-
-          {!done ? (
-            <StartTimerButton id={item.id} action={startDoItemTimerAction} compact label={`Start a timer for ${item.title}`} />
-          ) : null}
-          <button
-            type="button"
-            className="btn-icon shrink-0"
-            onClick={() => setOpen((value) => !value)}
-            aria-label={open ? "Close task details" : "Open task details"}
-            aria-expanded={open}
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 11 11"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-              style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform 150ms" }}
-            >
-              <path d="m3 4 2.5 2.5L8 4" />
-            </svg>
-          </button>
-        </div>
+        <TaskRow
+          className="px-3 py-2.5"
+          done={done}
+          check={
+            done ? (
+              <form action={reopenDoItemAction} className="shrink-0">
+                <input type="hidden" name="id" value={item.id} />
+                <TaskCheck type="submit" checked aria-label={`Reopen ${item.title}`} title="Reopen" />
+              </form>
+            ) : (
+              <TaskCheck onClick={() => setCompleteOpen(true)} aria-label={`Mark ${item.title} done`} title="Mark done" />
+            )
+          }
+          title={item.title}
+          onTitleClick={() => setOpen((value) => !value)}
+          titleExpanded={open}
+          meta={
+            <>
+              {item.bucket || item.projectName || meta.length ? (
+                <TaskMeta>
+                  {item.bucket ? (
+                    <>
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ background: categoryColor(item.bucket) }}
+                        aria-hidden
+                      />
+                      <span className="shrink-0">{item.bucket}</span>
+                    </>
+                  ) : null}
+                  {item.projectName ? (
+                    <>
+                      {item.bucket ? <span aria-hidden>·</span> : null}
+                      <ProjectChip name={item.projectName} id={item.projectId} linked={false} />
+                    </>
+                  ) : null}
+                  {meta.length ? (
+                    <span className="min-w-0 break-words">
+                      {item.bucket || item.projectName ? "· " : ""}
+                      {meta.join(" · ")}
+                    </span>
+                  ) : null}
+                </TaskMeta>
+              ) : null}
+              <DateChips item={item} todayKey={todayKey} />
+            </>
+          }
+          trailing={
+            <>
+              {!done ? (
+                <StartTimerButton id={item.id} action={startDoItemTimerAction} compact label={`Start a timer for ${item.title}`} />
+              ) : null}
+              <button
+                type="button"
+                className="btn-icon shrink-0"
+                onClick={() => setOpen((value) => !value)}
+                aria-label={open ? "Close task details" : "Open task details"}
+                aria-expanded={open}
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 11 11"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                  style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform 150ms" }}
+                >
+                  <path d="m3 4 2.5 2.5L8 4" />
+                </svg>
+              </button>
+            </>
+          }
+        />
 
         {open ? (
           <div className="space-y-3 border-t px-3 pb-3 pt-3" style={{ borderColor: "var(--border-faint)" }}>
@@ -447,13 +463,7 @@ export function DoItemCard({
                 >
                   Title
                 </label>
-                <input
-                  id={`title-${item.id}`}
-                  name="title"
-                  defaultValue={item.title}
-                  required
-                  className="field"
-                />
+                <TitleField id={`title-${item.id}`} defaultValue={item.title} />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-5">
@@ -651,12 +661,7 @@ export function DoItemCard({
                   className="rounded-md border px-3 py-2.5"
                   style={{ borderColor: "var(--border-faint)" }}
                 >
-                  <p
-                    className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                    style={{ color: "var(--text-faint)" }}
-                  >
-                    Planned vs actual
-                  </p>
+                  <SectionLabel>Planned vs actual</SectionLabel>
                   <p className="mt-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
                     {item.scheduledCount > 0
                       ? `${item.scheduledCount} block${item.scheduledCount === 1 ? "" : "s"} scheduled`

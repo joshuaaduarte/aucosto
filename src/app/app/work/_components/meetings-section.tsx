@@ -13,6 +13,7 @@ import {
   createMeetingAction,
   updateMeetingAction,
 } from "../actions";
+import { PersonChip } from "@/components/ui";
 import { WorkForm } from "./work-form";
 import { Disclosure, Empty, FieldLabel, Meta, Section, type WorkNameMaps } from "./ui";
 
@@ -76,7 +77,10 @@ export function MeetingsSection({
                     </span>
                     <Meta>{scheduleLabel(meeting)}</Meta>
                     {meeting.personId && maps.people.has(meeting.personId) && (
-                      <Meta>· {maps.people.get(meeting.personId)}</Meta>
+                      <PersonChip
+                        name={maps.people.get(meeting.personId)!}
+                        id={maps.rolodexPeople.get(meeting.personId)}
+                      />
                     )}
                     {meeting.calendarItemId && (
                       <Link

@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   type TextareaHTMLAttributes,
 } from "react";
+import { PersonAvatar } from "@/components/ui";
 
 type PersonSuggestion = {
   id: string;
@@ -202,7 +203,10 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaPr
                     choose(person);
                   }}
                 >
-                  <span className="font-medium">@{person.displayName}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <PersonAvatar name={person.displayName} size="sm" />
+                    <span className="truncate font-medium">@{person.displayName}</span>
+                  </span>
                   <span className="truncate text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
                     {[person.relationshipType, person.organization].filter(Boolean).join(" · ")}
                   </span>

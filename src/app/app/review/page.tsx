@@ -36,7 +36,7 @@ import {
 import { formatCents, formatHoursMs } from "../_components/hub-format";
 import { EmptyNote, SectionCard } from "../insights/_components/charts";
 import { ProjectReview } from "./project-review";
-import { Card, PageHeader, StatGrid, StatTile } from "@/components/ui";
+import { Card, PageHeader, StatGrid, StatTile, TaskCheck, TaskMeta, TaskRow } from "@/components/ui";
 import { ReviewForm, type ReviewCandidate } from "./review-form";
 
 export const dynamic = "force-dynamic";
@@ -159,11 +159,11 @@ export default async function WeeklyReviewPage() {
       title: task.title,
       detail: [
         projectStepIds.includes(id) ? "Next step" : carriedIds.has(id) ? "Carried over" : null,
-        task.projectName,
         task.lane === "today" ? "Today" : null,
       ]
         .filter(Boolean)
         .join(" · "),
+      projectName: task.projectName,
     };
   });
   const suggestedCount = Math.min(ordered.length, Math.max(8, leadIds.length));
@@ -236,19 +236,17 @@ export default async function WeeklyReviewPage() {
           {tasks.count > 0 ? (
             <ul className="space-y-1.5">
               {tasks.titles.map((title, index) => (
-                <li
+                <TaskRow
                   key={`${title}-${index}`}
-                  className="flex gap-2 text-[0.875rem]"
-                  style={{ color: "var(--text)" }}
-                >
-                  <span aria-hidden style={{ color: "var(--positive)" }}>
-                    ✓
-                  </span>
-                  <span className="min-w-0">{title}</span>
-                </li>
+                  as="li"
+                  size="sm"
+                  done
+                  check={<TaskCheck as="span" checked />}
+                  title={<span className="whitespace-normal break-words">{title}</span>}
+                />
               ))}
               {tasks.count > tasks.titles.length ? (
-                <li className="pl-5 text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
+                <li className="pl-7 text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
                   and {tasks.count - tasks.titles.length} more
                 </li>
               ) : null}
@@ -317,31 +315,26 @@ function OutcomeList({ outcomes }: { outcomes: PriorityOutcome[] }) {
   return (
     <ul className="space-y-1.5">
       {outcomes.map((outcome) => (
-        <li key={outcome.id} className="flex items-baseline gap-2 text-[0.875rem]">
-          <span
-            aria-hidden
-            className="w-4 shrink-0 text-center"
-            style={{ color: outcome.done ? "var(--positive)" : "var(--text-faint)" }}
-          >
-            {outcome.done ? "✓" : "○"}
-          </span>
-          <span
-            className="min-w-0"
-            style={{ color: outcome.done ? "var(--text-muted)" : "var(--text)" }}
-          >
-            {outcome.title}
-            <span className="sr-only">{outcome.done ? " (done)" : " (not done)"}</span>
-          </span>
-          {outcome.missing ? (
-            <span className="text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
-              deleted
+        <TaskRow
+          key={outcome.id}
+          as="li"
+          size="sm"
+          done={outcome.done}
+          check={<TaskCheck as="span" checked={outcome.done} />}
+          title={
+            <span className="whitespace-normal break-words">
+              {outcome.title}
+              <span className="sr-only">{outcome.done ? " (done)" : " (not done)"}</span>
             </span>
-          ) : !outcome.done ? (
-            <span className="text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
-              still open
-            </span>
-          ) : null}
-        </li>
+          }
+          meta={
+            outcome.missing ? (
+              <TaskMeta>deleted</TaskMeta>
+            ) : !outcome.done ? (
+              <TaskMeta>still open</TaskMeta>
+            ) : null
+          }
+        />
       ))}
     </ul>
   );

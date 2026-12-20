@@ -4,7 +4,7 @@
 // is drafted for you from your usual day and what the phone saw (rules in
 // src/lib/quiet-day.ts). Usual blocks come ticked; a stretch nobody knows
 // about offers one-tap names from what you usually log. "Log these" saves
-// the ticked rows, Undo takes them back, "Not today" hides the card. No
+// the ticked rows, Undo takes them back, "Not now" hides the card. No
 // transition wraps the refresh (on the hub that left buttons stuck).
 
 import { useMemo, useState } from "react";
@@ -220,7 +220,7 @@ export function QuietDayCard({ view }: { view: QuietDayView }) {
             : `Log ${picked.length} · ${formatMinutes(pickedMinutes)}`}
         </button>
         <button type="button" className="btn-ghost h-9 px-3 text-[0.8125rem]" onClick={hide} disabled={busy}>
-          Not today
+          Not now
         </button>
       </div>
       {note ? (

@@ -6,9 +6,8 @@
 // each item shows as a small initial when the list is shared.
 
 import { useActionState, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { HOME_LIST_PRESETS, personInitial } from "@/lib/home";
-import { categoryColor } from "@/lib/time-categories";
-import { AddButton, SegmentedButtons } from "@/components/ui";
+import { HOME_LIST_PRESETS } from "@/lib/home";
+import { AddButton, PersonAvatar, SegmentedButtons } from "@/components/ui";
 import { addItems, clearChecked, createList, deleteList, removeItem, toggleItem } from "../actions";
 
 export type ListView = {
@@ -128,13 +127,7 @@ function ListCard({ list, showAttribution }: { list: ListView; showAttribution: 
         </span>
       </label>
       {showAttribution && item.addedBy ? (
-        <span
-          title={`Added by ${item.addedBy}`}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-semibold text-white"
-          style={{ background: categoryColor(item.addedBy) }}
-        >
-          {personInitial(item.addedBy)}
-        </span>
+        <PersonAvatar name={item.addedBy} size="sm" title={`Added by ${item.addedBy}`} label={`Added by ${item.addedBy}`} />
       ) : null}
       <button
         type="button"

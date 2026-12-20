@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TaskCheck, TaskRow } from "@/components/ui";
 import type { HubReviewState, PriorityOutcome, ShipOutcome } from "@/lib/weekly-review";
 import { ShipTick } from "./ship-tick";
 
@@ -64,27 +65,22 @@ export function WeeklyReviewCard({
           {outcomes.length > 0 ? `${done} of ${outcomes.length} done →` : "Review →"}
         </Link>
       </div>
-      <ul className="mt-1.5 space-y-1">
+      <ul className="mt-1.5 space-y-0.5">
         {outcomes.map((outcome) => (
-          <li key={outcome.id} className="flex items-baseline gap-2 text-[0.9rem]">
-            <span
-              aria-hidden
-              className="w-4 shrink-0 text-center"
-              style={{ color: outcome.done ? "var(--positive)" : "var(--text-faint)" }}
-            >
-              {outcome.done ? "✓" : "○"}
-            </span>
-            <span
-              className="min-w-0"
-              style={{
-                color: outcome.done ? "var(--text-muted)" : "var(--text)",
-                textDecoration: outcome.done ? "line-through" : undefined,
-              }}
-            >
-              {outcome.title}
-              <span className="sr-only">{outcome.done ? " (done)" : ""}</span>
-            </span>
-          </li>
+          <TaskRow
+            key={outcome.id}
+            as="li"
+            size="sm"
+            className="py-0.5"
+            done={outcome.done}
+            check={<TaskCheck as="span" checked={outcome.done} />}
+            title={
+              <>
+                {outcome.title}
+                <span className="sr-only">{outcome.done ? " (done)" : ""}</span>
+              </>
+            }
+          />
         ))}
       </ul>
       {ship ? <ShipTick title={ship.title} shipped={ship.shipped} forWeek={state.review.forWeek} /> : null}

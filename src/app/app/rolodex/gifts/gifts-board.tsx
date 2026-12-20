@@ -9,7 +9,7 @@ import {
   setOccasionBudgetAction,
   unmarkGiftBoughtAction,
 } from "../people-actions";
-import { SectionLabel } from "@/components/ui";
+import { PersonChip, SectionLabel } from "@/components/ui";
 
 type GiftView = { id: string; idea: string; priceCents: number | null; status: "idea" | "bought" };
 type OccasionView = {
@@ -276,13 +276,12 @@ function OccasionSection({ occasion, canSendToMoney }: { occasion: OccasionView;
       <ul className="space-y-3">
         {occasion.people.map((person) => (
           <li key={person.personId}>
-            <Link
-              href={`/app/rolodex/${person.personId}`}
-              className="text-[0.8125rem] font-semibold hover:underline"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {person.personName}
-            </Link>
+            <PersonChip
+              name={person.personName}
+              id={person.personId}
+              size="md"
+              className="font-semibold hover:underline"
+            />
             <ul className="mt-1 space-y-1">
               {person.gifts.map((gift) => (
                 <GiftRow key={gift.id} gift={gift} canSendToMoney={canSendToMoney} />

@@ -11,7 +11,7 @@ import {
   getRecentAudits,
   type AssistantActionAudit,
 } from "@/lib/services/assistant-audit";
-import { PageHeader } from "@/components/ui";
+import { PageHeader, ProjectChip } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -370,11 +370,8 @@ function SnapshotView({
                       {task.lane ? `[${task.lane}]` : ""}
                     </span>
                     <span style={{ color: "var(--text)" }}>{task.title}</span>
-                    <span
-                      className="truncate"
-                      style={{ color: "var(--text-faint)" }}
-                    >
-                      {task.projectName ?? ""}
+                    <span className="min-w-0">
+                      {task.projectName ? <ProjectChip name={task.projectName} linked={false} /> : null}
                     </span>
                   </div>
                 ))}

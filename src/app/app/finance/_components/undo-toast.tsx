@@ -57,7 +57,7 @@ export function UndoToast({ toast, onClose }: { toast: UndoToastState; onClose: 
         ) : null}
         <button
           type="button"
-          aria-label="Dismiss"
+          aria-label="Close"
           className="rounded px-2 py-1 text-[0.875rem] opacity-70 hover:opacity-100"
           onClick={onClose}
         >

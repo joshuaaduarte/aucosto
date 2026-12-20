@@ -12,6 +12,7 @@ import {
   removePersonAction,
   updatePersonAction,
 } from "../actions";
+import { PersonAvatar } from "@/components/ui";
 import { WorkForm } from "./work-form";
 import { Disclosure, Empty, FieldLabel, Meta, Section } from "./ui";
 
@@ -49,71 +50,76 @@ export function PeopleSection({
                   className="px-3 py-2"
                   style={i === people.length - 1 ? undefined : { borderBottom: "1px solid var(--border-faint)" }}
                 >
-                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    {person.rolodexPersonId ? (
-                      <Link
-                        href={`/app/rolodex/${person.rolodexPersonId}`}
-                        className="text-[0.875rem] font-medium hover:underline"
-                        style={{ color: "var(--text)" }}
-                      >
-                        {person.name}
-                      </Link>
-                    ) : (
-                      <span className="text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
-                        {person.name}
-                      </span>
-                    )}
-                    {person.role && <Meta>{person.role}</Meta>}
-                    {person.relationship && (
-                      <span
-                        className="pill text-[0.6875rem] capitalize"
-                        style={{ background: "var(--bg-tint-strong)", color: "var(--text)" }}
-                      >
-                        {person.relationship}
-                      </span>
-                    )}
-                    {person.team && <Meta>· {person.team}</Meta>}
-                  </div>
-                  {followUps.length > 0 && (
-                    <ul className="mt-1 space-y-0.5">
-                      {followUps.map((task) => (
-                        <li key={task.id} className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-                          ↳ {task.title}
-                          {task.status === "waiting" && (
-                            <span style={{ color: "var(--text-faint)" }}> (waiting)</span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {person.notes && (
-                    <p className="mt-0.5 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-                      {person.notes}
-                    </p>
-                  )}
-                  <div className="mt-1 flex flex-wrap items-center gap-3">
-                    <Disclosure summary={person.oneOnOneNotes ? "1:1 notes & edit" : "Edit"}>
-                      <WorkForm action={updatePersonAction} submitLabel="Save person">
-                        <input type="hidden" name="id" value={person.id} />
-                        <input type="hidden" name="workspaceId" value={workspace.id} />
-                        <PersonFields person={person} />
-                      </WorkForm>
-                    </Disclosure>
-                    <form action={removePersonAction}>
-                      <input type="hidden" name="id" value={person.id} />
-                      <button
-                        type="submit"
-                        className="text-[0.75rem] font-medium"
-                        style={{ color: "var(--text-ghost)" }}
-                        title={
-                          person.rolodexPersonId
-                            ? "Remove from this workspace — their Rolodex record stays."
-                            : "Remove from this workspace."
-                        }
-                      >
-                        Remove
-                      </button>
-                    </form>
+                  <div className="flex items-start gap-2.5">
+                    <PersonAvatar name={person.name} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        {person.rolodexPersonId ? (
+                          <Link
+                            href={`/app/rolodex/${person.rolodexPersonId}`}
+                            className="text-[0.875rem] font-medium hover:underline"
+                            style={{ color: "var(--text)" }}
+                          >
+                            {person.name}
+                          </Link>
+                        ) : (
+                          <span className="text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+                            {person.name}
+                          </span>
+                        )}
+                        {person.role && <Meta>{person.role}</Meta>}
+                        {person.relationship && (
+                          <span
+                            className="pill text-[0.6875rem] capitalize"
+                            style={{ background: "var(--bg-tint-strong)", color: "var(--text)" }}
+                          >
+                            {person.relationship}
+                          </span>
+                        )}
+                        {person.team && <Meta>· {person.team}</Meta>}
+                      </div>
+                      {followUps.length > 0 && (
+                        <ul className="mt-1 space-y-0.5">
+                          {followUps.map((task) => (
+                            <li key={task.id} className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                              ↳ {task.title}
+                              {task.status === "waiting" && (
+                                <span style={{ color: "var(--text-faint)" }}> (waiting)</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {person.notes && (
+                        <p className="mt-0.5 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                          {person.notes}
+                        </p>
+                      )}
+                      <div className="mt-1 flex flex-wrap items-center gap-3">
+                        <Disclosure summary={person.oneOnOneNotes ? "1:1 notes & edit" : "Edit"}>
+                          <WorkForm action={updatePersonAction} submitLabel="Save person">
+                            <input type="hidden" name="id" value={person.id} />
+                            <input type="hidden" name="workspaceId" value={workspace.id} />
+                            <PersonFields person={person} />
+                          </WorkForm>
+                        </Disclosure>
+                        <form action={removePersonAction}>
+                          <input type="hidden" name="id" value={person.id} />
+                          <button
+                            type="submit"
+                            className="text-[0.75rem] font-medium"
+                            style={{ color: "var(--text-ghost)" }}
+                            title={
+                              person.rolodexPersonId
+                                ? "Remove from this workspace — their Rolodex record stays."
+                                : "Remove from this workspace."
+                            }
+                          >
+                            Remove
+                          </button>
+                        </form>
+                      </div>
+                    </div>
                   </div>
                 </li>
               );
@@ -128,12 +134,13 @@ export function PeopleSection({
             {candidates.map((candidate, i) => (
               <li
                 key={candidate.id}
-                className="flex items-baseline justify-between gap-2 px-3 py-2"
+                className="flex items-center justify-between gap-2 px-3 py-2"
                 style={
                   i === candidates.length - 1 ? undefined : { borderBottom: "1px solid var(--border-faint)" }
                 }
               >
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                  <PersonAvatar name={candidate.displayName} size="sm" />
                   <Link
                     href={`/app/rolodex/${candidate.id}`}
                     className="text-[0.875rem] font-medium hover:underline"

@@ -236,7 +236,7 @@ export function HabitCreateForm() {
 
               <details className="rounded-[0.9rem] border px-3 py-2.5" style={{ borderColor: "var(--border-faint)" }}>
                 <summary className="cursor-pointer list-none text-[0.75rem] font-medium" style={{ color: "var(--text-muted)" }}>
-                  More options — cadence, fallback save, reminders…
+                  More options: cadence, fallback save, reminders…
                 </summary>
                 <div className="mt-3 space-y-4">
                   <div className="grid gap-3 sm:grid-cols-2">
