@@ -3,12 +3,15 @@
 // Mini Josh's page: his room in 3D with him in it. Shows his picture at
 // once, then swaps in the live room when the models load (three.js loads
 // here only). In the room he walks between his stations; a caption says
-// what he's doing. The camera starts close and follows him so his face
-// reads on a phone; a corner button backs off to the whole room. Drag
-// sideways to turn the room a little. Without WebGL the picture stays.
+// what he's doing. You can touch it: pinch (or the + and - buttons, or
+// ctrl + scroll) zooms anywhere between the whole room and close on him,
+// dragging turns the room, a double tap finds him again, and chips jump to
+// set views. Tapping him, Ana or Arlo gets a reaction; tapping a thing he
+// uses sends him over to it; tapping the window peeks at the other half of
+// the day. A photo button saves the picture. Without WebGL the picture stays.
 
-import { useEffect, useRef, useState } from "react";
-import type { LiveRoomHandle } from "./room-live-scene";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { LiveRoomHandle, ViewKey } from "./room-live-scene";
 import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
 import type { Activity, AnaActivity, FitKey, SceneKey } from "@/lib/mini-me-routine";
 
@@ -26,23 +29,55 @@ type Props = {
   ana: AnaActivity | null;
 };
 
-const MAX_YAW = 0.45;
+/** How far a drag can turn the room, and how far it settles back to. */
+const DRAG_YAW = 1.0;
+const REST_YAW = 0.72;
 const FRAME_MS = 1000 / 30;
+const ZOOM_TOP = 1.35;
+/** Which camera chip is lit: following him, the whole place, a set view, or none after a free zoom. */
+type Aim = "him" | "all" | ViewKey | null;
+const VIEW_LABEL: Record<ViewKey, string> = { desk: "Desk", bed: "Bed", workshop: "Workshop", top: "From above" };
+
+const pill = "rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm";
+const pillStyle = (on: boolean) => ({ background: on ? "#3b3428" : "rgba(255,255,255,0.88)", color: on ? "#ffffff" : "#3b3428" });
 
 export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, outfit, ana }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [doing, setDoing] = useState<number>(0);
-  const [close, setClose] = useState(true);
+  const [doing, setDoing] = useState<string | null>(cycle[0]?.label ?? null);
+  const [pick, setPick] = useState<Aim>("him");
+  const [views, setViews] = useState<ViewKey[]>([]);
+  const [peek, setPeek] = useState(false);
+  const [say, setSay] = useState<string | null>(null);
   const handle = useRef<LiveRoomHandle | null>(null);
-  const closeRef = useRef(close);
-  useEffect(() => {
-    closeRef.current = close;
-    handle.current?.setClose(close);
-  }, [close]);
-  const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, outfit, ana });
+  /** The camera as the person left it, so a rebuilt room comes back the same. */
+  const cam = useRef<{ pick: Aim; zoom: number }>({ pick: "him", zoom: 1 });
+  const redraw = useRef<() => void>(() => {});
+  const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, outfit, ana, peek });
+
+  const speak = useCallback((text: string) => {
+    if (!text) return;
+    setSay(text);
+    if (sayTimer.current) clearTimeout(sayTimer.current);
+    sayTimer.current = setTimeout(() => setSay(null), 2600);
+  }, []);
+  useEffect(() => () => void (sayTimer.current && clearTimeout(sayTimer.current)), []);
+
+  /** Point the camera: at him, the whole place, a set view, or a free zoom. */
+  const aim = useCallback((next: Aim, zoom?: number) => {
+    const room = handle.current;
+    if (!room) return;
+    if (next === "him") room.setZoom(1);
+    else if (next === "all") room.setZoom(0);
+    else if (next) room.setView(next);
+    else room.setZoom(zoom ?? room.getZoom());
+    cam.current = { pick: next, zoom: room.getZoom() };
+    setPick(next);
+    redraw.current();
+  }, []);
 
   useEffect(() => {
     const el = wrap.current;
@@ -50,13 +85,13 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     if (!el || !cv) return;
     let disposed = false;
     let cleanup = () => {};
-    const opts = JSON.parse(key) as Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle" | "scene" | "outfit" | "ana">;
+    const opts = JSON.parse(key) as RoomProps & { peek: boolean };
     const asleep = opts.cycle[0]?.key === "sleeping";
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     import("./room-live-scene")
       .then(async ({ buildLiveRoom }) => {
         const rect = el.getBoundingClientRect();
-        const hour = new Date().getHours();
+        const hour = (new Date().getHours() + (opts.peek ? 12 : 0)) % 24;
         const room = await buildLiveRoom(cv, rect.width, rect.height, {
           sceneUrl: `/mini-me/${opts.scene}.glb`,
           scene: opts.scene,
@@ -68,8 +103,8 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           cycle: opts.cycle,
           ana: opts.ana,
           anaUrl: opts.ana === "sleeping" ? "/mini-me/ana-sleep.glb" : opts.ana ? "/mini-me/ana.glb" : null,
-          onActivity: (i) => {
-            if (!disposed) setDoing(i);
+          onActivity: (text) => {
+            if (!disposed) setDoing(text);
           },
         });
         if (disposed) {
@@ -77,7 +112,11 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           return;
         }
         handle.current = room;
-        room.setClose(closeRef.current, true);
+        setViews(room.views);
+        // Back to where the camera was (a set view only if this place has it).
+        const was = cam.current;
+        if (was.pick && was.pick !== "him" && was.pick !== "all" && room.views.includes(was.pick)) room.setView(was.pick, true);
+        else room.setZoom(was.pick === "all" ? 0 : was.pick === "him" ? 1 : was.zoom, true);
         let yaw = 0;
         let raf = 0;
         let last = 0;
@@ -89,36 +128,106 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           last = now;
           // A short swing in so it reads as 3D.
           const k = Math.min(1, (now - start) / 1400);
-          if (k < 1 && !reduce) room.setYaw(yaw - 0.3 * (1 - k) * (1 - k));
-          else if (k >= 1 && k < 1.1) room.setYaw(yaw);
+          // Let go past the resting angle and the room settles back.
+          if (touches.size === 0 && Math.abs(yaw) > REST_YAW) yaw += (Math.sign(yaw) * REST_YAW - yaw) * 0.18;
+          room.setYaw(k < 1 && !reduce ? yaw - 0.3 * (1 - k) * (1 - k) : yaw);
           room.frame(now);
+        };
+        redraw.current = () => {
+          if (reduce) room.frame(0);
         };
         if (reduce) room.frame(0);
         else raf = requestAnimationFrame(loop);
         setReady(true);
 
+        // Fingers on the room: one drags it round, two pinch to zoom, a quick touch is a tap.
+        const touches = new Map<number, { x: number; y: number }>();
         let dragX: number | null = null;
         let dragYaw = 0;
+        let pinch: { gap: number; zoom: number } | null = null;
+        let downAt = 0;
+        let moved = 0;
+        let lastTap = 0;
+        const gap = () => {
+          const [a, b] = [...touches.values()];
+          return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+        };
+        const freeZoom = (zoom: number) => {
+          room.setZoom(zoom, reduce);
+          cam.current = { pick: null, zoom: room.getZoom() };
+          setPick(null);
+          redraw.current();
+        };
         const down = (e: PointerEvent) => {
-          dragX = e.clientX;
-          dragYaw = yaw;
+          // Buttons over the room are not touches on the room.
+          if (e.target instanceof Element && e.target.closest("button")) return;
+          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (touches.size === 2) {
+            pinch = { gap: gap(), zoom: room.getZoom() };
+            dragX = null;
+          } else if (touches.size === 1) {
+            dragX = e.clientX;
+            dragYaw = yaw;
+            downAt = performance.now();
+            moved = 0;
+          }
         };
         const move = (e: PointerEvent) => {
+          const t = touches.get(e.pointerId);
+          if (!t) return;
+          moved += Math.abs(e.clientX - t.x) + Math.abs(e.clientY - t.y);
+          t.x = e.clientX;
+          t.y = e.clientY;
+          if (pinch && touches.size === 2) {
+            const g = gap();
+            if (pinch.gap > 0 && g > 0) freeZoom(pinch.zoom + Math.log2(g / pinch.gap) * 0.9);
+            return;
+          }
           if (dragX === null) return;
-          yaw = Math.max(-MAX_YAW, Math.min(MAX_YAW, dragYaw - (e.clientX - dragX) / 300));
-          room.setYaw(yaw);
-          if (reduce) room.frame(0);
+          yaw = Math.max(-DRAG_YAW, Math.min(DRAG_YAW, dragYaw - (e.clientX - dragX) / 300));
+          if (reduce) {
+            yaw = Math.max(-REST_YAW, Math.min(REST_YAW, yaw));
+            room.setYaw(yaw);
+            room.frame(0);
+          }
         };
-        const up = () => {
+        const up = (e: PointerEvent) => {
+          const had = touches.delete(e.pointerId);
+          if (touches.size < 2) pinch = null;
+          if (touches.size > 0) return;
+          const wasDrag = dragX !== null;
           dragX = null;
+          const now = performance.now();
+          if (!had || !wasDrag || e.type === "pointercancel" || moved > 8 || now - downAt > 400) return;
+          const r = el.getBoundingClientRect();
+          if (now - lastTap < 320) {
+            // A double tap finds him again.
+            room.setZoom(1, reduce);
+            cam.current = { pick: "him", zoom: 1 };
+            setPick("him");
+            redraw.current();
+            lastTap = 0;
+            return;
+          }
+          lastTap = now;
+          const hit = room.tap(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1), now);
+          if (hit?.peek) setPeek((p) => !p);
+          else if (hit) speak(hit.message);
+        };
+        const wheel = (e: WheelEvent) => {
+          if (!e.ctrlKey && !e.metaKey) return; // plain scrolling still scrolls the page
+          e.preventDefault();
+          freeZoom(room.getZoom() - e.deltaY * 0.01);
         };
         el.addEventListener("pointerdown", down);
         window.addEventListener("pointermove", move);
         window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
+        el.addEventListener("wheel", wheel, { passive: false });
         const resize = new ResizeObserver(() => {
           const r = el.getBoundingClientRect();
           room.resize(r.width, r.height);
-          room.frame(performance.now());
+          room.frame(reduce ? 0 : performance.now());
         });
         resize.observe(el);
         // Stop drawing when he's scrolled away or the tab is hidden.
@@ -138,7 +247,10 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           el.removeEventListener("pointerdown", down);
           window.removeEventListener("pointermove", move);
           window.removeEventListener("pointerup", up);
+          window.removeEventListener("pointercancel", up);
+          el.removeEventListener("wheel", wheel);
           handle.current = null;
+          redraw.current = () => {};
           room.dispose();
         };
       })
@@ -150,7 +262,32 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
       disposed = true;
       cleanup();
     };
-  }, [key]);
+  }, [key, speak]);
+
+  const photo = async () => {
+    const room = handle.current;
+    if (!room) return;
+    const url = room.snapshot();
+    try {
+      const file = new File([await (await fetch(url)).blob()], "mini-josh.jpg", { type: "image/jpeg" });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        return;
+      }
+    } catch {
+      // Sharing was closed or isn't here: fall through to a plain download.
+    }
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "mini-josh.jpg";
+    a.click();
+    speak("Photo saved.");
+  };
+
+  const live = ready && !failed;
+  const stop = (e: React.PointerEvent) => e.stopPropagation();
+  const wide = scene === "room" || scene === "office" ? "Whole room" : "Zoom out";
+  const chips: Array<[Aim, string]> = [["him", "Him"], ["all", wide], ...views.map((v): [Aim, string] => [v, VIEW_LABEL[v]])];
 
   return (
     <div
@@ -161,6 +298,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
       aria-label={label}
       data-testid="mini-me-live"
       data-ready={ready ? "true" : "false"}
+      data-peek={peek ? "true" : "false"}
     >
       <canvas
         ref={canvas}
@@ -176,35 +314,76 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
         className="pointer-events-none absolute inset-x-0 bottom-[4%] mx-auto h-[88%] w-auto object-contain transition-opacity duration-500"
         style={{ opacity: ready && !failed ? 0 : 1 }}
       />
-      {ready && !failed ? (
-        <button
-          type="button"
-          className="absolute right-2.5 top-2.5 rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm"
-          style={{ background: "rgba(255,255,255,0.88)", color: "#3b3428" }}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => {
-            setClose((c) => !c);
-            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-              handle.current?.setClose(!close, true);
-              handle.current?.frame(0);
-            }
-          }}
-          aria-pressed={!close}
-          data-testid="mini-me-zoom"
+      {live ? (
+        <div
+          className="absolute inset-x-2.5 top-2.5 flex gap-1.5 overflow-x-auto [scrollbar-width:none]"
+          onPointerDown={stop}
+          data-testid="mini-me-views"
         >
-          {close ? "Whole room" : "Close up"}
-        </button>
+          {chips.map(([value, text]) => (
+            <button
+              key={value}
+              type="button"
+              className={`${pill} shrink-0`}
+              style={pillStyle(pick === value)}
+              aria-pressed={pick === value}
+              data-testid={value === "all" ? "mini-me-zoom" : `mini-me-view-${value}`}
+              onClick={() => aim(value)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
       ) : null}
-      {ready && !failed && cycle.length > 0 ? (
+      {live ? (
+        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5" onPointerDown={stop}>
+          <button
+            type="button"
+            className={pill}
+            style={pillStyle(false)}
+            aria-label="Zoom out"
+            data-testid="mini-me-zoom-out"
+            onClick={() => aim(null, Math.max(0, (handle.current?.getZoom() ?? 1) - 0.34))}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className={pill}
+            style={pillStyle(false)}
+            aria-label="Zoom in"
+            data-testid="mini-me-zoom-in"
+            onClick={() => aim(null, Math.min(ZOOM_TOP, (handle.current?.getZoom() ?? 1) + 0.34))}
+          >
+            +
+          </button>
+          <button type="button" className={pill} style={pillStyle(false)} data-testid="mini-me-photo" onClick={photo}>
+            Photo
+          </button>
+        </div>
+      ) : null}
+      {live && say ? (
         <p
-          className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm"
-          style={{ background: "rgba(255,255,255,0.88)", color: "#3b3428" }}
+          className={`${pill} pointer-events-none absolute left-1/2 top-12 max-w-[86%] -translate-x-1/2 text-center`}
+          style={pillStyle(true)}
+          role="status"
+          data-testid="mini-me-say"
+        >
+          {say}
+        </p>
+      ) : null}
+      {live && cycle.length > 0 ? (
+        <p
+          className={`${pill} pointer-events-none absolute bottom-2.5 left-2.5 max-w-[52%]`}
+          style={pillStyle(false)}
           aria-live="polite"
           data-testid="mini-me-doing"
         >
-          {doing < 0 ? "On his way…" : (cycle[doing]?.label ?? cycle[0]?.label)}
+          {doing ?? "On his way…"}
         </p>
       ) : null}
     </div>
   );
 }
+
+type RoomProps = Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle" | "scene" | "outfit" | "ana">;
