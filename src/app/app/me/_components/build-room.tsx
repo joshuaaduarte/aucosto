@@ -47,7 +47,7 @@ export function BuildRoom({ focus, workshop }: { focus: FocusView; workshop: Sta
     <section className="space-y-4 rounded-xl border p-4" style={{ borderColor: "var(--border-soft)" }} data-testid="build-room">
       <div className="flex items-baseline justify-between gap-3">
         <SectionLabel as="h2">Build his room</SectionLabel>
-        <span className="text-[0.9375rem] font-semibold" style={{ color: "var(--text)" }} data-testid="focus-parts">
+        <span className="text-[1rem] font-semibold" style={{ color: "var(--text)" }} data-testid="focus-parts">
           ⚙️ {focus.parts} {focus.parts === 1 ? "part" : "parts"}
         </span>
       </div>
@@ -75,7 +75,7 @@ export function BuildRoom({ focus, workshop }: { focus: FocusView; workshop: Sta
                 </span>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[0.9375rem] font-semibold" style={{ color: "var(--text)" }}>
+                    <span className="text-[1rem] font-semibold" style={{ color: "var(--text)" }}>
                       {item.name}
                     </span>
                     {item.owned ? (
