@@ -68,3 +68,16 @@ Each becomes a one-tap draft block, e.g. "Car, 8:10–8:38 AM".
 - Suggest starting an Exercise timer when a `location.arrived` event for the
   gym lands (hub prompt engine already reads the event log).
 - Tag time entries with the place they happened at.
+
+## Places map and rooms (2026-12-20)
+
+Saved places are kept in Aucosto (event log) and shown on the map at
+`/app/places`: add one by address search, "Use where I am" or tapping the map,
+then set its size (100–400 m). The iPhone app sends its list on every sync and
+takes Aucosto's back (`src/lib/places-sync.ts`).
+
+A phone's location tells buildings apart, not rooms: iOS fires region
+crossings 100–200 m past the edge, worse indoors. For room-level spots (couch,
+desk, bed), put an NFC sticker there and make a Shortcuts personal automation
+("When NFC tag is scanned", Run Immediately) that POSTs
+`{"place":"Couch","kind":"arrive"}` to `/api/location/ingest` as above.

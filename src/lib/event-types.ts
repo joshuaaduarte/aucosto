@@ -210,6 +210,8 @@ const EVENT_LABELS: Record<string, string> = {
   // location signals
   "location.arrived": "arrived at a place",
   "location.left": "left a place",
+  "location.place_saved": "saved a place",
+  "location.place_removed": "removed a place",
   "location.visit_logged": "logged time at a place",
   "location.visit_skipped": "skipped a place visit",
   "location.motion_synced": "synced drives and walks from the phone",
