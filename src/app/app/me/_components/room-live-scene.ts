@@ -15,6 +15,22 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
 import type { Activity, ActivityKey, AnaActivity, FitKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
+import {
+  DECOR_ITEMS,
+  DECOR_SCENE,
+  SCENES,
+  STATION_DEFS,
+  TAP_NOTES,
+  clutterHidden,
+  decorChoices,
+  decorHome,
+  decorOffset,
+  moveDecor,
+  type Layout,
+  type Spot,
+  type StationDef,
+  type ViewKey,
+} from "@/lib/mini-me-scenes";
 
 export type LiveRoomOptions = {
   /** The place: his room, the office, his car or the park (one GLB each). */
@@ -32,12 +48,13 @@ export type LiveRoomOptions = {
   /** Ana, at home in his room: her model and what she's doing (reading on her side of the bed, or asleep). */
   anaUrl?: string | null;
   ana?: AnaActivity | null;
+  /** Where the movable pieces stand (his room only); pieces not named are at home. */
+  layout?: Layout;
   /** Told what he's doing now ("Working at his desk"), or null while he walks. */
   onActivity?: (label: string | null) => void;
 };
 
-/** A set camera angle: his own places in the room, or straight down. */
-export type ViewKey = "desk" | "bed" | "workshop" | "top";
+export type { ViewKey };
 
 /** What a tap landed on: words to show, and whether it asks to flip day and night. */
 export type TapResult = { message: string; peek?: boolean } | null;
@@ -55,6 +72,11 @@ export type LiveRoomHandle = {
   views: ViewKey[];
   /** A tap at x, y in -1..1 (centre 0, up positive): he, Ana and Arlo react, things send him over. */
   tap: (x: number, y: number, ms: number) => TapResult;
+  /** Rearranging: whether this place has pieces to move, and turning the mode on and off. */
+  canDecorate: boolean;
+  setDecorate: (on: boolean) => void;
+  /** A tap while rearranging: picks a piece, or moves the picked piece to the ring tapped (then `layout` is the new arrangement to save). */
+  decorTap: (x: number, y: number) => { message: string; layout?: Layout };
   /** Draw now and hand back the picture (a JPEG data URL). */
   snapshot: () => string;
   resize: (width: number, height: number) => void;
@@ -71,51 +93,24 @@ const BENCH = new THREE.Vector3(2.6, 2.2, -3.4);
 const MONITOR = new THREE.Vector3(-1.4, 2.0, -3.3);
 const PRINTER = new THREE.Vector3(0.72, 1.6, -3.5);
 const LOOK_AT = new THREE.Vector3(0.2, 1.9, 0);
-/** The open floor each walk passes through, per place. */
-const HUBS: Record<string, THREE.Vector2> = {
-  room: new THREE.Vector2(1.1, -0.9),
-  office: new THREE.Vector2(0.4, 0.2),
-};
+/** The open floor each walk passes through, per place (the list of places is src/lib/mini-me-scenes.ts). */
+const v2 = (s: Spot) => new THREE.Vector2(s[0], s[1]);
+const HUBS: Record<string, THREE.Vector2> = Object.fromEntries(
+  Object.entries(SCENES).flatMap(([key, def]) => (def.hub ? [[key, v2(def.hub)]] : [])),
+);
 
-type Station = {
-  /** Where he stands or sits (x, z) and which way he faces. */
+type Station = Omit<StationDef, "at" | "exit" | "pull" | "uses"> & {
   at: THREE.Vector2;
-  yaw: number;
-  /** A floor point he walks to first (in front of furniture). */
   exit: THREE.Vector2;
-  /** Lift when sitting (bean bag, bed edge) or lying. */
-  lift: number;
-  /** He hops on and off seats instead of sliding through them: how high the hop goes. */
-  hop?: number;
-  /** A chair at a desk or table: it slides back with him (x, z) so his legs come out from under before he gets up. */
   pull?: { node: string; by: THREE.Vector2 };
 };
 
-const STATIONS: Record<StationKey, Station> = {
-  // Square to the desk: he sits at the front of the chair with his legs under the desk.
-  desk: { at: new THREE.Vector2(-1.4, -2.84), yaw: Math.PI, exit: new THREE.Vector2(0.0, -1.75), lift: 0.06, hop: 0.75, pull: { node: "chair", by: new THREE.Vector2(0, 1.0) } },
-  printer: { at: new THREE.Vector2(0.72, -2.55), yaw: Math.PI, exit: new THREE.Vector2(0.72, -1.9), lift: 0 },
-  bench: { at: new THREE.Vector2(2.6, -2.48), yaw: Math.PI, exit: new THREE.Vector2(2.2, -1.75), lift: 0 },
-  beanbag: { at: new THREE.Vector2(3.55, -0.1), yaw: -Math.PI * 0.2, exit: new THREE.Vector2(1.15, -0.85), lift: 0.42, hop: 1.2 },
-  arlo: { at: new THREE.Vector2(1.02, 0.7), yaw: 0.877, exit: new THREE.Vector2(1.02, 0.7), lift: -0.43 },
-  // The bed's head is on the left wall: his side is the one nearer the
-  // front of the room, Ana's is nearer the back wall. `at` is where his feet lie.
-  bed: { at: new THREE.Vector2(-0.52, 3.35), yaw: Math.PI / 2, exit: new THREE.Vector2(0.9, 3.1), lift: 2.68, hop: 0.5 },
-  // Sitting on the foot of the bed, legs over the edge.
-  bedside: { at: new THREE.Vector2(-0.42, 3.3), yaw: Math.PI / 2, exit: new THREE.Vector2(0.9, 3.1), lift: 0.745, hop: 0.45 },
-  center: { at: new THREE.Vector2(1.1, 0.3), yaw: Math.PI / 4, exit: new THREE.Vector2(1.1, 0.3), lift: 0 },
-  // Office (public/mini-me/office.glb).
-  office_desk: { at: new THREE.Vector2(-1.4, -2.44), yaw: Math.PI, exit: new THREE.Vector2(0.0, -1.5), lift: 0.06, hop: 0.75, pull: { node: "office_chair", by: new THREE.Vector2(0, 1.0) } },
-  // Side-on to the board so his marker hand reaches it and his face stays in view.
-  whiteboard: { at: new THREE.Vector2(-2.82, 1.0), yaw: 0, exit: new THREE.Vector2(-2.3, 0.5), lift: 0 },
-  coffee: { at: new THREE.Vector2(3.7, -2.52), yaw: Math.PI, exit: new THREE.Vector2(3.7, -1.6), lift: 0 },
-  meeting: { at: new THREE.Vector2(0.34, 1.9), yaw: Math.PI / 2, exit: new THREE.Vector2(-0.66, 0.45), lift: 0.06, hop: 0.75, pull: { node: "meet_chair", by: new THREE.Vector2(-1.0, 0) } },
-  // Car (public/mini-me/car.glb): the car stays put and the street slides by.
-  // He sits on the seat, back against the seat back, and rides the car's bounce.
-  driver_seat: { at: new THREE.Vector2(-0.33, 0.5), yaw: Math.PI / 2, exit: new THREE.Vector2(-0.33, 0.5), lift: 0.66 },
-  // Park (public/mini-me/park.glb): he goes round the path.
-  track: { at: new THREE.Vector2(2.9, 0.3), yaw: Math.PI, exit: new THREE.Vector2(3.4, 0.3), lift: 0 },
-};
+const STATIONS = Object.fromEntries(
+  Object.entries(STATION_DEFS).map(([key, s]) => [
+    key,
+    { yaw: s.yaw, lift: s.lift, hop: s.hop, at: v2(s.at), exit: v2(s.exit), pull: s.pull ? { node: s.pull.node, by: v2(s.pull.by) } : undefined },
+  ]),
+) as Record<StationKey, Station>;
 
 /** The park path: a circle he jogs or walks round (x, z centre and the radius of its centre line). */
 const TRACK = { x: 0.3, z: 0.3, r: 2.6 };
@@ -140,68 +135,6 @@ const ANA_SPOT: Record<AnaActivity, { at: THREE.Vector2; yaw: number; lift: numb
 
 const WALK_SPEED = 1.7; // room units per second
 export const ZOOM_MAX = 1.35;
-
-/** Set camera angles per place: where to look, how near (as zoom), and how far tipped to straight down. */
-const VIEWS: Partial<Record<string, Partial<Record<ViewKey, { look: THREE.Vector3; zoom: number; tilt: number }>>>> = {
-  room: {
-    desk: { look: new THREE.Vector3(-1.1, 1.7, -2.7), zoom: 1.0, tilt: 0 },
-    bed: { look: new THREE.Vector3(-2.0, 1.4, 2.1), zoom: 0.85, tilt: 0 },
-    workshop: { look: new THREE.Vector3(1.8, 1.6, -2.7), zoom: 0.95, tilt: 0 },
-    top: { look: new THREE.Vector3(0, 0, 0), zoom: 0.1, tilt: 1 },
-  },
-  office: { top: { look: new THREE.Vector3(0, 0, 0), zoom: 0.1, tilt: 1 } },
-  car: { top: { look: new THREE.Vector3(0, 0, 0), zoom: 0.1, tilt: 1 } },
-  park: { top: { look: new THREE.Vector3(0, 0, 0), zoom: 0.1, tilt: 1 } },
-};
-
-/** Things you can tap to send him over: the named node hit, where he goes and what he does there. */
-const TAP_STATIONS: Record<string, { station: StationKey; key: ActivityKey; label: string }> = {
-  desk: { station: "desk", key: "working", label: "Working at his desk" },
-  chair: { station: "desk", key: "working", label: "Working at his desk" },
-  station_printer: { station: "printer", key: "printing", label: "Checking on the print" },
-  bench: { station: "bench", key: "tinkering", label: "Tinkering at the bench" },
-  station_woodshop: { station: "bench", key: "woodworking", label: "Hammering at the bench" },
-  birdhouse_wip: { station: "bench", key: "woodworking", label: "Hammering at the bench" },
-  shop_bean_bag: { station: "beanbag", key: "reading", label: "Reading in the bean bag" },
-  bed_double: { station: "bedside", key: "reading", label: "Reading on the bed" },
-  bed_day: { station: "bedside", key: "reading", label: "Reading on the bed" },
-  unlock_bed: { station: "bedside", key: "reading", label: "Reading on the bed" },
-  unlock_arlo_happy: { station: "arlo", key: "arlo", label: "Petting Arlo" },
-  unlock_arlo_low: { station: "arlo", key: "arlo", label: "Petting Arlo" },
-  office_desk: { station: "office_desk", key: "office_work", label: "Working at his desk" },
-  office_chair: { station: "office_desk", key: "office_work", label: "Working at his desk" },
-  whiteboard: { station: "whiteboard", key: "whiteboard", label: "Drawing on the whiteboard" },
-  coffee: { station: "coffee", key: "coffee", label: "Getting a coffee" },
-  meeting: { station: "meeting", key: "meeting", label: "Sitting at the meeting table" },
-  meet_chair: { station: "meeting", key: "meeting", label: "Sitting at the meeting table" },
-};
-
-/** Things that only say what they are. */
-const TAP_NOTES: Record<string, string> = {
-  window: "",
-  shop_telescope: "His telescope, bought with parts.",
-  shop_drone_shelf: "Drones he built during focus timers.",
-  shop_fairy_lights: "Fairy lights, bought with parts.",
-  maker_shelf: "Things he made from tasks and habits you finished.",
-  shelf: "His books.",
-  big_plant: "His plant. It perks up when the day goes well.",
-  focus_drone: "The drone he's building in focus time.",
-  unlock_lamp: "His lamp, unlocked by levelling up.",
-  unlock_poster: "His poster, unlocked by levelling up.",
-  poster_chart: "The chart goes up when money needs a look.",
-  unlock_hoodie: "His hoodie, unlocked by levelling up.",
-  unlock_shoes: "His shoes, unlocked by levelling up.",
-  shoes_dusty: "Dusty shoes: not many steps lately.",
-  nightstand: "The nightstand.",
-  photo: "A photo of the family.",
-  slip_tired: "Coffee cups: a short night.",
-  slip_hungry: "Takeout and an empty plate: no meal logged for a while.",
-  slip_money: "Envelopes: money is waiting in Needs you.",
-  mess_1: "Laundry: a focus habit was missed twice.",
-  mess_2: "Mess: phone time is piling up.",
-  park_arlo: "Arlo is out on his walk.",
-  car: "On the road.",
-};
 
 /** How long he stays at a thing you sent him to, in seconds. */
 const VISIT_SECONDS = 16;
@@ -600,6 +533,7 @@ export async function buildLiveRoom(
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 4;
   scene.add(sun);
+  let lampLight: THREE.PointLight | null = null;
   // Window light falling in.
   const windowLight = new THREE.PointLight(light.night ? "#7F8CD0" : "#CFE9FF", light.night ? 2 : 6, 9, 1.6);
   windowLight.position.set(-1.3, 3.6, -3.6);
@@ -608,6 +542,7 @@ export async function buildLiveRoom(
     const lamp = new THREE.PointLight("#FFC978", light.night || light.dim > 0.5 ? 14 : 4, 10, 1.6);
     lamp.position.copy(LAMP);
     scene.add(lamp);
+    lampLight = lamp;
   }
   if (inRoom && shown.has("shop_fairy_lights")) {
     const fairy = new THREE.PointLight("#FFD889", light.night ? 10 : 3, 9, 1.8);
@@ -643,7 +578,9 @@ export async function buildLiveRoom(
   let zoom = 1;
   let view: ViewKey | null = null;
   let tilt = 0; // 0 = the usual angle, 1 = straight down
-  const views = { ...(VIEWS[opts.scene] ?? {}) };
+  const views: Partial<Record<ViewKey, { look: THREE.Vector3; zoom: number; tilt: number }>> = Object.fromEntries(
+    Object.entries(SCENES[opts.scene].views).map(([key, v]) => [key, { look: new THREE.Vector3(...v.look), zoom: v.zoom, tilt: v.tilt }]),
+  );
   // No workshop corner to look at until a station is built.
   if (!opts.pieces.some((p) => p.startsWith("station_"))) delete views.workshop;
   const look = LOOK_AT.clone();
@@ -936,6 +873,70 @@ export async function buildLiveRoom(
     }
   };
 
+  // Rearranging (his room only): the movable pieces stand where the saved
+  // arrangement puts them; in Decorate mode a tap picks one and rings show
+  // the spots it fits (src/lib/mini-me-scenes.ts decides, so nothing can be
+  // put inside anything or in his way).
+  let layout: Layout = opts.scene === DECOR_SCENE ? { ...(opts.layout ?? {}) } : {};
+  const decorNodes = new Map<string, Array<{ node: THREE.Object3D; home: THREE.Vector3 }>>();
+  if (opts.scene === DECOR_SCENE) {
+    for (const item of DECOR_ITEMS) {
+      const nodes = [item.name, ...(item.twins ?? [])]
+        .map((name) => room.getObjectByName(name))
+        .filter((n): n is THREE.Object3D => Boolean(n))
+        .map((node) => ({ node, home: node.position.clone() }));
+      if (nodes.length > 0) decorNodes.set(item.name, nodes);
+    }
+  }
+  const movable = () => DECOR_ITEMS.filter((item) => decorNodes.get(item.name)?.some(({ node }) => node.visible));
+  let clutterOff: THREE.Object3D[] = [];
+  const applyLayout = () => {
+    for (const [name, nodes] of decorNodes) {
+      const [dx, dz] = decorOffset(name, layout);
+      for (const { node, home } of nodes) node.position.set(home.x + dx, home.y, home.z + dz);
+      if (name === "unlock_lamp" && lampLight) lampLight.position.set(LAMP.x + dx, LAMP.y, LAMP.z + dz);
+    }
+    // The day's clutter gives way to furniture standing on its spot.
+    for (const node of clutterOff) node.visible = true;
+    clutterOff = [];
+    for (const path of clutterHidden(layout)) {
+      const [group, part] = path.split("/");
+      const parent = group ? room.getObjectByName(group) : undefined;
+      const node = parent?.children.find((c, i) => (c.name || String(i)) === part);
+      if (node) {
+        node.visible = false;
+        clutterOff.push(node);
+      }
+    }
+  };
+  applyLayout();
+  const rings = new THREE.Group();
+  pivot.add(rings);
+  const ringShape = new THREE.RingGeometry(0.46, 0.62, 40);
+  const ringTouch = new THREE.CircleGeometry(0.95, 24);
+  const ringLook = new THREE.MeshBasicMaterial({ color: "#3b3428", transparent: true, opacity: 0.9, depthTest: false });
+  const ringHere = new THREE.MeshBasicMaterial({ color: "#E8644A", transparent: true, opacity: 0.9, depthTest: false });
+  const ringClear = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  let decorating = false;
+  let picked: string | null = null;
+  const showRings = () => {
+    rings.clear();
+    if (!decorating || !picked) return;
+    const flat = (mesh: THREE.Mesh, at: Spot, y: number) => {
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(at[0], y, at[1]);
+      mesh.renderOrder = 5;
+      return mesh;
+    };
+    rings.add(flat(new THREE.Mesh(ringShape, ringHere), layout[picked] ?? decorHome(picked), 0.09));
+    for (const spot of decorChoices(layout, picked)) {
+      const ring = new THREE.Group();
+      ring.userData.spot = spot.at;
+      ring.add(flat(new THREE.Mesh(ringShape, ringLook), spot.at, 0.09), flat(new THREE.Mesh(ringTouch, ringClear), spot.at, 0.1));
+      rings.add(ring);
+    }
+  };
+
   let camMs = -1;
   return {
     setYaw: (radians) => {
@@ -980,7 +981,7 @@ export async function buildLiveRoom(
           return { message: "Ana looks up from her book." };
         }
         if (n.name === "window") return { message: "", peek: true };
-        const go = TAP_STATIONS[n.name];
+        const go = SCENES[opts.scene].taps[n.name];
         if (go) {
           if (go.station === "arlo" || n.name === "park_arlo") {
             petNode = n;
@@ -1005,6 +1006,50 @@ export async function buildLiveRoom(
         }
       }
       return null;
+    },
+    canDecorate: movable().length > 0,
+    setDecorate: (on) => {
+      decorating = on;
+      picked = null;
+      showRings();
+    },
+    decorTap: (x, y) => {
+      camera.updateMatrixWorld();
+      pivot.updateMatrixWorld(true);
+      raycaster.setFromCamera(tapAt.set(x, y), camera);
+      const names = movable().map((i) => i.label.toLowerCase());
+      const ask = `Tap the ${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : names[0]}.`;
+      if (picked) {
+        const ring = raycaster.intersectObject(rings, true)[0]?.object.parent;
+        const spot = ring?.userData.spot as Spot | undefined;
+        if (spot) {
+          layout = moveDecor(layout, picked, spot);
+          picked = null;
+          applyLayout();
+          showRings();
+          return { message: "Moved.", layout: { ...layout } };
+        }
+      }
+      const hit = raycaster.intersectObject(room, true).find((h) => {
+        for (let n: THREE.Object3D | null = h.object; n; n = n.parent) if (!n.visible) return false;
+        return true;
+      });
+      let item: (typeof DECOR_ITEMS)[number] | undefined;
+      for (let n: THREE.Object3D | null = hit?.object ?? null; n && !item; n = n.parent) {
+        const name = n.name;
+        item = movable().find((i) => i.name === name || i.twins?.includes(name));
+      }
+      picked = item && item.name !== picked ? item.name : null;
+      showRings();
+      if (!item) return { message: ask };
+      if (!picked) return { message: ask };
+      const spots = decorChoices(layout, picked).length;
+      if (spots === 0) {
+        picked = null;
+        showRings();
+        return { message: `Nowhere else fits the ${item.label.toLowerCase()} right now.` };
+      }
+      return { message: `Tap a ring to move the ${item.label.toLowerCase()}.` };
     },
     snapshot: () => {
       renderer.render(scene, camera);
@@ -1033,6 +1078,7 @@ export async function buildLiveRoom(
           for (const material of Array.isArray(m) ? m : [m]) material.dispose();
         }
       });
+      for (const thing of [ringShape, ringTouch, ringLook, ringHere, ringClear]) thing.dispose();
       envTex.dispose();
       pmrem.dispose();
       renderer.dispose();
