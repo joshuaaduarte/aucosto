@@ -179,10 +179,11 @@ function poseFor(key: ActivityKey, t: number): Pose {
       break;
     case "reading": // in the bean bag, book up, a page now and then
       p.legL = p.legR = -1.38;
-      p.armLx = p.armRx = -1.06;
-      p.armLz = 0.1;
-      p.armRz = -0.1 + 0.2 * Math.max(0, sin(t * 0.6) - 0.9) * 10;
-      p.head = 0.24;
+      // Both hands hold the book up at his chest, open toward his face; eyes down on the page.
+      p.armLx = p.armRx = -1.35;
+      p.armLz = 0.38;
+      p.armRz = -0.38 + 0.12 * Math.max(0, sin(t * 0.6) - 0.9) * 10;
+      p.head = 0.45 + 0.03 * sin(t * 0.35);
       break;
     case "arlo": // sitting on the floor by Arlo, petting him
       p.legL = p.legR = -1.5;
@@ -197,10 +198,12 @@ function poseFor(key: ActivityKey, t: number): Pose {
       break;
     case "scrolling": // on the bed edge, head down over the phone
       p.legL = p.legR = -1.1;
-      p.armLx = p.armRx = -1.1;
-      p.armLz = 0.4;
-      p.armRz = -0.4;
-      p.head = 0.26 + 0.03 * sin(t * 2.1);
+      // Phone held up in both hands, screen to his face, thumbs twitching; head bent to it.
+      p.armLx = -1.4 + 0.02 * sin(t * 7);
+      p.armRx = -1.4 + 0.02 * sin(t * 7 + 1.7);
+      p.armLz = 0.42;
+      p.armRz = -0.42;
+      p.head = 0.4 + 0.03 * sin(t * 2.1);
       break;
     case "stretching": {
       // arms out wide, tipping side to side
@@ -300,6 +303,31 @@ function routeBetween(from: StationKey, to: StationKey, hub: THREE.Vector2): THR
   const pts = [a.at, a.exit, hub, b.exit, b.at].map((v) => v.clone());
   // Drop points that repeat (center's exit is itself).
   return pts.filter((p, i) => i === 0 || p.distanceTo(pts[i - 1] as THREE.Vector2) > 0.05);
+}
+
+/**
+ * A book or phone really held: it sits between the two hands, just above
+ * them, turned so its pages or screen face the holder's eyes (we see its
+ * back). `up` / `out` place its centre from the midpoint of the hands.
+ */
+const HOLD = {
+  book: { up: 0.1, out: 0.28, tilt: 0.75 },
+  phone: { up: 0.12, out: 0.24, tilt: 0.6 },
+};
+const handOf = (arm: THREE.Object3D | undefined) => arm?.children.find((c) => c.name.startsWith("hand")) ?? arm;
+const holdA = new THREE.Vector3();
+const holdB = new THREE.Vector3();
+function holdProp(prop: THREE.Object3D | undefined, armL: THREE.Object3D | undefined, armR: THREE.Object3D | undefined, how: { up: number; out: number; tilt: number }) {
+  const parent = prop?.parent;
+  const l = handOf(armL);
+  const r = handOf(armR);
+  if (!prop || !parent || !l || !r || !prop.visible) return;
+  parent.updateWorldMatrix(true, true);
+  l.getWorldPosition(holdA);
+  r.getWorldPosition(holdB);
+  parent.worldToLocal(holdA.add(holdB).multiplyScalar(0.5));
+  prop.position.set(holdA.x, holdA.y + how.up, holdA.z + how.out);
+  prop.rotation.set(how.tilt, Math.PI, 0);
 }
 
 /** In bed they lie flat on their backs, head on the pillow. */
@@ -417,6 +445,12 @@ export async function buildLiveRoom(
   const headNode = joint("head");
   const headBase = headNode.rotation.x;
   const joshBody = bodyMeshes(josh, named.get("head"));
+  // His eyes (and their highlights) can drop to what he's holding.
+  const eyes: Array<[THREE.Object3D, number]> = [];
+  headNode.traverse((node) => {
+    if (/^eye/.test(node.name)) eyes.push([node, node.position.y]);
+  });
+  let gaze = 0;
   let bodyHidden = false;
   const props: Partial<Record<ActivityKey, THREE.Object3D>> = {
     scrolling: joint("prop_phone"),
@@ -424,9 +458,6 @@ export async function buildLiveRoom(
     woodworking: joint("prop_hammer"),
   };
   // The bed: made by day; while someone sleeps the duvet is pulled up, with a mound for each sleeper.
-  // Held things sit below his chin and out in front, so they never cut into his face.
-  props.reading?.position.add(new THREE.Vector3(0, -0.27, 0.12));
-  props.scrolling?.position.add(new THREE.Vector3(0, -0.34, 0.14));
   const duvet = joint("sleep_duvet");
   const lumpJosh = joint("sleep_lump_josh");
   const lumpAna = joint("sleep_lump_ana");
@@ -456,6 +487,11 @@ export async function buildLiveRoom(
     if (book) book.visible = anaAt === "reading";
     const phone = anaJoints.get("prop_phone");
     if (phone) phone.visible = false;
+    if (anaAt === "reading")
+      anaHead?.traverse((node) => {
+        if (/^eye/.test(node.name)) node.position.y -= 0.07;
+      });
+    if (anaAt === "reading") holdProp(book, anaJoints.get("arm_l_pivot"), anaJoints.get("arm_r_pivot"), HOLD.book);
   }
   const dog = named.get("park_arlo") ?? null;
   const street = named.get("scroll") ?? null;
@@ -585,7 +621,7 @@ export async function buildLiveRoom(
     lumpAna.visible = anaAt === "sleeping";
     bedDay.visible = !duvet.visible;
     bedDressing.visible = shown.has("unlock_bed") && !duvet.visible;
-    phoneGlow.intensity = key === "scrolling" ? 2.2 + 2 * light.phoneGlow : 0;
+    phoneGlow.intensity = key === "scrolling" ? 0.5 + 0.5 * light.phoneGlow : 0;
   };
   showProps(cycle[0]!.key);
   opts.onActivity?.(0);
@@ -745,6 +781,12 @@ export async function buildLiveRoom(
     legR.rotation.x = pose.legR;
     headNode.rotation.x = headBase + pose.head;
     headNode.rotation.y = pose.turn;
+    // Eyes drop to the page or the screen.
+    const down = !walking && pose.lie < 0.5 && (props.reading?.visible || props.scrolling?.visible) ? 1 : 0;
+    gaze += (down - gaze) * 0.2;
+    for (const [node, y] of eyes) node.position.y = y - 0.075 * gaze;
+    holdProp(props.reading, armL, armR, HOLD.book);
+    holdProp(props.scrolling, armL, armR, HOLD.phone);
     // Breathing when he's still.
     const still = walking ? 0 : 1;
     josh.scale.y = 1 + 0.012 * still * Math.sin((ms / 1000) * 1.7);
@@ -753,7 +795,13 @@ export async function buildLiveRoom(
       ana.scale.y = base * (1 + 0.012 * Math.sin((ms / 1000) * 1.5 + 1.3));
       if (anaHead && anaAt === "reading") anaHead.rotation.x = anaHeadBase + 0.28 + 0.03 * Math.sin((ms / 1000) * 0.4);
     }
-    if (phoneGlow.intensity > 0) phoneGlow.position.set(pos.x + Math.sin(facing) * 0.9, 2.3 + lift, pos.y + Math.cos(facing) * 0.9);
+    // The screen's light sits on the phone, between it and his face.
+    if (phoneGlow.intensity > 0 && props.scrolling) {
+      props.scrolling.getWorldPosition(phoneGlow.position);
+      phoneGlow.position.y += 0.12;
+      phoneGlow.position.x -= Math.sin(facing) * 0.12;
+      phoneGlow.position.z -= Math.cos(facing) * 0.12;
+    }
   };
 
   let camMs = -1;
