@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { PhoneCalendarsOffer } from "./_components/phone-calendars-offer";
 import { listEntriesBetween } from "@/lib/services/time";
 import { listDoItems } from "@/lib/services/do";
@@ -68,12 +69,11 @@ export default async function CalendarPage({
   await requireViewerContext();
   const params = await searchParams;
 
-  // Linked calendar feeds: refresh stale ones before reading, but never wait
-  // more than a few seconds — a slow feed shows on the next view instead.
-  await Promise.race([
-    syncStaleCalendarFeeds(userId),
-    new Promise((resolve) => setTimeout(resolve, 4000)),
-  ]);
+  // Linked calendar feeds refresh after the response, like on Today: waiting
+  // on Google/Outlook here held the whole page for up to 4 seconds. Feeds are
+  // also refreshed by every Today visit and the cron, so they are rarely more
+  // than 15 minutes old; a change shows on the next view.
+  after(() => syncStaleCalendarFeeds(userId));
 
   const weekStart = startOfCalendarWeek();
   const weekEnd = addDays(weekStart, 7);
@@ -130,7 +130,7 @@ export default async function CalendarPage({
   const sevenDaysAgo = new Date(todayStart);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
 
-  const [weekItems, timelineItems, timelineEntries, timelineRhythms, trailingItems, trailingEntries, suggestedTasks, suggestedHabits, openTasks, allHabits, categoryRecords, phoneSignals] = await Promise.all([
+  const [weekItems, timelineItems, timelineEntries, timelineRhythms, trailingItems, trailingEntries, suggestedTasks, suggestedHabits, openTasks, allHabits, categoryRecords, phoneSignals, feedNames, planBaselines, fitPlan, knownNames, isWorkTask] = await Promise.all([
     listCalendarItems(userId, { from: weekStart, to: weekEnd }),
     listCalendarItems(userId, { from: panelRangeStart, to: panelRangeEnd }),
     listEntriesBetween(userId, { from: panelRangeStart, to: panelRangeEnd }),
@@ -147,6 +147,17 @@ export default async function CalendarPage({
     panelRangeStart.getTime() <= now.getTime()
       ? listPhoneSessionsSince(userId, new Date(panelRangeStart.getTime() - 3 * 3_600_000), now)
       : Promise.resolve([]),
+    calendarFeedNames(userId),
+    // Plan baselines for the timeline blocks (fetched alongside, by range).
+    listCalendarItems(userId, { from: panelRangeStart, to: panelRangeEnd }).then((items) =>
+      listPlanBaselines(
+        userId,
+        items.map((item) => item.id),
+      ),
+    ),
+    getTaskFitPlan(userId, now, now),
+    getKnownNamesForClient(userId, now),
+    loadWorkTaskTest(userId),
   ]);
   const phoneSessions = phoneSignals.filter(
     (session) => session.end > panelRangeStart && session.start < panelRangeEnd,
@@ -155,7 +166,6 @@ export default async function CalendarPage({
   // Category assignments for the timeline blocks (raw-SQL column), plus the
   // picker options (visible only) and an id→color map over ALL categories so a
   // block tagged with a since-hidden category still tints correctly.
-  const feedNames = await calendarFeedNames(userId);
   // Linked time per block (one query): a block with finished tracked time
   // reads as done everywhere on this page. Derived only, never written.
   const workBlocks = [
@@ -163,19 +173,12 @@ export default async function CalendarPage({
       [...timelineItems, ...weekItems].map((item) => [item.id, item]),
     ).values(),
   ];
-  const [categoryIdByItem, planBaselines, blockWork, fitPlan, knownNames, isWorkTask] = await Promise.all([
+  const [categoryIdByItem, blockWork] = await Promise.all([
     getCalendarItemCategoryIds(
       userId,
       timelineItems.map((item) => item.id),
     ),
-    listPlanBaselines(
-      userId,
-      timelineItems.map((item) => item.id),
-    ),
     listBlockWork(userId, workBlocks),
-    getTaskFitPlan(userId, now, now),
-    getKnownNamesForClient(userId, now),
-    loadWorkTaskTest(userId),
   ]);
   const pickableCategories = categoryRecords
     .filter((category) => !category.isHidden)

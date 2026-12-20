@@ -27,6 +27,7 @@ import {
   normalizeRecurrenceRule,
   type RecurrenceRule,
 } from "@/lib/recurrence";
+import { memoPerRequest } from "@/lib/request-memo";
 
 export type CalendarRange = { from: Date; to: Date };
 
@@ -153,32 +154,35 @@ function isMissingCalendarTableError(error: unknown) {
   );
 }
 
-export async function listCalendarItems(
+async function listCalendarItemsUncached(
   userId: string,
   range: CalendarRange,
 ): Promise<CalendarOccurrence[]> {
   requireCan(userId, "calendar", "read");
   try {
-    const directItems = await prisma.calendarItem.findMany({
-      where: {
-        userId,
-        startsAt: { lt: range.to },
-        endsAt: { gt: range.from },
-        status: { not: "cancelled" },
-        OR: [{ recurrenceRule: { equals: Prisma.DbNull } }, { recurrenceParentId: { not: null } }],
-      },
-      orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
-    });
-    const recurringParents = await prisma.calendarItem.findMany({
-      where: {
-        userId,
-        startsAt: { lt: range.to },
-        recurrenceRule: { not: Prisma.DbNull },
-        recurrenceParentId: null,
-        status: { not: "cancelled" },
-      },
-      orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
-    });
+    // Both reads are independent: one round trip instead of two.
+    const [directItems, recurringParents] = await Promise.all([
+      prisma.calendarItem.findMany({
+        where: {
+          userId,
+          startsAt: { lt: range.to },
+          endsAt: { gt: range.from },
+          status: { not: "cancelled" },
+          OR: [{ recurrenceRule: { equals: Prisma.DbNull } }, { recurrenceParentId: { not: null } }],
+        },
+        orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
+      }),
+      prisma.calendarItem.findMany({
+        where: {
+          userId,
+          startsAt: { lt: range.to },
+          recurrenceRule: { not: Prisma.DbNull },
+          recurrenceParentId: null,
+          status: { not: "cancelled" },
+        },
+        orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
+      }),
+    ]);
     const exceptions = directItems.filter((item) => item.recurrenceParentId);
     const exceptionByOriginal = new Map(
       exceptions
@@ -215,6 +219,8 @@ export async function listCalendarItems(
     throw error;
   }
 }
+
+export const listCalendarItems = memoPerRequest("listCalendarItems", listCalendarItemsUncached);
 
 export async function listUpcomingCalendarItems(
   userId: string,

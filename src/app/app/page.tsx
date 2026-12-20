@@ -127,11 +127,73 @@ export default async function HubPage() {
   const financeVisible = context?.financeVisible ?? false;
 
   // Linked calendar feeds refresh after the response (never blocks the hub);
-  // the calendar page awaits the same call, the cron covers quiet days.
+  // the calendar page does the same, the cron covers quiet days.
   if (userId && context?.role !== "partner") {
     const feedUserId = userId;
     after(() => syncStaleCalendarFeeds(feedUserId));
   }
+
+  // Every read below is independent, so they all start at once: one round
+  // of database trips instead of ~30 in a row (each trip is ~10-20 ms in
+  // production, and the hub used to wait on them one after another). The few
+  // reads that need another's answer chain off it inside the batch.
+  const now = new Date();
+  const owner = Boolean(userId) && context?.role !== "partner";
+  const todayKey = streakDayKey(now);
+  const reviewSince = new Date(now.getTime() - 21 * 86_400_000);
+  const planDayStart = startOfPlanDay(now);
+  const formatHubTime = (date: Date) =>
+    date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone });
+  // Signed in (any role) / owner-only reads; the fallback is what a viewer
+  // without that read sees.
+  const forViewer = <T,>(read: (id: string) => Promise<T>, fallback: T): Promise<T> =>
+    userId ? read(userId) : Promise.resolve(fallback);
+  const forOwner = <T,>(read: (id: string) => Promise<T>, fallback: T): Promise<T> =>
+    userId && owner ? read(userId) : Promise.resolve(fallback);
+  const financeId = financeUserId ?? userId;
+  const forFinance = <T,>(read: (id: string) => Promise<T>, fallback: T): Promise<T> =>
+    financeVisible && financeId ? read(financeId) : Promise.resolve(fallback);
+
+  // The 8-week entries feed phone time; accounts and habits feed the "data
+  // stopped arriving" card. Those chain off these promises.
+  const accountsRead = forFinance((id) => listAccounts(id), []);
+  const habitsRead = forViewer((id) => listHabits(id), []);
+  const entries8wRead = forViewer(
+    (id) =>
+      listEntriesBetween(id, {
+        from: (() => {
+          const start = new Date();
+          start.setHours(0, 0, 0, 0);
+          start.setDate(start.getDate() - 8 * 7);
+          return start;
+        })(),
+        to: new Date(),
+      }),
+    [],
+  );
+  // Rhythm inputs: today's morning check-in, any running sleep session, and
+  // recent sessions (to find the current night's sleep). The morning card
+  // still gates its window in the BROWSER (see RhythmHubCard); the always-on
+  // sleep card derives its state here from the LA-pinned server clock.
+  const wakeRead = forViewer((id) => getTodayWakeStatus(id), null);
+  // The stale-task sink also runs from the morning cron, but that only covers
+  // people with notifications on. Opening the hub runs it too, at most once a
+  // day, and a failure here must never break the page. Reads that should see
+  // the tidied list wait for it.
+  const sinkDone = forOwner(
+    (id) =>
+      runDailyTaskSink(id, now).catch((error) => {
+        console.error("[hub] daily task sink failed", error);
+        return 0;
+      }),
+    0,
+  );
+  // Today's blocks; blocks close themselves (finished time linked to a block
+  // counts it done; derived, never written). Cosmetic: empty on failure.
+  const todayEventsRead = forViewer(
+    (id) => listCalendarItems(id, { from: planDayStart, to: startOfPlanDay(now, 1) }).catch(() => []),
+    [],
+  );
 
   const [
     runningEntry,
@@ -148,39 +210,59 @@ export default async function HubPage() {
     entries8w,
     recentReflections,
     allTasks,
-  ] = userId
-    ? await Promise.all([
-        getRunningEntry(userId),
-        listCompletedSince(userId, startOfWeek()),
-        financeVisible
-          ? listAccounts(financeUserId ?? userId)
-          : Promise.resolve([]),
-        financeVisible
-          ? listTransactions(financeUserId ?? userId, { since: startOfMonth(), limit: 1000 })
-          : Promise.resolve([]),
-        financeVisible
-          ? listTransactions(financeUserId ?? userId, {
-              since: startOfPreviousMonth(),
-              limit: 1000,
-            })
-          : Promise.resolve([]),
-        // Outside working hours, no work tasks unless due today or overdue.
-        listSuggestedTasksForNow(userId, { limit: 3 }),
-        listSuggestedHabits(userId, { limit: 3 }),
-        listHabits(userId),
-        listProjects(userId),
-        listUpcomingCalendarItems(userId, { limit: 3 }),
-        listRecentMoods(userId, { days: 7 }),
-        listEntriesBetween(userId, {
-          from: (() => {
-            const start = new Date();
-            start.setHours(0, 0, 0, 0);
-            start.setDate(start.getDate() - 8 * 7);
-            return start;
-          })(),
-          to: new Date(),
-        }),
-        listReflections(userId, {
+    wakeStatus,
+    activeSleep,
+    recentRhythms,
+    currentPlace,
+    whoopPrefill,
+    taskCloseRows,
+    tidyNotice,
+    fitPlan,
+    lastActivityAt,
+    todayPlan,
+    todayEvents,
+    blockWork,
+    liveDay,
+    sameNameOffers,
+    projectNeeds,
+    boardProjects,
+    projectSeason,
+    confirmRows,
+    dayAsks,
+    quietDay,
+    agentAddedRows,
+    phoneChangeRows,
+    phoneLock,
+    healthGlance,
+    lowDay,
+    restDaysToday,
+    miniMe,
+    savedReviews,
+    shippedWeeks,
+    appStreak,
+    game,
+    peopleReminders,
+    peopleExtras,
+    workTaskTest,
+    phoneToday,
+    staleNotices,
+  ] = await Promise.all([
+    forViewer((id) => getRunningEntry(id), null),
+    forViewer((id) => listCompletedSince(id, startOfWeek()), []),
+    accountsRead,
+    forFinance((id) => listTransactions(id, { since: startOfMonth(), limit: 1000 }), []),
+    forFinance((id) => listTransactions(id, { since: startOfPreviousMonth(), limit: 1000 }), []),
+    // Outside working hours, no work tasks unless due today or overdue.
+    forViewer((id) => listSuggestedTasksForNow(id, { limit: 3 }), []),
+    forViewer((id) => listSuggestedHabits(id, { limit: 3 }), []),
+    habitsRead,
+    forViewer((id) => listProjects(id), []),
+    forViewer((id) => listUpcomingCalendarItems(id, { limit: 3 }), []),
+    forViewer((id) => listRecentMoods(id, { days: 7 }), []),
+    entries8wRead,
+    forViewer(
+      (id) =>
+        listReflections(id, {
           sinceKey: (() => {
             const start = new Date();
             start.setDate(start.getDate() - 60);
@@ -188,120 +270,92 @@ export default async function HubPage() {
           })(),
           limit: 70,
         }),
-        listDoItems(userId, { includeDone: true }),
-      ])
-    : [null, [], [], [], [], [], [], [], [], [], [], [], [], []];
-
-  // Rhythm inputs: today's morning check-in, any running sleep session, and
-  // recent sessions (to find the current night's sleep). Fetched separately to
-  // keep the big tuple above intact. The morning card still gates its window in
-  // the BROWSER (see RhythmHubCard); the always-on sleep card derives its state
-  // here from the LA-pinned server clock — single-user, owner in LA.
-  const [wakeStatus, activeSleep, recentRhythms, currentPlace] = userId
-    ? await Promise.all([
-        getTodayWakeStatus(userId),
-        getActiveRhythm(userId, "sleep"),
-        listRecentRhythms(userId, { limit: 40 }),
-        getCurrentPlace(userId),
-      ])
-    : [null, null, [], null];
-
-  // Whoop's auto-detected wake data — fetched (external API) only while
-  // today's wake is still uncaptured, i.e. exactly while the morning prompt
-  // is showing. Degrades to null when not connected / not configured.
-  const whoopPrefill =
-    userId && wakeStatus && !wakeStatus.captured
-      ? await getWhoopMorningPrefill(userId)
-      : null;
-
-  const now = new Date();
-  // Projects in Now for the hub module (the board's view: next step, hours).
-  const boardProjects = userId ? await listBoardProjects(userId) : [];
-  const projectSeason = userId && context?.role !== "partner" ? await getSeason(userId) : null;
+      [],
+    ),
+    forViewer((id) => listDoItems(id, { includeDone: true }), []),
+    wakeRead,
+    forViewer((id) => getActiveRhythm(id, "sleep"), null),
+    forViewer((id) => listRecentRhythms(id, { limit: 40 }), []),
+    forViewer((id) => getCurrentPlace(id), null),
+    // Whoop's auto-detected wake data: fetched (external API) only while
+    // today's wake is still uncaptured, i.e. exactly while the morning prompt
+    // is showing. Degrades to null when not connected / not configured.
+    wakeRead.then((wake) =>
+      userId && wake && !wake.captured ? getWhoopMorningPrefill(userId) : null,
+    ),
+    sinkDone.then(() => forOwner((id) => loadCloseoutOffers(id, now), [])),
+    sinkDone.then(() => forOwner((id) => loadTidyNotice(id, now), null)),
+    sinkDone.then(() => forViewer((id) => getTaskFitPlan(id, now, now), null)),
+    // Re-entry after a gap. Cosmetic: falls back to the "not returning" shape.
+    forViewer((id) => getLastActivityBefore(id, planDayStart).catch(() => null), null),
+    forViewer((id) => listPlannedBlocks(id, planDayStart).catch(() => []), []),
+    todayEventsRead,
+    todayEventsRead.then((events) =>
+      forViewer(
+        (id) => listBlockWork(id, events).catch(() => new Map<string, BlockWork>()),
+        new Map<string, BlockWork>(),
+      ),
+    ),
+    // The live forecast (cosmetic: an empty day on failure).
+    forOwner((id) => getLiveDay(id, now, { formatTime: formatHubTime }), null),
+    // "Same as Commute?" is an evening question, one at a time.
+    now.getHours() >= 17 ? forOwner((id) => getActivityJoinSuggestions(id, now, 1), []) : Promise.resolve([]),
+    // What waits on you in linked project tools (cosmetic: [] on failure).
+    forOwner((id) => listProjectNeeds(id, now), []),
+    // Projects in Now for the hub module (the board's view: next step, hours).
+    forViewer((id) => listBoardProjects(id), []),
+    forOwner((id) => getSeason(id), null),
+    forOwner((id) => loadConfirmRows(id, now), []),
+    // Stops the phone noticed that still need a yes (/app/day).
+    forOwner(
+      (id) => loadDayAsks({ userId: id, financeUserId: financeVisible ? (financeUserId ?? id) : null }, now),
+      [],
+    ),
+    // Nothing logged and no plan by late morning: draft the day so far from
+    // the usual day and the phone's drives and walks. Never throws.
+    forOwner((id) => getQuietDay(id, now), null),
+    forOwner((id) => loadAgentAddedRows(id, startOfToday()), []),
+    forOwner((id) => loadPhoneChangeRows(id, startOfToday(), now), []),
+    // The app lock: today's picked tasks and, in the evening, tomorrow's
+    // pick. Null unless the phone sends app signals and a lock is on.
+    forOwner((id) => loadPhoneLock(id, now), null),
+    // Last night's sleep and steps so far, for the glance row's Health tile.
+    // Null until the phone has sent something; never throws.
+    forOwner((id) => loadHealthGlance(id, now), null),
+    // Low-day mode: today's state, the rest menu, and whether today is a
+    // rest day (no low-day offer then). Never throws.
+    forOwner((id) => getLowDay(id, todayKey, now), null),
+    forOwner((id) => listRestDays(id, startOfToday()).catch(() => new Set<string>()), new Set<string>()),
+    // Mini Josh: how the day is going, as a little character.
+    forOwner((id) => loadMiniMe({ userId: id, financeUserId: financeUserId ?? id, financeVisible }, now), null),
+    forOwner((id) => listSavedReviews(id, reviewSince), []),
+    forOwner((id) => listShippedWeeks(id, reviewSince), new Set<string>()),
+    context && owner ? loadAppStreak(context, now) : Promise.resolve(null),
+    context && owner ? loadGame(context, now) : Promise.resolve(null),
+    // Birthdays this week, follow-ups due, people it's been too long with.
+    // The Rolodex isn't part of a partner's app.
+    forOwner((id) => loadPeopleReminders(id, now), []),
+    forOwner((id) => loadPeopleCardExtras(id, now), { topMention: null, todayNames: [] }),
+    forOwner((id) => loadWorkTaskTest(id), null),
+    // Phone app time today (Shortcuts app automations). Null unless set up
+    // and something arrived today; never throws.
+    entries8wRead.then((entries) => forOwner((id) => loadPhoneToday(id, entries, startOfToday(), now), null)),
+    Promise.all([accountsRead, habitsRead]).then(([accountList, habitList]) =>
+      forOwner(
+        (id) =>
+          loadStaleNotices({
+            userId: id,
+            financeUserId: financeUserId ?? id,
+            financeVisible,
+            accountCount: accountList.length,
+            healthLinkedHabitCount: habitList.filter((habit) => habit.healthMetric).length,
+            now,
+          }),
+        [],
+      ),
+    ),
+  ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
-  const confirmRows =
-    userId && context?.role !== "partner" ? await loadConfirmRows(userId, now) : [];
-  // Stops the phone noticed that still need a yes (/app/day).
-  const dayAsks =
-    userId && context?.role !== "partner"
-      ? await loadDayAsks({ userId, financeUserId: financeVisible ? (financeUserId ?? userId) : null }, now)
-      : [];
-  // The stale-task sink also runs from the morning cron, but that only covers
-  // people with notifications on. Opening the hub runs it too, at most once a
-  // day, and a failure here must never break the page.
-  if (userId && context?.role !== "partner") {
-    await runDailyTaskSink(userId, now).catch((error) => {
-      console.error("[hub] daily task sink failed", error);
-      return 0;
-    });
-  }
-  const [taskCloseRows, tidyNotice] =
-    userId && context?.role !== "partner"
-      ? await Promise.all([loadCloseoutOffers(userId, now), loadTidyNotice(userId, now)])
-      : [[], null];
-  // Nothing logged and no plan by late morning: draft the day so far from the
-  // usual day and the phone's drives and walks. Never throws.
-  const quietDay = userId && context?.role !== "partner" ? await getQuietDay(userId, now) : null;
-  const agentAddedRows =
-    userId && context?.role !== "partner" ? await loadAgentAddedRows(userId, startOfToday()) : [];
-  const phoneChangeRows =
-    userId && context?.role !== "partner" ? await loadPhoneChangeRows(userId, startOfToday(), now) : [];
-  // Phone app time today (Shortcuts app automations). Null unless set up and
-  // something arrived today; never throws.
-  const phoneToday =
-    userId && context?.role !== "partner"
-      ? await loadPhoneToday(userId, entries8w, startOfToday(), now)
-      : null;
-  // The app lock: today's picked tasks and, in the evening, tomorrow's pick.
-  // Null unless the phone sends app signals and a lock is on; never throws.
-  const phoneLock = userId && context?.role !== "partner" ? await loadPhoneLock(userId, now) : null;
-  // Last night's sleep and steps so far, for the glance row's Health tile.
-  // Null until the phone has sent something; never throws.
-  const healthGlance =
-    userId && context?.role !== "partner" ? await loadHealthGlance(userId, now) : null;
-  // Low-day mode: today's state, the rest menu, and whether today is a rest
-  // day (no low-day offer then). Owner only; never throws.
-  const todayKey = streakDayKey(now);
-  const [lowDay, restDaysToday] =
-    userId && context?.role !== "partner"
-      ? await Promise.all([
-          getLowDay(userId, todayKey, now),
-          listRestDays(userId, startOfToday()).catch(() => new Set<string>()),
-        ])
-      : [null, new Set<string>()];
-  const staleNotices =
-    userId && context?.role !== "partner"
-      ? await loadStaleNotices({
-          userId,
-          financeUserId: financeUserId ?? userId,
-          financeVisible,
-          accountCount: accounts.length,
-          healthLinkedHabitCount: allHabits.filter((habit) => habit.healthMetric).length,
-          now,
-        })
-      : [];
-  // Mini Josh: how the day is going, as a little character (owner only).
-  const miniMe =
-    userId && context?.role !== "partner"
-      ? await loadMiniMe({ userId, financeUserId: financeUserId ?? userId, financeVisible }, now)
-      : null;
-  const [savedReviews, shippedWeeks] =
-    userId && context?.role !== "partner"
-      ? await Promise.all([
-          listSavedReviews(userId, new Date(now.getTime() - 21 * 86_400_000)),
-          listShippedWeeks(userId, new Date(now.getTime() - 21 * 86_400_000)),
-        ])
-      : [[], new Set<string>()];
-  const [appStreak, game] =
-    context && context.role !== "partner"
-      ? await Promise.all([loadAppStreak(context, now), loadGame(context, now)])
-      : [null, null];
-  // Birthdays this week, follow-ups due, people it's been too long with.
-  // Owner only: the Rolodex isn't part of a partner's app.
-  const [peopleReminders, peopleExtras] =
-    userId && context?.role !== "partner"
-      ? await Promise.all([loadPeopleReminders(userId, now), loadPeopleCardExtras(userId, now)])
-      : [[], { topMention: null, todayNames: [] }];
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
   const reviewOutcomes =
     reviewState?.kind === "priorities" ? priorityOutcomes(reviewState.review, allTasks) : [];
@@ -464,34 +518,7 @@ export default async function HubPage() {
     }),
   });
 
-  // Re-entry after a gap. Both reads are cosmetic — a failure here must never
-  // take down the hub, so each falls back to the "not returning" shape.
-  const [lastActivityAt, todayPlan, todayEvents] = userId
-    ? await Promise.all([
-        getLastActivityBefore(userId, startOfPlanDay(now)).catch(() => null),
-        listPlannedBlocks(userId, startOfPlanDay(now)).catch(() => []),
-        listCalendarItems(userId, { from: startOfPlanDay(now), to: startOfPlanDay(now, 1) }).catch(() => []),
-      ])
-    : [null, [], []];
-  // Blocks close themselves: finished time linked to a block counts it done
-  // (derived here, never written). Cosmetic: an empty map on failure.
-  const formatHubTime = (date: Date) =>
-    date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone });
-  const ownerView = Boolean(userId) && context?.role !== "partner";
-  const [blockWork, fitPlan, liveDay, sameNameOffers, projectNeeds] = userId
-    ? await Promise.all([
-        listBlockWork(userId, todayEvents).catch(() => new Map<string, BlockWork>()),
-        getTaskFitPlan(userId, now, now),
-        // The live forecast (cosmetic: an empty day on failure).
-        ownerView ? getLiveDay(userId, now, { formatTime: formatHubTime }) : Promise.resolve(null),
-        // "Same as Commute?" is an evening question, one at a time.
-        ownerView && now.getHours() >= 17
-          ? getActivityJoinSuggestions(userId, now, 1)
-          : Promise.resolve([]),
-        // What waits on you in linked project tools (cosmetic: [] on failure).
-        ownerView ? listProjectNeeds(userId, now) : Promise.resolve([]),
-      ])
-    : [new Map<string, BlockWork>(), null, null, [], []];
+  const ownerView = owner;
   const liveRows = new Map(
     (liveDay?.day.rows ?? []).map((row) => {
       const source = todayEvents.find((item) => item.id === row.id)?.sourceTool;
@@ -660,12 +687,15 @@ export default async function HubPage() {
   // The low day's one must-do: first open Today task, but no work task out of
   // working hours unless it's due.
   const lowDayMustDo = lowDayIsOn && userId
-    ? await loadWorkTaskTest(userId).then((isWork) => {
+    ? (() => {
         const task = allTasks.find(
-          (item) => item.status !== "done" && item.effectiveLane === "today" && okToSuggest(item, now, isWork),
+          (item) =>
+            item.status !== "done" &&
+            item.effectiveLane === "today" &&
+            okToSuggest(item, now, workTaskTest ?? (() => false)),
         );
         return task ? { id: task.id, title: task.title } : null;
-      })
+      })()
     : null;
   const lowOffer = lowDay
     ? lowDayOffer({

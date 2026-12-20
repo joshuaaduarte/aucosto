@@ -238,9 +238,7 @@ export default async function TimePage() {
   const userId = await resolveActiveUserId();
 
   const now = new Date();
-  const confirmRows = await loadConfirmRows(userId, now, 10);
   const todayStart = startOfToday();
-  const phoneChangeRows = await loadPhoneChangeRows(userId, todayStart, now);
   const weekStart = startOfWeek();
   const sevenDaysAgo = new Date(todayStart);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
@@ -249,63 +247,92 @@ export default async function TimePage() {
   const eightWeeksAgo = new Date(todayStart);
   eightWeeksAgo.setDate(eightWeeksAgo.getDate() - 8 * 7);
 
-  const running = await getRunningEntry(userId);
-  const [recent, windowEntries, todayCalendarItems, suggestedTasks, habitList, openTasks, runningDoSummary, todayMorning, allCategories, isWorkTask] =
-    await Promise.all([
-      listRecentEntries(userId, { limit: 30 }),
-      listEntriesBetween(userId, { from: sevenDaysAgo, to: tomorrow }),
-      listCalendarItems(userId, { from: todayStart, to: tomorrow }),
-      listSuggestedTasksForNow(userId, { limit: 4 }),
-      listHabits(userId),
-      listDoItems(userId, { includeDone: false }),
-      running?.doItem
-        ? getDoItemSummary(userId, running.doItem.id)
-        : Promise.resolve(null),
-      getTodayMorning(userId),
-      listTimeCategories(userId, { includeHidden: true }),
-      loadWorkTaskTest(userId),
-    ]);
-  const durationStats = await getLearnedDurations(userId, now, { fresh: true });
+  // Every read starts at once; the few that need another's answer chain off
+  // it. In production each database trip is ~10-20 ms, so reads in a row add
+  // up fast.
+  const runningRead = getRunningEntry(userId);
+  const recentRead = listRecentEntries(userId, { limit: 30 });
+  const durationsRead = getLearnedDurations(userId, now, { fresh: true });
+  const [
+    confirmRows,
+    phoneChangeRows,
+    running,
+    recent,
+    windowEntries,
+    todayCalendarItems,
+    suggestedTasks,
+    habitList,
+    openTasks,
+    runningDoSummary,
+    todayMorning,
+    allCategories,
+    isWorkTask,
+    durationStats,
+    sameNameOffers,
+    runningCheck,
+    eightWeekEntries,
+    projectTagRows,
+    projectOptions,
+    sleepSessions,
+    appUse,
+    phoneNudges,
+    pipState,
+  ] = await Promise.all([
+    loadConfirmRows(userId, now, 10),
+    loadPhoneChangeRows(userId, todayStart, now),
+    runningRead,
+    recentRead,
+    listEntriesBetween(userId, { from: sevenDaysAgo, to: tomorrow }),
+    listCalendarItems(userId, { from: todayStart, to: tomorrow }),
+    listSuggestedTasksForNow(userId, { limit: 4 }),
+    listHabits(userId),
+    listDoItems(userId, { includeDone: false }),
+    runningRead.then((entry) => (entry?.doItem ? getDoItemSummary(userId, entry.doItem.id) : null)),
+    getTodayMorning(userId),
+    listTimeCategories(userId, { includeHidden: true }),
+    loadWorkTaskTest(userId),
+    durationsRead,
+    // Read after the fresh durations load, so it shares that result.
+    durationsRead.then(() => getActivityJoinSuggestions(userId, now)),
+    Promise.all([runningRead, durationsRead]).then(([entry, stats]) =>
+      entry ? getRunningTimerCheck(userId, entry, now, stats) : null,
+    ),
+    listEntriesBetween(userId, { from: eightWeeksAgo, to: tomorrow }),
+    // Project tags for the recent-entry chips + the "tag a project" picker.
+    // Both degrade to empty if the projects board schema isn't in place yet.
+    recentRead.then((entries) => listEntryProjectTags(userId, entries.map((entry) => entry.id))),
+    listProjectPickerOptions(userId),
+    // Sleep rhythm markers shown alongside entries. Covers the same span the
+    // archive does (oldest recent entry's day → tomorrow), so every day group
+    // that can render gets its bedtime/wake-up bookends. The untracked-gap
+    // baseline below also reads it (a closed sleep session is a wake-up
+    // signal — the gap must start there, not span the night).
+    recentRead.then((entries) =>
+      listSleepSessions(userId, {
+        from: entries.length
+          ? startOfDay(
+              entries.reduce(
+                (min, entry) => (entry.startedAt < min ? entry.startedAt : min),
+                entries[0]!.startedAt,
+              ),
+            )
+          : todayStart,
+        to: tomorrow,
+      }),
+    ),
+    summarizeAppUse(userId, now),
+    getPhoneNudgeView(userId, now),
+    // Floating Picture-in-Picture mini-app snapshot (running entry, today's
+    // habits, categories, total, upcoming events). Self-contained so the
+    // timer bar can pop the same window from any page.
+    loadPipState(userId),
+  ]);
   const durationRows = pickDurationRows(durationStats, now);
-  // Read after the fresh durations load above, so it shares that result.
-  const sameNameOffers = await getActivityJoinSuggestions(userId, now);
-  const runningCheck = running
-    ? await getRunningTimerCheck(userId, running, now, durationStats)
-    : null;
-  const eightWeekEntries = await listEntriesBetween(userId, {
-    from: eightWeeksAgo,
-    to: tomorrow,
-  });
   const weeklySpark = weeklyTrackedSparkline(eightWeekEntries, {
     weeks: 8,
     now,
   });
-
-  // Project tags for the recent-entry chips + the "tag a project" picker. Both
-  // degrade to empty if the projects board schema isn't in place yet.
-  const [projectTagRows, projectOptions] = await Promise.all([
-    listEntryProjectTags(userId, recent.map((entry) => entry.id)),
-    listProjectPickerOptions(userId),
-  ]);
   const projectTagByEntry = new Map(projectTagRows.map((tag) => [tag.entryId, tag]));
-
-  // Sleep rhythm markers shown alongside entries. Fetch covers the same span
-  // the archive does (oldest recent entry's day → tomorrow), so every day group
-  // that can render gets its bedtime/wake-up bookends. Fetched up here because
-  // the untracked-gap baseline below also reads it (a closed sleep session is a
-  // wake-up signal — the gap must start there, not span the night).
-  const sleepFrom = recent.length
-    ? startOfDay(
-        recent.reduce(
-          (min, entry) => (entry.startedAt < min ? entry.startedAt : min),
-          recent[0]!.startedAt,
-        ),
-      )
-    : todayStart;
-  const sleepSessions = await listSleepSessions(userId, {
-    from: sleepFrom,
-    to: tomorrow,
-  });
 
   // Open tasks the entry editor can link entries to.
   const linkableTasks = openTasks.map((task) => ({
@@ -341,11 +368,7 @@ export default async function TimePage() {
     (entry) => clippedDurationMs(entry, todayStart, tomorrow, now) > 0,
   );
   if (running && !todayEntries.some((entry) => entry.id === running.id)) todayEntries.push(running);
-  const [phoneToday, appUse, phoneNudges] = await Promise.all([
-    getPhoneDaySummary(userId, todayEntries, todayStart, tomorrow, now),
-    summarizeAppUse(userId, now),
-    getPhoneNudgeView(userId, now),
-  ]);
+  const phoneToday = await getPhoneDaySummary(userId, todayEntries, todayStart, tomorrow, now);
   // The Shortcuts URL shown in the app use setup (same as Settings builds).
   const requestHeaders = await headers();
   const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "aucosto.com";
@@ -670,10 +693,6 @@ export default async function TimePage() {
     }
   }
 
-  // Floating Picture-in-Picture mini-app snapshot (running entry, today's
-  // habits, categories, total, upcoming events). Self-contained so the timer
-  // bar can pop the same window from any page.
-  const pipState = await loadPipState(userId);
 
   return (
     <div className="space-y-10">

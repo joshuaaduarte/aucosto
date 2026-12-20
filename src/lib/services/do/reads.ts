@@ -10,6 +10,7 @@ import type { LinkedDoTaskRow, ProjectTaskCounts } from "@/lib/projects";
 import { localDayKey } from "@/lib/do-dates";
 import { type DoItemSummary, summarize } from "./shared";
 import { loadDoDates } from "./dates";
+import { memoPerRequest } from "@/lib/request-memo";
 
 function laneRank(lane: string) {
   switch (lane) {
@@ -114,7 +115,7 @@ function scoreSuggestedTask(
   return score;
 }
 
-export async function listDoItems(
+async function listDoItemsUncached(
   userId: string,
   options: { includeDone?: boolean; limit?: number } = {},
 ): Promise<DoItemSummary[]> {
@@ -124,6 +125,8 @@ export async function listDoItems(
   // SQL rather than prisma migrate, so ensure it exists before querying —
   // otherwise every caller of listDoItems (assistant snapshot, web pages)
   // crashes on databases created before the column was introduced.
+  // Task dates live in the event log; fetch them alongside the tasks.
+  const datesRead = loadDoDates(userId);
   const items = await prisma.doItem.findMany({
     where: {
       userId,
@@ -200,7 +203,7 @@ export async function listDoItems(
     }
   }
 
-  const dates = await loadDoDates(userId);
+  const dates = await datesRead;
   const todayKey = localDayKey(new Date());
   return items
     .map((item) => {
@@ -222,6 +225,8 @@ export async function listDoItems(
       return b.updatedAt.getTime() - a.updatedAt.getTime();
     });
 }
+
+export const listDoItems = memoPerRequest("listDoItems", listDoItemsUncached);
 
 export async function listSuggestedDoItems(
   userId: string,

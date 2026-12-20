@@ -10,6 +10,7 @@ import {
   type FinanceScope,
   type HouseholdRole,
 } from "@/lib/household-access";
+import { memoPerRequest } from "@/lib/request-memo";
 
 export const DEMO_MODE_COOKIE = "aucosto_demo_mode";
 
@@ -38,26 +39,29 @@ export type ViewerContext = {
   hasDemoWorkspace: boolean;
 };
 
-export async function getViewerContext(): Promise<ViewerContext | null> {
+async function getViewerContextUncached(): Promise<ViewerContext | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
 
-  const cookieStore = await cookies();
-  const owner = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      timezone: true,
-      financeVisible: true,
-      demoWorkspace: { select: { id: true } },
-    },
-  });
+  // The user row and the household membership are independent reads.
+  const [cookieStore, owner, membership] = await Promise.all([
+    cookies(),
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        timezone: true,
+        financeVisible: true,
+        demoWorkspace: { select: { id: true } },
+      },
+    }),
+    getHouseholdMembership(session.user.id),
+  ]);
 
   if (!owner) return null;
 
-  const membership = await getHouseholdMembership(owner.id);
   const role: HouseholdRole = membership?.role ?? "owner";
   const accessRemoved = role === "partner" && membership?.removed === true;
   const householdUserId = membership && !membership.removed ? membership.dataUserId : null;
@@ -92,6 +96,8 @@ export async function getViewerContext(): Promise<ViewerContext | null> {
     hasDemoWorkspace: Boolean(owner.demoWorkspace?.id),
   };
 }
+
+export const getViewerContext = memoPerRequest("getViewerContext", getViewerContextUncached);
 
 /**
  * Viewer context for a known user id with no cookies: the iPhone app's

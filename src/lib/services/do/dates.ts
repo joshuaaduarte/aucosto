@@ -14,9 +14,10 @@ import {
   normalizeRepeat,
   type TaskDates,
 } from "@/lib/do-dates";
+import { memoPerRequest } from "@/lib/request-memo";
 
 /** Every task's current dates for a user (one query, folded). */
-export async function loadDoDates(userId: string): Promise<Map<string, TaskDates>> {
+async function loadDoDatesUncached(userId: string): Promise<Map<string, TaskDates>> {
   requireCan(userId, "do", "read");
   try {
     const events = await listEventsOfTypeSince(userId, DATES_SET_EVENT, new Date(0), { limit: 5000 });
@@ -26,6 +27,8 @@ export async function loadDoDates(userId: string): Promise<Map<string, TaskDates
     return new Map();
   }
 }
+
+export const loadDoDates = memoPerRequest("loadDoDates", loadDoDatesUncached);
 
 /** Dates for a few tasks (newest event per task wins). */
 export async function loadDoDatesFor(userId: string, ids: string[]): Promise<Map<string, TaskDates>> {
