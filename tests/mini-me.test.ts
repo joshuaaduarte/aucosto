@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   deriveMiniMe,
+  fmtMinutes,
+  partnerPhoneLine,
   expectedSteps,
   isTeethHabitTitle,
   levelFor,
@@ -248,5 +250,13 @@ describe("phone mood on the pause page", () => {
   it("has no next mood at the bottom, and no phone mood without phone data", () => {
     expect(deriveMiniMe(input({ phone: { minutes: 300, lateMinutes: 0, topApp: "Instagram" } })).phoneMood?.next).toBeNull();
     expect(deriveMiniMe(input({ phone: null })).phoneMood).toBeNull();
+  });
+});
+
+describe("partnerPhoneLine", () => {
+  it("says the minutes and the top app, or that none came in", () => {
+    expect(partnerPhoneLine("Josh", null)).toBe("No phone time from Josh yet today.");
+    expect(partnerPhoneLine("Josh", { minutes: 3, topApp: "Instagram" })).toBe("3m on his phone apps today.");
+    expect(partnerPhoneLine("Josh", { minutes: 95, topApp: "Instagram" })).toBe(`${fmtMinutes(95)} on his phone apps today, most on Instagram.`);
   });
 });
