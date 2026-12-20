@@ -9,6 +9,7 @@
 //   - `subtitle` is the one live fact line ("1 of 4 today · best streak 1").
 //   - `actions` holds the page's AddButton plus at most one or two quiet links.
 //   - Sub-pages pass `backHref` (and `backLabel`, default "Back").
+//   - `leading` sits left of the title (a person page's PersonAvatar size="lg").
 // Server-component safe.
 
 import Link from "next/link";
@@ -21,6 +22,7 @@ export type PageHeaderProps = {
   actions?: ReactNode;
   backHref?: string;
   backLabel?: string;
+  leading?: ReactNode;
   className?: string;
 };
 
@@ -31,6 +33,7 @@ export function PageHeader({
   actions,
   backHref,
   backLabel = "Back",
+  leading,
   className = "",
 }: PageHeaderProps) {
   return (
@@ -59,12 +62,24 @@ export function PageHeader({
             {eyebrow}
           </p>
         ) : null}
-        <h1
-          className={`${eyebrow ? "mt-1 " : ""}text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]`}
-          style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
-        >
-          {title}
-        </h1>
+        {leading ? (
+          <div className={`${eyebrow ? "mt-1 " : ""}flex items-center gap-3`}>
+            {leading}
+            <h1
+              className="min-w-0 text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]"
+              style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
+            >
+              {title}
+            </h1>
+          </div>
+        ) : (
+          <h1
+            className={`${eyebrow ? "mt-1 " : ""}text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]`}
+            style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
+          >
+            {title}
+          </h1>
+        )}
         {subtitle ? (
           <p className="mt-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
             {subtitle}

@@ -350,7 +350,7 @@ export default async function DoPage({
                   <span aria-hidden style={{ color: "var(--attention)" }}>
                     •
                   </span>
-                  {line}
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{line}</span>
                 </li>
               ))}
             </Card>

@@ -276,7 +276,7 @@ export function GapBackfillCard({
               color: "var(--text-faint)",
             }}
             onClick={() => setDismissedGapStart(gapStartIso)}
-            aria-label="Dismiss untracked time"
+            aria-label="Skip this untracked time"
           >
             ×
           </button>
@@ -401,8 +401,10 @@ export function GapBackfillCard({
           onClick={() => setDismissedGapStart(gapStartIso)}
           className="mt-3 text-[0.75rem] font-medium underline-offset-2 hover:underline"
           style={{ color: "var(--text-faint)" }}
+          title="Skip: leave it untracked"
+          aria-label="Skip: leave it untracked"
         >
-          Skip — leave it untracked
+          Skip
         </button>
       </article>
 

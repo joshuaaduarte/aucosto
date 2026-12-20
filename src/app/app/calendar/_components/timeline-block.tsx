@@ -329,7 +329,7 @@ function LinkedEventModal({
             onClick={onClose}
             aria-label="Close"
           >
-            x
+            ×
           </button>
         </div>
         <p className="mt-4 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
@@ -428,7 +428,7 @@ export function CalendarBlockModal({
             onClick={onClose}
             aria-label="Close block editor"
           >
-            x
+            ×
           </button>
         </div>
 

@@ -1,12 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import type { RolodexRelation } from "@/lib/rolodex";
 import { RELATION_TYPES } from "@/lib/rolodex";
 import type { RolodexPersonSummary } from "@/lib/services/rolodex";
 import { createRelationAction, deleteRelationAction } from "../actions";
-import { SectionLabel } from "@/components/ui";
+import { PersonAvatar, PersonChip, SectionLabel } from "@/components/ui";
 
 const TYPE_LABELS: Record<string, string> = {
   spouse: "Spouse",
@@ -118,9 +117,13 @@ export function RelationshipsSection({
             </label>
             {selectedId && selectedPerson ? (
               <div className="flex items-center gap-2">
-                <span className="text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
-                  {selectedPerson.displayName}
-                </span>
+                <PersonChip
+                  name={selectedPerson.displayName}
+                  linked={false}
+                  size="md"
+                  className="font-medium"
+                  style={{ color: "var(--text)" }}
+                />
                 <button
                   type="button"
                   onClick={() => { setSelectedId(""); setSearch(""); }}
@@ -146,9 +149,10 @@ export function RelationshipsSection({
                         key={p.id}
                         type="button"
                         onClick={() => setSelectedId(p.id)}
-                        className="block w-full rounded-md px-2 py-1.5 text-left text-[0.8125rem] transition-colors hover:bg-bg-hover"
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.8125rem] transition-colors hover:bg-bg-hover"
                         style={{ color: "var(--text)" }}
                       >
+                        <PersonAvatar name={p.displayName} size="sm" />
                         {p.displayName}
                         {p.contactKind !== "person" && (
                           <span className="ml-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
@@ -221,13 +225,13 @@ export function RelationshipsSection({
                 <span className="shrink-0 text-[0.75rem] font-medium" style={{ color: "var(--text-muted)" }}>
                   {typeLabel}:
                 </span>
-                <Link
-                  href={`/app/rolodex/${linkedId}`}
-                  className="flex-1 truncate text-[0.875rem] font-medium hover:underline"
+                <PersonChip
+                  name={name}
+                  id={linkedId}
+                  size="md"
+                  className="flex-1 font-medium hover:underline"
                   style={{ color: "var(--text)" }}
-                >
-                  {name}
-                </Link>
+                />
                 {rel.notes && (
                   <span className="hidden sm:inline truncate text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
                     {rel.notes}

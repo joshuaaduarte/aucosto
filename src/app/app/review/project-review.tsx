@@ -112,7 +112,7 @@ function ProjectReviewItem({
         >
           {row.name}
         </Link>
-        <span className="shrink-0 text-[0.84rem] tabular-nums" style={{ color: "var(--text-muted)" }}>
+        <span className="shrink-0 text-[0.8125rem] tabular-nums" style={{ color: "var(--text-muted)" }}>
           {hours(row.minutes)}
           {row.budgetMinutes ? (
             <span style={{ color: "var(--text-faint)" }}> of {hours(row.budgetMinutes)} budget</span>
@@ -166,7 +166,7 @@ function ProjectReviewItem({
           <span className="min-w-0 flex-1">{row.nextStep}</span>
           <button
             type="button"
-            className="shrink-0 text-[0.78rem] underline underline-offset-2 [@media(pointer:coarse)]:min-h-[2.75rem]"
+            className="shrink-0 text-[0.75rem] underline underline-offset-2 [@media(pointer:coarse)]:min-h-[2.75rem]"
             style={{ color: "var(--text-muted)" }}
             onClick={() => setEditingStep(true)}
           >
@@ -176,7 +176,7 @@ function ProjectReviewItem({
       )}
 
       {/* Home slots for the week ahead */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8rem]" style={{ color: "var(--text-muted)" }}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
         <span>
           {row.slotCount > 0
             ? `${row.slotCount} ${row.slotCount === 1 ? "slot" : "slots"} (${hours(row.slotMinutes)}) booked for ${nextWeekLabel}`
@@ -224,7 +224,7 @@ function ProjectReviewItem({
         </p>
       ) : null}
       {error ? (
-        <p className="text-[0.8rem]" style={{ color: "#ef4444" }} role="alert">
+        <p className="text-[0.8125rem]" style={{ color: "#ef4444" }} role="alert">
           {error}
         </p>
       ) : null}

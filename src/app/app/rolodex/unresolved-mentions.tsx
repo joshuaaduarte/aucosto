@@ -7,6 +7,7 @@ import {
   linkMentionToPersonAction,
   dismissMentionAction,
 } from "@/app/app/rolodex/actions";
+import { PersonAvatar } from "@/components/ui";
 
 const SOURCE_LABELS: Record<string, string> = {
   reflection: "daily reflection",
@@ -139,7 +140,7 @@ function MentionRow({
             disabled={isPending}
             className="btn-ghost px-2.5 py-1 text-[0.8125rem] font-medium"
             style={{ color: "var(--text-faint)" }}
-            title="Dismiss — remove from queue without creating a contact"
+            title="Dismiss: remove from the queue without creating a contact"
           >
             Dismiss
           </button>
@@ -231,9 +232,10 @@ function MentionRow({
                   key={p.id}
                   onClick={() => handleLink(p.id)}
                   disabled={isPending}
-                  className="block w-full rounded-md px-3 py-1.5 text-left text-[0.875rem] transition-colors hover:bg-bg-hover"
+                  className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-[0.875rem] transition-colors hover:bg-bg-hover"
                   style={{ color: "var(--text)" }}
                 >
+                  <PersonAvatar name={p.displayName} size="sm" />
                   {p.displayName}
                   {p.organization && (
                     <span className="ml-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>

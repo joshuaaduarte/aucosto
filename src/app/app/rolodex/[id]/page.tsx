@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PageHeader, SectionLabel } from "@/components/ui";
+import { PageHeader, PersonAvatar, SectionLabel } from "@/components/ui";
 import { notFound } from "next/navigation";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import {
@@ -107,6 +107,7 @@ export default async function PersonDetailPage({
       <div className="space-y-3">
         <PageHeader
           title={person.displayName}
+          leading={<PersonAvatar name={person.displayName} size="lg" />}
           backHref="/app/rolodex"
           backLabel="Rolodex"
           subtitle={

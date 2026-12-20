@@ -6,11 +6,9 @@ import {
   HOME_TASK_PRESETS,
   homeDueLabel,
   homeFreshness,
-  personInitial,
   type HomeTaskKind,
 } from "@/lib/home";
-import { categoryColor } from "@/lib/time-categories";
-import { SegmentedButtons } from "@/components/ui";
+import { PersonAvatar, SegmentedButtons } from "@/components/ui";
 import { archiveTask, completeTask, saveTask } from "../actions";
 
 export type TaskView = {
@@ -168,17 +166,24 @@ function TaskRow({ task, members, shared }: { task: TaskView; members: MemberOpt
         </p>
       </button>
       {shared ? (
-        <span
-          title={task.assigneeName ? `${task.assigneeName}'s turn` : "Anyone"}
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-semibold"
-          style={
-            task.assigneeName
-              ? { background: categoryColor(task.assigneeName), color: "#fff" }
-              : { background: "var(--bg-tint-strong)", color: "var(--text-faint)" }
-          }
-        >
-          {task.assigneeName ? personInitial(task.assigneeName) : "·"}
-        </span>
+        task.assigneeName ? (
+          <PersonAvatar
+            name={task.assigneeName}
+            size="sm"
+            title={`${task.assigneeName}'s turn`}
+            label={`${task.assigneeName}'s turn`}
+          />
+        ) : (
+          <PersonAvatar
+            name=""
+            size="sm"
+            title="Anyone"
+            label="Anyone's turn"
+            style={{ background: "var(--bg-tint-strong)", color: "var(--text-faint)" }}
+          >
+            ·
+          </PersonAvatar>
+        )
       ) : null}
     </li>
   );

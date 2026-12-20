@@ -1,7 +1,7 @@
 import type { WorkNoteSummary, WorkWorkspaceSummary } from "@/lib/work";
 import { createNoteAction, deleteNoteAction, setNoteResolvedAction } from "../actions";
 import { WorkForm } from "./work-form";
-import { Disclosure, Empty, LinkSelects, Meta, Section, linkLabels, type WorkNameMaps } from "./ui";
+import { Disclosure, Empty, LinkSelects, Meta, Section, LinkRefs, type WorkNameMaps } from "./ui";
 
 function dayLabel(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -61,7 +61,6 @@ export function NotesSection({
         ) : (
           <ul>
             {notes.map((note, i) => {
-              const links = linkLabels(note, maps);
               const isOpenDecision = note.kind === "decision" && !note.resolved;
               return (
                 <li
@@ -88,9 +87,7 @@ export function NotesSection({
                         {note.title}
                       </span>
                     )}
-                    {links.map((label) => (
-                      <Meta key={label}>· {label}</Meta>
-                    ))}
+                    <LinkRefs refs={note} maps={maps} />
                   </div>
                   <p className="mt-0.5 whitespace-pre-line text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
                     {note.body}

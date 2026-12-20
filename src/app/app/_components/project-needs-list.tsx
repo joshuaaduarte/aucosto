@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ProjectChip } from "@/components/ui";
 import { TOOL_LABELS, type NeedLine, type ProjectNeeds } from "@/lib/project-tools";
 
 // Lines from a project's tools that wait on you (rules in
@@ -40,13 +40,7 @@ export function ProjectNeedsList({ projects }: { projects: ProjectNeeds[] }) {
       {projects.map((project) => (
         <div key={project.projectId} className="space-y-1">
           {projects.length > 1 ? (
-            <Link
-              href={`/app/projects/${project.projectId}`}
-              className="text-[0.75rem] font-semibold hover:underline"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {project.name}
-            </Link>
+            <ProjectChip name={project.name} id={project.projectId} size="md" className="font-semibold" />
           ) : null}
           <NeedLines lines={project.lines} />
         </div>

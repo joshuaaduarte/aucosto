@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { TaskMeta, TaskRow } from "@/components/ui";
 import { laneWord, tidyHeadline, type TidyLane } from "@/lib/do-tidy";
 import { dismissTidyAction, undoTidyAction } from "./tidy-tasks-actions";
 
@@ -95,24 +96,28 @@ export function TidyTasksCard({ eventId, rows }: { eventId: string; rows: TidyCa
       {open && visible.length > 0 ? (
         <ul className="mt-2 divide-y" style={{ borderColor: "var(--border-faint)" }}>
           {visible.map((row) => (
-            <li key={row.id} className="flex items-center justify-between gap-3 py-1.5">
-              <div className="min-w-0">
-                <p className="truncate text-[0.8125rem]" style={{ color: "var(--text)" }}>
-                  {row.title}
-                </p>
-                <p className="text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
+            <TaskRow
+              key={row.id}
+              as="li"
+              size="sm"
+              className="justify-between gap-3 py-1.5"
+              title={row.title}
+              meta={
+                <TaskMeta>
                   {laneWord(row.from)} → {laneWord(row.to)}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn-ghost h-8 shrink-0 px-2.5 text-[0.75rem]"
-                onClick={() => moveBack([row.id])}
-                aria-label={`Move ${row.title} back to ${laneWord(row.from)}`}
-              >
-                Back to {laneWord(row.from)}
-              </button>
-            </li>
+                </TaskMeta>
+              }
+              trailing={
+                <button
+                  type="button"
+                  className="btn-ghost h-8 shrink-0 px-2.5 text-[0.75rem]"
+                  onClick={() => moveBack([row.id])}
+                  aria-label={`Move ${row.title} back to ${laneWord(row.from)}`}
+                >
+                  Back to {laneWord(row.from)}
+                </button>
+              }
+            />
           ))}
         </ul>
       ) : null}

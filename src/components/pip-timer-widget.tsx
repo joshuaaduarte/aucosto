@@ -482,7 +482,7 @@ function HabitList({
                 className="hover-row flex w-full items-center gap-2.5 px-1.5 py-1.5 text-left enabled:cursor-pointer disabled:cursor-default"
                 aria-label={
                   done
-                    ? `${habit.name} — done`
+                    ? `${habit.name}: done`
                     : mode === "start"
                       ? `Start ${habit.name}`
                       : `Mark ${habit.name} done`

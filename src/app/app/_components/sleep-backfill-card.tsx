@@ -6,9 +6,9 @@
 // conversion happens here in the browser (lessons #10): the server must not
 // reinterpret naive times.
 //
-// With a `fallback` node, a Skip button hands off to it without a navigation.
+// With a `fallback` node, a "Not now" button hands off to it without a navigation.
 // Without one (the always-on SleepStatusCard case) the card is persistent:
-// there's no Skip, and a successful log just refreshes so the hub re-derives
+// there's no "Not now", and a successful log just refreshes so the hub re-derives
 // the sleep state to "logged".
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -165,7 +165,7 @@ export function SleepBackfillCard({ fallback }: { fallback?: ReactNode }) {
               className="btn-ghost"
               style={{ color: "var(--text-faint)" }}
             >
-              Skip
+              Not now
             </button>
           ) : null}
         </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { RolodexPersonSummary } from "@/lib/services/rolodex";
 import type { WorkWorkspaceSummary } from "@/lib/work";
 import { createTaskAction, linkPersonAction, linkProjectAction } from "../actions";
+import { PersonAvatar } from "@/components/ui";
 import { WorkForm } from "./work-form";
 import { Empty, Meta, Section } from "./ui";
 
@@ -41,14 +42,15 @@ export function SetupSection({
             {candidates.slice(0, 8).map((candidate, i) => (
               <li
                 key={candidate.id}
-                className="flex items-baseline justify-between gap-2 px-3 py-2"
+                className="flex items-center justify-between gap-2 px-3 py-2"
                 style={
                   i === Math.min(candidates.length, 8) - 1
                     ? undefined
                     : { borderBottom: "1px solid var(--border-faint)" }
                 }
               >
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                  <PersonAvatar name={candidate.displayName} size="sm" />
                   <span className="text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
                     {candidate.displayName}
                   </span>

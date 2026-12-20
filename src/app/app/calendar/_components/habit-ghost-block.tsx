@@ -230,7 +230,7 @@ export function HabitGhostBlock({
                     (e.currentTarget.style.background = "transparent")
                   }
                 >
-                  Dismiss
+                  Close
                 </button>
               </div>
             </>,

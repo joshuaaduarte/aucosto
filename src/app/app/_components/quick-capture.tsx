@@ -14,6 +14,7 @@
 // never covers the form; on desktop the amount field takes typed digits.
 
 import Link from "next/link";
+import { PersonAvatar, TaskCheck } from "@/components/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { filterMerchants, parseAmountInput, type MerchantSuggestion } from "@/lib/finance-entries";
 import { inferCategory } from "@/lib/finance-categories";
@@ -1128,7 +1129,7 @@ function ChoreDonePanel({
                 }}
                 className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-bg-hover"
               >
-                <span className="list-check" aria-hidden data-checked={pendingId === chore.id || undefined} />
+                <TaskCheck as="span" checked={pendingId === chore.id} />
                 <span className="min-w-0 flex-1 truncate text-[0.9375rem]" style={{ color: "var(--text)", fontWeight: due ? 600 : 400 }}>
                   {chore.title}
                 </span>
@@ -1447,7 +1448,7 @@ function HabitPanel({ habits, onDone }: { habits: QuickCaptureData["habits"]; on
               }}
               className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-bg-hover"
             >
-              <span className="list-check" aria-hidden data-checked={pendingId === habit.id || undefined} />
+              <TaskCheck as="span" checked={pendingId === habit.id} />
               <span className="min-w-0 flex-1 truncate text-[0.9375rem]" style={{ color: "var(--text)" }}>
                 {habit.title}
               </span>
@@ -1601,10 +1602,11 @@ function PersonPanel({ people, onDone }: { people: QuickCaptureData["people"]; o
               <button
                 type="button"
                 onClick={() => setPerson(match)}
-                className="flex w-full items-center px-3 py-2.5 text-left text-[0.9375rem] hover:bg-bg-hover"
+                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[0.9375rem] hover:bg-bg-hover"
                 style={{ color: "var(--text)" }}
               >
-                {match.name}
+                <PersonAvatar name={match.name} size="sm" />
+                <span className="min-w-0 truncate">{match.name}</span>
               </button>
             </li>
           ))}

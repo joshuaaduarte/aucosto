@@ -211,7 +211,7 @@ export function CalendarQuickAddModal({
                 onClick={() => setOpen(false)}
                 aria-label="Close add block modal"
               >
-                x
+                ×
               </button>
             </div>
 

@@ -7,6 +7,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { TaskCheck, TaskRow } from "@/components/ui";
 import { LOCK_EMERGENCY_MINUTES, LOCK_EMERGENCY_WAIT_SECONDS } from "@/lib/app-lock";
 import { completeDoItemAction, startDoItemTimerAction } from "../do/actions";
 import { stopEntry } from "../time/actions";
@@ -104,15 +105,11 @@ export function LockScreen({
               className="rounded-lg border px-4 py-3"
               style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
             >
-              <p
-                className="text-[1rem] font-semibold"
-                style={{
-                  color: task.done ? "var(--text-faint)" : "var(--text)",
-                  textDecoration: task.done ? "line-through" : undefined,
-                }}
-              >
-                {task.title}
-              </p>
+              <TaskRow
+                done={task.done}
+                check={<TaskCheck as="span" checked={task.done} />}
+                title={<span className="whitespace-normal break-words font-semibold">{task.title}</span>}
+              />
               {task.done ? null : (
                 <div className="mt-2 flex gap-2">
                   <button

@@ -5,6 +5,7 @@ import { formatBudgetMinutes } from "@/lib/projects";
 import type { BoardProjectDetail, ProjectTaskRecord, ProjectTimeRow } from "@/lib/services/projects";
 import { TaskList } from "./task-list";
 import { StartProjectTimerButton } from "./start-project-timer-button";
+import { ProjectChip } from "@/components/ui";
 
 type Tab = "tasks" | "time" | "health";
 
@@ -144,13 +145,7 @@ function TimePanel({
               <span className="min-w-0 flex-1 truncate tabular" style={{ color: "var(--text)" }}>
                 {formatRange(entry.startedAt, entry.endedAt)}
               </span>
-              <span
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium"
-                style={{ background: "var(--bg-tint)", color: "var(--text-muted)" }}
-              >
-                <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: stripColor }} aria-hidden />
-                {projectName}
-              </span>
+              <ProjectChip name={projectName} color={stripColor} linked={false} className="shrink-0" />
               <span
                 className="shrink-0 tabular text-[0.75rem] font-semibold"
                 style={{ color: entry.endedAt ? "var(--text-muted)" : "var(--accent-strong)" }}

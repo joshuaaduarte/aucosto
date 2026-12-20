@@ -64,7 +64,7 @@ import { timerCheckLine } from "@/lib/learned-durations";
 import { getPhoneDaySummary, getPhoneNudgeView, summarizeAppUse } from "@/lib/services/phone";
 import { headers } from "next/headers";
 import { PhoneTimeSection } from "./phone-time-section";
-import { Card, PageHeader, SectionLabel, StatGrid, StatTile } from "@/components/ui";
+import { Card, PageHeader, ProjectChip, SectionLabel, StatGrid, StatTile } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -904,22 +904,13 @@ export default async function TimePage() {
                               </a>
                             )}
                             {projectTag ? (
-                              <a
-                                href={`/app/projects/${projectTag.projectId}`}
-                                className="inline-flex max-w-[12rem] items-center gap-1 truncate rounded px-1.5 py-0.5 text-[0.625rem] font-medium"
-                                style={{
-                                  background: "var(--bg-tint)",
-                                  color: "var(--text-muted)",
-                                }}
+                              <ProjectChip
+                                name={projectTag.name}
+                                id={projectTag.projectId}
+                                color={projectTag.color}
+                                className="!max-w-[12rem]"
                                 title={`Project: ${projectTag.name}`}
-                              >
-                                <span
-                                  className="h-1.5 w-1.5 rounded-full"
-                                  style={{ background: projectTag.color }}
-                                  aria-hidden
-                                />
-                                {projectTag.name}
-                              </a>
+                              />
                             ) : (
                               <TagProjectButton
                                 entryId={entry.id}

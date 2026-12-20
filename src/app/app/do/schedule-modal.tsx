@@ -73,7 +73,7 @@ export function ScheduleTaskModal({
             </p>
             <h2
               id={`do-schedule-title-${item.id}`}
-              className="mt-1 text-[1.125rem] font-semibold tracking-tight"
+              className="mt-1 text-[1.125rem] font-semibold tracking-tight [overflow-wrap:anywhere]"
               style={{ color: "var(--text)" }}
             >
               Protect time for {item.title}

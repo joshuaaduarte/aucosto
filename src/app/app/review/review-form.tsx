@@ -4,9 +4,15 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PRIORITY_LIMIT, REVIEW_NOTE_LIMIT, REVIEW_SHIP_LIMIT } from "@/lib/weekly-review";
 import { saveWeeklyReview } from "./actions";
-import { Card, SectionLabel } from "@/components/ui";
+import { Card, ProjectChip, SectionLabel, TaskMeta, TaskRow } from "@/components/ui";
 
-export type ReviewCandidate = { id: string; title: string; detail: string };
+export type ReviewCandidate = {
+  id: string;
+  title: string;
+  /** "Next step" / "Carried over" / "Today", joined with " · ". */
+  detail: string;
+  projectName: string | null;
+};
 
 type Pick = { kind: "task"; id: string; title: string } | { kind: "new"; title: string };
 
@@ -137,24 +143,22 @@ export function ReviewForm({
                 {index + 1}
               </span>
               {pick ? (
-                <>
-                  <span className="min-w-0 flex-1 text-[0.9rem]" style={{ color: "var(--text)" }}>
-                    {pick.title}
-                    {pick.kind === "new" ? (
-                      <span className="ml-2 text-[0.72rem]" style={{ color: "var(--text-faint)" }}>
-                        new task
-                      </span>
-                    ) : null}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => remove(pickKey(pick))}
-                    className="btn-ghost h-8 shrink-0 px-2 text-[0.78rem]"
-                    aria-label={`Remove ${pick.title}`}
-                  >
-                    Remove
-                  </button>
-                </>
+                <TaskRow
+                  size="sm"
+                  className="min-w-0 flex-1"
+                  title={<span className="whitespace-normal break-words">{pick.title}</span>}
+                  meta={pick.kind === "new" ? <TaskMeta>new task</TaskMeta> : null}
+                  trailing={
+                    <button
+                      type="button"
+                      onClick={() => remove(pickKey(pick))}
+                      className="btn-ghost h-8 shrink-0 px-2 text-[0.75rem]"
+                      aria-label={`Remove ${pick.title}`}
+                    >
+                      Remove
+                    </button>
+                  }
+                />
               ) : (
                 <span className="text-[0.875rem]" style={{ color: "var(--text-faint)" }}>
                   {index === picks.length ? "Choose below, or type a new one" : "Empty"}
@@ -206,34 +210,32 @@ export function ReviewForm({
               </li>
             ) : null}
             {visible.map((candidate) => (
-              <li key={candidate.id} style={{ borderColor: "var(--border-faint)" }}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    add({ kind: "task", id: candidate.id, title: candidate.title })
-                  }
-                  className="flex w-full items-baseline justify-between gap-3 py-2.5 text-left"
-                >
-                  <span className="min-w-0 text-[0.875rem]" style={{ color: "var(--text)" }}>
-                    {candidate.title}
-                  </span>
-                  {candidate.detail ? (
-                    <span
-                      className="shrink-0 text-[0.72rem]"
-                      style={{ color: "var(--text-faint)" }}
-                    >
-                      {candidate.detail}
-                    </span>
-                  ) : null}
-                </button>
-              </li>
+              <TaskRow
+                key={candidate.id}
+                as="li"
+                size="sm"
+                className="py-2.5"
+                style={{ borderColor: "var(--border-faint)" }}
+                onTitleClick={() => add({ kind: "task", id: candidate.id, title: candidate.title })}
+                title={<span className="whitespace-normal break-words">{candidate.title}</span>}
+                meta={
+                  candidate.detail || candidate.projectName ? (
+                    <TaskMeta>
+                      {candidate.projectName ? (
+                        <ProjectChip name={candidate.projectName} linked={false} />
+                      ) : null}
+                      {candidate.detail ? <span className="shrink-0">{candidate.detail}</span> : null}
+                    </TaskMeta>
+                  ) : null
+                }
+              />
             ))}
           </ul>
           {!trimmedQuery && !showAll && candidates.length > suggestedCount ? (
             <button
               type="button"
               onClick={() => setShowAll(true)}
-              className="btn-ghost mt-1 h-8 px-2 text-[0.78rem]"
+              className="btn-ghost mt-1 h-8 px-2 text-[0.75rem]"
             >
               Show all {candidates.length} open tasks
             </button>

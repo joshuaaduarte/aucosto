@@ -12,3 +12,22 @@ export { SegmentedButtons, type SegmentedButtonsProps } from "./segmented-client
 export * from "./segmented-styles";
 export { AddButton, addButtonClass, type AddButtonProps } from "./add-button";
 export { EmptyState, type EmptyStateProps } from "./empty-state";
+export { ProjectChip, projectHref, type ProjectChipProps } from "./project-chip";
+export {
+  PersonAvatar,
+  PersonChip,
+  personAvatarStyle,
+  personHref,
+  type PersonAvatarProps,
+  type PersonChipProps,
+} from "./person";
+export {
+  TaskCheck,
+  TaskRow,
+  TaskMeta,
+  DueChip,
+  dueChipLabel,
+  type TaskCheckProps,
+  type TaskRowProps,
+  type DueChipProps,
+} from "./task";

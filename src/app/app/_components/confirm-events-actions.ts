@@ -95,7 +95,7 @@ export async function confirmTaskCloseAction(taskId: string): Promise<{ ok: true
   }, "Could not mark that done.");
 }
 
-/** "Not yet": keep the task open and stop asking today. */
+/** "Not now": keep the task open and stop asking today. */
 export async function dismissTaskCloseAction(taskId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const parsed = TaskId.safeParse(taskId);
   if (!parsed.success) return { ok: false, error: "Unknown task." };

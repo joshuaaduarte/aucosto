@@ -8,6 +8,7 @@ import {
   type WorkWorkspaceSummary,
 } from "@/lib/work";
 import { saveWeeklyReviewAction } from "../actions";
+import { DueChip, ProjectChip } from "@/components/ui";
 import { WorkForm } from "./work-form";
 import { Empty, FieldLabel, Meta, Section, StatusPill, type WorkNameMaps } from "./ui";
 
@@ -36,11 +37,11 @@ export function ReviewSection({
   const openDecisions = notes.filter((n) => n.kind === "decision" && !n.resolved);
 
   const horizon = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 14);
-  const upcoming: Array<{ id: string; label: string; due: string; dueDate: Date }> = [];
+  const upcoming: Array<{ id: string; label: string; due: string; dueDate: Date; project?: { linkedId: string | null } }> = [];
   for (const project of activeProjects) {
     if (project.dueDate) {
       const d = new Date(project.dueDate);
-      if (d <= horizon) upcoming.push({ id: `p-${project.id}`, label: project.name, due: dueLabel(project.dueDate, today) ?? "", dueDate: d });
+      if (d <= horizon) upcoming.push({ id: `p-${project.id}`, label: project.name, due: dueLabel(project.dueDate, today) ?? "", dueDate: d, project: { linkedId: project.linkedProjectId } });
     }
   }
   for (const task of openTasks) {
@@ -164,13 +165,22 @@ export function ReviewSection({
               {upcoming.map((entry, i) => (
                 <li
                   key={entry.id}
-                  className="flex items-baseline justify-between gap-2 px-3 py-1.5"
+                  className="flex items-center justify-between gap-2 px-3 py-1.5"
                   style={i === upcoming.length - 1 ? undefined : { borderBottom: "1px solid var(--border-faint)" }}
                 >
-                  <span className="truncate text-[0.875rem]" style={{ color: "var(--text)" }}>
-                    {entry.label}
-                  </span>
-                  <Meta>{entry.due}</Meta>
+                  {entry.project ? (
+                    <ProjectChip
+                      name={entry.label}
+                      id={entry.project.linkedId}
+                      size="md"
+                      style={{ color: "var(--text)" }}
+                    />
+                  ) : (
+                    <span className="truncate text-[0.875rem]" style={{ color: "var(--text)" }}>
+                      {entry.label}
+                    </span>
+                  )}
+                  <DueChip label={entry.due} tone={entry.due.endsWith("overdue") ? "attention" : "default"} />
                 </li>
               ))}
             </ul>

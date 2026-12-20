@@ -91,7 +91,7 @@ export function ConfirmList({
           disabled={pending}
           className="btn-ink h-10 w-full px-4"
         >
-          {pending ? "…" : "That's the day — confirm"}
+          {pending ? "…" : "That's the day, confirm"}
         </button>
       ) : (
         <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>

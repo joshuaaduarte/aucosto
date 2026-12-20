@@ -5,14 +5,8 @@
 // Used by the Do page's New task form and the "+" sheet's task entry.
 
 import { useMemo, useState } from "react";
-import {
-  dayLabel,
-  dueLabel,
-  localDayKey,
-  parseTaskDates,
-  repeatLabel,
-  type ParsedTaskDates,
-} from "@/lib/do-dates";
+import { localDayKey, parseTaskDates, type ParsedTaskDates } from "@/lib/do-dates";
+import { DueChip } from "@/components/ui";
 
 export type TaskTitleDates = {
   /** What to save as the title (date words removed unless turned off). */
@@ -53,18 +47,11 @@ export function TaskDateChips({
 }) {
   if (!parsed) return null;
   const todayKey = localDayKey(new Date());
-  const chips = [
-    parsed.startOn ? dayLabel(parsed.startOn, todayKey) : null,
-    parsed.dueOn ? dueLabel(parsed.dueOn, todayKey) : null,
-    parsed.repeat ? repeatLabel(parsed.repeat) : null,
-  ].filter((chip): chip is string => Boolean(chip));
   return (
     <div className="flex flex-wrap items-center gap-1.5" aria-live="polite">
-      {chips.map((chip) => (
-        <span key={chip} className="pill" data-testid="date-chip">
-          {chip}
-        </span>
-      ))}
+      {parsed.startOn ? <DueChip startOn={parsed.startOn} todayKey={todayKey} data-testid="date-chip" /> : null}
+      {parsed.dueOn ? <DueChip dueOn={parsed.dueOn} todayKey={todayKey} data-testid="date-chip" /> : null}
+      {parsed.repeat ? <DueChip repeat={parsed.repeat} data-testid="date-chip" /> : null}
       <button
         type="button"
         className="btn-ghost h-7 px-2 text-[0.75rem]"
