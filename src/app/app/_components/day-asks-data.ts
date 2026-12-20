@@ -2,7 +2,7 @@ import "server-only";
 import { loadDayRecap, type RecapScope } from "@/lib/day-recap";
 import { durationWords, dayParam, stopViews, type StopView } from "../day/_lib";
 
-export type DayAsk = { day: string; title: string; detail: string; stops: StopView[] };
+export type DayAsk = { day: string; title: string; detail: string; stops: StopView[]; home: { latitude: number; longitude: number } | null };
 
 /** Days (yesterday, today) with stops still to answer, for Today's For you list. Never throws. */
 export async function loadDayAsks(scope: RecapScope, now: Date): Promise<DayAsk[]> {
@@ -18,6 +18,7 @@ export async function loadDayAsks(scope: RecapScope, now: Date): Promise<DayAsk[
           title: index === 0 ? "Your day so far" : "Yesterday's stops",
           detail: `${summary.places} ${summary.places === 1 ? "stop" : "stops"}, out ${durationWords(summary.outMinutes)}, ${summary.asks} to check`,
           stops: stopViews(recap.stops, recap.from, recap.to),
+          home: recap.home,
         },
       ];
     });

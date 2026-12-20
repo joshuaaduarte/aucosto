@@ -3,6 +3,7 @@
 // prisma here). Pure rules: src/lib/day-stops.ts. Page: /app/day.
 
 import "server-only";
+import { isHomePlace } from "@/lib/location-visits";
 import {
   buildDay,
   freeSpan,
@@ -52,6 +53,8 @@ export type DayRecap = {
   save: Array<StopMemory & { visits: number }>;
   /** The phone has ever sent a stop (else the page explains how to start). */
   hasAny: boolean;
+  /** Home's pin, for the little maps on each stop (owner-only pages; never sent to agents). */
+  home: { latitude: number; longitude: number } | null;
 };
 
 export function dayBounds(day: Date): { from: Date; to: Date } {
@@ -65,7 +68,7 @@ export async function loadDayRecap(scope: RecapScope, day: Date, now: Date = new
   const { from, to } = dayBounds(day);
   const raw = await listStops(userId, new Date(now.getTime() - (KEEP_DAYS + 1) * DAY_MS));
   if (raw.length === 0) {
-    return { from, to, stops: [], summary: { places: 0, outMinutes: 0, miles: 0, asks: 0, sure: 0 }, save: [], hasAny: false };
+    return { from, to, stops: [], summary: { places: 0, outMinutes: 0, miles: 0, asks: 0, sure: 0 }, save: [], hasAny: false, home: null };
   }
   const tidy = stopsInWindow(tidyStops(raw, now), from, to, now);
   const start = new Date(Math.min(from.getTime(), ...tidy.map((stop) => stop.arrivedAt.getTime())));
@@ -88,6 +91,10 @@ export async function loadDayRecap(scope: RecapScope, day: Date, now: Date = new
     summary: summarizeDay(stops, from, to, now),
     save: worthSaving(history.memory, places, history.declined),
     hasAny: true,
+    home: (() => {
+      const place = places.find((item) => isHomePlace(item.name));
+      return place ? { latitude: place.latitude, longitude: place.longitude } : null;
+    })(),
   };
 }
 
@@ -150,6 +157,11 @@ async function logStop(userId: string, stop: DayStop, typed: string | null, now:
     : stop.guess.activity;
   const name = own ? (option?.name ?? typed) : (stop.guess.name ?? activity?.label);
   if (!activity || !name) throw new Error("Say what this was first.");
+  // "That was Home": remembered for this spot so it stops asking, no time logged.
+  if (isHomePlace(name)) {
+    await recordStopConfirmed(userId, stop, { name, label: "Home", category: null, entryId: null });
+    return { label: "Home", entryId: null };
+  }
 
   const entries = await listEntriesBetween(userId, { from: stop.arrivedAt, to: stop.endsAt! });
   const free = freeSpan(stop, entries, now);
