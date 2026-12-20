@@ -98,6 +98,18 @@ export const NAV_TOOLS: NavTool[] = [
     ),
   },
   {
+    href: "/app/day",
+    label: "Your day",
+    group: "day",
+    paths: (
+      <>
+        <circle cx="3.5" cy="11.5" r="1.5" />
+        <circle cx="11.5" cy="3.5" r="1.5" />
+        <path d="M5 11.5h4.25a2 2 0 0 0 0-4h-3.5a2 2 0 0 1 0-4H10" />
+      </>
+    ),
+  },
+  {
     href: "/app/habits",
     label: "Habits",
     group: "life",

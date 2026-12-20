@@ -50,6 +50,9 @@ export interface AucostoBridgePlugin {
   removePlace(options: { id: string }): Promise<PlacesState>;
   syncPlaces(): Promise<{ ok: boolean }>;
   placeVisits(): Promise<{ visits: PhoneVisit[] }>;
+  /** "Your day": does this phone send its stops? `sharing` is null until asked. */
+  stopsStatus(): Promise<{ sharing: boolean | null; location: PlacesState["status"] }>;
+  setStopsSharing(options: { on: boolean }): Promise<{ sharing: boolean | null; location: PlacesState["status"] }>;
   savePlaceAt(options: {
     name: string;
     latitude: number;
@@ -69,7 +72,7 @@ export type MotionStatus = "authorized" | "denied" | "notDetermined" | "unavaila
 
 /** A place saved on the phone (also kept in Aucosto for the Places map). */
 export type SavedPlace = { id: string; name: string; startsLabel?: string; startsCategory?: string };
-/** A stay iOS noticed. Read in the web view only; never sent to the server. */
+/** A stay iOS noticed. Read in the web view only (stops go up natively, when that's on). */
 export type PhoneVisit = { latitude: number; longitude: number; arrivedAt: string; departedAt?: string; saved: boolean };
 export type PlacesState = {
   status: "always" | "whenInUse" | "denied" | "notDetermined" | "unavailable";

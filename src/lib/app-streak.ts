@@ -37,6 +37,7 @@ const AUTOMATIC_TYPES = new Set([
   "finance.webhook_transactions_processed",
   "do.tidied",
   "rolodex.auto_linked",
+  "location.stop_seen",
 ]);
 
 /**

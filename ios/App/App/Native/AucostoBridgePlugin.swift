@@ -42,6 +42,8 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "removePlace", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncPlaces", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "placeVisits", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopsStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setStopsSharing", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "savePlaceAt", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "describePlace", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "todayCache", returnType: CAPPluginReturnPromise),
@@ -278,6 +280,26 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             PhonePlaces.shared.remove(id: id)
             call.resolve(self.placesPayload())
         }
+    }
+
+    /// "Your day": is this phone sending its stops? null = never asked.
+    @objc func stopsStatus(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(self.stopsPayload()) }
+    }
+
+    @objc func setStopsSharing(_ call: CAPPluginCall) {
+        guard let on = call.getBool("on") else {
+            call.reject("on is required")
+            return
+        }
+        DispatchQueue.main.async {
+            PhonePlaces.shared.setStopsSharing(on)
+            call.resolve(self.stopsPayload())
+        }
+    }
+
+    private func stopsPayload() -> [String: Any] {
+        ["sharing": PhonePlaces.shared.stopsSharing ?? NSNull(), "location": PhonePlaces.shared.status]
     }
 
     /// Stays iOS noticed, for suggesting places. They stay in the web view.

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { auth } from "@/auth";
 import { startOfMonth, startOfPreviousMonth } from "@/lib/money";
 import { listCalendarItems, listUpcomingCalendarItems } from "@/lib/services/calendar";
@@ -87,6 +88,9 @@ import { loadStaleNotices } from "./_components/stale-data-data";
 import { AgentAddedCard } from "./_components/agent-added-card";
 import { PhoneChangesCard } from "./_components/phone-changes-card";
 import { PlaceSuggestionsNudge } from "./_components/place-suggestions-nudge";
+import { loadDayAsks } from "./_components/day-asks-data";
+import { DayTimeline } from "./day/_components/day-timeline";
+import { StopsSwitch } from "./day/_components/stops-switch";
 import { PhoneSetupCard } from "./_components/phone-setup-card";
 import { headlineText } from "@/lib/phone-nudges";
 import { loadPhoneToday } from "./_components/phone-today-data";
@@ -217,6 +221,11 @@ export default async function HubPage() {
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const confirmRows =
     userId && context?.role !== "partner" ? await loadConfirmRows(userId, now) : [];
+  // Stops the phone noticed that still need a yes (/app/day).
+  const dayAsks =
+    userId && context?.role !== "partner"
+      ? await loadDayAsks({ userId, financeUserId: financeVisible ? (financeUserId ?? userId) : null }, now)
+      : [];
   // The stale-task sink also runs from the morning cron, but that only covers
   // people with notifications on. Opening the hub runs it too, at most once a
   // day, and a failure here must never break the page.
@@ -696,6 +705,23 @@ export default async function HubPage() {
       ),
     });
   }
+  for (const ask of dayAsks) {
+    forYou.push({
+      key: `day-${ask.day}`,
+      icon: "🗺️",
+      title: ask.title,
+      detail: ask.detail,
+      needsAnswer: true,
+      body: (
+        <>
+          <DayTimeline stops={ask.stops} day={ask.day} onlyAsks />
+          <Link href={`/app/day?date=${ask.day}`} className="mt-3 inline-block text-[0.8125rem] underline" style={{ color: "var(--text-muted)" }}>
+            See the whole day on a map
+          </Link>
+        </>
+      ),
+    });
+  }
   if (sleepInForYou) {
     forYou.push({
       key: "sleep",
@@ -962,6 +988,7 @@ export default async function HubPage() {
       {userId && context?.role !== "partner" ? (
         <>
           <PhoneSetupCard />
+          <StopsSwitch mode="offer" />
           <PlaceSuggestionsNudge />
         </>
       ) : null}

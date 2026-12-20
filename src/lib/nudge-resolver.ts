@@ -27,6 +27,7 @@ import { loadPeopleReminders } from "@/lib/services/rolodex-reminders";
 import { peopleNudgeLine } from "@/lib/rolodex-reminders";
 import { quietDayNudge } from "@/lib/quiet-day";
 import { getQuietDay } from "@/lib/services/quiet-day";
+import { recapNudgeLine } from "@/lib/day-recap";
 
 /** iPhone notification category: buttons "Yes, log them" / "Not today". */
 export const CONFIRM_EVENTS_CATEGORY = "CONFIRM_EVENTS";
@@ -146,15 +147,21 @@ export async function resolveNudge(
     return resolveCheckIn(userId, now);
   }
 
-  const [reflection, tomorrow] = await Promise.all([
+  const [reflection, tomorrow, recapLine] = await Promise.all([
     getReflection(userId, dayKey(now)),
     listPlannedBlocks(userId, startOfDay(now, 1)),
+    recapNudgeLine(userId, now),
   ]);
 
   const plan = buildPlanNudge({
     reflected: isRatedReflection(reflection),
     plannedTomorrow: tomorrow.length,
   });
+  // Stops to check ride inside the evening nudge (volume cap), or go alone.
+  if (recapLine) {
+    if (!plan) return { title: "Your day is ready", body: recapLine, url: "/app/day" };
+    plan.body = `${plan.body} ${recapLine}`;
+  }
   // iPhone app: "Use my usual day" drafts tomorrow right from the notification.
   return plan && tomorrow.length === 0 ? { ...plan, category: PLAN_TOMORROW_CATEGORY } : plan;
 }

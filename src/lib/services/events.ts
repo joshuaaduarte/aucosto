@@ -124,6 +124,50 @@ export async function listEventsForRefs(
   });
 }
 
+/**
+ * Events of these types whose refId sorts in [fromRef, …) (and before `toRef`),
+ * oldest first. For stores whose refId starts with a fixed-width time
+ * ("stop:1797741234"), where "since" means when it happened, not when the
+ * phone got round to sending it.
+ */
+export async function listEventsFromRef(
+  userId: string,
+  types: string[],
+  fromRef: string,
+  options: { toRef?: string; limit?: number } = {},
+): Promise<Event[]> {
+  requireCan(userId, "events", "read");
+  if (types.length === 0) return [];
+  return prisma.event.findMany({
+    where: { userId, type: { in: types }, refId: { gte: fromRef, ...(options.toRef ? { lt: options.toRef } : {}) } },
+    orderBy: { at: "asc" },
+    take: options.limit ?? 2000,
+  });
+}
+
+/**
+ * Really deletes events of these types (all of them, or only refIds that sort
+ * before `beforeRef`). The log is append-only otherwise; this exists for data
+ * we promised not to keep (exact locations of stops).
+ */
+export async function deleteEventsOfTypes(
+  userId: string,
+  types: string[],
+  options: { beforeRef?: string; refIds?: string[] } = {},
+): Promise<number> {
+  requireCan(userId, "events", "write");
+  if (types.length === 0) return 0;
+  const refId = options.refIds ? { in: options.refIds } : options.beforeRef ? { lt: options.beforeRef } : undefined;
+  const result = await prisma.event.deleteMany({ where: { userId, type: { in: types }, ...(refId ? { refId } : {}) } });
+  return result.count;
+}
+
+/** Scheduled clean-up, every account at once: rows of one type whose refId sorts before `beforeRef`. */
+export async function pruneEventsBeforeRef(type: string, beforeRef: string): Promise<number> {
+  const result = await prisma.event.deleteMany({ where: { type, refId: { lt: beforeRef } } });
+  return result.count;
+}
+
 /** Recent events across several types (household activity feed). */
 export async function listEventsByTool(
   userId: string,
