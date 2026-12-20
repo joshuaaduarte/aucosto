@@ -24,7 +24,7 @@ import { localDayKey } from "@/lib/do-dates";
 import { lockHeadline, lockHint } from "@/lib/app-lock";
 import { countPauseOpensSince, getAppLock, listPhoneSessionsSince } from "@/lib/services/phone";
 import { listDoItems } from "@/lib/services/do";
-import { getWorkContextForDoItems, getWorkspaceNamesByProjectId } from "@/lib/services/work";
+import { loadWorkTaskTest } from "@/lib/services/work-hours";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LockScreen } from "./lock-screen";
 import { PauseChoice } from "./pause-choice";
@@ -48,13 +48,12 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
 
-  const [lock, records, opensToday, tasks, workTasks, workProjects, lowDay] = await Promise.all([
+  const [lock, records, opensToday, tasks, isWorkTask, lowDay] = await Promise.all([
     getAppLock(userId, now, app),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
     countPauseOpensSince(userId, todayStart),
     listDoItems(userId).catch(() => []),
-    getWorkContextForDoItems(userId).catch(() => new Map()),
-    getWorkspaceNamesByProjectId(userId).catch(() => new Map()),
+    loadWorkTaskTest(userId),
     getLowDay(userId, streakDayKey(now), now).catch(() => null),
   ]);
   // Never offer the app being paused as the rest ("One YouTube video" on YouTube's pause).
@@ -67,13 +66,8 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   const key = app.toLowerCase();
   const minutes =
     appUseTotals(records, todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
-  // Work = linked to the Work hub, in a work project, or bucketed "work".
-  const task = pickPutOffTask(tasks, localDayKey(now), now, {
-    isWorkTask: (t) =>
-      workTasks.has(t.id) ||
-      (t.projectId ? workProjects.has(t.projectId) : false) ||
-      t.bucket?.toLowerCase() === "work",
-  });
+  // Work tasks wait for working hours (rules in src/lib/work-tasks.ts).
+  const task = pickPutOffTask(tasks, localDayKey(now), now, { isWorkTask });
 
   if (lock.status !== "off" && lock.status !== "no_tasks") {
     // Used up: any task earns more, so offer the one that has waited longest.

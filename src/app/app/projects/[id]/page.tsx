@@ -1,4 +1,4 @@
-import { PageHeader } from "@/components/ui";
+import { Card, PageHeader } from "@/components/ui";
 import { notFound } from "next/navigation";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { boardStatusMeta, energyTypeMeta, momentumDotColor } from "@/lib/projects";
@@ -14,6 +14,8 @@ import { ProjectDetailBody } from "../_components/health-panel";
 import { ProjectPlanSection } from "../_components/project-plan-section";
 import { ProjectToolsSection } from "../_components/project-tools-section";
 import { getProjectToolsView } from "@/lib/services/project-tools";
+import { listProjectWorkMarks, loadWorkTaskTest } from "@/lib/services/work-hours";
+import { WorkProjectToggle } from "../_components/work-project-toggle";
 
 export const dynamic = "force-dynamic";
 
@@ -37,11 +39,13 @@ export default async function ProjectDetailPage({
   const userId = await resolveActiveUserId();
   const now = new Date();
 
-  const [detail, areas, plan, tools] = await Promise.all([
+  const [detail, areas, plan, tools, isWork, workMarks] = await Promise.all([
     getBoardProject(userId, id),
     listAreas(userId),
     getProjectPlan(userId, id).catch(() => null),
     getProjectToolsView(userId, id, now).catch(() => null),
+    loadWorkTaskTest(userId),
+    listProjectWorkMarks(userId),
   ]);
   if (!detail) notFound();
 
@@ -115,6 +119,14 @@ export default async function ProjectDetailPage({
           <ProjectToolsSection projectId={project.id} view={tools} />
         </div>
       )}
+
+      <Card padding="sm" className="fade-in-delay-1">
+        <WorkProjectToggle
+          projectId={project.id}
+          work={isWork({ id: "", projectId: project.id })}
+          guessed={!workMarks.has(project.id)}
+        />
+      </Card>
 
       {plan && (
         <div className="fade-in-delay-1">

@@ -8,8 +8,8 @@ import {
 import {
   getDoItemSummary,
   listDoItems,
-  listSuggestedDoItems,
 } from "@/lib/services/do";
+import { listSuggestedTasksForNow, loadWorkTaskTest, okToSuggest } from "@/lib/services/work-hours";
 import { listHabits } from "@/lib/services/habits";
 import {
   getCalendarItemCategoryIds,
@@ -250,12 +250,12 @@ export default async function TimePage() {
   eightWeeksAgo.setDate(eightWeeksAgo.getDate() - 8 * 7);
 
   const running = await getRunningEntry(userId);
-  const [recent, windowEntries, todayCalendarItems, suggestedTasks, habitList, openTasks, runningDoSummary, todayMorning, allCategories] =
+  const [recent, windowEntries, todayCalendarItems, suggestedTasks, habitList, openTasks, runningDoSummary, todayMorning, allCategories, isWorkTask] =
     await Promise.all([
       listRecentEntries(userId, { limit: 30 }),
       listEntriesBetween(userId, { from: sevenDaysAgo, to: tomorrow }),
       listCalendarItems(userId, { from: todayStart, to: tomorrow }),
-      listSuggestedDoItems(userId, { limit: 4 }),
+      listSuggestedTasksForNow(userId, { limit: 4 }),
       listHabits(userId),
       listDoItems(userId, { includeDone: false }),
       running?.doItem
@@ -263,6 +263,7 @@ export default async function TimePage() {
         : Promise.resolve(null),
       getTodayMorning(userId),
       listTimeCategories(userId, { includeHidden: true }),
+      loadWorkTaskTest(userId),
     ]);
   const durationStats = await getLearnedDurations(userId, now, { fresh: true });
   const durationRows = pickDurationRows(durationStats, now);
@@ -541,8 +542,10 @@ export default async function TimePage() {
     }));
 
   // Today's tasks: prefer the ones laned for today, fall back to suggestions.
+  // Out of working hours, work tasks wait unless they're due.
   const todayLaneTasks = openTasks.filter(
-    (task) => task.effectiveLane === "today" && task.status !== "waiting",
+    (task) =>
+      task.effectiveLane === "today" && task.status !== "waiting" && okToSuggest(task, now, isWorkTask),
   );
   const taskChoices = (
     todayLaneTasks.length > 0 ? todayLaneTasks : suggestedTasks

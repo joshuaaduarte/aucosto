@@ -2,7 +2,7 @@ import { auth } from "@/auth";
 import { startOfMonth, startOfPreviousMonth } from "@/lib/money";
 import { listCalendarItems, listUpcomingCalendarItems } from "@/lib/services/calendar";
 import { restBlockCounts } from "@/lib/plan-load";
-import { listDoItems, listSuggestedDoItems } from "@/lib/services/do";
+import { listDoItems } from "@/lib/services/do";
 import { listAccounts, listTransactions } from "@/lib/services/finance";
 import { listHabits, listSuggestedHabits } from "@/lib/services/habits";
 import { getSeason, listBoardProjects, listProjects } from "@/lib/services/projects";
@@ -60,7 +60,7 @@ import { TodayPlanCard, type HubPlanBlock } from "./_components/today-plan-card"
 import { toFitTasksView } from "./_components/fit-tasks-view";
 import { listBlockWork } from "@/lib/services/time-calendar";
 import { getTaskFitPlan } from "@/lib/services/task-fit";
-import { dropAfterHoursWorkTasks } from "@/lib/services/work-hours";
+import { listSuggestedTasksForNow, loadWorkTaskTest, okToSuggest } from "@/lib/services/work-hours";
 import { getLiveDay } from "@/lib/services/live-day";
 import { getActivityJoinSuggestions } from "@/lib/services/activity-names";
 import { SameActivityCard } from "./_components/same-activity-card";
@@ -161,9 +161,7 @@ export default async function HubPage() {
             })
           : Promise.resolve([]),
         // Outside working hours, no work tasks unless due today or overdue.
-        listSuggestedDoItems(userId, { limit: 6 })
-          .then((tasks) => dropAfterHoursWorkTasks(userId, tasks, new Date()))
-          .then((tasks) => tasks.slice(0, 3)),
+        listSuggestedTasksForNow(userId, { limit: 3 }),
         listSuggestedHabits(userId, { limit: 3 }),
         listHabits(userId),
         listProjects(userId),
@@ -650,6 +648,16 @@ export default async function HubPage() {
     wakeStatus?.sleepMinutes ??
     (nowHour < 18 && cycleSleep?.endedAt ? cycleSleep.durationMinutes ?? null : null);
   const lowDayIsOn = lowDay?.state.on ?? false;
+  // The low day's one must-do: first open Today task, but no work task out of
+  // working hours unless it's due.
+  const lowDayMustDo = lowDayIsOn && userId
+    ? await loadWorkTaskTest(userId).then((isWork) => {
+        const task = allTasks.find(
+          (item) => item.status !== "done" && item.effectiveLane === "today" && okToSuggest(item, now, isWork),
+        );
+        return task ? { id: task.id, title: task.title } : null;
+      })
+    : null;
   const lowOffer = lowDay
     ? lowDayOffer({
         sleepMinutes: lastNightMinutes,
@@ -888,10 +896,7 @@ export default async function HubPage() {
         <LowDayCard
           view={{
             done: [...lowDay.state.done],
-            mustDo: (() => {
-              const task = allTasks.find((item) => item.status !== "done" && item.effectiveLane === "today");
-              return task ? { id: task.id, title: task.title } : null;
-            })(),
+            mustDo: lowDayMustDo,
             restMenu: lowDay.restMenu,
             restPick: restPickForDay(lowDay.restMenu, todayKey),
           }}

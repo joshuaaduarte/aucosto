@@ -525,6 +525,35 @@ export async function getWorkspaceNamesByProjectId(
   return map;
 }
 
+/**
+ * Workspace (employer) and Work hub project names, linked or not: cues for
+ * spotting job tasks on the Do List. Cosmetic read: empty on failure.
+ */
+export async function getWorkNames(
+  userId: string,
+): Promise<{ workspaces: string[]; projects: string[] }> {
+  requireCan(userId, "work", "read");
+  try {
+    const [workspaces, projects] = await Promise.all([
+      prisma.$queryRawUnsafe<Array<{ name: string }>>(
+        `SELECT "name" FROM "WorkWorkspace" WHERE "userId" = $1`,
+        userId,
+      ),
+      prisma.$queryRawUnsafe<Array<{ name: string }>>(
+        `SELECT "name" FROM "WorkProject" WHERE "userId" = $1`,
+        userId,
+      ),
+    ]);
+    return {
+      workspaces: workspaces.map((row) => row.name),
+      projects: projects.map((row) => row.name),
+    };
+  } catch (error) {
+    console.error("[work] getWorkNames failed", error);
+    return { workspaces: [], projects: [] };
+  }
+}
+
 // ── Assistant snapshot summary ─────────────────────────────────────────────
 
 export interface WorkAssistantSummary {

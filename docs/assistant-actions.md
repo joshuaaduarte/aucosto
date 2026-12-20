@@ -411,7 +411,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -907,6 +907,16 @@ with a project attached, so every time path links one:
   projects season, the stretch the three Now projects are chosen for. The
   latest one wins; the board and hub show it, and the wrap-up screen
   (`/app/projects/season`) opens in its last three days.
+- `set_project_work` (`projectName`/`projectId`, `work` true/false; low risk)
+  marks a project as work or not, saved as a `project.work_set` event (newest
+  wins; set it back to undo). Work tasks are only suggested in working hours
+  (weekdays 8 to 5:30) unless due today or overdue, on Today, the Do widget,
+  Time, Calendar, Fit tasks, the pause screen, the app lock picks and the low
+  day must-do. Without a mark, a task counts as work when it's bucketed
+  "work", linked from the Work hub, in a Work hub project (linked or same
+  name), names the employer (the Work hub workspace name) or Jira in its title,
+  or has no project and says so in its notes (rules in `src/lib/work-tasks.ts`).
+  Task rows from `GET /api/assistant/tasks` carry `isWork`.
 - `set_project_links` (`projectName`/`projectId`, any of `github` owner/repo
   or URL, `linear` linear.app team or project URL, `vercel` team/project or
   URL, `slack` channel URL, `notion` page URL; low risk) links a project to its

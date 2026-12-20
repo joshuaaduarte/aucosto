@@ -1,6 +1,6 @@
 import { PhoneCalendarsOffer } from "./_components/phone-calendars-offer";
 import { listEntriesBetween } from "@/lib/services/time";
-import { listDoItems, listSuggestedDoItems } from "@/lib/services/do";
+import { listDoItems } from "@/lib/services/do";
 import { listHabits, listSuggestedHabits } from "@/lib/services/habits";
 import {
   getCalendarItemCategoryIds,
@@ -55,7 +55,7 @@ import { OpenTimeSection } from "./_components/open-time-section";
 import { WeekOverview } from "./_components/week-overview";
 import { CalendarQuickAddModal } from "./quick-add-modal";
 import { getKnownNamesForClient } from "@/lib/services/activity-names";
-import { loadWorkTaskTest } from "@/lib/services/work-hours";
+import { listSuggestedTasksForNow, loadWorkTaskTest } from "@/lib/services/work-hours";
 
 export const dynamic = "force-dynamic";
 
@@ -137,7 +137,7 @@ export default async function CalendarPage({
     listRhythmSessionsBetween(userId, { from: panelRangeStart, to: panelRangeEnd }),
     listCalendarItems(userId, { from: sevenDaysAgo, to: todayEnd }),
     listEntriesBetween(userId, { from: sevenDaysAgo, to: todayEnd }),
-    listSuggestedDoItems(userId, { limit: 5 }),
+    listSuggestedTasksForNow(userId, { limit: 5 }),
     listSuggestedHabits(userId, { limit: 4 }),
     listDoItems(userId, { includeDone: false }),
     listHabits(userId),

@@ -58,6 +58,7 @@ export {
   getWorkContextForDoItems,
   getWorkContextForRolodexPerson,
   getWorkspaceNamesByProjectId,
+  getWorkNames,
   getWorkAssistantSummary,
   type DoItemWorkContext,
   type RolodexWorkContext,

@@ -471,6 +471,12 @@ export const SetProjectLinksInput = z.object({
   notion: z.string().max(500).optional(),
 });
 
+export const SetProjectWorkInput = z.object({
+  projectName: z.string().min(1).max(200).optional(),
+  projectId: z.string().min(1).max(64).optional(),
+  work: z.boolean(),
+});
+
 export const CreateRolodexPersonInput = z.object({
   displayName: z.string().min(1).max(200),
   firstName: z.string().max(100).optional(),
@@ -593,6 +599,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   link_time_to_project: LinkTimeToProjectInput,
   set_season: SetSeasonInput,
   set_project_links: SetProjectLinksInput,
+  set_project_work: SetProjectWorkInput,
   create_rolodex_person: CreateRolodexPersonInput,
   update_rolodex_person: UpdateRolodexPersonInput,
   add_rolodex_interaction: AddRolodexInteractionInput,

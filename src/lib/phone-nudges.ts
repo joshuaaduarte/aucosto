@@ -346,6 +346,7 @@ export type PauseTaskCandidate = {
   id: string;
   projectId?: string | null;
   bucket?: string | null;
+  notes?: string | null;
   title: string;
   status: string;
   /** Where it shows today: today | next | later | someday | upcoming. */
