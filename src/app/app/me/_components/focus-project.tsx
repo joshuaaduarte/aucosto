@@ -1,14 +1,15 @@
 "use client";
 
 // The focus project on Mini Josh's page: the drone on his bench while a
-// focus timer runs (ticking here, from when the drone was started), what
-// he's built, his parts, and the shop. Rules: src/lib/mini-me-focus.ts.
+// focus timer runs (ticking here, from when the drone was started) and how
+// many he's built. Parts and building: build-room.tsx. Rules:
+// src/lib/mini-me-focus.ts.
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { DRONE_MINUTES, PARTS_PER_DRONE, type FocusView } from "@/lib/mini-me-focus";
 import { SectionLabel } from "@/components/ui";
-import { buyMiniItemAction, miniMeFixAction } from "../actions";
+import { miniMeFixAction } from "../actions";
 
 function useMinutesSince(startMs: number | null): number {
   const [now, setNow] = useState<number | null>(null);
@@ -45,9 +46,6 @@ export function FocusProject({ focus }: { focus: FocusView }) {
     <section className="space-y-4 rounded-xl border p-4" style={{ borderColor: "var(--border-soft)" }} data-testid="focus-project">
       <div className="flex items-baseline justify-between gap-3">
         <SectionLabel as="h2">Focus project</SectionLabel>
-        <span className="text-[0.8125rem] font-semibold" style={{ color: "var(--text)" }} data-testid="focus-parts">
-          ⚙️ {focus.parts} {focus.parts === 1 ? "part" : "parts"}
-        </span>
       </div>
 
       {focus.building ? (
@@ -87,53 +85,11 @@ export function FocusProject({ focus }: { focus: FocusView }) {
         {`${focus.dronesBuilt} ${focus.dronesBuilt === 1 ? "drone" : "drones"} built in the last 30 days.`} Opening a watched app mid-timer makes him drop the one he&apos;s on.
       </p>
 
-      <div className="space-y-2">
-        <h3 className="text-[0.8125rem] font-semibold" style={{ color: "var(--text)" }}>
-          Parts shop
-        </h3>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {focus.shop.map((item) => (
-            <li
-              key={item.key}
-              className="flex flex-col gap-1.5 rounded-lg border px-3 py-2.5"
-              style={{ borderColor: "var(--border-soft)" }}
-              data-testid={`shop-${item.key}`}
-            >
-              <span className="flex items-center gap-2">
-                <span className="text-[1.25rem]" aria-hidden>
-                  {item.icon}
-                </span>
-                <span className="text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
-                  {item.name}
-                </span>
-              </span>
-              <span className="text-[0.6875rem] leading-snug" style={{ color: "var(--text-faint)" }}>
-                {item.blurb}
-              </span>
-              {item.owned ? (
-                <span className="text-[0.75rem] font-medium" style={{ color: "#2f6b3a" }}>
-                  {item.kind === "outfit" ? "He's wearing it" : "In his room"}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="btn-ghost self-start text-[0.75rem]"
-                  disabled={pending || !item.affordable}
-                  onClick={() => run(() => buyMiniItemAction(item.key))}
-                  data-testid={`buy-${item.key}`}
-                >
-                  ⚙️ {item.cost}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {note ? (
-          <p className="text-[0.75rem]" style={{ color: "var(--text-muted)" }} role="status">
-            {note}
-          </p>
-        ) : null}
-      </div>
+      {note ? (
+        <p className="text-[0.75rem]" style={{ color: "var(--text-muted)" }} role="status">
+          {note}
+        </p>
+      ) : null}
     </section>
   );
 }
