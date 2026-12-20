@@ -5,7 +5,7 @@ import { LOCKABLE_APPS } from "@/lib/phone-nudges";
 import { getLockTasks } from "@/lib/services/app-lock";
 import { listDoItems } from "@/lib/services/do";
 import { getAppLock, hasPhoneSignals } from "@/lib/services/phone";
-import { getWorkContextForDoItems, getWorkspaceNamesByProjectId } from "@/lib/services/work";
+import { loadWorkTaskTest } from "@/lib/services/work-hours";
 
 export type LockPick = {
   day: "today" | "tomorrow";
@@ -40,11 +40,10 @@ async function loadPick(userId: string, state: AppLockState, now: Date): Promise
   const date = new Date(now);
   if (day === "tomorrow") date.setDate(date.getDate() + 1);
   const dayKey = localDayKey(date);
-  const [items, picked, workTasks, workProjects] = await Promise.all([
+  const [items, picked, isWork] = await Promise.all([
     listDoItems(userId),
     getLockTasks(userId, dayKey),
-    getWorkContextForDoItems(userId),
-    getWorkspaceNamesByProjectId(userId),
+    loadWorkTaskTest(userId),
   ]);
   // No work tasks for a weekend, unless they are due by then.
   const weekend = date.getDay() === 0 || date.getDay() === 6;
@@ -52,11 +51,7 @@ async function loadPick(userId: string, state: AppLockState, now: Date): Promise
     (item) =>
       !weekend ||
       (item.dueOn !== null && item.dueOn <= dayKey) ||
-      !(
-        workTasks.has(item.id) ||
-        (item.projectId ? workProjects.has(item.projectId) : false) ||
-        item.bucket?.toLowerCase() === "work"
-      ),
+      !isWork(item),
   );
   const pickedIds = picked.map((task) => task.id);
   const options = [

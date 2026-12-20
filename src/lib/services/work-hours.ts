@@ -1,43 +1,86 @@
 // Work tasks stay in working hours (Josh, 2026-12-14: "we should not be
 // recommending me to do work tasks during non working hours unless we
-// absolutely need to"). One test for "is this a work task", shared by the
-// pause screen's rule, Fit tasks, Calendar open time and Today's suggestions.
+// absolutely need to"; 2026-12-20: "the tasks that are for work should only
+// be suggested during working hours"). One test for "is this a work task"
+// (rules in src/lib/work-tasks.ts), shared by every place that suggests a
+// task: Today, the Do widget, Time, Calendar, Fit tasks, the pause screen,
+// the app lock's picks and the low-day must-do.
 
 import "server-only";
+import { requireCan } from "@/lib/auth/can";
 import { isWorkingHours } from "@/lib/phone-nudges";
 import { localDayKey } from "@/lib/plan-baseline";
+import { listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
+import { listSuggestedDoItems, type DoItemSummary } from "@/lib/services/do";
+import { listProjectPickerOptions } from "@/lib/services/projects";
 import {
   getWorkContextForDoItems,
+  getWorkNames,
   getWorkspaceNamesByProjectId,
 } from "@/lib/services/work";
+import {
+  PROJECT_WORK_EVENT,
+  makeWorkTaskTest,
+  projectMarksFromEvents,
+  type WorkTaskLike,
+} from "@/lib/work-tasks";
 
-type TaskLike = {
-  id: string;
-  projectId?: string | null;
-  bucket?: string | null;
-  dueOn?: string | null;
-};
+type TaskLike = WorkTaskLike & { dueOn?: string | null };
+
+/** "Work project" marks set by hand, newest per project. Empty on failure. */
+export async function listProjectWorkMarks(userId: string): Promise<Map<string, boolean>> {
+  requireCan(userId, "projects", "read");
+  try {
+    const events = await listEventsOfTypeSince(userId, PROJECT_WORK_EVENT, new Date(0), { limit: 500 });
+    return projectMarksFromEvents(events);
+  } catch (error) {
+    console.error("[work-hours] listProjectWorkMarks failed", error);
+    return new Map();
+  }
+}
+
+/** Mark a project as work (suggested only in working hours) or not. */
+export async function setProjectWork(userId: string, projectId: string, work: boolean): Promise<void> {
+  requireCan(userId, "projects", "write");
+  const projects = await listProjectPickerOptions(userId);
+  if (!projects.some((project) => project.id === projectId)) throw new Error("Project not found.");
+  await recordEvent({ userId, tool: "projects", type: PROJECT_WORK_EVENT, refId: projectId, meta: { work } });
+}
 
 /**
- * Work = linked to the Work hub, in a work project, or bucketed "work".
- * Reads never throw: without the Work tables only the bucket counts.
+ * Is this task for your job? Reads never throw: with nothing loaded only the
+ * task's own bucket, title and notes count.
  */
-export async function loadWorkTaskTest(
-  userId: string,
-): Promise<(task: TaskLike) => boolean> {
-  const [workTasks, workProjects] = await Promise.all([
+export async function loadWorkTaskTest(userId: string): Promise<(task: WorkTaskLike) => boolean> {
+  const [workTasks, workProjects, names, projects, marks] = await Promise.all([
     getWorkContextForDoItems(userId).catch(() => new Map()),
     getWorkspaceNamesByProjectId(userId).catch(() => new Map()),
+    getWorkNames(userId).catch(() => ({ workspaces: [], projects: [] })),
+    listProjectPickerOptions(userId).catch(() => []),
+    listProjectWorkMarks(userId),
   ]);
-  return (task) =>
-    workTasks.has(task.id) ||
-    (task.projectId ? workProjects.has(task.projectId) : false) ||
-    task.bucket?.toLowerCase() === "work";
+  return makeWorkTaskTest({
+    workTaskIds: new Set(workTasks.keys()),
+    workProjectIds: new Set(workProjects.keys()),
+    employerNames: names.workspaces,
+    workProjectNames: names.projects,
+    projectNames: new Map(projects.map((project) => [project.id, project.name])),
+    projectMarks: marks,
+  });
 }
 
 /** Due on `day` or overdue: needs doing, so working hours don't apply. */
 export function isDueBy(task: TaskLike, day: Date): boolean {
   return Boolean(task.dueOn && task.dueOn <= localDayKey(day));
+}
+
+/** Outside working hours, can this task be offered? Work tasks only when due. */
+export function okToSuggest(
+  task: TaskLike,
+  now: Date,
+  isWork: (task: WorkTaskLike) => boolean,
+): boolean {
+  return isWorkingHours(now) || !isWork(task) || isDueBy(task, now);
 }
 
 /** Outside working hours, drop work tasks that aren't due today or overdue. */
@@ -48,5 +91,17 @@ export async function dropAfterHoursWorkTasks<T extends TaskLike>(
 ): Promise<T[]> {
   if (tasks.length === 0 || isWorkingHours(now)) return tasks;
   const isWork = await loadWorkTaskTest(userId);
-  return tasks.filter((task) => !isWork(task) || isDueBy(task, now));
+  return tasks.filter((task) => okToSuggest(task, now, isWork));
+}
+
+/** The suggested next tasks, minus work tasks out of working hours. */
+export async function listSuggestedTasksForNow(
+  userId: string,
+  options: { limit?: number; now?: Date } = {},
+): Promise<DoItemSummary[]> {
+  const now = options.now ?? new Date();
+  const limit = options.limit ?? 5;
+  // Ask for extra so dropping work tasks still leaves a full list.
+  const tasks = await listSuggestedDoItems(userId, { limit: limit * 3, now });
+  return (await dropAfterHoursWorkTasks(userId, tasks, now)).slice(0, limit);
 }

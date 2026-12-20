@@ -322,6 +322,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Link a project to its outside tools so Aucosto shows one-tap buttons and what waits on you: github (owner/repo or URL), linear (linear.app team or project URL), vercel (team/project or URL), slack (channel URL), notion (page URL). Fields left out stay as they are; \"\" clears one.",
   },
+  set_project_work: {
+    action: "set_project_work",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Mark a project as work (work: true) or not (work: false). Tasks in a work project are only suggested in working hours (weekdays 8 to 5:30) unless due today or overdue. Undo by setting it back.",
+  },
   set_project_next_action: {
     action: "set_project_next_action",
     risk: "low",

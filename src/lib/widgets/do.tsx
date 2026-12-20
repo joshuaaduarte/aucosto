@@ -1,11 +1,11 @@
 import { formatMinutes } from "@/lib/do";
-import { listSuggestedDoItems } from "@/lib/services/do";
+import { listSuggestedTasksForNow } from "@/lib/services/work-hours";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { WidgetCard } from "./widget-card";
 
 export async function DoWidget() {
   const userId = await resolveActiveUserId();
-  const items = await listSuggestedDoItems(userId, { limit: 3 });
+  const items = await listSuggestedTasksForNow(userId, { limit: 3 });
   const next = items[0] ?? null;
 
   return (

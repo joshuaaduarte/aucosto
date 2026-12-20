@@ -6,10 +6,11 @@ import { seasonStatus, validateSeason } from "@/lib/project-season";
 import { boardStatusMeta, isNowStatus, normalizeBoardStatus, nowSlotError } from "@/lib/projects";
 import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject, setSeason } from "@/lib/services/projects";
 import { updateProjectPlan, addProjectQuestion, addProjectBlocker, getProjectPlan } from "@/lib/services/project-planning";
-import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetProjectLinksInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
+import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetProjectLinksInput, SetProjectWorkInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
 import { err, err2, errAmbiguous, fmtMinutes, resolveProjectRef, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 import { getProjectLinks, setProjectLinks } from "@/lib/services/project-tools";
+import { setProjectWork } from "@/lib/services/work-hours";
 import { TOOL_KINDS, TOOL_LABELS, normalizeLinks, type ProjectLinksMeta } from "@/lib/project-tools";
 
 export async function previewUpdateProject(
@@ -560,5 +561,33 @@ export async function executeSetProjectLinks(userId: string, n: Record<string, u
     recordId: projectId,
     recordType: "ProjectLinks",
     summary: `${String(n.projectName ?? "Project")} linked to ${linked.join(", ") || "no tools"}`,
+  };
+}
+
+export async function previewSetProjectWork(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = SetProjectWorkInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { projectName, projectId, work } = parsed.data;
+  const ref = await resolveProjectRef(userId, { projectName, projectId });
+  if (!ref.ok) return errAmbiguous(ref.error, ref.candidates);
+  return {
+    ok: true,
+    previewText: work
+      ? `Mark ${ref.project.name} as work: its tasks wait for working hours`
+      : `Mark ${ref.project.name} as not work`,
+    normalizedInput: { projectId: ref.project.id, projectName: ref.project.name, work },
+    warnings: [],
+  };
+}
+
+export async function executeSetProjectWork(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  const projectId = String(n.projectId);
+  const work = n.work === true;
+  await setProjectWork(userId, projectId, work);
+  return {
+    ok: true,
+    recordId: projectId,
+    recordType: "ProjectWork",
+    summary: `${String(n.projectName ?? "Project")} marked ${work ? "as work" : "not work"}`,
   };
 }

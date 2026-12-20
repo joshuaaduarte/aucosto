@@ -9,6 +9,7 @@ import "server-only";
 import { z } from "zod";
 
 import { listDoItems, type DoItemSummary } from "@/lib/services/do";
+import { loadWorkTaskTest } from "@/lib/services/work-hours";
 import { listHabits, type HabitSummary } from "@/lib/services/habits";
 import { listBoardProjects, type BoardProjectCard } from "@/lib/services/projects";
 import {
@@ -116,6 +117,8 @@ export interface AssistantTaskRow {
   repeat: string | null;
   /** Where it shows today: today | next | later | someday | upcoming. */
   effectiveLane: string;
+  /** A job task: only suggest it in working hours unless due (src/lib/work-tasks.ts). */
+  isWork?: boolean;
 }
 
 export interface AssistantHabitRow {
@@ -242,11 +245,17 @@ export async function fetchAssistantTasks(
   userId: string,
   query: TasksQuery,
 ): Promise<{ items: AssistantTaskRow[]; count: number }> {
-  const items = await listDoItems(userId, {
-    includeDone: query.includeDone,
-    limit: query.limit,
-  });
-  return { items: items.map(serializeTask), count: items.length };
+  const [items, isWork] = await Promise.all([
+    listDoItems(userId, {
+      includeDone: query.includeDone,
+      limit: query.limit,
+    }),
+    loadWorkTaskTest(userId),
+  ]);
+  return {
+    items: items.map((item) => ({ ...serializeTask(item), isWork: isWork(item) })),
+    count: items.length,
+  };
 }
 
 export async function fetchAssistantHabits(
