@@ -130,7 +130,7 @@ const FITS: Record<FitKey, Record<string, string>> = {
 /** Ana's spots on her side of the bed (x, z), and how high she sits or lies. */
 const ANA_SPOT: Record<AnaActivity, { at: THREE.Vector2; yaw: number; lift: number }> = {
   reading: { at: new THREE.Vector2(-1.9, 0.85), yaw: Math.PI / 2, lift: 0.78 },
-  sleeping: { at: new THREE.Vector2(-0.6, 0.85), yaw: Math.PI / 2, lift: 2.58 },
+  sleeping: { at: new THREE.Vector2(-0.2, 0.85), yaw: Math.PI / 2, lift: 2.38 },
 };
 
 const WALK_SPEED = 1.7; // room units per second
