@@ -294,8 +294,9 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let startsLabel = call.getString("startsLabel")
         let startsCategory = call.getString("startsCategory")
+        let radius = call.getDouble("radius")
         DispatchQueue.main.async {
-            switch PhonePlaces.shared.saveAt(name: name, latitude: latitude, longitude: longitude,
+            switch PhonePlaces.shared.saveAt(name: name, latitude: latitude, longitude: longitude, radius: radius,
                                              startsLabel: startsLabel, startsCategory: startsCategory) {
             case .success:
                 call.resolve(self.placesPayload())

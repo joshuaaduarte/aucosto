@@ -94,6 +94,21 @@ export async function findLatestEvent(
   });
 }
 
+/** Every event of these types, oldest first (small event-log-only stores, e.g. saved places). */
+export async function listEventsOfTypes(
+  userId: string,
+  types: string[],
+  options: { limit?: number } = {},
+): Promise<Event[]> {
+  requireCan(userId, "events", "read");
+  if (types.length === 0) return [];
+  return prisma.event.findMany({
+    where: { userId, type: { in: types } },
+    orderBy: { at: "asc" },
+    take: options.limit ?? 2000,
+  });
+}
+
 /** Every event of one type about any of these refIds (oldest first). */
 export async function listEventsForRefs(
   userId: string,

@@ -56,6 +56,8 @@ export interface AucostoBridgePlugin {
     longitude: number;
     startsLabel?: string;
     startsCategory?: string;
+    /** Circle size in metres; builds before the map use their own. */
+    radius?: number;
   }): Promise<PlacesState>;
   describePlace(options: { latitude: number; longitude: number }): Promise<{ name: string | null }>;
   todayCache(): Promise<{ today: unknown }>;
@@ -65,7 +67,7 @@ export interface AucostoBridgePlugin {
 
 export type MotionStatus = "authorized" | "denied" | "notDetermined" | "unavailable";
 
-/** A place saved on the phone. Where it is never leaves the phone. */
+/** A place saved on the phone (also kept in Aucosto for the Places map). */
 export type SavedPlace = { id: string; name: string; startsLabel?: string; startsCategory?: string };
 /** A stay iOS noticed. Read in the web view only; never sent to the server. */
 export type PhoneVisit = { latitude: number; longitude: number; arrivedAt: string; departedAt?: string; saved: boolean };

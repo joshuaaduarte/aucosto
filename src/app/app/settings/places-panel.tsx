@@ -2,11 +2,13 @@
 
 // Settings → This iPhone → Places. Save where you are as "Home", "Office",
 // "Gym"; the phone then notices arrivals and departures and Aucosto starts
-// and stops timers from them (src/lib/place-timers.ts). Where a place is
-// stays on the phone: only its name and what it starts are shown here.
+// and stops timers from them (src/lib/place-timers.ts). Saved places are
+// kept in Aucosto too (the map at /app/places); stays that weren't saved
+// stay on the phone.
 // Renders nothing on an app build without places.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PlacesState } from "@/lib/native/bridge";
 import { suggestPlaces, suggestionDetail, type PlaceSuggestion } from "@/lib/place-suggestions";
@@ -194,7 +196,7 @@ export function PlacesPanel({
           )}
           <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
             {allowed
-              ? "Arriving starts the block you planned, or what you set below. Leaving stops it. Home starts nothing, and makes walks from home count as Arlo's. Where a place is stays on this iPhone."
+              ? "Arriving starts the block you planned, or what you set below. Leaving stops it. Home starts nothing, and makes walks from home count as Arlo's. Saved places show on the Places map."
               : state.status === "denied"
                 ? "Off. Set Location to Always in iPhone Settings → Aucosto."
                 : "Let Aucosto notice when you arrive at or leave places you save, so timers start and stop by themselves."}
@@ -206,6 +208,10 @@ export function PlacesPanel({
           </button>
         )}
       </div>
+
+      <Link href="/app/places" className="mt-2 inline-block text-[0.8125rem] underline" style={{ color: "var(--text-muted)" }}>
+        See and add places on a map
+      </Link>
 
       {state.places.length > 0 ? (
         <ul className="mt-2 flex flex-col">

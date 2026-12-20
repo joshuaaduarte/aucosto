@@ -2,7 +2,10 @@
 // iOS wakes the app because you arrived or left, sends the crossing by name
 // to /api/device/motion together with the motion history, so the server can
 // close a forgotten timer, log the drive and start what you came for
-// (src/lib/place-timers.ts). Coordinates are kept on this phone only.
+// (src/lib/place-timers.ts). Saved places are also kept in Aucosto (the
+// Places map): every sync sends this list with when each place last changed
+// here and the places removed here, and takes Aucosto's list back as the
+// truth (src/lib/places-sync.ts). Unsaved stays never leave the phone.
 //
 // Region monitoring needs "Always" location, relaunches the app in the
 // background on a crossing, and allows 20 regions. The wake-up is rough
@@ -23,6 +26,8 @@ struct SavedPlace: Codable {
     /// What arriving here starts when no planned block is due.
     var startsLabel: String?
     var startsCategory: String?
+    /// When this place last changed on this phone; nil once Aucosto has it.
+    var changedAt: Date?
 
     var json: [String: Any] {
         // No coordinates: the web view only needs the name and what it starts.
@@ -38,6 +43,23 @@ struct SavedPlace: Codable {
         if let startsCategory, !startsCategory.isEmpty { out["category"] = startsCategory }
         return out
     }
+}
+
+/// A place removed on this phone, until Aucosto has heard about it.
+private struct PlaceRemoval: Codable {
+    let id: String
+    let at: Date
+}
+
+/// A saved place as Aucosto sends it back on sync.
+private struct ServerPlace: Decodable {
+    let id: String
+    let name: String
+    let latitude: Double
+    let longitude: Double
+    let radius: Double
+    let startsLabel: String?
+    let startsCategory: String?
 }
 
 private struct PendingCrossing: Codable {
@@ -58,6 +80,7 @@ private struct PhoneSyncResponse: Decodable {
     let ok: Bool
     let lines: [String]?
     let today: TodayPayload?
+    let savedPlaces: [ServerPlace]?
 }
 
 final class PhonePlaces: NSObject, CLLocationManagerDelegate {
@@ -66,6 +89,7 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
     private static let placesKey = "aucosto.places"
     private static let queueKey = "aucosto.places.crossings"
     private static let visitsKey = "aucosto.places.visits"
+    private static let removedKey = "aucosto.places.removed"
     private static let visitDays: TimeInterval = 45 * 24 * 60 * 60
     private let geocoder = CLGeocoder()
     /// Places just saved from a suggestion: are you there right now?
@@ -195,10 +219,12 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
                     longitude: location.coordinate.longitude,
                     radius: max(Self.defaultRadius, min(location.horizontalAccuracy * 1.5, 300)),
                     startsLabel: startsLabel,
-                    startsCategory: startsCategory
+                    startsCategory: startsCategory,
+                    changedAt: Date()
                 )
                 if let existing { all[existing] = place } else { all.append(place) }
                 self.save(all)
+                self.sync(completion: nil)
                 // You're here now: that's an arrival.
                 self.record(place: place.name, kind: "arrive")
                 completion(.success(place))
@@ -208,7 +234,8 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
     }
 
     /// Save a suggested spot (coordinates the phone already had) under `name`.
-    func saveAt(name: String, latitude: Double, longitude: Double, startsLabel: String?, startsCategory: String?) -> Result<SavedPlace, Error> {
+    func saveAt(name: String, latitude: Double, longitude: Double, radius: Double? = nil,
+                startsLabel: String?, startsCategory: String?) -> Result<SavedPlace, Error> {
         var all = places
         let existing = all.firstIndex { $0.name.caseInsensitiveCompare(name) == .orderedSame }
         if existing == nil, all.count >= Self.maxPlaces {
@@ -221,12 +248,14 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
             name: name,
             latitude: latitude,
             longitude: longitude,
-            radius: 150,
+            radius: min(max(radius ?? 150, 100), 400),
             startsLabel: startsLabel,
-            startsCategory: startsCategory
+            startsCategory: startsCategory,
+            changedAt: Date()
         )
         if let existing { all[existing] = place } else { all.append(place) }
         save(all)
+        sync(completion: nil)
         // No "entered" event comes for a region you're already inside: ask.
         if let region = manager.monitoredRegions.first(where: { $0.identifier == place.id }) {
             awaitingState.insert(place.id)
@@ -245,11 +274,45 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
         guard let index = all.firstIndex(where: { $0.id == id }) else { return }
         all[index].startsLabel = startsLabel
         all[index].startsCategory = startsCategory
+        all[index].changedAt = Date()
         save(all)
+        sync(completion: nil)
     }
 
     func remove(id: String) {
+        guard places.contains(where: { $0.id == id }) else { return }
+        removed = removed.filter { $0.id != id } + [PlaceRemoval(id: id, at: Date())]
         save(places.filter { $0.id != id })
+        sync(completion: nil)
+    }
+
+    private var removed: [PlaceRemoval] {
+        get {
+            guard let data = store.data(forKey: Self.removedKey),
+                  let list = try? JSONDecoder().decode([PlaceRemoval].self, from: data) else { return [] }
+            return list
+        }
+        set {
+            if let data = try? JSONEncoder().encode(Array(newValue.suffix(100))) { store.set(data, forKey: Self.removedKey) }
+        }
+    }
+
+    /// Take Aucosto's list as the truth, keeping anything changed here while
+    /// the sync was in flight (it goes up on the next one).
+    private func adopt(_ server: [ServerPlace], sentAt: Date) {
+        let local = places
+        var next = server.map { item -> SavedPlace in
+            SavedPlace(id: item.id, name: item.name, latitude: item.latitude, longitude: item.longitude,
+                       radius: item.radius, startsLabel: item.startsLabel, startsCategory: item.startsCategory,
+                       changedAt: nil)
+        }
+        for place in local where (place.changedAt ?? .distantPast) > sentAt {
+            if let index = next.firstIndex(where: { $0.id == place.id }) { next[index] = place } else { next.append(place) }
+        }
+        let laterRemovals = Set(removed.filter { $0.at > sentAt }.map(\.id))
+        next.removeAll { laterRemovals.contains($0.id) }
+        removed = removed.filter { $0.at > sentAt }
+        save(Array(next.prefix(Self.maxPlaces)))
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
@@ -410,6 +473,20 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
                     if let starts = place.starts { out["starts"] = starts }
                     return out
                 },
+                "savedPlaces": saved.map { place -> [String: Any] in
+                    var out: [String: Any] = [
+                        "id": place.id,
+                        "name": place.name,
+                        "latitude": place.latitude,
+                        "longitude": place.longitude,
+                        "radius": place.radius,
+                    ]
+                    if let startsLabel = place.startsLabel, !startsLabel.isEmpty { out["startsLabel"] = startsLabel }
+                    if let startsCategory = place.startsCategory, !startsCategory.isEmpty { out["startsCategory"] = startsCategory }
+                    if let changedAt = place.changedAt { out["changedAt"] = Self.iso.string(from: changedAt) }
+                    return out
+                },
+                "removedPlaces": self.removed.map { ["id": $0.id, "at": Self.iso.string(from: $0.at)] },
             ]
             Task {
                 do {
@@ -419,6 +496,7 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
                     await MainActor.run {
                         // Drop only what was sent; a crossing during the call stays.
                         self.queue = self.queue.filter { item in !sending.contains { $0.at == item.at && $0.kind == item.kind } }
+                        if let server = response.savedPlaces { self.adopt(server, sentAt: now) }
                     }
                     if let today = response.today {
                         DeviceStore.saveToday(today)
