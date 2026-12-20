@@ -18,7 +18,10 @@ export async function previewSavePlace(userId: string, raw: unknown): Promise<Pr
   let latitude = input.latitude;
   let longitude = input.longitude;
   let found: string | null = null;
-  if ((latitude === undefined || longitude === undefined) && input.address && (!existing || input.address !== existing.address)) {
+  // An address only places a NEW pin. An existing place keeps its pin (often
+  // dropped on the spot, more exact than a street lookup); pass latitude and
+  // longitude to move it.
+  if ((latitude === undefined || longitude === undefined) && input.address && !existing) {
     const hit = await geocodeAddress(input.address);
     if (!hit) return err(`Couldn't find "${input.address}". Pass a fuller street address, or latitude and longitude.`);
     latitude = hit.latitude;

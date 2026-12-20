@@ -338,6 +338,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Save or update a place on the Places map by name: address (looked up) or latitude+longitude for a new one, notes (hours, schedules like mass times, anything useful; \"\" or null clears), watch (true = the iPhone watches it and arrivals start timers, 18 max; default false for new places). Same name updates that place; left-out fields stay. Read places and drive times at GET /api/assistant/places.",
   },
+  answer_stop: {
+    action: "answer_stop",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Answer a phone stop from GET /api/assistant/stops for the person, only from what they told you: answer \"confirm\" (logs the stop as guessed, or as `name`; name Home marks it home and logs nothing), \"skip\", or \"undo\" (takes back a wrong answer and deletes the time entry it logged).",
+  },
   set_project_next_action: {
     action: "set_project_next_action",
     risk: "low",

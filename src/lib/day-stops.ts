@@ -286,6 +286,19 @@ function overlapMs(a: { start: number; end: number }, b: { start: number; end: n
   return Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
 }
 
+/** How far from the Home circle a stop can be and still be offered as Home. */
+const HOME_NEAR_M = 450;
+
+/** True when the span covers 3 AM local on some night. */
+export function coversNight(span: { start: number; end: number }): boolean {
+  const start = new Date(span.start);
+  for (let day = -1; day <= 2; day++) {
+    const three = new Date(start.getFullYear(), start.getMonth(), start.getDate() + day, 3).getTime();
+    if (three >= span.start && three <= span.end) return true;
+  }
+  return false;
+}
+
 /** A circle's worth of "that's this place" around a saved spot. */
 const reach = (place: SavedPlaceRecord) => Math.max(place.radius, 150);
 
@@ -321,9 +334,25 @@ export function guessStop(
 
   type Scored = { name: string; category: string | null; score: number; why: string | null; saved: SavedPlaceRecord | null; remembered: StopMemory | null };
   const scored: Scored[] = [];
+  // A night spent near Home is Home, even when the circle sits a building
+  // off (an address lookup lands on the street, not your door).
+  const overnight = coversNight(span) && minutes >= 4 * 60;
   for (const place of context.places) {
     const meters = nearest(stop, place);
-    if (meters > reach(place)) continue;
+    if (meters > reach(place)) {
+      if (isHomePlace(place.name) && meters <= HOME_NEAR_M) {
+        scored.push({
+          name: place.name,
+          category: null,
+          // Overnight: as good as inside the circle. Otherwise just one tap away.
+          score: overnight ? 3 : 0.05,
+          why: overnight ? "you spent the night here" : null,
+          saved: place,
+          remembered: null,
+        });
+      }
+      continue;
+    }
     scored.push({
       name: place.name,
       category: null,
@@ -489,6 +518,7 @@ export function buildDay(input: {
     const minutes = minutesOf(stop, input.now);
     const base = { ...stop, minutes, guess };
     const title = guess.name ?? guess.activity?.label ?? stop.area ?? "Somewhere new";
+    if (answer?.kind === "confirmed" && isHomePlace(answer.name)) return { ...base, status: "home", title: answer.name, as: null };
     if (answer?.kind === "confirmed") return { ...base, status: "logged", title: answer.name, as: answer.label };
     if (guess.name && isHomePlace(guess.name)) return { ...base, status: "home", title, as: null };
     if (answer?.kind === "skipped") return { ...base, status: "skipped", title, as: null };

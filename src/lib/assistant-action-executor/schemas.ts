@@ -488,6 +488,12 @@ export const SavePlaceInput = z
     message: "Pass latitude and longitude together",
   });
 
+export const AnswerStopInput = z.object({
+  id: z.string().min(1).max(80),
+  answer: z.enum(["confirm", "skip", "undo"]),
+  name: z.string().trim().min(1).max(60).optional(),
+});
+
 export const SetProjectWorkInput = z.object({
   projectName: z.string().min(1).max(200).optional(),
   projectId: z.string().min(1).max(64).optional(),
@@ -618,6 +624,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   set_project_links: SetProjectLinksInput,
   set_project_work: SetProjectWorkInput,
   save_place: SavePlaceInput,
+  answer_stop: AnswerStopInput,
   create_rolodex_person: CreateRolodexPersonInput,
   update_rolodex_person: UpdateRolodexPersonInput,
   add_rolodex_interaction: AddRolodexInteractionInput,

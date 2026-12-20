@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui";
 import { categoryColor } from "@/lib/time-categories";
 import { durationWords, type StopView } from "../_lib";
+import { StopSpot, type SpotPoint } from "./stop-spot";
 import { confirmStopAction, confirmSureStopsAction, skipStopAction, undoStopAction } from "../actions";
 
 type Local = { status: "logged" | "skipped" | "ask"; as?: string };
@@ -20,6 +21,7 @@ export function DayTimeline({
   active = null,
   onActive,
   onlyAsks = false,
+  home = null,
 }: {
   stops: StopView[];
   /** YYYY-MM-DD */
@@ -28,6 +30,8 @@ export function DayTimeline({
   onActive?: (id: string) => void;
   /** Today's row: just the questions. */
   onlyAsks?: boolean;
+  /** Home's pin: a dot on each question's map, for bearings. */
+  home?: SpotPoint | null;
 }) {
   const router = useRouter();
   const [local, setLocal] = useState<Record<string, Local>>({});
@@ -161,6 +165,7 @@ export function DayTimeline({
                 </p>
                 {asking ? (
                   <Card tone="tint" padding="none" className="mt-2 p-2.5">
+                    {onlyAsks ? <StopSpot spot={stop} label={stop.label ?? stop.title} home={home} /> : null}
                     <div className="flex flex-wrap items-center gap-1.5">
                       {stop.label ? (
                         <button type="button" className="btn-ink h-9 px-4 text-[0.8125rem]" disabled={busy} onClick={() => yes(stop)}>
