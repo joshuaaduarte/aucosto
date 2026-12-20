@@ -8,7 +8,8 @@ import { logMeal } from "@/lib/health-confirmations";
 import { isTeethHabitTitle, TEETH_HABIT_TITLE } from "@/lib/mini-me";
 import { loadMiniFocus } from "@/lib/mini-me-data";
 import { FIT_OF_ITEM, isShopItemKey } from "@/lib/mini-me-focus";
-import { recordMiniFitPick, recordMiniPurchase } from "@/lib/services/mini-me";
+import { DECOR_ITEMS, layoutProblem, type Layout } from "@/lib/mini-me-scenes";
+import { recordMiniFitPick, recordMiniLayout, recordMiniPurchase } from "@/lib/services/mini-me";
 import { withViewer } from "@/lib/server-action";
 import { createHabit, listHabits, logHabitProgress } from "@/lib/services/habits";
 import { startEntry } from "@/lib/services/time";
@@ -109,4 +110,21 @@ export async function wearMiniFitAction(fit: string): Promise<MiniMeActionResult
     refresh();
     return { ok: true as const, note: fit === "everyday" ? "Back in his usual jacket." : "Changed." };
   }, "Could not change his clothes.");
+}
+
+const LayoutInput = z.partialRecord(z.enum(DECOR_ITEMS.map((i) => i.name) as [string, ...string[]]), z.tuple([z.number().finite(), z.number().finite()]));
+
+/** Save where the movable pieces of his room stand. Refused if anything would overlap or block his way. */
+export async function saveMiniLayoutAction(layout: unknown): Promise<MiniMeActionResult> {
+  const parsed = LayoutInput.safeParse(layout);
+  if (!parsed.success) return { ok: false, error: "That arrangement didn't make sense." };
+  const next: Layout = {};
+  for (const [name, at] of Object.entries(parsed.data)) if (at) next[name] = at;
+  const problem = layoutProblem(next);
+  if (problem) return { ok: false, error: problem };
+  return withViewer(async (userId) => {
+    await recordMiniLayout(userId, next);
+    revalidatePath("/app/me");
+    return { ok: true as const, note: "Saved." };
+  }, "Could not save the room.");
 }

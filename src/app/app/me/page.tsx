@@ -19,6 +19,7 @@ import { MOOD_BACKDROP, moodPicture, roomPieces } from "@/lib/mini-me-look";
 import { ANA_LABEL } from "@/lib/mini-me-routine";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LowDaySwitch } from "../_components/low-day-card";
+import { getMiniLayout } from "@/lib/services/mini-me";
 import { BuildRoom } from "./_components/build-room";
 import { FocusProject } from "./_components/focus-project";
 import { MiniJoshLive } from "./_components/mini-josh-live";
@@ -81,11 +82,14 @@ export default async function MiniMePage() {
   const context = await requireViewerContext();
   if (context.role !== "owner") redirect(PARTNER_HOME_PATH);
 
-  const view = await loadMiniMe({
-    userId: context.effectiveUserId,
-    financeUserId: context.financeUserId ?? context.effectiveUserId,
-    financeVisible: context.financeVisible,
-  });
+  const [view, layout] = await Promise.all([
+    loadMiniMe({
+      userId: context.effectiveUserId,
+      financeUserId: context.financeUserId ?? context.effectiveUserId,
+      financeVisible: context.financeVisible,
+    }),
+    getMiniLayout(context.effectiveUserId),
+  ]);
 
   if (!view) {
     return (
@@ -128,6 +132,7 @@ export default async function MiniMePage() {
           scene={routine.scene}
           outfit={routine.outfit}
           ana={routine.ana}
+          layout={layout}
         />
       </div>
 

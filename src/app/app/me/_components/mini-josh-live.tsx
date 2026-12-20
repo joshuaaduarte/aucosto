@@ -14,6 +14,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { LiveRoomHandle, ViewKey } from "./room-live-scene";
 import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
 import type { Activity, AnaActivity, FitKey, SceneKey } from "@/lib/mini-me-routine";
+import type { Layout } from "@/lib/mini-me-scenes";
+import { saveMiniLayoutAction } from "../actions";
 
 type Props = {
   mood: MoodKey;
@@ -27,6 +29,8 @@ type Props = {
   outfit: FitKey;
   /** Ana in the room (reading or asleep); null away from it. */
   ana: AnaActivity | null;
+  /** Where the movable pieces of his room stand (saved; pieces not named are at home). */
+  layout: Layout;
 };
 
 /** How far a drag can turn the room, and how far it settles back to. */
@@ -41,7 +45,7 @@ const VIEW_LABEL: Record<ViewKey, string> = { desk: "Desk", bed: "Bed", workshop
 const pill = "rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm";
 const pillStyle = (on: boolean) => ({ background: on ? "#3b3428" : "rgba(255,255,255,0.88)", color: on ? "#ffffff" : "#3b3428" });
 
-export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, outfit, ana }: Props) {
+export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, outfit, ana, layout }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
@@ -51,6 +55,11 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   const [views, setViews] = useState<ViewKey[]>([]);
   const [peek, setPeek] = useState(false);
   const [say, setSay] = useState<string | null>(null);
+  const [canDecorate, setCanDecorate] = useState(false);
+  const [decorating, setDecorating] = useState(false);
+  /** The arrangement as it stands now (moves made here are ahead of the saved prop). */
+  const arranged = useRef<Layout>(layout);
+  const decorOn = useRef(false);
   const handle = useRef<LiveRoomHandle | null>(null);
   /** The camera as the person left it, so a rebuilt room comes back the same. */
   const cam = useRef<{ pick: Aim; zoom: number }>({ pick: "him", zoom: 1 });
@@ -102,6 +111,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           motion: !reduce,
           cycle: opts.cycle,
           ana: opts.ana,
+          layout: arranged.current,
           anaUrl: opts.ana === "sleeping" ? "/mini-me/ana-sleep.glb" : opts.ana ? "/mini-me/ana.glb" : null,
           onActivity: (text) => {
             if (!disposed) setDoing(text);
@@ -113,6 +123,12 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
         }
         handle.current = room;
         setViews(room.views);
+        setCanDecorate(room.canDecorate);
+        if (room.canDecorate && decorOn.current) room.setDecorate(true);
+        else if (decorOn.current) {
+          decorOn.current = false;
+          setDecorating(false);
+        }
         // Back to where the camera was (a set view only if this place has it).
         const was = cam.current;
         if (was.pick && was.pick !== "him" && was.pick !== "all" && room.views.includes(was.pick)) room.setView(was.pick, true);
@@ -200,6 +216,19 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           const now = performance.now();
           if (!had || !wasDrag || e.type === "pointercancel" || moved > 8 || now - downAt > 400) return;
           const r = el.getBoundingClientRect();
+          if (decorOn.current) {
+            // Rearranging: a tap picks a piece, then a ring moves it there.
+            const res = room.decorTap(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
+            speak(res.message);
+            if (res.layout) {
+              arranged.current = res.layout;
+              void saveMiniLayoutAction(res.layout).then((saved) => {
+                if (!saved.ok) speak(saved.error);
+              });
+            }
+            redraw.current();
+            return;
+          }
           if (now - lastTap < 320) {
             // A double tap finds him again.
             room.setZoom(1, reduce);
@@ -284,6 +313,20 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     speak("Photo saved.");
   };
 
+  const decorate = () => {
+    const room = handle.current;
+    if (!room) return;
+    const on = !decorOn.current;
+    decorOn.current = on;
+    setDecorating(on);
+    room.setDecorate(on);
+    if (on) {
+      aim("all");
+      speak("Tap something to move it.");
+    }
+    redraw.current();
+  };
+
   const live = ready && !failed;
   const stop = (e: React.PointerEvent) => e.stopPropagation();
   const wide = scene === "room" || scene === "office" ? "Whole room" : "Zoom out";
@@ -333,6 +376,18 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
               {text}
             </button>
           ))}
+          {canDecorate ? (
+            <button
+              type="button"
+              className={`${pill} shrink-0`}
+              style={pillStyle(decorating)}
+              aria-pressed={decorating}
+              data-testid="mini-me-decorate"
+              onClick={decorate}
+            >
+              {decorating ? "Done" : "Rearrange"}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {live ? (
