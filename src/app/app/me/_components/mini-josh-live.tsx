@@ -2,23 +2,34 @@
 
 // Mini Josh's page: his room in 3D with him in it. Shows his picture at
 // once, then swaps in the live room when the models load (three.js loads
-// here only). Drag sideways to turn the room a little. Without WebGL the
-// picture stays.
+// here only). In the room he walks between his stations; a caption says
+// what he's doing. Drag sideways to turn the room a little. Without WebGL
+// the picture stays.
 
 import { useEffect, useRef, useState } from "react";
 import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
+import type { Activity } from "@/lib/mini-me-routine";
 
-type Props = { mood: MoodKey; stage: number; building: boolean; pieces: string[]; picture: string; label: string };
+type Props = {
+  mood: MoodKey;
+  stage: number;
+  building: boolean;
+  pieces: string[];
+  picture: string;
+  label: string;
+  cycle: Activity[];
+};
 
 const MAX_YAW = 0.45;
 const FRAME_MS = 1000 / 30;
 
-export function MiniJoshLive({ mood, stage, building, pieces, picture, label }: Props) {
+export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const key = JSON.stringify({ mood, stage, building, pieces });
+  const [doing, setDoing] = useState<number>(0);
+  const key = JSON.stringify({ mood, stage, building, pieces, cycle });
 
   useEffect(() => {
     const el = wrap.current;
@@ -26,7 +37,8 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label }: 
     if (!el || !cv) return;
     let disposed = false;
     let cleanup = () => {};
-    const opts = JSON.parse(key) as Pick<Props, "mood" | "stage" | "building" | "pieces">;
+    const opts = JSON.parse(key) as Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle">;
+    const asleep = opts.cycle[0]?.key === "sleeping";
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     import("./room-live-scene")
       .then(async ({ buildLiveRoom }) => {
@@ -34,10 +46,14 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label }: 
         const hour = new Date().getHours();
         const room = await buildLiveRoom(cv, rect.width, rect.height, {
           roomUrl: "/mini-me/room.glb",
-          joshUrl: moodModel(opts.mood),
+          joshUrl: asleep ? "/mini-me/josh-sleep.glb" : moodModel(opts.mood),
           pieces: opts.pieces,
           light: roomLight(opts.stage, hour, opts.building),
           motion: !reduce,
+          cycle: opts.cycle,
+          onActivity: (i) => {
+            if (!disposed) setDoing(i);
+          },
         });
         if (disposed) {
           room.dispose();
@@ -140,6 +156,16 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label }: 
         className="pointer-events-none absolute inset-x-0 bottom-[4%] mx-auto h-[88%] w-auto object-contain transition-opacity duration-500"
         style={{ opacity: ready && !failed ? 0 : 1 }}
       />
+      {ready && !failed && cycle.length > 0 ? (
+        <p
+          className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm"
+          style={{ background: "rgba(255,255,255,0.88)", color: "#3b3428" }}
+          aria-live="polite"
+          data-testid="mini-me-doing"
+        >
+          {doing < 0 ? "On his way…" : (cycle[doing]?.label ?? cycle[0]?.label)}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -82,6 +82,8 @@ export type RoomInput = {
   unlocks: MiniMeUnlocks;
   building: boolean;
   owned: readonly ShopItemKey[];
+  /** Things his printer and woodshop have made (made_rocket, ...). */
+  made?: readonly string[];
 };
 
 /**
@@ -108,6 +110,10 @@ export function roomPieces(input: RoomInput): string[] {
   if (stage >= 2) on.push("mess_1");
   if (stage >= 3) on.push("mess_2");
   if (input.building) on.push("focus_drone");
+  if (owned.includes("printer")) on.push("station_printer");
+  if (owned.includes("woodshop")) on.push("station_woodshop");
+  const made = input.made ?? [];
+  if (made.length > 0) on.push("maker_shelf", ...made);
   if (owned.includes("drone_shelf")) on.push("shop_drone_shelf");
   if (owned.includes("fairy_lights")) on.push("shop_fairy_lights");
   if (owned.includes("bean_bag")) on.push("shop_bean_bag");
@@ -139,6 +145,15 @@ export const SWITCHABLE_PIECES = [
   "mess_1",
   "mess_2",
   "focus_drone",
+  "station_printer",
+  "station_woodshop",
+  "maker_shelf",
+  "made_rocket",
+  "made_arlo",
+  "made_vase",
+  "made_birdhouse",
+  "made_box",
+  "made_stool",
   "shop_drone_shelf",
   "shop_fairy_lights",
   "shop_bean_bag",

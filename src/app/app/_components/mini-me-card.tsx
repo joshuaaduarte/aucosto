@@ -1,5 +1,5 @@
 // Today's Mini Josh: his picture for today's mood (rendered in Blender,
-// public/mini-me/), how he's doing, one fact and one way back. Taps through
+// public/mini-me/), what he's up to, how he's doing, one fact and one way back. Taps through
 // to his own page (/app/me). Owner only; Today never loads three.js.
 
 import Image from "next/image";
@@ -9,7 +9,7 @@ import type { MiniMeFull } from "@/lib/mini-me-data";
 import { MiniMeFixButton } from "../me/_components/mini-me-fix-button";
 
 export function MiniMeCard({ view }: { view: MiniMeFull }) {
-  const moodLine = view.focus.building ? "Building a drone" : view.stageName;
+  const moodLine = view.focus.building ? "Focused" : view.stageName;
   return (
     <section
       className="flex items-stretch gap-3 overflow-hidden rounded-xl border p-2.5 sm:gap-4 sm:p-3"
@@ -37,7 +37,7 @@ export function MiniMeCard({ view }: { view: MiniMeFull }) {
             Mini Josh ›
           </span>
           <span className="block text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-            {moodLine} · Level {view.level.level}
+            {view.routine.now.label} · {moodLine} · Level {view.level.level}
             {view.focus.parts > 0 ? ` · ⚙️ ${view.focus.parts}` : ""}
           </span>
         </Link>

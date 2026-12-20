@@ -84,6 +84,12 @@ export async function buyMiniItemAction(item: string): Promise<MiniMeActionResul
     }
     await recordMiniPurchase(userId, entry.key, entry.cost);
     refresh();
-    return { ok: true as const, note: `${entry.name} is in his room.` };
+    const note =
+      entry.kind === "station"
+        ? `${entry.name} built. He'll use it in his free time, and every task or habit you finish now counts toward what he makes there.`
+        : entry.kind === "outfit"
+          ? `He's wearing the ${entry.name.toLowerCase()}.`
+          : `${entry.name} is in his room.`;
+    return { ok: true as const, note };
   }, "Could not buy that.");
 }
