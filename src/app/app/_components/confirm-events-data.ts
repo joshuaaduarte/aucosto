@@ -4,6 +4,7 @@ import { loadPendingConfirmations } from "@/lib/event-confirmations";
 import { loadPendingHealthBlocks } from "@/lib/health-confirmations";
 import { loadPendingTrips } from "@/lib/motion-confirmations";
 import { matchTripsToEvents } from "@/lib/motion-trips";
+import { listStops } from "@/lib/services/stops";
 import { loadPendingVisits } from "@/lib/visit-confirmations";
 import type { ConfirmRow } from "./confirm-events-card";
 
@@ -19,12 +20,17 @@ export async function loadConfirmRows(
   now: Date,
   limit = 6,
 ): Promise<ConfirmRow[]> {
-  const [pending, visits, health, trips] = await Promise.all([
+  const [pending, allVisits, health, trips, stops] = await Promise.all([
     loadPendingConfirmations(userId, now, { limit }),
     loadPendingVisits(userId, now, { limit }),
     loadPendingHealthBlocks(userId, now, { limit }),
     loadPendingTrips(userId, now, { limit: limit * 2 }),
+    listStops(userId, new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000)),
   ]);
+  // A phone that sends its stops asks about them in "Your day" instead.
+  const visits = allVisits.filter(
+    (visit) => !stops.some((stop) => Math.abs(stop.arrivedAt.getTime() - visit.startsAt.getTime()) <= 15 * 60 * 1000),
+  );
   const tripByEvent = matchTripsToEvents(trips, pending);
   const matchedTripIds = new Set([...tripByEvent.values()].map((trip) => trip.id));
   const overlaps = (a: { startsAt: Date; endsAt: Date }, b: { startsAt: Date; endsAt: Date }) =>

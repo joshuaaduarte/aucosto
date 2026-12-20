@@ -5,7 +5,12 @@
 // (src/lib/place-timers.ts). Saved places are also kept in Aucosto (the
 // Places map): every sync sends this list with when each place last changed
 // here and the places removed here, and takes Aucosto's list back as the
-// truth (src/lib/places-sync.ts). Unsaved stays never leave the phone.
+// truth (src/lib/places-sync.ts).
+//
+// Stops ("Your day", src/lib/day-stops.ts): every stay iOS notices is kept
+// here, and, only while `stopsSharing` is on, goes up with the sync together
+// with the businesses Apple Maps knows around it. Off means unsaved stays
+// never leave the phone.
 //
 // Region monitoring needs "Always" location, relaunches the app in the
 // background on a crossing, and allows 20 regions. The wake-up is rough
@@ -14,6 +19,7 @@
 
 import CoreLocation
 import Foundation
+import MapKit
 import UIKit
 import UserNotifications
 
@@ -74,6 +80,18 @@ private struct StoredVisit: Codable {
     let longitude: Double
     let arrivedAt: Date
     var departedAt: Date?
+    /// What Apple Maps knows around it; nil until looked up (older builds
+    /// stored stays without these).
+    var nearby: [NearbyPlace]?
+    var area: String?
+    var lookups: Int?
+}
+
+/// A business or landmark near a stay.
+private struct NearbyPlace: Codable {
+    let name: String
+    let category: String?
+    let meters: Double
 }
 
 private struct PhoneSyncResponse: Decodable {
@@ -90,6 +108,14 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
     private static let queueKey = "aucosto.places.crossings"
     private static let visitsKey = "aucosto.places.visits"
     private static let removedKey = "aucosto.places.removed"
+    private static let sharingKey = "aucosto.stops.sharing"
+    private static let backfillKey = "aucosto.stops.backfill"
+    /// Stays sent on an ordinary sync, and once when sharing is turned on.
+    private static let stopsDays: TimeInterval = 4 * 24 * 60 * 60
+    private static let stopsBackfillDays: TimeInterval = 30 * 24 * 60 * 60
+    /// Apple limits map lookups, and a background wake-up is short.
+    private static let lookupsPerSync = 4
+    private static let maxLookups = 3
     private static let visitDays: TimeInterval = 45 * 24 * 60 * 60
     private let geocoder = CLGeocoder()
     /// Places just saved from a suggestion: are you there right now?
@@ -383,12 +409,21 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
             ? (departed ?? Date()).addingTimeInterval(-10 * 60)
             : visit.arrivalDate
         var all = storedVisits
-        if let index = all.firstIndex(where: {
-            $0.departedAt == nil &&
-                CLLocation(latitude: $0.latitude, longitude: $0.longitude)
-                    .distance(from: CLLocation(latitude: visit.coordinate.latitude, longitude: visit.coordinate.longitude)) < 200
-        }) {
-            all[index].departedAt = departed
+        let here = CLLocation(latitude: visit.coordinate.latitude, longitude: visit.coordinate.longitude)
+        let isHere: (StoredVisit) -> Bool = {
+            CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: here) < 200
+        }
+        // The same stay again: the same arrival time, else the last open one
+        // here from the past day. Never an older one, or a departure iOS
+        // missed would stretch that stay over a week.
+        let known = visit.arrivalDate == .distantPast
+            ? nil
+            : all.lastIndex { abs($0.arrivedAt.timeIntervalSince(visit.arrivalDate)) < 60 && isHere($0) }
+        let open = all.lastIndex {
+            $0.departedAt == nil && isHere($0) && (departed ?? Date()).timeIntervalSince($0.arrivedAt) < 24 * 60 * 60
+        }
+        if let index = known ?? open {
+            all[index].departedAt = departed ?? all[index].departedAt
         } else {
             all.append(StoredVisit(
                 latitude: visit.coordinate.latitude,
@@ -403,7 +438,7 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
 
     /// Stays for the settings screen, which groups them into suggestions on
     /// the phone (src/lib/place-suggestions.ts). `saved` marks a stay at a
-    /// place that's already saved. Never sent to the server.
+    /// place that's already saved.
     var visitsJSON: [[String: Any]] {
         let saved = places
         return storedVisits.map { visit in
@@ -426,6 +461,108 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
         geocoder.reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude)) { placemarks, _ in
             let mark = placemarks?.first
             completion(mark?.areasOfInterest?.first ?? mark?.thoroughfare ?? mark?.name ?? mark?.locality)
+        }
+    }
+
+    // MARK: Stops ("Your day")
+
+    /// nil until someone has chosen.
+    var stopsSharing: Bool? {
+        store.object(forKey: Self.sharingKey) as? Bool
+    }
+
+    func setStopsSharing(_ on: Bool) {
+        store.set(on, forKey: Self.sharingKey)
+        store.set(on, forKey: Self.backfillKey)
+    }
+
+    private func recentVisits(now: Date) -> [StoredVisit] {
+        guard stopsSharing == true else { return [] }
+        let days = store.bool(forKey: Self.backfillKey) ? Self.stopsBackfillDays : Self.stopsDays
+        return storedVisits.filter { $0.arrivedAt > now.addingTimeInterval(-days) }
+    }
+
+    /// Ask Apple Maps what's around stays that don't know yet, newest first,
+    /// a few at a time. Only while sharing is on. Gives up quietly after
+    /// `seconds`: the stay goes up without names and gets them next time.
+    @MainActor
+    private func lookUpNearby(now: Date, seconds: TimeInterval = 10) async {
+        guard stopsSharing == true else { return }
+        let saved = places
+        let deadline = Date().addingTimeInterval(seconds)
+        let waiting = recentVisits(now: now)
+            .filter { visit in
+                guard visit.nearby == nil, (visit.lookups ?? 0) < Self.maxLookups else { return false }
+                // A saved place already has its name.
+                let spot = CLLocation(latitude: visit.latitude, longitude: visit.longitude)
+                return !saved.contains {
+                    spot.distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude)) <= max($0.radius, 150)
+                }
+            }
+            .suffix(store.bool(forKey: Self.backfillKey) ? Self.lookupsPerSync * 4 : Self.lookupsPerSync)
+            .reversed()
+        for visit in waiting {
+            let left = deadline.timeIntervalSinceNow
+            if left < 1 { return }
+            let found = await Self.nearby(latitude: visit.latitude, longitude: visit.longitude, timeout: min(left, 6))
+            var all = storedVisits
+            guard let index = all.firstIndex(where: {
+                $0.arrivedAt == visit.arrivedAt && $0.latitude == visit.latitude && $0.longitude == visit.longitude
+            }) else { continue }
+            all[index].lookups = (all[index].lookups ?? 0) + 1
+            if let places = found.places { all[index].nearby = places }
+            if let area = found.area { all[index].area = area }
+            storedVisits = all
+        }
+    }
+
+    private static func nearby(latitude: Double, longitude: Double, timeout: TimeInterval) async -> (places: [NearbyPlace]?, area: String?) {
+        let spot = CLLocation(latitude: latitude, longitude: longitude)
+        let search = MKLocalSearch(request: MKLocalPointsOfInterestRequest(center: spot.coordinate, radius: 150))
+        let coder = CLGeocoder()
+        let timer = Task {
+            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            if !Task.isCancelled {
+                search.cancel()
+                coder.cancelGeocode()
+            }
+        }
+        defer { timer.cancel() }
+        let mark = try? await coder.reverseGeocodeLocation(spot).first
+        let area = mark?.areasOfInterest?.first ?? mark?.name ?? mark?.locality
+        do {
+            let response = try await search.start()
+            let places = response.mapItems.compactMap { item -> NearbyPlace? in
+                guard let name = item.name, let at = item.placemark.location else { return nil }
+                return NearbyPlace(
+                    name: String(name.prefix(100)),
+                    category: item.pointOfInterestCategory?.rawValue.replacingOccurrences(of: "MKPOICategory", with: ""),
+                    meters: at.distance(from: spot).rounded()
+                )
+            }
+            return (Array(places.sorted { $0.meters < $1.meters }.prefix(20)), area)
+        } catch let error as MKError where error.code == .placemarkNotFound {
+            return ([], area)
+        } catch {
+            return (nil, area)
+        }
+    }
+
+    private func stopsJSON(now: Date) -> [[String: Any]] {
+        recentVisits(now: now).suffix(500).map { visit in
+            var out: [String: Any] = [
+                "latitude": visit.latitude,
+                "longitude": visit.longitude,
+                "arrivedAt": Self.iso.string(from: visit.arrivedAt),
+                "nearby": (visit.nearby ?? []).map { item -> [String: Any] in
+                    var one: [String: Any] = ["name": item.name, "meters": item.meters]
+                    if let category = item.category { one["category"] = category }
+                    return one
+                },
+            ]
+            if let departedAt = visit.departedAt { out["departedAt"] = Self.iso.string(from: departedAt) }
+            if let area = visit.area, !area.isEmpty { out["area"] = String(area.prefix(120)) }
+            return out
         }
     }
 
@@ -457,7 +594,7 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
         let send: ([[String: Any]]) -> Void = { [weak self] segments in
             guard let self else { return finish(false) }
             let saved = self.places
-            let body: [String: Any] = [
+            var body: [String: Any] = [
                 "segments": Array(segments.suffix(5000)),
                 "crossings": sending.map { crossing -> [String: Any] in
                     var out: [String: Any] = [
@@ -489,6 +626,10 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
                 "removedPlaces": self.removed.map { ["id": $0.id, "at": Self.iso.string(from: $0.at)] },
             ]
             Task {
+                await self.lookUpNearby(now: now)
+                let wasBackfill = self.store.bool(forKey: Self.backfillKey)
+                let stops = self.stopsJSON(now: now)
+                if !stops.isEmpty { body["stops"] = stops }
                 do {
                     let data = try await AucostoAPI.phoneSync(body)
                     let response = try JSONDecoder().decode(PhoneSyncResponse.self, from: data)
@@ -496,6 +637,7 @@ final class PhonePlaces: NSObject, CLLocationManagerDelegate {
                     await MainActor.run {
                         // Drop only what was sent; a crossing during the call stays.
                         self.queue = self.queue.filter { item in !sending.contains { $0.at == item.at && $0.kind == item.kind } }
+                        if wasBackfill { self.store.set(false, forKey: Self.backfillKey) }
                         if let server = response.savedPlaces { self.adopt(server, sentAt: now) }
                     }
                     if let today = response.today {

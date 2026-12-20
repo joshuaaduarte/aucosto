@@ -48,6 +48,7 @@ const AREA_KEYS = new Set(USAGE_AREAS.map((area) => area.key));
 
 /** Writes no person or agent chose to make: device and bank syncs. */
 const AUTOMATIC_TYPES = new Set([
+  "location.stop_seen",
   "habit.health_synced",
   "finance.connection_synced",
   "finance.webhook_transactions_processed",

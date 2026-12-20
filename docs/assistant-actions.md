@@ -1047,6 +1047,19 @@ place from its `location` (else its title) and treating a block that names no
 place as Home. Put the place name in a block's `location` so it can tell.
 Save or update places with `save_place`.
 
+### Stops (where the day went)
+
+```http
+GET /api/assistant/stops?date=2026-12-13
+```
+(date defaults to today.) The stops the iPhone noticed that day:
+`{ date, summary: { places, outMinutes, miles, asks, sure }, stops: [{ id, name, guess, confidence, activity, status, arrivedAt, leftAt, leftAtEstimated, minutes }] }`.
+`guess: true` means the person hasn't confirmed it: say "looks like", and don't
+log it for them. `status` is `home` / `here` / `tracked` (time already covers
+it) / `logged` / `skipped` / `ask`. No coordinates or addresses. Empty when the
+phone isn't sending stops, or past 30 days. Read-only; the person answers at
+`/app/day`.
+
 ### Planned vs actual
 
 ```http

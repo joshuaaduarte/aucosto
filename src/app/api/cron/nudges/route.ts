@@ -34,6 +34,7 @@ import { listHomeTasks } from "@/lib/services/home";
 import { syncAllStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { runTimerChecks } from "@/lib/timer-overrun";
 import { runDailyTaskSink } from "@/lib/services/do/tidy";
+import { pruneOldStops } from "@/lib/services/stops";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,8 @@ export async function GET(request: Request) {
     console.error("[cron/nudges] timer checks failed", error);
     return null;
   });
+  // Exact locations of stops are kept 30 days, whatever the phone does.
+  await pruneOldStops(now).catch((error) => console.error("[cron/nudges] stop clean-up failed", error));
   const forced = new URL(request.url).searchParams.get("slot");
   const slot: NudgeSlot | null =
     forced && (NUDGE_SLOTS as readonly string[]).includes(forced)
