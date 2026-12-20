@@ -149,6 +149,21 @@ describe("guessStop", () => {
     expect(guessStop(one(stop(at("12:10"), at("12:50"))), { ...base, memory }).activity?.label).toBe("Lunch at Dave's");
   });
 
+  it("calls a night spent just outside the Home circle Home, not the dog daycare next door", () => {
+    const home = place("Home", spot(), { radius: 100 });
+    const raw = stop(at("19:14", "2026-12-18"), at("10:06", "2026-12-19"), spot(160, 0), [poi("Club K9", "AnimalService", 6)]);
+    const guess = guessStop(one(raw, at("23:00", "2026-12-19")), { ...base, places: [home], now: at("23:00", "2026-12-19") });
+    expect(guess).toMatchObject({ name: "Home", confidence: "sure" });
+  });
+
+  it("offers Home as a choice for a daytime stop near home, without leading with it", () => {
+    const home = place("Home", spot(), { radius: 100 });
+    const raw = stop(at("10:29"), at("18:31"), spot(190, 0), [poi("Boulevard Apartments", null, 5)]);
+    const guess = guessStop(one(raw), { ...base, places: [home] });
+    expect(guess.name).not.toBe("Home");
+    expect([guess.name, ...guess.options.map((o) => o.name)]).toContain("Home");
+  });
+
   it("admits it when nothing is there", () => {
     expect(guessStop(one(stop(at("12:10"), at("12:50"))), base)).toMatchObject({ name: null, activity: null, confidence: "ask" });
   });
@@ -193,6 +208,11 @@ describe("buildDay", () => {
   it("never asks about home or tracked time", () => {
     expect(day().map((s) => s.status)).toEqual(["home", "tracked", "ask", "home"]);
     expect(day()[1]!.as).toBe("Deep work");
+  });
+
+  it("treats a stop you called Home as home", () => {
+    const answered = day(new Map([[stops[2]!.id, { kind: "confirmed", name: "Home", label: "Home", category: null, entryId: null }]]));
+    expect(answered[2]).toMatchObject({ status: "home", title: "Home" });
   });
 
   it("shows your answer once given", () => {

@@ -744,7 +744,7 @@ export default async function HubPage() {
       needsAnswer: true,
       body: (
         <>
-          <DayTimeline stops={ask.stops} day={ask.day} onlyAsks />
+          <DayTimeline stops={ask.stops} day={ask.day} home={ask.home} onlyAsks />
           <Link href={`/app/day?date=${ask.day}`} className="mt-3 inline-block text-[0.8125rem] underline" style={{ color: "var(--text-muted)" }}>
             See the whole day on a map
           </Link>

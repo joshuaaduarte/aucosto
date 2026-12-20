@@ -16,6 +16,8 @@ import { milestoneLine, sharedWeekLine } from "@/lib/game";
 import type { StreakView } from "@/lib/app-streak";
 import { HomeLists, type ListView } from "./_components/lists";
 import { PageHeader, SectionLabel, sectionLabelClass, sectionLabelStyle } from "@/components/ui";
+import { Suspense } from "react";
+import { PartnerMiniJosh, PartnerMiniJoshFallback } from "./_components/partner-mini-josh";
 import { ChoreBoard, type MemberOption, type TaskView } from "./_components/tasks";
 
 export const dynamic = "force-dynamic";
@@ -135,6 +137,13 @@ export default async function HomePage() {
           )
       }
     >
+      {/* Josh chose to share Mini Josh with his partner (2026-12-20): what he's doing, his mood, phone time. */}
+      {context.role === "partner" && householdOwnerId !== context.ownerUserId ? (
+        <Suspense fallback={<PartnerMiniJoshFallback />}>
+          <PartnerMiniJosh ownerUserId={householdOwnerId} ownerName={ownerName} />
+        </Suspense>
+      ) : null}
+
       {showShare ? (
         <ShareCard
           heading={shared ? `${ownerName}'s share` : "Your share"}

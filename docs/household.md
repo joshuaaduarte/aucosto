@@ -22,6 +22,12 @@ reflect, rhythms, work, rolodex, insights, assistant) stay private.
   personal-tool scope is their own empty userId, so nothing of the owner's
   can be read even if a page were reached. The assistant API refuses partner
   sessions; personal push nudges skip partners.
+- **The one deliberate exception: Mini Josh on Home.** The owner chose
+  (2026-12-20) to let the partner see Mini Josh for accountability. Home's
+  `partner-mini-josh.tsx` loads the owner's Mini Josh by the household
+  owner's userId and shows only his mood, what he's doing and today's
+  watched-app minutes (money left out, no fixes, no link to `/app/me`).
+  Remove that card to take it back.
 - **Attribution.** Actions on shared data run inside `runAsActor()`
   (`src/lib/actor.ts`), so `recordEvent()` stamps `meta.actorUserId`. Home
   rows also keep `addedByUserId` / `lastDoneByUserId`.
