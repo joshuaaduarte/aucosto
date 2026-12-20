@@ -73,7 +73,7 @@ const STATIONS: Record<StationKey, Station> = {
   beanbag: { at: new THREE.Vector2(3.35, -0.55), yaw: -Math.PI * 0.12, exit: new THREE.Vector2(2.1, 0.2), lift: 0.3 },
   arlo: { at: new THREE.Vector2(2.15, 1.25), yaw: 0.95, exit: new THREE.Vector2(1.4, 0.7), lift: -0.58 },
   // The double bed: his side is the one nearer the room, Ana's by the wall.
-  bed: { at: new THREE.Vector2(-1.85, 0.95), yaw: 0, exit: new THREE.Vector2(-0.2, 0.9), lift: 1.15 },
+  bed: { at: new THREE.Vector2(-1.65, 2.1), yaw: 0, exit: new THREE.Vector2(-0.2, 0.9), lift: 1.85 },
   bedside: { at: new THREE.Vector2(-1.0, 0.55), yaw: Math.PI / 2, exit: new THREE.Vector2(0.2, 0.55), lift: 0.78 },
   center: { at: new THREE.Vector2(0.6, 0.5), yaw: Math.PI / 4, exit: new THREE.Vector2(0.6, 0.5), lift: 0 },
   // Office (public/mini-me/office.glb).
@@ -105,7 +105,7 @@ const FITS: Record<FitKey, Record<string, string>> = {
 /** Ana's spots on her side of the bed (x, z), and how high she sits or lies. */
 const ANA_SPOT: Record<AnaActivity, { at: THREE.Vector2; yaw: number; lift: number }> = {
   reading: { at: new THREE.Vector2(-3.7, -0.3), yaw: 0, lift: 0.86 },
-  sleeping: { at: new THREE.Vector2(-3.7, 0.95), yaw: 0, lift: 1.15 },
+  sleeping: { at: new THREE.Vector2(-3.85, 1.85), yaw: 0, lift: 1.8 },
 };
 
 const WALK_SPEED = 1.7; // room units per second
@@ -270,6 +270,27 @@ function routeBetween(from: StationKey, to: StationKey): THREE.Vector2[] {
   return pts.filter((p, i) => i === 0 || p.distanceTo(pts[i - 1] as THREE.Vector2) > 0.05);
 }
 
+/** In bed they lie flat on their backs, head on the pillow. */
+const LIE_ANGLE = Math.PI / 2;
+
+/** Meshes outside the head: hidden while asleep so the covers lie over them, not through them. */
+function bodyMeshes(root: THREE.Object3D, head: THREE.Object3D | undefined): THREE.Mesh[] {
+  const out: THREE.Mesh[] = [];
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    let p: THREE.Object3D | null = node;
+    let prop = false;
+    while (p && p !== head) {
+      if (p.name.startsWith("prop_")) prop = true;
+      p = p.parent;
+    }
+    // Props keep their own show/hide (showProps); hair stays (it frames the face on the pillow).
+    if (!p && !prop && !node.name.startsWith("hair")) out.push(mesh);
+  });
+  return out;
+}
+
 function loadGlb(loader: GLTFLoader, url: string): Promise<THREE.Group> {
   return new Promise((resolve, reject) => loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject));
 }
@@ -321,7 +342,8 @@ export async function buildLiveRoom(
   const shown = new Set(opts.pieces);
   const switchable = new Set<string>(SWITCHABLE_PIECES);
   const named = new Map<string, THREE.Object3D>();
-  for (const root of [room, josh, ...(ana ? [ana] : [])]) {
+  // Josh first, so his joints win over same-named nodes in the room (Arlo has a "head").
+  for (const root of [josh, room, ...(ana ? [ana] : [])]) {
     root.traverse((node) => {
       if (switchable.has(node.name)) node.visible = shown.has(node.name);
       if (node.name === "sun") node.visible = !light.night;
@@ -362,6 +384,8 @@ export async function buildLiveRoom(
   const legR = joint("leg_r_pivot");
   const headNode = joint("head");
   const headBase = headNode.rotation.x;
+  const joshBody = bodyMeshes(josh, named.get("head"));
+  let bodyHidden = false;
   const props: Partial<Record<ActivityKey, THREE.Object3D>> = {
     scrolling: joint("prop_phone"),
     reading: joint("prop_book"),
@@ -381,7 +405,8 @@ export async function buildLiveRoom(
     if (anaAt === "reading") p.legL = p.legR = -1.5;
     ana.position.set(spot.at.x, 0.02 + spot.lift, spot.at.y);
     ana.rotation.y = spot.yaw;
-    ana.rotation.x = -1.2 * p.lie;
+    ana.rotation.x = -LIE_ANGLE * p.lie;
+    if (anaAt === "sleeping") for (const mesh of bodyMeshes(ana, anaHead)) mesh.visible = false;
     anaJoints.get("arm_l_pivot")?.rotation.set(p.armLx, 0, p.armLz);
     anaJoints.get("arm_r_pivot")?.rotation.set(p.armRx, 0, p.armRz);
     anaJoints.get("leg_l_pivot")?.rotation.set(p.legL, 0, 0);
@@ -600,7 +625,13 @@ export async function buildLiveRoom(
     const lying = pose.lie;
     josh.position.set(pos.x, 0.02 + lift + pose.bob, pos.y);
     josh.rotation.y = facing;
-    josh.rotation.x = -1.2 * lying;
+    josh.rotation.x = -LIE_ANGLE * lying;
+    // Under the covers: only his head shows once he's lying down.
+    const hide = lying > 0.5 && duvet.visible;
+    if (hide !== bodyHidden) {
+      bodyHidden = hide;
+      for (const mesh of joshBody) mesh.visible = !hide;
+    }
     armL.rotation.set(pose.armLx, 0, pose.armLz);
     armR.rotation.set(pose.armRx, 0, pose.armRz);
     legL.rotation.x = pose.legL;
