@@ -159,6 +159,8 @@ What lives in a service:
 - `import "server-only"` to prevent accidental client-component import.
 - Mutation functions call `recordEvent({ userId, tool, type, refId?, meta? })` after the DB write succeeds.
 
+**Page speed:** in production every database trip costs ~10-20 ms, so a page's reads must start together (one `Promise.all`, chaining only the reads that need another's answer), never one `await` after another; Today, Time and Calendar are the templates. Hot shared reads (task list, running timer, habits, calendar range, event-log reads, viewer context) are wrapped in `memoPerRequest` (`src/lib/request-memo.ts`): repeat calls with the same arguments in one render share a query, and `recordEvent` clears the memo. Don't await slow outside calls (feeds, APIs) before rendering; use `after()`.
+
 When a service grows past ~600 lines, split it into a directory with an `index.ts` barrel — `finance/`, `habits/`, and `do/` are the templates.
 
 Why: when Tool B needs Tool A's data, it imports from `@/lib/services/<a>` — never from Prisma. Schema changes inside A don't silently break B.

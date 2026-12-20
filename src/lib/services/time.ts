@@ -13,6 +13,7 @@ import { scheduleTimerSurfaceSync } from "@/lib/services/timer-surfaces";
 import { schedulePeopleLink } from "@/lib/services/people-link-schedule";
 import { inferEntryProjectId } from "@/lib/project-link";
 import type { DoItem, Habit, TimeEntry } from "@/generated/prisma/client";
+import { memoPerRequest } from "@/lib/request-memo";
 
 export type RunningTimeEntry = TimeEntry & {
   doItem: Pick<DoItem, "id" | "title" | "estimatedMinutes" | "actualMinutes"> | null;
@@ -87,7 +88,7 @@ async function resolveEntryProject(
   }
 }
 
-export async function getRunningEntry(
+async function getRunningEntryUncached(
   userId: string,
 ): Promise<RunningTimeEntry | null> {
   requireCan(userId, "time", "read");
@@ -117,6 +118,8 @@ export async function getRunningEntry(
     orderBy: { startedAt: "desc" },
   });
 }
+
+export const getRunningEntry = memoPerRequest("getRunningEntry", getRunningEntryUncached);
 
 /**
  * Every user with a timer running right now (the timer-check cron fans out
@@ -171,7 +174,7 @@ export async function getTimeEntry(
   });
 }
 
-export async function listCompletedSince(
+async function listCompletedSinceUncached(
   userId: string,
   since: Date,
 ): Promise<TimeEntry[]> {
@@ -181,8 +184,10 @@ export async function listCompletedSince(
   });
 }
 
+export const listCompletedSince = memoPerRequest("listCompletedSince", listCompletedSinceUncached);
+
 /** Entries overlapping [from, to) — completed and running — for timeline views. */
-export async function listEntriesBetween(
+async function listEntriesBetweenUncached(
   userId: string,
   range: { from: Date; to: Date },
 ): Promise<TimeEntry[]> {
@@ -196,6 +201,8 @@ export async function listEntriesBetween(
     orderBy: { startedAt: "asc" },
   });
 }
+
+export const listEntriesBetween = memoPerRequest("listEntriesBetween", listEntriesBetweenUncached);
 
 /** Retroactively log a completed entry (untracked-gap backfill). */
 export async function createPastEntry(

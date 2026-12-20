@@ -14,8 +14,9 @@ import {
 } from "./derive";
 import { listHabitPreferences } from "./preferences";
 import { listRestDays } from "@/lib/services/streaks";
+import { memoPerRequest } from "@/lib/request-memo";
 
-export async function listHabits(
+async function listHabitsUncached(
   userId: string,
   options: { includeArchived?: boolean } = {},
 ): Promise<HabitSummary[]> {
@@ -50,6 +51,8 @@ export async function listHabits(
     })
     .sort((a, b) => compareHabitDisplayOrder(a, b, now));
 }
+
+export const listHabits = memoPerRequest("listHabits", listHabitsUncached);
 
 export async function listSuggestedHabits(
   userId: string,

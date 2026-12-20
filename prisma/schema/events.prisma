@@ -21,4 +21,7 @@ model Event {
 
   @@index([userId, at])
   @@index([userId, tool, at])
+  // Reads by type (the common case). Applied with
+  // scripts/create-event-type-index.sql, not prisma migrate.
+  @@index([userId, type, at])
 }

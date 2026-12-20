@@ -17,14 +17,17 @@ export async function RunningTimerBar({ userId }: { userId: string }) {
   const running = await getRunningEntry(userId);
   if (!running) return null;
 
-  // Full PiP mini-app snapshot. Only fetched when a timer is actually running
-  // (this component returns null otherwise), so idle pages pay nothing.
-  const pipState = await loadPipState(userId);
-  // When to ask "still on this?" — never throws (falls back to 4 hours).
-  const check = await getRunningTimerCheck(userId, running);
-  // Unanswered, it stops itself an hour later (src/lib/timer-autostop.ts);
-  // a "Keep going" pushes that back. Cosmetic: a failed read just drops it.
-  const snoozed = await findLatestEvent(userId, OVERRUN_SNOOZED_EVENT, running.id).catch(() => null);
+  // Full PiP mini-app snapshot (only fetched when a timer is actually
+  // running, so idle pages pay nothing); when to ask "still on this?" (never
+  // throws, falls back to 4 hours); and whether a "Keep going" pushed the
+  // self-stop back (unanswered, it stops itself an hour later, see
+  // src/lib/timer-autostop.ts; cosmetic: a failed read just drops it).
+  // Independent reads, fetched together.
+  const [pipState, check, snoozed] = await Promise.all([
+    loadPipState(userId),
+    getRunningTimerCheck(userId, running),
+    findLatestEvent(userId, OVERRUN_SNOOZED_EVENT, running.id).catch(() => null),
+  ]);
   const until = (snoozed?.meta as { until?: string } | null)?.until;
   const snoozeUntil = until ? new Date(until) : null;
   const stopAt = autoStopAt(check, snoozeUntil && !Number.isNaN(snoozeUntil.getTime()) ? snoozeUntil : null);

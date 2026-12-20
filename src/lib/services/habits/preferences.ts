@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
 import { healthQuantity, isHealthMetric, type HealthDay, type HealthMetric } from "@/lib/health-habits";
+import { memoPerRequest } from "@/lib/request-memo";
 
 export type HabitFocus = "focus" | "later";
 
@@ -35,7 +36,7 @@ function isMissingTable(error: unknown): boolean {
 }
 
 /** habitId → preferences. Empty map when the table isn't there yet. */
-export async function listHabitPreferences(
+async function listHabitPreferencesUncached(
   userId: string,
 ): Promise<Map<string, HabitPreferenceRow>> {
   requireCan(userId, "habit", "read");
@@ -63,6 +64,8 @@ export async function listHabitPreferences(
     return new Map();
   }
 }
+
+export const listHabitPreferences = memoPerRequest("listHabitPreferences", listHabitPreferencesUncached);
 
 /** True once the HabitPreference table exists. */
 export async function habitPreferencesReady(userId: string): Promise<boolean> {

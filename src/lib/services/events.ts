@@ -16,6 +16,7 @@ import { requireCan } from "@/lib/auth/can";
 import type { Event, Prisma } from "@/generated/prisma/client";
 import type { Tool } from "@/lib/auth/can";
 import { currentActorUserId, currentActorVia } from "@/lib/actor";
+import { forgetRequestReads, memoPerRequest } from "@/lib/request-memo";
 
 export type EventInput = {
   userId: string;
@@ -68,7 +69,7 @@ export async function countEventsSince(
 
 /** Most recent event of one type (optionally for one refId), or null. */
 /** Events of one type since a moment, newest first. */
-export async function listEventsOfTypeSince(
+async function listEventsOfTypeSinceUncached(
   userId: string,
   type: string,
   since: Date,
@@ -82,7 +83,9 @@ export async function listEventsOfTypeSince(
   });
 }
 
-export async function findLatestEvent(
+export const listEventsOfTypeSince = memoPerRequest("listEventsOfTypeSince", listEventsOfTypeSinceUncached);
+
+async function findLatestEventUncached(
   userId: string,
   type: string,
   refId?: string,
@@ -94,8 +97,10 @@ export async function findLatestEvent(
   });
 }
 
+export const findLatestEvent = memoPerRequest("findLatestEvent", findLatestEventUncached);
+
 /** Every event of these types, oldest first (small event-log-only stores, e.g. saved places). */
-export async function listEventsOfTypes(
+async function listEventsOfTypesUncached(
   userId: string,
   types: string[],
   options: { limit?: number } = {},
@@ -109,8 +114,10 @@ export async function listEventsOfTypes(
   });
 }
 
+export const listEventsOfTypes = memoPerRequest("listEventsOfTypes", listEventsOfTypesUncached);
+
 /** Every event of one type about any of these refIds (oldest first). */
-export async function listEventsForRefs(
+async function listEventsForRefsUncached(
   userId: string,
   type: string,
   refIds: string[],
@@ -124,13 +131,15 @@ export async function listEventsForRefs(
   });
 }
 
+export const listEventsForRefs = memoPerRequest("listEventsForRefs", listEventsForRefsUncached);
+
 /**
  * Events of these types whose refId sorts in [fromRef, …) (and before `toRef`),
  * oldest first. For stores whose refId starts with a fixed-width time
  * ("stop:1797741234"), where "since" means when it happened, not when the
  * phone got round to sending it.
  */
-export async function listEventsFromRef(
+async function listEventsFromRefUncached(
   userId: string,
   types: string[],
   fromRef: string,
@@ -144,6 +153,8 @@ export async function listEventsFromRef(
     take: options.limit ?? 2000,
   });
 }
+
+export const listEventsFromRef = memoPerRequest("listEventsFromRef", listEventsFromRefUncached);
 
 /**
  * Really deletes events of these types (all of them, or only refIds that sort
@@ -214,6 +225,8 @@ export async function recordEvent(input: EventInput): Promise<void> {
       meta: withActorMeta(input.meta, input.userId, currentActorUserId(), currentActorVia()),
     },
   });
+  // Something changed: reads memoized earlier in this render are stale now.
+  forgetRequestReads();
   logger.info(
     {
       userId: input.userId,
@@ -239,7 +252,7 @@ export type UsageEventRow = {
  * household's shared data user), oldest first. Columns are kept minimal:
  * eight weeks of activity is a few thousand small rows.
  */
-export async function listUsageEvents(
+async function listUsageEventsUncached(
   userIds: string[],
   from: Date,
   to: Date,
@@ -253,6 +266,8 @@ export async function listUsageEvents(
     take: 20000,
   });
 }
+
+export const listUsageEvents = memoPerRequest("listUsageEvents", listUsageEventsUncached);
 
 /** One row per (owner, type, local day, agent stamp, actor) — see listEventDayRows. */
 export type EventDayRow = {
@@ -269,7 +284,7 @@ export type EventDayRow = {
  * grid) without reading each event. Days are cut in the server's pinned
  * timezone (src/instrumentation.ts), the same zone the streak uses.
  */
-export async function listEventDayRows(userIds: string[]): Promise<EventDayRow[]> {
+async function listEventDayRowsUncached(userIds: string[]): Promise<EventDayRow[]> {
   for (const userId of userIds) requireCan(userId, "events", "read");
   if (userIds.length === 0) return [];
   const tz = process.env.TZ || "America/Los_Angeles";
@@ -285,3 +300,5 @@ export async function listEventDayRows(userIds: string[]): Promise<EventDayRow[]
     LIMIT 50000
   `;
 }
+
+export const listEventDayRows = memoPerRequest("listEventDayRows", listEventDayRowsUncached);
