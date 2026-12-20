@@ -8,7 +8,11 @@
 //
 // A locked app (src/lib/app-lock.ts) gets the locked screen instead: the
 // tasks that unlock it, and no "Open" button.
+//
+// Both lead with Mini Josh: the mood today's phone time has put him in and how
+// many more minutes until he drops a step (streamed, never holds the pause).
 
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import { appLink, fmtMinutes, isChosenWatchApp, pauseWaitSeconds, pickPutOffTask } from "@/lib/phone-nudges";
@@ -24,6 +28,7 @@ import { getWorkContextForDoItems, getWorkspaceNamesByProjectId } from "@/lib/se
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LockScreen } from "./lock-screen";
 import { PauseChoice } from "./pause-choice";
+import { MiniJoshState, MiniJoshStateFallback } from "./mini-josh-state";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +37,13 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   if (context.role !== "owner") redirect(PARTNER_HOME_PATH);
   const app = normalizeAppName((await searchParams).app) ?? "this app";
   const userId = context.effectiveUserId;
+  const mini = (
+    <Suspense fallback={<MiniJoshStateFallback />}>
+      <MiniJoshState
+        ctx={{ userId, financeUserId: context.financeUserId, financeVisible: context.financeVisible }}
+      />
+    </Suspense>
+  );
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -73,6 +85,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
           : [];
     return (
       <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-7 px-2 py-10 text-center">
+        {mini}
         <div>
           <p className="text-[2rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="lock-headline">
             {lock.emergencyUntil
@@ -92,6 +105,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-7 px-2 py-10 text-center">
+      {mini}
       <p className="text-[2rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="pause-fact">
         {minutes > 0 ? `${fmtMinutes(minutes)} on ${app} today` : `First ${app} of the day`}
       </p>

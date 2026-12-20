@@ -101,6 +101,16 @@ export type MiniMeView = {
   unlocks: MiniMeUnlocks;
   unlockList: Array<{ key: keyof MiniMeUnlocks; icon: string; name: string; when: string; unlocked: boolean }>;
   lowDay: boolean;
+  /** Phone time and how far he is from the next mood down (the pause page shows it). */
+  phoneMood: PhoneMood | null;
+};
+
+export type PhoneMood = {
+  /** Watched-app minutes today. */
+  minutes: number;
+  topApp: string | null;
+  /** The next mood down and the phone minutes until he gets there; null at the bottom. */
+  next: { name: string; inMinutes: number } | null;
 };
 
 export type LevelView = { level: number; points: number; into: number; span: number; toNext: number };
@@ -155,6 +165,32 @@ export function expectedSteps(hour: number, lowDay: boolean): number {
   const target = lowDay ? 3000 : 7000;
   const share = Math.max(0, Math.min(1, (hour - 7) / 13));
   return Math.round(target * share);
+}
+
+/**
+ * Phone minutes until his mood drops a step, holding everything else as it
+ * is. Null when he's already at the bottom or nothing would move him.
+ */
+export function nextPhoneMood(
+  input: Pick<MiniMeInput, "now" | "phone" | "trackedMinutesToday" | "tasksDoneToday">,
+  others: number,
+): { name: string; inMinutes: number } | null {
+  // After 9 PM every minute counts double, as it does in rotScore's input.
+  const late = input.now.getHours() >= 21;
+  const stageAt = (extra: number) => {
+    const phone = input.phone ?? { minutes: 0, lateMinutes: 0, topApp: null };
+    const score = rotScore({
+      ...input,
+      phone: { ...phone, minutes: phone.minutes + extra, lateMinutes: phone.lateMinutes + (late ? extra : 0) },
+    });
+    return Math.min(4, stageFromScore(score) + others * 0.25);
+  };
+  const current = stageLabel(stageAt(0));
+  for (let extra = 1; extra <= 24 * 60; extra += 1) {
+    const name = stageLabel(stageAt(extra));
+    if (name !== current) return { name, inMinutes: extra };
+  }
+  return null;
 }
 
 export function deriveMiniMe(input: MiniMeInput): MiniMeView {
@@ -395,6 +431,9 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
     unlocks,
     unlockList,
     lowDay: input.lowDay,
+    phoneMood: input.phone
+      ? { minutes: input.phone.minutes, topApp: input.phone.topApp, next: nextPhoneMood(input, others) }
+      : null,
   };
 }
 
