@@ -121,6 +121,8 @@ export default async function MiniMePage() {
           picture={moodPicture(view.mood, focus.owned)}
           label={`Mini Josh in his room: ${routine.now.label}`}
           cycle={routine.cycle}
+          scene={routine.scene}
+          outfit={routine.outfit}
         />
       </div>
 
@@ -146,7 +148,7 @@ export default async function MiniMePage() {
         {view.fix ? <MiniMeFixButton fix={view.fix} testId="mini-me-page-fix" /> : null}
       </section>
 
-      <BuildRoom focus={focus} workshop={workshop} />
+      <BuildRoom focus={focus} workshop={workshop} fit={view.fit} />
 
       <FocusProject focus={focus} />
 
@@ -225,6 +227,9 @@ export default async function MiniMePage() {
           </p>
           <p>
             He follows your day. A running timer puts him at the matching spot (work at his desk, anything with &ldquo;print&rdquo; at the 3D printer, &ldquo;wood&rdquo; or &ldquo;DIY&rdquo; at the woodshop, reading in the bean bag, a workout stretching). A watched app open on your phone has him scrolling on his bed. After 9:30 PM he&apos;s asleep. The rest is free time: he walks between the things he has, and the more phone time today, the more scrolling breaks he takes.
+          </p>
+          <p>
+            He goes where you are, too. Work at the office (your work place, or a work timer on a weekday between 8 and 5:30 that isn&apos;t Dash) puts him at an office desk, whiteboard and meetings. A commute or drive timer, or just leaving a place, puts him in his car. A run or a walk takes him to the park, with Arlo on a dog walk. PJs come on at 8:30 PM, workout clothes for a workout, and otherwise he wears what you picked in his closet.
           </p>
           <p>
             Every task you finish earns 2 parts and every habit 1. A focus timer earns 5 parts for each 25 minutes off your watched apps (1 per 5 minutes if it ends sooner); open a watched app mid-timer and he drops the drone he was building. Parts build stations and buy room things and outfits. Once a station is built, tasks and habits you finish count toward what he makes there, and it goes on the shelf over his bed.

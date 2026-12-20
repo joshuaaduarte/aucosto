@@ -8,12 +8,20 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { SectionLabel } from "@/components/ui";
-import { PARTS_PER_HABIT, PARTS_PER_TASK, STATION_MAKES, type FocusView, type StationWork } from "@/lib/mini-me-focus";
-import { buyMiniItemAction } from "../actions";
+import {
+  FIT_OF_ITEM,
+  PARTS_PER_HABIT,
+  PARTS_PER_TASK,
+  STATION_MAKES,
+  type FocusView,
+  type StationWork,
+  type WornFit,
+} from "@/lib/mini-me-focus";
+import { buyMiniItemAction, wearMiniFitAction } from "../actions";
 
 type ShopEntry = FocusView["shop"][number];
 
-export function BuildRoom({ focus, workshop }: { focus: FocusView; workshop: StationWork[] }) {
+export function BuildRoom({ focus, workshop, fit }: { focus: FocusView; workshop: StationWork[]; fit: WornFit }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<string | null>(null);
@@ -27,8 +35,18 @@ export function BuildRoom({ focus, workshop }: { focus: FocusView; workshop: Sta
     });
   };
 
+  const wear = (name: string) => {
+    setNote(null);
+    startTransition(async () => {
+      const result = await wearMiniFitAction(name);
+      setNote(result.ok ? (result.note ?? null) : (result.error ?? null));
+      if (result.ok) router.refresh();
+    });
+  };
+
   const stations = focus.shop.filter((item) => item.kind === "station");
-  const things = focus.shop.filter((item) => item.kind !== "station");
+  const things = focus.shop.filter((item) => item.kind === "room" || item.kind === "outfit");
+  const fits = focus.shop.filter((item) => item.kind === "fit");
 
   const buyButton = (item: ShopEntry) => (
     <button
@@ -128,7 +146,7 @@ export function BuildRoom({ focus, workshop }: { focus: FocusView; workshop: Sta
 
       <div className="space-y-2">
         <h3 className="text-[0.8125rem] font-semibold" style={{ color: "var(--text)" }}>
-          For his room and wardrobe
+          Room things and accessories
         </h3>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {things.map((item) => (
@@ -160,6 +178,79 @@ export function BuildRoom({ focus, workshop }: { focus: FocusView; workshop: Sta
           ))}
         </ul>
       </div>
+      <div className="space-y-2">
+        <h3 className="text-[0.8125rem] font-semibold" style={{ color: "var(--text)" }}>
+          His closet
+        </h3>
+        <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+          He changes on his own: PJs from 8:30 PM, workout clothes for a run or a stretch. The rest of the time he wears what you pick here.
+        </p>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <li className="flex flex-col gap-1.5 rounded-lg border px-3 py-2.5" style={{ borderColor: "var(--border-soft)" }} data-testid="fit-everyday">
+            <span className="flex items-center gap-2">
+              <span className="text-[1.25rem]" aria-hidden>
+                🧥
+              </span>
+              <span className="text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
+                Usual jacket
+              </span>
+            </span>
+            <span className="text-[0.6875rem] leading-snug" style={{ color: "var(--text-faint)" }}>
+              Tan corduroy over a grey hoodie.
+            </span>
+            {fit === "everyday" ? (
+              <span className="text-[0.75rem] font-medium" style={{ color: "#2f6b3a" }}>
+                Wearing it
+              </span>
+            ) : (
+              <button type="button" className="btn-ghost self-start text-[0.75rem]" disabled={pending} onClick={() => wear("everyday")}>
+                Wear
+              </button>
+            )}
+          </li>
+          {fits.map((item) => {
+            const name = FIT_OF_ITEM[item.key] ?? "everyday";
+            return (
+              <li
+                key={item.key}
+                className="flex flex-col gap-1.5 rounded-lg border px-3 py-2.5"
+                style={{ borderColor: "var(--border-soft)" }}
+                data-testid={`shop-${item.key}`}
+              >
+                <span className="flex items-center gap-2">
+                  <span className="text-[1.25rem]" aria-hidden>
+                    {item.icon}
+                  </span>
+                  <span className="text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
+                    {item.name}
+                  </span>
+                </span>
+                <span className="text-[0.6875rem] leading-snug" style={{ color: "var(--text-faint)" }}>
+                  {item.blurb}
+                </span>
+                {!item.owned ? (
+                  buyButton(item)
+                ) : fit === name ? (
+                  <span className="text-[0.75rem] font-medium" style={{ color: "#2f6b3a" }}>
+                    Wearing it
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-ghost self-start text-[0.75rem]"
+                    disabled={pending}
+                    onClick={() => wear(name)}
+                    data-testid={`wear-${name}`}
+                  >
+                    Wear
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
       {note ? (
         <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }} role="status" data-testid="build-note">
           {note}

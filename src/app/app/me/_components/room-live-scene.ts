@@ -13,10 +13,14 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
-import type { Activity, ActivityKey, StationKey } from "@/lib/mini-me-routine";
+import type { Activity, ActivityKey, FitKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
 
 export type LiveRoomOptions = {
-  roomUrl: string;
+  /** The place: his room, the office, his car or the park (one GLB each). */
+  sceneUrl: string;
+  scene: SceneKey;
+  /** What he's wearing: colours swapped on his clothes. */
+  outfit: FitKey;
   joshUrl: string;
   pieces: string[];
   light: RoomLight;
@@ -65,6 +69,30 @@ const STATIONS: Record<StationKey, Station> = {
   bed: { at: new THREE.Vector2(-3.25, 0.95), yaw: 0, exit: new THREE.Vector2(-1.1, 0.4), lift: 1.15 },
   bedside: { at: new THREE.Vector2(-2.1, 0.75), yaw: Math.PI / 2, exit: new THREE.Vector2(-1.0, 0.75), lift: 0.42 },
   center: { at: new THREE.Vector2(0.6, 0.5), yaw: Math.PI / 4, exit: new THREE.Vector2(0.6, 0.5), lift: 0 },
+  // Office (public/mini-me/office.glb).
+  office_desk: { at: new THREE.Vector2(-1.4, -2.5), yaw: Math.PI - 0.45, exit: new THREE.Vector2(-0.2, -1.5), lift: 0.04 },
+  whiteboard: { at: new THREE.Vector2(-3.5, 1.0), yaw: -Math.PI / 2 + 0.35, exit: new THREE.Vector2(-2.4, 1.0), lift: 0 },
+  coffee: { at: new THREE.Vector2(3.3, -2.95), yaw: Math.PI - 0.4, exit: new THREE.Vector2(2.8, -1.9), lift: 0 },
+  meeting: { at: new THREE.Vector2(0.45, 1.9), yaw: Math.PI / 2, exit: new THREE.Vector2(0.3, 0.6), lift: 0 },
+  // Car (public/mini-me/car.glb): the car stays put and the street slides by.
+  driver_seat: { at: new THREE.Vector2(-0.3, 0.5), yaw: Math.PI / 2, exit: new THREE.Vector2(-0.3, 0.5), lift: 0.36 },
+  // Park (public/mini-me/park.glb): he goes round the path.
+  track: { at: new THREE.Vector2(3.4, 0.3), yaw: Math.PI, exit: new THREE.Vector2(3.4, 0.3), lift: 0 },
+};
+
+/** The park path: a circle he jogs or walks round (x, z centre and radius). */
+const TRACK = { x: 0.3, z: 0.3, r: 3.1 };
+const ON_TRACK = new Set<ActivityKey>(["jogging", "walking", "walking_arlo"]);
+
+/** Clothes: material colours per fit (materials named in Blender). */
+const FITS: Record<FitKey, Record<string, string>> = {
+  everyday: {},
+  pjs: { jacket: "#9DB8E3", cord: "#F4F4F0", hoodie: "#9DB8E3", string: "#F4F4F0", jeans: "#9DB8E3", cuff: "#F4F4F0", shoe: "#F2A7B8", sole: "#F2A7B8" },
+  workout: { jacket: "#E8644A", cord: "#2B2F38", hoodie: "#F4F4F0", jeans: "#2B2F38", cuff: "#2B2F38", shoe: "#5BC0EB", sole: "#F4F4F0" },
+  denim: { jacket: "#6F93C4", cord: "#F1EEE8" },
+  flannel: { jacket: "#5D8A5B", cord: "#3E5E3E", hoodie: "#F2EBDD" },
+  varsity: { jacket: "#B23A3A", cord: "#F2E6C9", hoodie: "#F2E6C9" },
+  suit: { jacket: "#2E3B55", cord: "#1F2840", hoodie: "#FFFFFF", jeans: "#2E3B55", cuff: "#2E3B55", shoe: "#3A2A22", sole: "#2B1D16" },
 };
 
 const WALK_SPEED = 1.7; // room units per second
@@ -158,8 +186,56 @@ function poseFor(key: ActivityKey, t: number): Pose {
       p.armRz = 1.9 + 0.3 * sin(t * 9);
       p.head = -0.05;
       break;
+    case "office_work":
+      return poseFor("working", t);
+    case "whiteboard": // drawing, then stepping back to look
+      p.armRx = -1.6 + 0.12 * sin(t * 4);
+      p.armRz = 0.25 + 0.1 * sin(t * 2.5);
+      p.head = -0.05;
+      break;
+    case "coffee": // mug held up
+      p.armRx = -1.25 + 0.25 * Math.max(0, sin(t * 0.8));
+      p.armRz = -0.3;
+      p.head = 0.05;
+      break;
+    case "meeting": // sitting, talking with his hands now and then
+      p.legL = p.legR = -1.45;
+      p.armLx = -0.7 + 0.2 * Math.max(0, sin(t * 1.7));
+      p.armRx = -0.7 + 0.2 * Math.max(0, sin(t * 1.7 + 1));
+      p.armLz = 0.15;
+      p.armRz = -0.15;
+      p.head = 0.02 * sin(t * 2);
+      break;
+    case "driving":
+      p.legL = p.legR = -1.4;
+      p.armLx = p.armRx = -1.2;
+      p.armLz = 0.25 + 0.08 * sin(t * 0.7);
+      p.armRz = -0.25 + 0.08 * sin(t * 0.7);
+      p.head = -0.02;
+      p.bob = 0.02 * Math.abs(sin(t * 6));
+      break;
+    case "jogging":
+      return runPose(t * 12, 0.85);
+    case "walking":
+    case "walking_arlo":
+      return walkPose(t * 7.5);
   }
   return p;
+}
+
+function runPose(phase: number, swing: number): Pose {
+  const s = Math.sin(phase);
+  return {
+    ...REST,
+    legL: swing * s,
+    legR: -swing * s,
+    armLx: -0.6 - 0.7 * s,
+    armRx: -0.6 + 0.7 * s,
+    armLz: -0.15,
+    armRz: 0.15,
+    head: -0.05,
+    bob: 0.16 * Math.abs(Math.cos(phase)),
+  };
 }
 
 function walkPose(phase: number): Pose {
@@ -210,7 +286,8 @@ export async function buildLiveRoom(
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const [room, josh] = await Promise.all([loadGlb(loader, opts.roomUrl), loadGlb(loader, opts.joshUrl)]);
+  const [room, josh] = await Promise.all([loadGlb(loader, opts.sceneUrl), loadGlb(loader, opts.joshUrl)]);
+  const inRoom = opts.scene === "room";
 
   const pivot = new THREE.Group();
   scene.add(pivot);
@@ -227,7 +304,8 @@ export async function buildLiveRoom(
       if (switchable.has(node.name)) node.visible = shown.has(node.name);
       if (node.name === "sun") node.visible = !light.night;
       if (node.name === "moon") node.visible = light.night;
-      if (/^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$/.test(node.name) && !named.has(node.name)) named.set(node.name, node);
+      if (/^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$|^park_arlo$|^scroll$|^car$|^wheel_/.test(node.name) && !named.has(node.name))
+        named.set(node.name, node);
       const mesh = node as THREE.Mesh;
       if (mesh.isMesh) {
         mesh.castShadow = true;
@@ -238,10 +316,19 @@ export async function buildLiveRoom(
           material.emissive.set(light.sky);
           material.emissiveIntensity = 0.9;
         }
-        if (material?.name === "lens") mesh.castShadow = false;
+        if (material?.name === "lens" || material?.name === "glass") mesh.castShadow = false;
       }
     });
   }
+  // His clothes for the moment.
+  const fit = FITS[opts.outfit] ?? {};
+  josh.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    const colour = material?.name ? fit[material.name] : undefined;
+    if (colour) material.color.set(colour);
+  });
   const joint = (name: string) => named.get(name) ?? new THREE.Object3D();
   const armL = joint("arm_l_pivot");
   const armR = joint("arm_r_pivot");
@@ -255,6 +342,12 @@ export async function buildLiveRoom(
     woodworking: joint("prop_hammer"),
   };
   const duvet = joint("sleep_duvet");
+  const dog = named.get("park_arlo") ?? null;
+  const street = named.get("scroll") ?? null;
+  const car = named.get("car") ?? null;
+  const wheels = [...named.entries()].filter(([k]) => k.startsWith("wheel_")).map(([, v]) => v);
+  const streetHome = street ? street.children.map((c) => c.position.x) : [];
+  const streetScale = street ? street.children.map((c) => c.scale.x) : [];
 
   // Light: warm sun by day, cool moonlight at night, both dimmer as he tires.
   const warm = new THREE.Color(light.night ? "#9FA8D8" : "#FFE7C2");
@@ -277,25 +370,28 @@ export async function buildLiveRoom(
   const windowLight = new THREE.PointLight(light.night ? "#7F8CD0" : "#CFE9FF", light.night ? 2 : 6, 9, 1.6);
   windowLight.position.set(-1.3, 3.6, -3.6);
   scene.add(windowLight);
-  if (shown.has("unlock_lamp")) {
+  if (inRoom && shown.has("unlock_lamp")) {
     const lamp = new THREE.PointLight("#FFC978", light.night || light.dim > 0.5 ? 14 : 4, 10, 1.6);
     lamp.position.copy(LAMP);
     scene.add(lamp);
   }
-  if (shown.has("shop_fairy_lights")) {
+  if (inRoom && shown.has("shop_fairy_lights")) {
     const fairy = new THREE.PointLight("#FFD889", light.night ? 10 : 3, 9, 1.8);
     fairy.position.copy(FAIRY);
     scene.add(fairy);
   }
-  if (shown.has("focus_drone") || shown.has("station_woodshop")) {
+  if (inRoom && (shown.has("focus_drone") || shown.has("station_woodshop"))) {
     const desk = new THREE.PointLight("#FFE1A0", 5, 5, 1.6);
     desk.position.copy(BENCH);
     scene.add(desk);
   }
-  const monitor = new THREE.PointLight("#9CD3FF", light.night ? 5 : 2, 4, 1.6);
-  monitor.position.copy(MONITOR);
-  scene.add(monitor);
-  if (shown.has("station_printer")) {
+  if (inRoom || opts.scene === "office") {
+    const monitor = new THREE.PointLight("#9CD3FF", light.night ? 5 : 2, 4, 1.6);
+    monitor.position.copy(opts.scene === "office" ? new THREE.Vector3(-1.4, 2.0, -3.1) : MONITOR);
+    scene.add(monitor);
+  }
+  if (!inRoom) windowLight.visible = opts.scene === "office";
+  if (inRoom && shown.has("station_printer")) {
     const printer = new THREE.PointLight("#FF9A4D", 3, 2.5, 1.6);
     printer.position.copy(PRINTER);
     scene.add(printer);
@@ -328,6 +424,8 @@ export async function buildLiveRoom(
   let facing = STATIONS[cycle[0]!.station].yaw;
   let lift = STATIONS[cycle[0]!.station].lift;
   let pose: Pose = poseFor(cycle[0]!.key, 0);
+  let lap = 0; // angle round the park path
+  if (dog) dog.visible = cycle.some((a) => a.key === "walking_arlo");
 
   const showProps = (key: ActivityKey | null) => {
     for (const [k, node] of Object.entries(props)) if (node) node.visible = k === key;
@@ -376,6 +474,20 @@ export async function buildLiveRoom(
         lift += (0 - lift) * Math.min(1, dt * 8);
         target = walkPose(t * 9);
       }
+    } else if (ON_TRACK.has(act.key)) {
+      // Round the park path, anticlockwise seen from above.
+      const speed = act.key === "jogging" ? 1.7 : 1.0;
+      lap += (dt * speed) / TRACK.r;
+      pos.set(TRACK.x + Math.cos(lap) * TRACK.r, TRACK.z - Math.sin(lap) * TRACK.r);
+      facing = Math.atan2(-Math.sin(lap), -Math.cos(lap));
+      lift = 0;
+      target = poseFor(act.key, t);
+      if (dog && act.key === "walking_arlo") {
+        const a = lap - 0.32;
+        const r = TRACK.r + 0.55;
+        dog.position.set(TRACK.x + Math.cos(a) * r, Math.abs(Math.sin(t * 9)) * 0.05, TRACK.z - Math.sin(a) * r);
+        dog.rotation.y = facing;
+      }
     } else {
       const st = STATIONS[act.station];
       turnToward(st.yaw, Math.min(1, dt * 6));
@@ -397,7 +509,19 @@ export async function buildLiveRoom(
         }
       }
     }
-    pose = lerpPose(pose, target, dt === 0 ? 1 : Math.min(1, dt * (walking ? 14 : 7)));
+    pose = lerpPose(pose, target, dt === 0 ? 1 : Math.min(1, dt * (walking || ON_TRACK.has(act.key) ? 14 : 7)));
+    // On the road: the street slides past and wraps, shrinking in and out at the edges.
+    if (street) {
+      const drift = (ms / 1000) * 2.6;
+      street.children.forEach((child, i) => {
+        const x = ((((streetHome[i] ?? 0) - drift + 5) % 10) + 10) % 10 - 5;
+        child.position.x = x;
+        const edge = Math.min(1, (5 - Math.abs(x)) / 0.9);
+        child.scale.setScalar(Math.max(0.001, edge) * (streetScale[i] ?? 1));
+      });
+      for (const wheel of wheels) wheel.rotation.z = -(ms / 1000) * 5.2;
+      if (car) car.position.y = 0.025 * Math.abs(Math.sin((ms / 1000) * 6));
+    }
   };
 
   const apply = (ms: number) => {

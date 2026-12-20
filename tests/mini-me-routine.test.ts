@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { deriveFocus, deriveWorkshop, doneMoments, PARTS_PER_HABIT, PARTS_PER_TASK } from "@/lib/mini-me-focus";
+import { deriveFocus, deriveWorkshop, doneMoments, PARTS_PER_HABIT, PARTS_PER_TASK, wornFit } from "@/lib/mini-me-focus";
 import { roomPieces, NO_SLIPS } from "@/lib/mini-me-look";
-import { activityForTimer, freeTimeLoop, isSleepTime, planRoutine, type RoutineInput } from "@/lib/mini-me-routine";
+import { activityForTimer, freeTimeLoop, isOnTheRoad, isSleepTime, planRoutine, type RoutineInput } from "@/lib/mini-me-routine";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 20, h, m);
 
@@ -32,7 +32,8 @@ describe("mini me routine", () => {
     expect(activityForTimer({ label: "Print drone arm", category: null }, ctx)).toBe("printing");
     expect(activityForTimer({ label: "Sand the shelf", category: "diy" }, ctx)).toBe("woodworking");
     expect(activityForTimer({ label: "Read", category: "reading" }, ctx)).toBe("reading");
-    expect(activityForTimer({ label: "Workout", category: "exercise" }, ctx)).toBe("stretching");
+    expect(activityForTimer({ label: "Workout", category: "exercise" }, ctx)).toBe("jogging");
+    expect(activityForTimer({ label: "Stretch", category: "exercise" }, ctx)).toBe("stretching");
     const r = planRoutine(base({ timer: { label: "Dash", category: "work" } }));
     expect(r.now.label).toBe("Working on Dash at his desk");
     expect(r.reason).toBe("Your Dash timer is running");
@@ -127,5 +128,63 @@ describe("mini me building", () => {
     });
     expect(pieces).toEqual(expect.arrayContaining(["station_printer", "maker_shelf", "made_rocket"]));
     expect(pieces).not.toContain("station_woodshop");
+  });
+});
+
+describe("mini me places and clothes", () => {
+  const weekday = (h: number, m = 0) => new Date(2026, 11, 21, h, m); // a Monday
+  it("work at the office moves him to the office, Dash stays home", () => {
+    const office = planRoutine(base({ now: weekday(10), timer: { label: "Lucid sync", category: "work" } }));
+    expect(office.scene).toBe("office");
+    expect(office.cycle.map((a) => a.key)).toContain("whiteboard");
+    const dash = planRoutine(base({ now: weekday(10), timer: { label: "Dash", category: "work" } }));
+    expect(dash.scene).toBe("room");
+    const weekend = planRoutine(base({ now: at(10), timer: { label: "Lucid sync", category: "work" } }));
+    expect(weekend.scene).toBe("room");
+    const byPlace = planRoutine(base({ now: at(10), place: "Skydio" }));
+    expect(byPlace.scene).toBe("office");
+  });
+
+  it("a commute or just leaving a place puts him in his car", () => {
+    expect(planRoutine(base({ timer: { label: "Commute", category: "commute" } })).scene).toBe("car");
+    const left = planRoutine(base({ onTheRoad: true }));
+    expect(left.now.key).toBe("driving");
+    expect(left.reason).toBe("You just left a place");
+  });
+
+  it("runs and walks happen in the park, Arlo comes on a dog walk", () => {
+    const run = planRoutine(base({ timer: { label: "Run", category: "exercise" } }));
+    expect(run).toMatchObject({ scene: "park", outfit: "workout" });
+    expect(run.now.key).toBe("jogging");
+    expect(planRoutine(base({ timer: { label: "Walk Arlo", category: null } })).now.key).toBe("walking_arlo");
+    expect(planRoutine(base({ timer: { label: "Walk", category: "exercise" } })).now.key).toBe("walking");
+  });
+
+  it("PJs late at home, the picked fit otherwise", () => {
+    expect(planRoutine(base({ now: at(20, 45), fit: "suit" })).outfit).toBe("pjs");
+    expect(planRoutine(base({ now: at(23) })).outfit).toBe("pjs");
+    expect(planRoutine(base({ now: at(14), fit: "denim" })).outfit).toBe("denim");
+  });
+
+  it("knows when he's on the road", () => {
+    const now = at(9);
+    expect(isOnTheRoad([{ kind: "leave", occurredAt: new Date(now.getTime() - 10 * 60_000) }], now)).toBe(true);
+    expect(isOnTheRoad([{ kind: "leave", occurredAt: new Date(now.getTime() - 60 * 60_000) }], now)).toBe(false);
+    expect(
+      isOnTheRoad(
+        [
+          { kind: "leave", occurredAt: new Date(now.getTime() - 20 * 60_000) },
+          { kind: "arrive", occurredAt: new Date(now.getTime() - 5 * 60_000) },
+        ],
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it("picks the newest fit he owns", () => {
+    const owned = ["fit_denim"] as const;
+    expect(wornFit([{ meta: { fit: "denim" }, at: at(9) }], owned)).toBe("denim");
+    expect(wornFit([{ meta: { fit: "suit" }, at: at(9) }], owned)).toBe("everyday");
+    expect(wornFit([], owned)).toBe("everyday");
   });
 });
