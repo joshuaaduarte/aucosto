@@ -122,6 +122,27 @@ export type Routine = {
   scene: SceneKey;
   /** What he's wearing. */
   outfit: FitKey;
+  /** Ana at home in his room: reading on her side of the bed, or asleep. Null away from the room. */
+  ana: AnaActivity | null;
+};
+
+export type AnaActivity = "reading" | "sleeping";
+
+/** Ana sleeps 9:30 PM to 6:30 AM (a little later than his 4:30 start). */
+export function isAnaSleepTime(now: Date): boolean {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  return minutes >= 21 * 60 + 30 || minutes < 6 * 60 + 30;
+}
+
+/** Ana is in the room scene only; she reads on the bed or sleeps on her side. */
+export function anaActivity(now: Date, scene: SceneKey): AnaActivity | null {
+  if (scene !== "room") return null;
+  return isAnaSleepTime(now) ? "sleeping" : "reading";
+}
+
+export const ANA_LABEL: Record<AnaActivity, string> = {
+  reading: "Ana is reading on the bed",
+  sleeping: "Ana is asleep",
 };
 
 /** Bedtime 9:30 PM to 4:30 AM (Josh's sleep targets: in bed by 9, up 4:30). */
@@ -169,9 +190,9 @@ function make(key: ActivityKey, ctx: Ctx, seconds = 36, detail?: string | null):
     case "arlo":
       return { key, station: "arlo", label: "Playing with Arlo", seconds };
     case "sleeping":
-      return { key, station: ctx.unlocks.bed ? "bed" : "center", label: "Asleep", seconds };
+      return { key, station: "bed", label: "Asleep", seconds };
     case "scrolling":
-      return { key, station: ctx.unlocks.bed ? "bedside" : "center", label: detail ? `Scrolling ${detail}` : "Scrolling his phone", seconds };
+      return { key, station: "bedside", label: detail ? `Scrolling ${detail}` : "Scrolling his phone", seconds };
     case "stretching":
       return { key, station: "center", label: "Stretching", seconds };
     case "waving":
@@ -284,11 +305,13 @@ function officeLoop(ctx: Ctx, label: string | null): Activity[] {
   ];
 }
 
-function finish(r: Omit<Routine, "scene" | "outfit">, input: RoutineInput): Routine {
+function finish(r: Omit<Routine, "scene" | "outfit" | "ana">, input: RoutineInput): Routine {
+  const scene = STATION_SCENE[r.now.station];
   return {
     ...r,
-    scene: STATION_SCENE[r.now.station],
+    scene,
     outfit: outfitFor(input.now, r.now.key, input.fit ?? "everyday"),
+    ana: anaActivity(input.now, scene),
   };
 }
 

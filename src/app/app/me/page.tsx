@@ -16,6 +16,7 @@ import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import type { Vital, VitalStatus } from "@/lib/mini-me";
 import { loadMiniMe } from "@/lib/mini-me-data";
 import { MOOD_BACKDROP, moodPicture, roomPieces } from "@/lib/mini-me-look";
+import { ANA_LABEL } from "@/lib/mini-me-routine";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LowDaySwitch } from "../_components/low-day-card";
 import { BuildRoom } from "./_components/build-room";
@@ -126,6 +127,7 @@ export default async function MiniMePage() {
           cycle={routine.cycle}
           scene={routine.scene}
           outfit={routine.outfit}
+          ana={routine.ana}
         />
       </div>
 
@@ -161,6 +163,11 @@ export default async function MiniMePage() {
                 ? ` Today he goes between: ${loop.map((l) => l.charAt(0).toLowerCase() + l.slice(1)).join(", ")}.`
                 : ""}
           </p>
+          {routine.ana ? (
+            <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }} data-testid="mini-me-ana">
+              💛 {ANA_LABEL[routine.ana]}.
+            </p>
+          ) : null}
         </div>
         <div className="space-y-2">
           <p className="text-[0.875rem] leading-snug" style={{ color: "var(--text)" }} data-testid="mini-me-page-fact">

@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { LiveRoomHandle } from "./room-live-scene";
 import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
-import type { Activity, FitKey, SceneKey } from "@/lib/mini-me-routine";
+import type { Activity, AnaActivity, FitKey, SceneKey } from "@/lib/mini-me-routine";
 
 type Props = {
   mood: MoodKey;
@@ -22,12 +22,14 @@ type Props = {
   cycle: Activity[];
   scene: SceneKey;
   outfit: FitKey;
+  /** Ana in the room (reading or asleep); null away from it. */
+  ana: AnaActivity | null;
 };
 
 const MAX_YAW = 0.45;
 const FRAME_MS = 1000 / 30;
 
-export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, outfit }: Props) {
+export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, outfit, ana }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
@@ -40,7 +42,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     closeRef.current = close;
     handle.current?.setClose(close);
   }, [close]);
-  const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, outfit });
+  const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, outfit, ana });
 
   useEffect(() => {
     const el = wrap.current;
@@ -48,7 +50,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     if (!el || !cv) return;
     let disposed = false;
     let cleanup = () => {};
-    const opts = JSON.parse(key) as Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle" | "scene" | "outfit">;
+    const opts = JSON.parse(key) as Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle" | "scene" | "outfit" | "ana">;
     const asleep = opts.cycle[0]?.key === "sleeping";
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     import("./room-live-scene")
@@ -64,6 +66,8 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           light: roomLight(opts.stage, hour, opts.building),
           motion: !reduce,
           cycle: opts.cycle,
+          ana: opts.ana,
+          anaUrl: opts.ana === "sleeping" ? "/mini-me/ana-sleep.glb" : opts.ana ? "/mini-me/ana.glb" : null,
           onActivity: (i) => {
             if (!disposed) setDoing(i);
           },

@@ -4,7 +4,8 @@
 // by mood and hour, and lets you turn it. He lives in it: he walks between
 // his stations and works at each one (the loop comes from
 // src/lib/mini-me-routine.ts; where the stations are and how each activity
-// poses him is here). His model is rigged in Blender: arms and legs hang
+// poses him is here). Ana shares the double bed: she reads on her side by
+// day and sleeps there at night. His model is rigged in Blender: arms and legs hang
 // from named pivots and hand-held props are named nodes. Loaded on his page
 // only, so three.js never reaches Today's bundle.
 
@@ -13,7 +14,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
-import type { Activity, ActivityKey, FitKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
+import type { Activity, ActivityKey, AnaActivity, FitKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
 
 export type LiveRoomOptions = {
   /** The place: his room, the office, his car or the park (one GLB each). */
@@ -28,6 +29,9 @@ export type LiveRoomOptions = {
   motion: boolean;
   /** What he does, in order; he walks from one to the next and loops. */
   cycle: Activity[];
+  /** Ana, at home in his room: her model and what she's doing (reading on her side of the bed, or asleep). */
+  anaUrl?: string | null;
+  ana?: AnaActivity | null;
   /** Told when he starts an activity (index into cycle) or sets off walking (-1). */
   onActivity?: (index: number) => void;
 };
@@ -68,8 +72,9 @@ const STATIONS: Record<StationKey, Station> = {
   bench: { at: new THREE.Vector2(2.5, -2.45), yaw: Math.PI - 0.6, exit: new THREE.Vector2(2.4, -1.6), lift: 0 },
   beanbag: { at: new THREE.Vector2(3.35, -0.55), yaw: -Math.PI * 0.12, exit: new THREE.Vector2(2.1, 0.2), lift: 0.3 },
   arlo: { at: new THREE.Vector2(2.15, 1.25), yaw: 0.95, exit: new THREE.Vector2(1.4, 0.7), lift: -0.58 },
-  bed: { at: new THREE.Vector2(-3.25, 0.95), yaw: 0, exit: new THREE.Vector2(-1.1, 0.4), lift: 1.15 },
-  bedside: { at: new THREE.Vector2(-2.1, 0.75), yaw: Math.PI / 2, exit: new THREE.Vector2(-1.0, 0.75), lift: 0.42 },
+  // The double bed: his side is the one nearer the room, Ana's by the wall.
+  bed: { at: new THREE.Vector2(-1.65, 2.1), yaw: 0, exit: new THREE.Vector2(-0.2, 0.9), lift: 1.85 },
+  bedside: { at: new THREE.Vector2(-1.0, 0.55), yaw: Math.PI / 2, exit: new THREE.Vector2(0.2, 0.55), lift: 0.78 },
   center: { at: new THREE.Vector2(0.6, 0.5), yaw: Math.PI / 4, exit: new THREE.Vector2(0.6, 0.5), lift: 0 },
   // Office (public/mini-me/office.glb).
   office_desk: { at: new THREE.Vector2(-1.4, -2.5), yaw: Math.PI - 0.45, exit: new THREE.Vector2(-0.2, -1.5), lift: 0.04 },
@@ -95,6 +100,12 @@ const FITS: Record<FitKey, Record<string, string>> = {
   flannel: { jacket: "#5D8A5B", cord: "#3E5E3E", hoodie: "#F2EBDD" },
   varsity: { jacket: "#B23A3A", cord: "#F2E6C9", hoodie: "#F2E6C9" },
   suit: { jacket: "#2E3B55", cord: "#1F2840", hoodie: "#FFFFFF", jeans: "#2E3B55", cuff: "#2E3B55", shoe: "#3A2A22", sole: "#2B1D16" },
+};
+
+/** Ana's spots on her side of the bed (x, z), and how high she sits or lies. */
+const ANA_SPOT: Record<AnaActivity, { at: THREE.Vector2; yaw: number; lift: number }> = {
+  reading: { at: new THREE.Vector2(-3.7, -0.3), yaw: 0, lift: 0.86 },
+  sleeping: { at: new THREE.Vector2(-3.85, 1.85), yaw: 0, lift: 1.8 },
 };
 
 const WALK_SPEED = 1.7; // room units per second
@@ -259,6 +270,27 @@ function routeBetween(from: StationKey, to: StationKey): THREE.Vector2[] {
   return pts.filter((p, i) => i === 0 || p.distanceTo(pts[i - 1] as THREE.Vector2) > 0.05);
 }
 
+/** In bed they lie flat on their backs, head on the pillow. */
+const LIE_ANGLE = Math.PI / 2;
+
+/** Meshes outside the head: hidden while asleep so the covers lie over them, not through them. */
+function bodyMeshes(root: THREE.Object3D, head: THREE.Object3D | undefined): THREE.Mesh[] {
+  const out: THREE.Mesh[] = [];
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    let p: THREE.Object3D | null = node;
+    let prop = false;
+    while (p && p !== head) {
+      if (p.name.startsWith("prop_")) prop = true;
+      p = p.parent;
+    }
+    // Props keep their own show/hide (showProps); hair stays (it frames the face on the pillow).
+    if (!p && !prop && !node.name.startsWith("hair")) out.push(mesh);
+  });
+  return out;
+}
+
 function loadGlb(loader: GLTFLoader, url: string): Promise<THREE.Group> {
   return new Promise((resolve, reject) => loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject));
 }
@@ -288,25 +320,39 @@ export async function buildLiveRoom(
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const [room, josh] = await Promise.all([loadGlb(loader, opts.sceneUrl), loadGlb(loader, opts.joshUrl)]);
   const inRoom = opts.scene === "room";
+  const anaAt = inRoom && opts.anaUrl && opts.ana ? opts.ana : null;
+  const [room, josh, ana] = await Promise.all([
+    loadGlb(loader, opts.sceneUrl),
+    loadGlb(loader, opts.joshUrl),
+    anaAt && opts.anaUrl ? loadGlb(loader, opts.anaUrl).catch(() => null) : Promise.resolve(null),
+  ]);
 
   const pivot = new THREE.Group();
   scene.add(pivot);
   pivot.add(room);
   josh.rotation.order = "YXZ";
   pivot.add(josh);
+  if (ana) {
+    ana.rotation.order = "YXZ";
+    pivot.add(ana);
+  }
 
   // Show only what the day calls for.
   const shown = new Set(opts.pieces);
   const switchable = new Set<string>(SWITCHABLE_PIECES);
   const named = new Map<string, THREE.Object3D>();
-  for (const root of [room, josh]) {
+  // Josh first, so his joints win over same-named nodes in the room (Arlo has a "head").
+  for (const root of [josh, room, ...(ana ? [ana] : [])]) {
     root.traverse((node) => {
       if (switchable.has(node.name)) node.visible = shown.has(node.name);
       if (node.name === "sun") node.visible = !light.night;
       if (node.name === "moon") node.visible = light.night;
-      if (/^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$|^park_arlo$|^scroll$|^car$|^wheel_/.test(node.name) && !named.has(node.name))
+      if (
+        root !== ana &&
+        /^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$|^park_arlo$|^scroll$|^car$|^wheel_/.test(node.name) &&
+        !named.has(node.name)
+      )
         named.set(node.name, node);
       const mesh = node as THREE.Mesh;
       if (mesh.isMesh) {
@@ -338,12 +384,39 @@ export async function buildLiveRoom(
   const legR = joint("leg_r_pivot");
   const headNode = joint("head");
   const headBase = headNode.rotation.x;
+  const joshBody = bodyMeshes(josh, named.get("head"));
+  let bodyHidden = false;
   const props: Partial<Record<ActivityKey, THREE.Object3D>> = {
     scrolling: joint("prop_phone"),
     reading: joint("prop_book"),
     woodworking: joint("prop_hammer"),
   };
   const duvet = joint("sleep_duvet");
+  // Ana: her own joints, posed once for reading or sleeping.
+  const anaJoints = new Map<string, THREE.Object3D>();
+  ana?.traverse((node) => {
+    if (/^(arm|leg)_[lr]_pivot$|^prop_|^head$/.test(node.name) && !anaJoints.has(node.name)) anaJoints.set(node.name, node);
+  });
+  const anaHead = anaJoints.get("head");
+  const anaHeadBase = anaHead?.rotation.x ?? 0;
+  if (ana && anaAt) {
+    const spot = ANA_SPOT[anaAt];
+    const p = poseFor(anaAt === "sleeping" ? "sleeping" : "reading", 0);
+    if (anaAt === "reading") p.legL = p.legR = -1.5;
+    ana.position.set(spot.at.x, 0.02 + spot.lift, spot.at.y);
+    ana.rotation.y = spot.yaw;
+    ana.rotation.x = -LIE_ANGLE * p.lie;
+    if (anaAt === "sleeping") for (const mesh of bodyMeshes(ana, anaHead)) mesh.visible = false;
+    anaJoints.get("arm_l_pivot")?.rotation.set(p.armLx, 0, p.armLz);
+    anaJoints.get("arm_r_pivot")?.rotation.set(p.armRx, 0, p.armRz);
+    anaJoints.get("leg_l_pivot")?.rotation.set(p.legL, 0, 0);
+    anaJoints.get("leg_r_pivot")?.rotation.set(p.legR, 0, 0);
+    if (anaHead) anaHead.rotation.x = anaHeadBase + p.head;
+    const book = anaJoints.get("prop_book");
+    if (book) book.visible = anaAt === "reading";
+    const phone = anaJoints.get("prop_phone");
+    if (phone) phone.visible = false;
+  }
   const dog = named.get("park_arlo") ?? null;
   const street = named.get("scroll") ?? null;
   const car = named.get("car") ?? null;
@@ -453,7 +526,7 @@ export async function buildLiveRoom(
 
   const showProps = (key: ActivityKey | null) => {
     for (const [k, node] of Object.entries(props)) if (node) node.visible = k === key;
-    duvet.visible = key === "sleeping" && STATIONS[cycle[index]!.station] === STATIONS.bed;
+    duvet.visible = (key === "sleeping" && STATIONS[cycle[index]!.station] === STATIONS.bed) || anaAt === "sleeping";
     phoneGlow.intensity = key === "scrolling" ? 2.2 + 2 * light.phoneGlow : 0;
   };
   showProps(cycle[0]!.key);
@@ -552,7 +625,13 @@ export async function buildLiveRoom(
     const lying = pose.lie;
     josh.position.set(pos.x, 0.02 + lift + pose.bob, pos.y);
     josh.rotation.y = facing;
-    josh.rotation.x = -1.2 * lying;
+    josh.rotation.x = -LIE_ANGLE * lying;
+    // Under the covers: only his head shows once he's lying down.
+    const hide = lying > 0.5 && duvet.visible;
+    if (hide !== bodyHidden) {
+      bodyHidden = hide;
+      for (const mesh of joshBody) mesh.visible = !hide;
+    }
     armL.rotation.set(pose.armLx, 0, pose.armLz);
     armR.rotation.set(pose.armRx, 0, pose.armRz);
     legL.rotation.x = pose.legL;
@@ -561,6 +640,11 @@ export async function buildLiveRoom(
     // Breathing when he's still.
     const still = walking ? 0 : 1;
     josh.scale.y = 1 + 0.012 * still * Math.sin((ms / 1000) * 1.7);
+    if (ana) {
+      const base = ana.userData.baseScaleY ?? (ana.userData.baseScaleY = ana.scale.y);
+      ana.scale.y = base * (1 + 0.012 * Math.sin((ms / 1000) * 1.5 + 1.3));
+      if (anaHead && anaAt === "reading") anaHead.rotation.x = anaHeadBase + 0.28 + 0.03 * Math.sin((ms / 1000) * 0.4);
+    }
     if (phoneGlow.intensity > 0) phoneGlow.position.set(pos.x + Math.sin(facing) * 0.9, 2.3 + lift, pos.y + Math.cos(facing) * 0.9);
   };
 
