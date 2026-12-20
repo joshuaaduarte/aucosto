@@ -48,13 +48,17 @@ export type LiveRoomHandle = {
 
 // Blender's Z-up room in three's Y-up: (x, y, z) -> (x, z, -y). He faces
 // +Z when yaw is 0.
-const LAMP = new THREE.Vector3(-4.1, 3.15, 3.6);
+const LAMP = new THREE.Vector3(4.4, 3.15, -4.0);
 const FAIRY = new THREE.Vector3(0, 5.0, -4.0);
 const BENCH = new THREE.Vector3(2.6, 2.2, -3.4);
-const MONITOR = new THREE.Vector3(-1.5, 2.0, -3.4);
-const PRINTER = new THREE.Vector3(0.72, 1.6, -3.6);
+const MONITOR = new THREE.Vector3(-1.4, 2.0, -3.3);
+const PRINTER = new THREE.Vector3(0.72, 1.6, -3.5);
 const LOOK_AT = new THREE.Vector3(0.2, 1.9, 0);
-const HUB = new THREE.Vector2(0.5, 0.3);
+/** The open floor each walk passes through, per place. */
+const HUBS: Record<string, THREE.Vector2> = {
+  room: new THREE.Vector2(1.1, -0.9),
+  office: new THREE.Vector2(0.4, 0.2),
+};
 
 type Station = {
   /** Where he stands or sits (x, z) and which way he faces. */
@@ -64,31 +68,40 @@ type Station = {
   exit: THREE.Vector2;
   /** Lift when sitting (bean bag, bed edge) or lying. */
   lift: number;
+  /** He hops on and off seats instead of sliding through them: how high the hop goes. */
+  hop?: number;
+  /** A chair at a desk or table: it slides back with him (x, z) so his legs come out from under before he gets up. */
+  pull?: { node: string; by: THREE.Vector2 };
 };
 
 const STATIONS: Record<StationKey, Station> = {
-  desk: { at: new THREE.Vector2(-1.4, -3.0), yaw: Math.PI - 0.45, exit: new THREE.Vector2(-0.35, -2.2), lift: 0.04 },
-  printer: { at: new THREE.Vector2(0.55, -2.9), yaw: Math.PI - 0.6, exit: new THREE.Vector2(0.72, -2.0), lift: 0 },
-  bench: { at: new THREE.Vector2(2.5, -2.45), yaw: Math.PI - 0.6, exit: new THREE.Vector2(2.4, -1.6), lift: 0 },
-  beanbag: { at: new THREE.Vector2(3.35, -0.55), yaw: -Math.PI * 0.12, exit: new THREE.Vector2(2.1, 0.2), lift: 0.3 },
-  arlo: { at: new THREE.Vector2(2.15, 1.25), yaw: 0.95, exit: new THREE.Vector2(1.4, 0.7), lift: -0.58 },
-  // The double bed: his side is the one nearer the room, Ana's by the wall.
-  bed: { at: new THREE.Vector2(-1.65, 2.1), yaw: 0, exit: new THREE.Vector2(-0.2, 0.9), lift: 1.85 },
-  bedside: { at: new THREE.Vector2(-1.0, 0.55), yaw: Math.PI / 2, exit: new THREE.Vector2(0.2, 0.55), lift: 0.78 },
-  center: { at: new THREE.Vector2(0.6, 0.5), yaw: Math.PI / 4, exit: new THREE.Vector2(0.6, 0.5), lift: 0 },
+  // Square to the desk: he sits at the front of the chair with his legs under the desk.
+  desk: { at: new THREE.Vector2(-1.4, -2.84), yaw: Math.PI, exit: new THREE.Vector2(0.0, -1.75), lift: 0.06, hop: 0.75, pull: { node: "chair", by: new THREE.Vector2(0, 1.0) } },
+  printer: { at: new THREE.Vector2(0.72, -2.55), yaw: Math.PI, exit: new THREE.Vector2(0.72, -1.9), lift: 0 },
+  bench: { at: new THREE.Vector2(2.6, -2.48), yaw: Math.PI, exit: new THREE.Vector2(2.2, -1.75), lift: 0 },
+  beanbag: { at: new THREE.Vector2(3.55, -0.1), yaw: -Math.PI * 0.2, exit: new THREE.Vector2(1.15, -0.85), lift: 0.42, hop: 1.2 },
+  arlo: { at: new THREE.Vector2(1.02, 0.7), yaw: 0.877, exit: new THREE.Vector2(1.02, 0.7), lift: -0.43 },
+  // The bed's head is on the left wall: his side is the one nearer the
+  // front of the room, Ana's is nearer the back wall. `at` is where his feet lie.
+  bed: { at: new THREE.Vector2(-0.52, 3.35), yaw: Math.PI / 2, exit: new THREE.Vector2(0.9, 3.1), lift: 2.68, hop: 0.5 },
+  // Sitting on the foot of the bed, legs over the edge.
+  bedside: { at: new THREE.Vector2(-0.42, 3.3), yaw: Math.PI / 2, exit: new THREE.Vector2(0.9, 3.1), lift: 0.745, hop: 0.45 },
+  center: { at: new THREE.Vector2(1.1, 0.3), yaw: Math.PI / 4, exit: new THREE.Vector2(1.1, 0.3), lift: 0 },
   // Office (public/mini-me/office.glb).
-  office_desk: { at: new THREE.Vector2(-1.4, -2.5), yaw: Math.PI - 0.45, exit: new THREE.Vector2(-0.2, -1.5), lift: 0.04 },
-  whiteboard: { at: new THREE.Vector2(-3.5, 1.0), yaw: -Math.PI / 2 + 0.35, exit: new THREE.Vector2(-2.4, 1.0), lift: 0 },
-  coffee: { at: new THREE.Vector2(3.3, -2.95), yaw: Math.PI - 0.4, exit: new THREE.Vector2(2.8, -1.9), lift: 0 },
-  meeting: { at: new THREE.Vector2(0.45, 1.9), yaw: Math.PI / 2, exit: new THREE.Vector2(0.3, 0.6), lift: 0 },
+  office_desk: { at: new THREE.Vector2(-1.4, -2.44), yaw: Math.PI, exit: new THREE.Vector2(0.0, -1.5), lift: 0.06, hop: 0.75, pull: { node: "office_chair", by: new THREE.Vector2(0, 1.0) } },
+  // Side-on to the board so his marker hand reaches it and his face stays in view.
+  whiteboard: { at: new THREE.Vector2(-2.82, 1.0), yaw: 0, exit: new THREE.Vector2(-2.3, 0.5), lift: 0 },
+  coffee: { at: new THREE.Vector2(3.7, -2.52), yaw: Math.PI, exit: new THREE.Vector2(3.7, -1.6), lift: 0 },
+  meeting: { at: new THREE.Vector2(0.34, 1.9), yaw: Math.PI / 2, exit: new THREE.Vector2(-0.66, 0.45), lift: 0.06, hop: 0.75, pull: { node: "meet_chair", by: new THREE.Vector2(-1.0, 0) } },
   // Car (public/mini-me/car.glb): the car stays put and the street slides by.
-  driver_seat: { at: new THREE.Vector2(-0.3, 0.5), yaw: Math.PI / 2, exit: new THREE.Vector2(-0.3, 0.5), lift: 0.36 },
+  // He sits on the seat, back against the seat back, and rides the car's bounce.
+  driver_seat: { at: new THREE.Vector2(-0.33, 0.5), yaw: Math.PI / 2, exit: new THREE.Vector2(-0.33, 0.5), lift: 0.66 },
   // Park (public/mini-me/park.glb): he goes round the path.
-  track: { at: new THREE.Vector2(3.4, 0.3), yaw: Math.PI, exit: new THREE.Vector2(3.4, 0.3), lift: 0 },
+  track: { at: new THREE.Vector2(2.9, 0.3), yaw: Math.PI, exit: new THREE.Vector2(3.4, 0.3), lift: 0 },
 };
 
-/** The park path: a circle he jogs or walks round (x, z centre and radius). */
-const TRACK = { x: 0.3, z: 0.3, r: 3.1 };
+/** The park path: a circle he jogs or walks round (x, z centre and the radius of its centre line). */
+const TRACK = { x: 0.3, z: 0.3, r: 2.6 };
 const ON_TRACK = new Set<ActivityKey>(["jogging", "walking", "walking_arlo"]);
 
 /** Clothes: material colours per fit (materials named in Blender). */
@@ -104,8 +117,8 @@ const FITS: Record<FitKey, Record<string, string>> = {
 
 /** Ana's spots on her side of the bed (x, z), and how high she sits or lies. */
 const ANA_SPOT: Record<AnaActivity, { at: THREE.Vector2; yaw: number; lift: number }> = {
-  reading: { at: new THREE.Vector2(-3.7, -0.3), yaw: 0, lift: 0.86 },
-  sleeping: { at: new THREE.Vector2(-3.85, 1.85), yaw: 0, lift: 1.8 },
+  reading: { at: new THREE.Vector2(-1.9, 0.85), yaw: Math.PI / 2, lift: 0.78 },
+  sleeping: { at: new THREE.Vector2(-0.6, 0.85), yaw: Math.PI / 2, lift: 2.58 },
 };
 
 const WALK_SPEED = 1.7; // room units per second
@@ -119,23 +132,26 @@ type Pose = {
   legL: number;
   legR: number;
   head: number;
+  /** Head turned to the side (a glance over his shoulder). */
+  turn: number;
   lie: number;
   bob: number;
 };
 
-const REST: Pose = { armLx: 0, armLz: -0.06, armRx: 0, armRz: 0.06, legL: 0, legR: 0, head: 0, lie: 0, bob: 0 };
+const REST: Pose = { armLx: 0, armLz: -0.06, armRx: 0, armRz: 0.06, legL: 0, legR: 0, head: 0, turn: 0, lie: 0, bob: 0 };
 
 function poseFor(key: ActivityKey, t: number): Pose {
   const p = { ...REST };
   const sin = Math.sin;
   switch (key) {
     case "working": // sitting at the desk, typing
-      p.legL = p.legR = -1.45;
-      p.armLx = -1.05 + 0.07 * sin(t * 13);
-      p.armRx = -1.05 + 0.07 * sin(t * 13 + 2.2);
-      p.armLz = 0.18;
-      p.armRz = -0.18;
+      p.legL = p.legR = -1.2;
+      p.armLx = -1.3 + 0.035 * sin(t * 13);
+      p.armRx = -1.3 + 0.035 * sin(t * 13 + 2.2);
+      p.armLz = 0.16;
+      p.armRz = -0.16;
       p.head = 0.06 + 0.04 * sin(t * 0.5);
+      p.turn = glance(t);
       break;
     case "printing": // watching the print, now and then reaching in
       p.armLx = -0.25;
@@ -147,25 +163,26 @@ function poseFor(key: ActivityKey, t: number): Pose {
       // hammering: a quick drop and a slower lift
       const c = (t * 1.6) % 1;
       const swing = c < 0.25 ? c / 0.25 : 1 - (c - 0.25) / 0.75;
-      p.armLx = -0.95;
-      p.armLz = 0.25;
-      p.armRx = -2.3 + 1.05 * swing;
+      p.armLx = -1.36; // left hand resting on the bench
+      p.armLz = 0.14;
+      p.armRx = -2.3 + 0.85 * swing; // the hammer comes down onto the panel
       p.head = 0.22;
       break;
     }
     case "tinkering":
-      p.armLx = -1.0 + 0.08 * sin(t * 5);
-      p.armRx = -1.0 + 0.08 * sin(t * 5 + 1.5);
-      p.armLz = 0.2;
-      p.armRz = -0.2;
+      // Hands just over the bench, either side of the drone.
+      p.armLx = -1.42 + 0.05 * sin(t * 5);
+      p.armRx = -1.42 + 0.05 * sin(t * 5 + 1.5);
+      p.armLz = 0;
+      p.armRz = 0;
       p.head = 0.25;
       break;
     case "reading": // in the bean bag, book up, a page now and then
-      p.legL = p.legR = -1.25;
-      p.armLx = p.armRx = -1.15;
-      p.armLz = 0.42;
-      p.armRz = -0.42 + 0.25 * Math.max(0, sin(t * 0.6) - 0.9) * 10;
-      p.head = 0.28;
+      p.legL = p.legR = -1.38;
+      p.armLx = p.armRx = -1.06;
+      p.armLz = 0.1;
+      p.armRz = -0.1 + 0.2 * Math.max(0, sin(t * 0.6) - 0.9) * 10;
+      p.head = 0.24;
       break;
     case "arlo": // sitting on the floor by Arlo, petting him
       p.legL = p.legR = -1.5;
@@ -176,15 +193,14 @@ function poseFor(key: ActivityKey, t: number): Pose {
       break;
     case "sleeping":
       p.lie = 1;
-      p.head = -0.05;
-      p.bob = 0.03 * sin(t * 1.1);
+      p.head = 0.3; // chin tucked toward the covers, face to the room
       break;
     case "scrolling": // on the bed edge, head down over the phone
-      p.legL = p.legR = -1.2;
-      p.armLx = p.armRx = -1.25;
-      p.armLz = 0.42;
-      p.armRz = -0.42;
-      p.head = 0.32 + 0.03 * sin(t * 2.1);
+      p.legL = p.legR = -1.1;
+      p.armLx = p.armRx = -1.1;
+      p.armLz = 0.4;
+      p.armRz = -0.4;
+      p.head = 0.26 + 0.03 * sin(t * 2.1);
       break;
     case "stretching": {
       // arms out wide, tipping side to side
@@ -202,30 +218,33 @@ function poseFor(key: ActivityKey, t: number): Pose {
     case "office_work":
       return poseFor("working", t);
     case "whiteboard": // drawing, then stepping back to look
-      p.armRx = -1.6 + 0.12 * sin(t * 4);
-      p.armRz = 0.25 + 0.1 * sin(t * 2.5);
-      p.head = -0.05;
+      // The wall is on his left: marker arm straight out to the board, moving as he draws.
+      p.armLz = -1.6 + 0.1 * sin(t * 2.5);
+      p.armLx = 0.12 * sin(t * 4);
+      p.turn = -0.85;
+      p.head = -0.03;
       break;
     case "coffee": // mug held up
-      p.armRx = -1.25 + 0.25 * Math.max(0, sin(t * 0.8));
-      p.armRz = -0.3;
+      p.armRx = -1.5 + 0.2 * Math.max(0, sin(t * 0.8));
+      p.armRz = -0.1;
       p.head = 0.05;
       break;
     case "meeting": // sitting, talking with his hands now and then
-      p.legL = p.legR = -1.45;
-      p.armLx = -0.7 + 0.2 * Math.max(0, sin(t * 1.7));
-      p.armRx = -0.7 + 0.2 * Math.max(0, sin(t * 1.7 + 1));
-      p.armLz = 0.15;
-      p.armRz = -0.15;
+      // Legs under the table, hands over it.
+      p.legL = p.legR = -1.2;
+      p.armLx = -1.37 - 0.2 * Math.max(0, sin(t * 1.7));
+      p.armRx = -1.37 - 0.2 * Math.max(0, sin(t * 1.7 + 1));
+      p.armLz = 0.12;
+      p.armRz = -0.12;
       p.head = 0.02 * sin(t * 2);
       break;
     case "driving":
-      p.legL = p.legR = -1.4;
-      p.armLx = p.armRx = -1.2;
-      p.armLz = 0.25 + 0.08 * sin(t * 0.7);
-      p.armRz = -0.25 + 0.08 * sin(t * 0.7);
+      // Feet in the footwell, hands on the wheel. The bounce comes from the car itself.
+      p.legL = p.legR = -1.1;
+      p.armLx = p.armRx = -1.25;
+      p.armLz = 0.3 + 0.05 * sin(t * 0.7);
+      p.armRz = -0.3 + 0.05 * sin(t * 0.7);
       p.head = -0.02;
-      p.bob = 0.02 * Math.abs(sin(t * 6));
       break;
     case "jogging":
       return runPose(t * 12, 0.85);
@@ -235,6 +254,19 @@ function poseFor(key: ActivityKey, t: number): Pose {
   }
   return p;
 }
+
+/** Now and then he looks back over his shoulder at you (his desk faces the wall). */
+function glance(t: number): number {
+  const c = t % 11;
+  if (c < 6 || c > 9) return 0;
+  const k = c < 6.6 ? (c - 6) / 0.6 : c > 8.4 ? (9 - c) / 0.6 : 1;
+  return -1.05 * k * k * (3 - 2 * k);
+}
+
+const smooth = (k: number) => {
+  const c = Math.max(0, Math.min(1, k));
+  return c * c * (3 - 2 * c);
+};
 
 function runPose(phase: number, swing: number): Pose {
   const s = Math.sin(phase);
@@ -262,10 +294,10 @@ function lerpPose(a: Pose, b: Pose, k: number): Pose {
   return out;
 }
 
-function routeBetween(from: StationKey, to: StationKey): THREE.Vector2[] {
+function routeBetween(from: StationKey, to: StationKey, hub: THREE.Vector2): THREE.Vector2[] {
   const a = STATIONS[from];
   const b = STATIONS[to];
-  const pts = [a.at, a.exit, HUB, b.exit, b.at].map((v) => v.clone());
+  const pts = [a.at, a.exit, hub, b.exit, b.at].map((v) => v.clone());
   // Drop points that repeat (center's exit is itself).
   return pts.filter((p, i) => i === 0 || p.distanceTo(pts[i - 1] as THREE.Vector2) > 0.05);
 }
@@ -350,7 +382,7 @@ export async function buildLiveRoom(
       if (node.name === "moon") node.visible = light.night;
       if (
         root !== ana &&
-        /^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$|^park_arlo$|^scroll$|^car$|^wheel_/.test(node.name) &&
+        /^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$|^sleep_lump_(josh|ana)$|^bed_day$|^unlock_bed$|^chair$|^office_chair$|^meet_chair$|^park_arlo$|^scroll$|^car$|^wheel_/.test(node.name) &&
         !named.has(node.name)
       )
         named.set(node.name, node);
@@ -391,7 +423,15 @@ export async function buildLiveRoom(
     reading: joint("prop_book"),
     woodworking: joint("prop_hammer"),
   };
+  // The bed: made by day; while someone sleeps the duvet is pulled up, with a mound for each sleeper.
+  // Held things sit below his chin and out in front, so they never cut into his face.
+  props.reading?.position.add(new THREE.Vector3(0, -0.27, 0.12));
+  props.scrolling?.position.add(new THREE.Vector3(0, -0.34, 0.14));
   const duvet = joint("sleep_duvet");
+  const lumpJosh = joint("sleep_lump_josh");
+  const lumpAna = joint("sleep_lump_ana");
+  const bedDay = joint("bed_day");
+  const bedDressing = joint("unlock_bed");
   // Ana: her own joints, posed once for reading or sleeping.
   const anaJoints = new Map<string, THREE.Object3D>();
   ana?.traverse((node) => {
@@ -462,7 +502,7 @@ export async function buildLiveRoom(
   }
   if (inRoom || opts.scene === "office") {
     const monitor = new THREE.PointLight("#9CD3FF", light.night ? 5 : 2, 4, 1.6);
-    monitor.position.copy(opts.scene === "office" ? new THREE.Vector3(-1.4, 2.0, -3.1) : MONITOR);
+    monitor.position.copy(opts.scene === "office" ? new THREE.Vector3(-1.4, 2.0, -3.5) : MONITOR);
     scene.add(monitor);
   }
   if (!inRoom) windowLight.visible = opts.scene === "office";
@@ -514,7 +554,7 @@ export async function buildLiveRoom(
 
   // ---------------------------------------------------------------- his day
   let index = 0;
-  let walking: { route: THREE.Vector2[]; leg: number; t: number } | null = null;
+  let walking: { route: THREE.Vector2[]; leg: number; t: number; from: Activity; hopOff: boolean; hopOn: boolean } | null = null;
   let since = -1; // ms the current activity (or walk) began; set on first frame
   let lastMs = -1;
   const pos = new THREE.Vector2().copy(STATIONS[cycle[0]!.station].at);
@@ -524,9 +564,27 @@ export async function buildLiveRoom(
   let lap = 0; // angle round the park path
   if (dog) dog.visible = cycle.some((a) => a.key === "walking_arlo");
 
+  // Chairs at desks: tucked in while he sits there, pulled back the rest of the time.
+  const seats = new Map<StationKey, { node: THREE.Object3D; home: THREE.Vector3; by: THREE.Vector2 }>();
+  for (const [key, st] of Object.entries(STATIONS) as Array<[StationKey, Station]>) {
+    const node = st.pull ? named.get(st.pull.node) : undefined;
+    if (st.pull && node) seats.set(key, { node, home: node.position.clone(), by: st.pull.by });
+  }
+  /** k = 0 tucked in, 1 pulled back. */
+  const slideSeat = (key: StationKey, k: number) => {
+    const seat = seats.get(key);
+    if (seat) seat.node.position.set(seat.home.x + seat.by.x * k, seat.home.y, seat.home.z + seat.by.y * k);
+  };
+  for (const key of seats.keys()) slideSeat(key, key === cycle[0]!.station ? 0 : 1);
+
   const showProps = (key: ActivityKey | null) => {
     for (const [k, node] of Object.entries(props)) if (node) node.visible = k === key;
-    duvet.visible = (key === "sleeping" && STATIONS[cycle[index]!.station] === STATIONS.bed) || anaAt === "sleeping";
+    const joshInBed = key === "sleeping" && cycle[index]!.station === "bed";
+    duvet.visible = joshInBed || anaAt === "sleeping";
+    lumpJosh.visible = joshInBed;
+    lumpAna.visible = anaAt === "sleeping";
+    bedDay.visible = !duvet.visible;
+    bedDressing.visible = shown.has("unlock_bed") && !duvet.visible;
     phoneGlow.intensity = key === "scrolling" ? 2.2 + 2 * light.phoneGlow : 0;
   };
   showProps(cycle[0]!.key);
@@ -566,10 +624,50 @@ export async function buildLiveRoom(
       } else {
         const a = walking.route[walking.leg]!;
         const b = walking.route[walking.leg + 1]!;
-        pos.lerpVectors(a, b, walking.t);
-        turnToward(Math.atan2(b.x - a.x, b.y - a.y), Math.min(1, dt * 10));
-        lift += (0 - lift) * Math.min(1, dt * 8);
-        target = walkPose(t * 9);
+        const u = walking.t;
+        pos.lerpVectors(a, b, u);
+        const heading = Math.atan2(b.x - a.x, b.y - a.y);
+        const from = STATIONS[walking.from.station];
+        const to = STATIONS[act.station];
+        if (walking.hopOff && walking.leg === 0) {
+          // Off the seat. At a desk the chair rolls back first, him on it; then one hop clear.
+          const scoot = from.pull ? 0.45 : 0;
+          if (u < scoot) {
+            const k = smooth(u / scoot);
+            pos.set(a.x + from.pull!.by.x * k, a.y + from.pull!.by.y * k);
+            slideSeat(walking.from.station, k);
+            lift = from.lift;
+            target = poseFor(walking.from.key, 0);
+          } else {
+            const v = (u - scoot) / (1 - scoot);
+            if (from.pull) pos.set(a.x + from.pull.by.x + (b.x - a.x - from.pull.by.x) * v, a.y + from.pull.by.y + (b.y - a.y - from.pull.by.y) * v);
+            lift = from.lift * (1 - v) + (from.hop ?? 0) * Math.sin(Math.PI * v);
+            if (v > 0.4) turnToward(Math.atan2(b.x - pos.x, b.y - pos.y) || heading, Math.min(1, dt * 10));
+            target = v < 0.7 ? poseFor(walking.from.key, 0) : REST;
+          }
+        } else if (walking.hopOn && walking.leg === walking.route.length - 2) {
+          // Onto the seat: he turns to face the way he'll sit and lands in the pose; at a desk he then rolls in.
+          const scoot = to.pull ? 0.45 : 0;
+          const hopEnd = 1 - scoot;
+          if (u < hopEnd) {
+            const v = u / hopEnd;
+            if (to.pull) pos.set(a.x + (b.x + to.pull.by.x - a.x) * v, a.y + (b.y + to.pull.by.y - a.y) * v);
+            lift = to.lift * v + (to.hop ?? 0) * Math.sin(Math.PI * v);
+            turnToward(v < 0.25 ? heading : to.yaw, Math.min(1, dt * 10));
+            target = v > 0.2 ? poseFor(act.key, 0) : REST;
+          } else {
+            const k = 1 - smooth((u - hopEnd) / scoot);
+            pos.set(b.x + to.pull!.by.x * k, b.y + to.pull!.by.y * k);
+            slideSeat(act.station, k);
+            lift = to.lift;
+            turnToward(to.yaw, 1);
+            target = poseFor(act.key, 0);
+          }
+        } else {
+          turnToward(heading, Math.min(1, dt * 10));
+          lift += (0 - lift) * Math.min(1, dt * 8);
+          target = walkPose(t * 9);
+        }
       }
     } else if (ON_TRACK.has(act.key)) {
       // Round the park path, anticlockwise seen from above.
@@ -580,10 +678,10 @@ export async function buildLiveRoom(
       lift = 0;
       target = poseFor(act.key, t);
       if (dog && act.key === "walking_arlo") {
-        const a = lap - 0.32;
-        const r = TRACK.r + 0.55;
-        dog.position.set(TRACK.x + Math.cos(a) * r, Math.abs(Math.sin(t * 9)) * 0.05, TRACK.z - Math.sin(a) * r);
-        dog.rotation.y = facing;
+        // Arlo trots ahead of him on the same path, turned along it.
+        const a = lap + 0.78;
+        dog.position.set(TRACK.x + Math.cos(a) * TRACK.r, Math.abs(Math.sin(t * 9)) * 0.05, TRACK.z - Math.sin(a) * TRACK.r);
+        dog.rotation.y = Math.atan2(-Math.sin(a), -Math.cos(a));
       }
     } else {
       const st = STATIONS[act.station];
@@ -593,11 +691,20 @@ export async function buildLiveRoom(
       if (cycle.length > 1 && t > act.seconds) {
         const nextIndex = (index + 1) % cycle.length;
         const next = cycle[nextIndex]!;
-        const route = routeBetween(act.station, next.station);
+        const route = routeBetween(act.station, next.station, HUBS[opts.scene ?? "room"] ?? HUBS.room!);
         index = nextIndex;
         since = ms;
         if (route.length > 1 && act.station !== next.station) {
-          walking = { route, leg: 0, t: 0 };
+          const a = STATIONS[act.station];
+          const b = STATIONS[next.station];
+          walking = {
+            route,
+            leg: 0,
+            t: 0,
+            from: act,
+            hopOff: a.hop !== undefined && a.at.distanceTo(a.exit) > 0.05,
+            hopOn: b.hop !== undefined && b.at.distanceTo(b.exit) > 0.05,
+          };
           showProps(null);
           opts.onActivity?.(-1);
         } else {
@@ -623,7 +730,7 @@ export async function buildLiveRoom(
 
   const apply = (ms: number) => {
     const lying = pose.lie;
-    josh.position.set(pos.x, 0.02 + lift + pose.bob, pos.y);
+    josh.position.set(pos.x, 0.02 + lift + pose.bob + (car ? car.position.y : 0), pos.y);
     josh.rotation.y = facing;
     josh.rotation.x = -LIE_ANGLE * lying;
     // Under the covers: only his head shows once he's lying down.
@@ -637,6 +744,7 @@ export async function buildLiveRoom(
     legL.rotation.x = pose.legL;
     legR.rotation.x = pose.legR;
     headNode.rotation.x = headBase + pose.head;
+    headNode.rotation.y = pose.turn;
     // Breathing when he's still.
     const still = walking ? 0 : 1;
     josh.scale.y = 1 + 0.012 * still * Math.sin((ms / 1000) * 1.7);
