@@ -22,6 +22,8 @@ export type MapPlace = {
   radius: number;
   /** What arriving starts, shown under the name. */
   startsLabel?: string | null;
+  /** Watched by the iPhone; map-only places get a dashed circle. */
+  watch?: boolean;
 };
 
 export type MapPoint = { latitude: number; longitude: number };

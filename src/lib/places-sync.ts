@@ -28,6 +28,16 @@ export type SavedPlaceRecord = {
   radius: number;
   startsLabel: string | null;
   startsCategory: string | null;
+  /** Street address, when known (search or an agent). */
+  address: string | null;
+  /** Hours, schedules, anything useful ("Sunday mass 7:15, 9:00, 11:00"). */
+  notes: string | null;
+  /**
+   * The iPhone watches it (arrivals start and stop timers). iOS caps an app
+   * at 20 regions, so places you only want on the map and in plans (with
+   * their notes and drive times) are kept unwatched.
+   */
+  watch: boolean;
 };
 
 export type PlaceEventRow = {
@@ -57,7 +67,15 @@ export function placeFromMeta(id: string, meta: unknown): SavedPlaceRecord | nul
     radius: clampRadius(Number(m.radius)),
     startsLabel: text(m.startsLabel, 120),
     startsCategory: text(m.startsCategory, 60),
+    address: text(m.address, 200),
+    notes: text(m.notes, 1000),
+    watch: m.watch !== false,
   };
+}
+
+/** The places the phone watches (what a sync sends back). */
+export function watchedPlaces(places: SavedPlaceRecord[]): SavedPlaceRecord[] {
+  return places.filter((place) => place.watch);
 }
 
 /** Newest event per place id (oldest-first input). */
@@ -83,7 +101,7 @@ export function savedPlaces(state: Map<string, PlaceState>): SavedPlaceRecord[] 
     .map((entry) => entry.place);
 }
 
-export type PhonePlace = SavedPlaceRecord & {
+export type PhonePlace = Omit<SavedPlaceRecord, "address" | "notes" | "watch"> & {
   /** When this place last changed on the phone; missing on older app builds. */
   changedAt: Date | null;
 };
@@ -104,7 +122,7 @@ export function reconcilePhonePlaces(input: {
   const save: SavedPlaceRecord[] = [];
   const remove: string[] = [];
   const current = savedPlaces(input.server);
-  let count = current.length;
+  let count = watchedPlaces(current).length;
   for (const item of input.phone) {
     if (!isValidPoint(item) || !item.name.trim()) continue;
     const known = input.server.get(item.id);
@@ -114,12 +132,20 @@ export function reconcilePhonePlaces(input: {
     if (!known && sameName) continue;
     const newer = !known || (item.changedAt !== null && item.changedAt > known.at);
     if (!newer) continue;
-    const adding = !known?.place;
+    const adding = !known?.place?.watch;
     if (adding && count >= MAX_SAVED_PLACES) continue;
     if (adding) count += 1;
     const { changedAt: _changedAt, ...place } = item;
     void _changedAt;
-    save.push({ ...place, name: place.name.trim().slice(0, 60), radius: clampRadius(place.radius) });
+    // The phone doesn't carry the address or notes: keep Aucosto's.
+    save.push({
+      ...place,
+      name: place.name.trim().slice(0, 60),
+      radius: clampRadius(place.radius),
+      address: known?.place?.address ?? null,
+      notes: known?.place?.notes ?? null,
+      watch: true,
+    });
   }
   for (const item of input.removed) {
     const known = input.server.get(item.id);

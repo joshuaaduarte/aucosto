@@ -45,6 +45,9 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
   const [focus, setFocus] = useState<MapPoint | null>(null);
   const [name, setName] = useState("");
   const [starts, setStarts] = useState("");
+  const [address, setAddress] = useState("");
+  const [notes, setNotes] = useState("");
+  const [watch, setWatch] = useState(true);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AddressResult[]>([]);
   const [busy, setBusy] = useState(false);
@@ -52,13 +55,17 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
 
   const draftCircle = useMemo(() => (draft ? { ...draft, radius } : null), [draft, radius]);
   const editing = places.find((place) => place.id === editingId) ?? null;
-  const full = !editing && places.length >= MAX_SAVED_PLACES;
+  const watchedCount = places.filter((place) => place.watch).length;
+  const full = watch && !editing?.watch && watchedCount >= MAX_SAVED_PLACES;
 
   function reset() {
     setEditingId(null);
     setDraft(null);
     setName("");
     setStarts("");
+    setAddress("");
+    setNotes("");
+    setWatch(true);
     setRadius(DEFAULT_RADIUS_M);
   }
 
@@ -75,6 +82,9 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
     setRadius(place.radius);
     setName(place.name);
     setStarts(place.startsLabel ?? "");
+    setAddress(place.address ?? "");
+    setNotes(place.notes ?? "");
+    setWatch(place.watch);
     setFocus({ latitude: place.latitude, longitude: place.longitude });
     setMessage(null);
   }
@@ -124,6 +134,7 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
     setDraft(result);
     setFocus({ latitude: result.latitude, longitude: result.longitude });
     if (!name.trim()) setName(result.short);
+    setAddress(result.label);
     setResults([]);
     setQuery("");
   }
@@ -140,6 +151,9 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
       longitude: draft.longitude,
       radius,
       startsLabel: isHomePlace(placeName) ? null : starts.trim() || null,
+      address: address.trim() || null,
+      notes: notes.trim() || null,
+      watch,
     });
     setBusy(false);
     if (!result.ok) return setMessage(result.error);
@@ -270,6 +284,33 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
             />
           )}
 
+          <input
+            className="field mt-2"
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            placeholder="Address (optional)"
+            maxLength={200}
+            aria-label="Address"
+          />
+          <textarea
+            className="field mt-2 min-h-[4.5rem]"
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="Notes: hours, schedules, anything useful (e.g. Sunday mass 7:15, 9:00, 11:00)"
+            maxLength={1000}
+            aria-label="Notes"
+          />
+          <label className="mt-3 flex items-start gap-2 text-[0.8125rem]" style={{ color: "var(--text)" }}>
+            <input type="checkbox" className="mt-0.5" checked={watch} onChange={(event) => setWatch(event.target.checked)} />
+            <span>
+              The iPhone watches it
+              <span className="block text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                Arriving and leaving start and stop timers. Off keeps it on the map and in drive times only (the iPhone
+                can watch {MAX_SAVED_PLACES}).
+              </span>
+            </span>
+          </label>
+
           <label className="mt-3 block text-[0.8125rem]" style={{ color: "var(--text)" }}>
             Size: {radius} m · <span style={{ color: "var(--text-muted)" }}>{radiusWords(radius)}</span>
             <input
@@ -289,7 +330,7 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
           </button>
           {full ? (
             <p className="mt-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-              The iPhone can watch {MAX_SAVED_PLACES} places. Remove one to add another.
+              The iPhone already watches {MAX_SAVED_PLACES} places. Untick the box to keep this one on the map only.
             </p>
           ) : null}
           {message ? (
@@ -309,19 +350,26 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
                 <li key={place.id} className="flex items-center justify-between gap-3 py-1.5">
                   <button
                     type="button"
-                    className="min-w-0 truncate text-left text-[0.875rem]"
+                    className="min-w-0 flex-1 truncate text-left text-[0.875rem]"
                     style={{ color: "var(--text)" }}
                     onClick={() => select(place.id)}
                   >
                     {place.name}
                     <span style={{ color: "var(--text-faint)" }}>
                       {" · "}
-                      {isHomePlace(place.name)
-                        ? "starts nothing"
-                        : place.startsLabel
-                          ? `starts ${place.startsLabel}`
-                          : "starts your planned block"}
+                      {!place.watch
+                        ? "map only"
+                        : isHomePlace(place.name)
+                          ? "starts nothing"
+                          : place.startsLabel
+                            ? `starts ${place.startsLabel}`
+                            : "starts your planned block"}
                     </span>
+                    {place.notes ? (
+                      <span className="block truncate text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+                        {place.notes}
+                      </span>
+                    ) : null}
                   </button>
                   <button
                     type="button"

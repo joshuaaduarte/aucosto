@@ -330,6 +330,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Mark a project as work (work: true) or not (work: false). Tasks in a work project are only suggested in working hours (weekdays 8 to 5:30) unless due today or overdue. Undo by setting it back.",
   },
+  save_place: {
+    action: "save_place",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Save or update a place on the Places map by name: address (looked up) or latitude+longitude for a new one, notes (hours, schedules like mass times, anything useful; \"\" or null clears), watch (true = the iPhone watches it and arrivals start timers, 18 max; default false for new places). Same name updates that place; left-out fields stay. Read places and drive times at GET /api/assistant/places.",
+  },
   set_project_next_action: {
     action: "set_project_next_action",
     risk: "low",

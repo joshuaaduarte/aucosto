@@ -130,8 +130,9 @@ export function PlacesMap({
           radius: place.radius,
           color,
           weight: 2,
+          dashArray: place.watch === false ? "2 6" : undefined,
           fillColor: color,
-          fillOpacity: 0.15,
+          fillOpacity: place.watch === false ? 0.05 : 0.15,
           interactive: false,
         })
         .addTo(group);

@@ -64,6 +64,8 @@ export const CreateCalendarBlockInput = z.object({
     .string({ error: "endTime is required" })
     .regex(/^\d{2}:\d{2}$/, "endTime must be HH:MM from 00:00 to 23:59"),
   notes: z.string().optional(),
+  /** Where it happens: a saved place's name lets the plan screen check the drive. */
+  location: z.string().max(300).optional(),
 });
 
 export const StartTimerInput = z.object({
@@ -471,6 +473,21 @@ export const SetProjectLinksInput = z.object({
   notion: z.string().max(500).optional(),
 });
 
+export const SavePlaceInput = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    address: z.string().trim().max(200).nullable().optional(),
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
+    radius: z.number().min(100).max(400).optional(),
+    notes: z.string().max(1000).nullable().optional(),
+    startsLabel: z.string().max(120).nullable().optional(),
+    watch: z.boolean().optional(),
+  })
+  .refine((v) => (v.latitude === undefined) === (v.longitude === undefined), {
+    message: "Pass latitude and longitude together",
+  });
+
 export const SetProjectWorkInput = z.object({
   projectName: z.string().min(1).max(200).optional(),
   projectId: z.string().min(1).max(64).optional(),
@@ -600,6 +617,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   set_season: SetSeasonInput,
   set_project_links: SetProjectLinksInput,
   set_project_work: SetProjectWorkInput,
+  save_place: SavePlaceInput,
   create_rolodex_person: CreateRolodexPersonInput,
   update_rolodex_person: UpdateRolodexPersonInput,
   add_rolodex_interaction: AddRolodexInteractionInput,
