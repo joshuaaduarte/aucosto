@@ -8,6 +8,7 @@ import {
   placeFromMeta,
   reconcilePhonePlaces,
   savedPlaces,
+  watchedPlaces,
   type PhonePlace,
 } from "@/lib/places-sync";
 
@@ -40,6 +41,9 @@ describe("placeFromMeta", () => {
       radius: 100,
       startsLabel: "Workout",
       startsCategory: null,
+      address: null,
+      notes: null,
+      watch: true,
     });
     expect(placeFromMeta("a", { name: "Gym" })).toBeNull();
     expect(placeFromMeta("a", null)).toBeNull();
@@ -100,6 +104,18 @@ describe("reconcilePhonePlaces", () => {
   it("stops at the phone's limit", () => {
     const phone = Array.from({ length: MAX_SAVED_PLACES + 3 }, (_, i) => phonePlace(`p${i}`, `P${i}`, null));
     expect(reconcilePhonePlaces({ server: new Map(), phone, removed: [] }).save).toHaveLength(MAX_SAVED_PLACES);
+  });
+});
+
+describe("unwatched places", () => {
+  it("keep notes and address through a phone save and stay off the phone's count", () => {
+    const state = foldPlaceEvents([
+      { type: PLACE_SAVED, refId: "home", meta: meta("Home", { notes: "Gate code 1234", address: "1 Main St" }), at: at(1) },
+      { type: PLACE_SAVED, refId: "church", meta: meta("St. Edward", { watch: false, notes: "Mass 9:00" }), at: at(2) },
+    ]);
+    expect(watchedPlaces(savedPlaces(state)).map((p) => p.id)).toEqual(["home"]);
+    const result = reconcilePhonePlaces({ server: state, phone: [phonePlace("home", "Home", at(5))], removed: [] });
+    expect(result.save[0]).toMatchObject({ notes: "Gate code 1234", address: "1 Main St", watch: true });
   });
 });
 

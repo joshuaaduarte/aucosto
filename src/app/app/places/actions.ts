@@ -21,6 +21,9 @@ const saveSchema = z.object({
   longitude: z.number().min(-180).max(180),
   radius: z.number().min(1).max(5000),
   startsLabel: z.string().trim().max(120).nullish(),
+  address: z.string().trim().max(200).nullish(),
+  notes: z.string().trim().max(1000).nullish(),
+  watch: z.boolean().optional(),
 });
 
 export async function savePlaceAction(input: z.input<typeof saveSchema>): Promise<Result> {

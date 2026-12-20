@@ -23,7 +23,7 @@ export async function previewCreateCalendarBlock(
   if (!parsed.success) {
     return zodErr(parsed.error);
   }
-  const { title, date, startTime, endTime, notes, projectName } = parsed.data;
+  const { title, date, startTime, endTime, notes, projectName, location } = parsed.data;
 
   const startsAt = parseLocalDateTimeStrict(date, startTime);
   if (!startsAt.ok) return err(`Invalid startTime: ${startsAt.error}`);
@@ -49,6 +49,7 @@ export async function previewCreateCalendarBlock(
       startsAtIso: startsAt.date.toISOString(),
       endsAtIso: endsAt.date.toISOString(),
       notes: notes ?? null,
+      location: location?.trim() || null,
       projectId: project.projectId,
     },
     warnings: project.warnings,
@@ -168,6 +169,7 @@ export async function executeCreateCalendarBlock(
     startsAt: new Date(String(n.startsAtIso)),
     endsAt: new Date(String(n.endsAtIso)),
     notes: n.notes ? String(n.notes) : null,
+    location: n.location ? String(n.location) : null,
     kind: "block",
     // A project block: time logged in it counts toward the project.
     ...(typeof n.projectId === "string" && n.projectId

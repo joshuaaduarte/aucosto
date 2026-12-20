@@ -10,6 +10,8 @@ import { localDayKey } from "@/lib/plan-baseline";
 import { getDayDraft } from "@/lib/services/day-draft";
 import { listCalendarItems } from "@/lib/services/calendar";
 import { planLoadNotes } from "@/lib/plan-load";
+import { travelNotes } from "@/lib/places-travel";
+import { listSavedPlaces } from "@/lib/services/places";
 import { listPlannedBlocks } from "@/lib/services/day-plan";
 import { getRunningEntry } from "@/lib/services/time";
 import { resolveActiveUserId } from "@/lib/viewer-context";
@@ -57,15 +59,21 @@ export default async function PlanPage() {
   const targetDay = startOfDay(now, mode.dayOffset);
   // Everything on the target day except mirrored calendars counts toward the
   // load: blocks filed by the assistant are not "plan" blocks but still fill it.
-  const loadNotes = planLoadNotes(
-    (
-      await listCalendarItems(userId, { from: targetDay, to: startOfDay(now, mode.dayOffset + 1) }).catch(
-        () => [],
-      )
-    )
-      .filter((item) => item.sourceTool !== "feed" && item.sourceTool !== "phone" && !item.allDay)
+  const dayItems = (
+    await listCalendarItems(userId, { from: targetDay, to: startOfDay(now, mode.dayOffset + 1) }).catch(() => [])
+  ).filter((item) => !item.allDay);
+  const loadNotes: Array<{ key: string; line: string }> = planLoadNotes(
+    dayItems
+      .filter((item) => item.sourceTool !== "feed" && item.sourceTool !== "phone")
       .map((item) => ({ title: item.title, startsAt: item.startsAt, endsAt: item.endsAt })),
   );
+  // Drives between places count too, mirrored calendars included (a meeting
+  // across town still needs the drive). Places: /app/places.
+  const travel = travelNotes(
+    dayItems.map((item) => ({ title: item.title, startsAt: item.startsAt, endsAt: item.endsAt, location: item.location })),
+    await listSavedPlaces(userId),
+  );
+  travel.forEach((note, index) => loadNotes.push({ key: `travel-${index}`, line: note.line }));
   const draft = mode.kind === "plan" ? await getDayDraft(userId, targetDay) : null;
   const usualRows: UsualDayRow[] = (draft?.blocks ?? []).map((block) => ({
     title: block.title,

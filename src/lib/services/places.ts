@@ -19,8 +19,9 @@ import {
   type PhoneRemoval,
   type PlaceState,
   type SavedPlaceRecord,
+  watchedPlaces,
 } from "@/lib/places-sync";
-import { clampRadius, isValidPoint } from "@/lib/places-map";
+import { DEFAULT_RADIUS_M, clampRadius, isValidPoint } from "@/lib/places-map";
 
 async function readState(userId: string): Promise<Map<string, PlaceState>> {
   const rows = await listEventsOfTypes(userId, [PLACE_SAVED, PLACE_REMOVED]);
@@ -35,6 +36,9 @@ function metaOf(place: SavedPlaceRecord) {
     radius: place.radius,
     ...(place.startsLabel ? { startsLabel: place.startsLabel } : {}),
     ...(place.startsCategory ? { startsCategory: place.startsCategory } : {}),
+    ...(place.address ? { address: place.address } : {}),
+    ...(place.notes ? { notes: place.notes } : {}),
+    ...(place.watch ? {} : { watch: false }),
   };
 }
 
@@ -48,14 +52,21 @@ export async function listSavedPlaces(userId: string): Promise<SavedPlaceRecord[
   }
 }
 
+/**
+ * What to save. Left-out fields (undefined) keep what an existing place
+ * already has; null or "" clears them. A new place needs a spot.
+ */
 export type SavePlaceInput = {
   id?: string | null;
   name: string;
-  latitude: number;
-  longitude: number;
-  radius: number;
+  latitude?: number;
+  longitude?: number;
+  radius?: number;
   startsLabel?: string | null;
   startsCategory?: string | null;
+  address?: string | null;
+  notes?: string | null;
+  watch?: boolean;
 };
 
 /** Saves (or moves) a place. A place with the same name is replaced. */
@@ -63,20 +74,31 @@ export async function savePlace(userId: string, input: SavePlaceInput): Promise<
   requireCan(userId, "location", "write");
   const name = input.name.trim().slice(0, 60);
   if (!name) throw new Error("Give the place a name first.");
-  if (!isValidPoint(input)) throw new Error("Drop a pin on the map first.");
   const current = savedPlaces(await readState(userId));
   const id = input.id && current.some((p) => p.id === input.id) ? input.id : idForName(current, name, randomUUID());
-  if (!current.some((p) => p.id === id) && current.length >= MAX_SAVED_PLACES) {
-    throw new Error(`The iPhone can watch ${MAX_SAVED_PLACES} places. Remove one first.`);
+  const existing = current.find((p) => p.id === id) ?? null;
+  const spot =
+    input.latitude !== undefined && input.longitude !== undefined
+      ? { latitude: input.latitude, longitude: input.longitude }
+      : existing;
+  if (!isValidPoint(spot)) throw new Error("Drop a pin on the map first.");
+  const keep = <T>(next: T | undefined, prior: T): T => (next === undefined ? prior : next);
+  const clean = (value: string | null | undefined, max: number) => value?.trim().slice(0, max) || null;
+  const watch = input.watch ?? existing?.watch ?? true;
+  if (watch && !existing?.watch && watchedPlaces(current).length >= MAX_SAVED_PLACES) {
+    throw new Error(`The iPhone can watch ${MAX_SAVED_PLACES} places. Save this one unwatched, or stop watching another.`);
   }
   const place: SavedPlaceRecord = {
     id,
     name,
-    latitude: input.latitude,
-    longitude: input.longitude,
-    radius: clampRadius(input.radius),
-    startsLabel: input.startsLabel?.trim() || null,
-    startsCategory: input.startsCategory?.trim() || null,
+    latitude: spot.latitude,
+    longitude: spot.longitude,
+    radius: clampRadius(input.radius ?? existing?.radius ?? DEFAULT_RADIUS_M),
+    startsLabel: keep(input.startsLabel === undefined ? undefined : clean(input.startsLabel, 120), existing?.startsLabel ?? null),
+    startsCategory: keep(input.startsCategory === undefined ? undefined : clean(input.startsCategory, 60), existing?.startsCategory ?? null),
+    address: keep(input.address === undefined ? undefined : clean(input.address, 200), existing?.address ?? null),
+    notes: keep(input.notes === undefined ? undefined : clean(input.notes, 1000), existing?.notes ?? null),
+    watch,
   };
   await recordEvent({ userId, tool: "location", type: PLACE_SAVED, refId: id, meta: metaOf(place) });
   return place;
@@ -106,6 +128,6 @@ export async function syncPhonePlaces(
   for (const id of remove) {
     await recordEvent({ userId, tool: "location", type: PLACE_REMOVED, refId: id, meta: { source: "phone" } });
   }
-  if (save.length === 0 && remove.length === 0) return savedPlaces(state);
-  return savedPlaces(await readState(userId));
+  if (save.length === 0 && remove.length === 0) return watchedPlaces(savedPlaces(state));
+  return watchedPlaces(savedPlaces(await readState(userId)));
 }

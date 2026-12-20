@@ -411,7 +411,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `save_place`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -895,7 +895,7 @@ with a project attached, so every time path links one:
   project, else a category that is exactly an open project's name
   (`categoryName: "Dash"` → the Dash project). Done/archived projects never
   pick up time by inference.
-- `create_calendar_block` accepts `projectName`: the block becomes a project
+- `create_calendar_block` accepts `location` (put a saved place name there so the plan screen can check the drive) and `projectName`: the block becomes a project
   block (`sourceTool: "project"`, a home slot), and any entry linked to it —
   by `calendarEventId`, `calendarTitle`, or a "Did these happen?" confirm —
   counts toward that project.
@@ -908,6 +908,7 @@ with a project attached, so every time path links one:
   latest one wins; the board and hub show it, and the wrap-up screen
   (`/app/projects/season`) opens in its last three days.
 - `set_project_work` (`projectName`/`projectId`, `work` true/false; low risk)
+- `save_place` (`name`; for a new place `address` (looked up server-side) or `latitude`+`longitude`; optional `notes` (hours, mass times, schedules), `watch` (iPhone watches it, 18 max, default false for new), `radius` 100–400, `startsLabel`; same name updates; low risk)
   marks a project as work or not, saved as a `project.work_set` event (newest
   wins; set it back to undo). Work tasks are only suggested in working hours
   (weekdays 8 to 5:30) unless due today or overdue, on Today, the Do widget,
@@ -1030,6 +1031,21 @@ shipped) and `seen` lists every trip since the start of yesterday with
 been opened; a fresh one with `drivingMinutes24h: 0` means the phone itself
 recorded no driving; driving minutes with no matching trip in `seen` means the
 rules dropped it. Say which of those it is before logging a drive by hand.
+
+### Places and drive times
+
+```http
+GET /api/assistant/places
+```
+`{ places: [{ id, name, address, notes, watched, startsLabel }], drives: [{ from, to, minutes, miles }] }`.
+Every saved place (the Places map), with notes such as opening hours or a mass
+schedule, and an estimated drive between every pair (straight-line distance with
+a detour factor, rounded up to 5 minutes; not live traffic). No coordinates.
+When planning a day, leave the drive between blocks at different places: the
+plan screen flags back-to-back blocks without room for it, reading a block's
+place from its `location` (else its title) and treating a block that names no
+place as Home. Put the place name in a block's `location` so it can tell.
+Save or update places with `save_place`.
 
 ### Planned vs actual
 

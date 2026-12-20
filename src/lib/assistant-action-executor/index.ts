@@ -28,6 +28,7 @@ import {
   previewSuggestPurchases,
 } from "./finance";
 import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
+import { executeSavePlace, previewSavePlace } from "./places";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
 import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeLinkTimeToProject, executeSetSeason, executeSetProjectLinks, executeSetProjectWork, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewLinkTimeToProject, previewSetSeason, previewSetProjectLinks, previewSetProjectWork, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
 import { executeAddReflection, previewAddReflection } from "./reflect";
@@ -96,6 +97,7 @@ const PREVIEWS: Record<
   set_season: previewSetSeason,
   set_project_links: previewSetProjectLinks,
   set_project_work: previewSetProjectWork,
+  save_place: previewSavePlace,
   // rolodex
   create_rolodex_person: previewCreateRolodexPerson,
   update_rolodex_person: previewUpdateRolodexPerson,
@@ -157,6 +159,7 @@ const EXECUTES: Record<
   set_season: executeSetSeason,
   set_project_links: executeSetProjectLinks,
   set_project_work: executeSetProjectWork,
+  save_place: executeSavePlace,
   // rolodex
   create_rolodex_person: executeCreateRolodexPerson,
   update_rolodex_person: executeUpdateRolodexPerson,
