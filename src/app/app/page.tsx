@@ -116,6 +116,7 @@ import { ProjectNeedsList } from "./_components/project-needs-list";
 import { listProjectNeeds } from "@/lib/services/project-tools";
 import { needsHeadline } from "@/lib/project-tools";
 import { deadlinesHeadline, deadlinesView } from "@/lib/deadlines";
+import { homeZone, sameClock, zoneName } from "@/lib/server-zone";
 import { deriveDailyDigest } from "./_lib/daily-digest";
 import { deriveHubPrompts } from "./_lib/hub-prompts";
 import { buildTodayTimeline, pickNowCards } from "./_lib/hub-now";
@@ -483,6 +484,8 @@ export default async function HubPage() {
   }).format(now);
 
   const greeting = hourOfDayGreeting(timezone);
+  // Away from home, say whose clock the times are in ("Central Time").
+  const awayZone = sameClock(timezone, homeZone(), now) ? null : zoneName(timezone, now);
 
   // Reflection strip: last 7 day keys (oldest → today), mood lookup, and
   // the evening-nudge state.
@@ -922,7 +925,7 @@ export default async function HubPage() {
     // (left) and everything that wants a look (right) sit side by side.
     <div className="space-y-5 sm:space-y-6 xl:-mx-[110px]">
       <HubHeader
-        todayLong={todayLong}
+        todayLong={awayZone ? `${todayLong} · ${awayZone}` : todayLong}
         greeting={greeting}
         firstName={firstName}
         placeLine={

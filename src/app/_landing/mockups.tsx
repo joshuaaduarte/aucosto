@@ -73,14 +73,29 @@ function Pill({
 
 /* ── Hero: the Today screen on a phone ─────────────────────────────── */
 
+// One believable moment, at noon: up at 6:00, workout 6:30 to 7:05, coffee
+// 7:06 to 7:18, drive 7:20 to 7:44, deep work since 7:45 that was planned to
+// end at 11:45. Keep the numbers adding up: 6h awake = 5h 14m tracked + 12m
+// out + 34m unknown, so 90% accounted for.
+const stripSegments: { minutes: number; cat?: string; seen?: boolean }[] = [
+  { minutes: 30 },
+  { minutes: 35, cat: "exercise" },
+  { minutes: 1 },
+  { minutes: 12, cat: "eating", seen: true },
+  { minutes: 2 },
+  { minutes: 24, cat: "commute" },
+  { minutes: 1 },
+  { minutes: 255, cat: "work" },
+];
+
 type Row = { time: string; title: string; cat: string; planned?: string; state?: "done" | "now" | "next" };
 
 const todayRows: Row[] = [
-  { time: "6:00", title: "Workout", cat: "exercise", planned: "6:00", state: "done" },
+  { time: "6:30", title: "Workout", cat: "exercise", state: "done" },
   { time: "7:20", title: "Commute", cat: "commute", planned: "7:15", state: "done" },
-  { time: "7:45", title: "Deep work", cat: "work", planned: "7:45", state: "now" },
-  { time: "12:00", title: "Lunch", cat: "eating", state: "next" },
-  { time: "5:45", title: "Dog walk", cat: "exercise", planned: "5:30", state: "next" },
+  { time: "7:45", title: "Deep work", cat: "work", state: "now" },
+  { time: "12:00", title: "Lunch", cat: "eating", planned: "11:45", state: "next" },
+  { time: "5:30", title: "Dog walk", cat: "exercise", state: "next" },
 ];
 
 export function PhoneToday() {
@@ -112,22 +127,29 @@ export function PhoneToday() {
           Today
         </p>
 
-        {/* Glance row */}
-        <div className="mt-3 grid grid-cols-3 gap-1.5">
-          {[
-            ["Tracked", "4h 10m"],
-            ["Habits", "3 of 4"],
-            ["Phone", "38m"],
-          ].map(([k, v]) => (
-            <div key={k} className="rounded-lg px-2 py-1.5" style={card}>
-              <p className="text-[0.5625rem] uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
-                {k}
-              </p>
-              <p className="tabular text-[0.8125rem] font-semibold" style={{ color: "var(--text)" }}>
-                {v}
-              </p>
-            </div>
-          ))}
+        {/* Day strip: where the day went */}
+        <div className="mt-3 rounded-xl p-3" style={card}>
+          <p className="tabular text-[1.5rem] font-semibold leading-none tracking-tight" style={{ color: "var(--text)" }}>
+            90%
+            <span className="ml-1.5 text-[0.75rem] font-medium tracking-normal" style={{ color: "var(--text-muted)" }}>
+              of today accounted for
+            </span>
+          </p>
+          <div className="mt-2.5 flex h-6 overflow-hidden rounded" style={{ background: "var(--bg-tint-strong)" }}>
+            {stripSegments.map((segment, index) => (
+              <span
+                key={index}
+                style={{
+                  width: `${(segment.minutes / 360) * 100}%`,
+                  background: segment.cat ? categoryColor(segment.cat) : "transparent",
+                  opacity: segment.seen ? 0.45 : 1,
+                }}
+              />
+            ))}
+          </div>
+          <p className="tabular mt-2 text-[0.6875rem]" style={{ color: "var(--text-muted)" }}>
+            Tracked 5h 14m · Out 12m · Unknown 34m
+          </p>
         </div>
 
         {/* Now */}
@@ -141,18 +163,18 @@ export function PhoneToday() {
               Deep work
             </p>
             <p className="tabular font-mono text-[0.8125rem]" style={{ color: "var(--accent-strong)" }}>
-              1:12:40
+              4:15:20
             </p>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: "var(--bg-tint-strong)" }}>
-            <div className="h-full w-[62%] rounded-full" style={{ background: "var(--accent)" }} />
+            <div className="h-full w-full rounded-full" style={{ background: "var(--accent)" }} />
           </div>
           <p className="mt-2 text-[0.6875rem]" style={{ color: "var(--text-muted)" }}>
-            Running 15 min long. Dog walk can move to 5:45.
+            Running 15 min long. Lunch can move to 12:00.
           </p>
           <div className="mt-2 flex gap-1.5">
             <Pill tone="accent">Shift the rest</Pill>
-            <Pill>Leave it</Pill>
+            <Pill>Keep my times</Pill>
           </div>
         </div>
 
@@ -191,12 +213,12 @@ export function PhoneToday() {
           <div className="flex items-center justify-between">
             <Label>Did these happen?</Label>
             <span className="text-[0.625rem]" style={{ color: "var(--text-faint)" }}>
-              2
+              1
             </span>
           </div>
           <div className="mt-1.5 flex items-center justify-between gap-2">
             <p className="truncate text-[0.75rem]" style={{ color: "var(--text)" }}>
-              Drive, 7:20 to 7:44
+              Coffee shop, 7:06 to 7:18
             </p>
             <Pill tone="positive">Yes</Pill>
           </div>
@@ -288,8 +310,8 @@ export function OneTapMock() {
         ))}
       </div>
       <div className="mt-3 flex gap-1.5">
-        <Pill tone="accent">Log the morning</Pill>
-        <Pill>Edit</Pill>
+        <Pill tone="accent">Log 3 · 5h 30m</Pill>
+        <Pill>Not now</Pill>
       </div>
     </MockCard>
   );
@@ -474,7 +496,7 @@ export function PauseMock() {
       </p>
       <div className="mt-3 flex justify-center gap-1.5">
         <Pill tone="accent">Do 5 min instead</Pill>
-        <Pill>Wait 20s</Pill>
+        <Pill>Open anyway in 20s</Pill>
       </div>
     </MockCard>
   );
