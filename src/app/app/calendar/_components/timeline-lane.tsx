@@ -6,7 +6,12 @@
 // carve out a new time entry (snapping to 15-minute steps) which opens the
 // shared EntryModal with the dragged range pre-filled.
 
-import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  useRef,
+  useState,
+} from "react";
 import type { LinkableTask } from "../../time/entry-editor";
 import { EntryModal } from "../../time/entry-editor";
 import type {
@@ -27,6 +32,9 @@ import { categoryColor } from "@/lib/time-categories";
 
 const SNAP_MINUTES = 15;
 const DEFAULT_SLOT_MINUTES = 30;
+// A tap (not a scroll or a swipe) on the phone: barely moved, quickly lifted.
+const TAP_SLOP_PX = 8;
+const TAP_MAX_MS = 400;
 
 function snap(minutes: number, totalMinutes: number): number {
   const snapped = Math.round(minutes / SNAP_MINUTES) * SNAP_MINUTES;
@@ -69,6 +77,7 @@ export function TimelineLane({
   enableCreate = false,
   seeThrough = false,
   underPlan = false,
+  tapCreate = false,
 }: {
   blocks: TimelineBlock[];
   hourMarks: TimelineHourMark[];
@@ -96,6 +105,11 @@ export function TimelineLane({
   seeThrough?: boolean;
   /** One-column phone view: the tracked lane drawn under the plan. */
   underPlan?: boolean;
+  /**
+   * Phone: a tap on empty time opens a 30-minute block there. From now on it
+   * plans a block; earlier it logs time. Scrolling and swiping stay native.
+   */
+  tapCreate?: boolean;
 }) {
   const laneRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef(0);
@@ -106,7 +120,9 @@ export function TimelineLane({
     date: string;
     start: string;
     end: string;
+    kind: "planned" | "actual";
   } | null>(null);
+  const tapRef = useRef<{ x: number; y: number; at: number } | null>(null);
 
   const windowStartMs = new Date(windowStartIso).getTime();
   const windowEndMs = new Date(windowEndIso).getTime();
@@ -120,6 +136,11 @@ export function TimelineLane({
   };
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (tapCreate && !enableCreate) {
+      if (event.button !== 0) return;
+      tapRef.current = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+      return;
+    }
     if (!enableCreate) return;
     // Primary button / touch / pen only; let block taps bubble out (they
     // stop propagation themselves).
@@ -136,6 +157,29 @@ export function TimelineLane({
     setDrag({
       startMin: Math.min(anchorRef.current, min),
       endMin: Math.max(anchorRef.current, min),
+    });
+  };
+
+  // The sheet opens on the click that follows the tap, not on pointerup:
+  // opened earlier, that same click lands on the sheet's backdrop and shuts it.
+  const handleTapClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const tap = tapRef.current;
+    tapRef.current = null;
+    if (!tap) return;
+    const moved = Math.hypot(event.clientX - tap.x, event.clientY - tap.y);
+    if (moved > TAP_SLOP_PX || event.timeStamp - tap.at > TAP_MAX_MS) return;
+    const startMin = Math.min(
+      minutesFromEvent(event.clientY),
+      Math.max(0, totalMinutes - DEFAULT_SLOT_MINUTES),
+    );
+    const startDate = new Date(windowStartMs + startMin * 60_000);
+    const endDate = new Date(windowStartMs + (startMin + DEFAULT_SLOT_MINUTES) * 60_000);
+    setPending({
+      date: dateField(startDate),
+      start: timeField(startDate),
+      end: timeField(endDate),
+      // From now on you're planning; before now you're filling in what happened.
+      kind: endDate.getTime() > Date.now() ? "planned" : "actual",
     });
   };
 
@@ -158,6 +202,7 @@ export function TimelineLane({
       date: dateField(startDate),
       start: timeField(startDate),
       end: timeField(endDate),
+      kind: variant,
     });
   };
 
@@ -192,7 +237,11 @@ export function TimelineLane({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={() => setDrag(null)}
+        onClick={tapCreate && !enableCreate ? handleTapClick : undefined}
+        onPointerCancel={() => {
+          tapRef.current = null;
+          setDrag(null);
+        }}
       >
         {hourMarks.map((mark) => (
           <div
@@ -374,7 +423,7 @@ export function TimelineLane({
       </div>
 
       {pending ? (
-        variant === "planned" ? (
+        pending.kind === "planned" ? (
           <CalendarBlockModal
             mode="create"
             defaults={pending}
