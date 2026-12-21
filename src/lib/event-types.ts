@@ -164,6 +164,9 @@ const EVENT_LABELS: Record<string, string> = {
   "project.season_set": "set the project season",
   "project.links_set": "linked a project's tools",
   "project.work_set": "marked a project as work or not",
+  "project.talk_goal_set": "set how many outside conversations a project wants",
+  "project.talk_logged": "logged an outside conversation",
+  "project.talk_removed": "took back a logged conversation",
   "project.timer_started": "started a timer for a project",
 
   // rhythms

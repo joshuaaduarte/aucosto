@@ -32,7 +32,7 @@ import { executeSavePlace, previewSavePlace } from "./places";
 import { executeSaveTrip, previewSaveTrip } from "./trips";
 import { executeAnswerStop, previewAnswerStop } from "./stops";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
-import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeLinkTimeToProject, executeSetSeason, executeSetProjectLinks, executeSetProjectWork, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewLinkTimeToProject, previewSetSeason, previewSetProjectLinks, previewSetProjectWork, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
+import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeLinkTimeToProject, executeSetSeason, executeSetProjectLinks, executeLogProjectTalk, executeSetProjectWork, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewLinkTimeToProject, previewSetSeason, previewSetProjectLinks, previewLogProjectTalk, previewSetProjectWork, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
 import { executeAddReflection, previewAddReflection } from "./reflect";
 import { executeAddGiftIdea, executeAddPersonFollowup, executeAddRolodexInteraction, executeCreateRolodexPerson, executeUpdateRolodexPerson, previewAddGiftIdea, previewAddPersonFollowup, previewAddRolodexInteraction, previewCreateRolodexPerson, previewUpdateRolodexPerson } from "./rolodex";
 import {
@@ -98,6 +98,7 @@ const PREVIEWS: Record<
   link_time_to_project: previewLinkTimeToProject,
   set_season: previewSetSeason,
   set_project_links: previewSetProjectLinks,
+  log_project_talk: previewLogProjectTalk,
   set_project_work: previewSetProjectWork,
   save_trip: previewSaveTrip,
   save_place: previewSavePlace,
@@ -162,6 +163,7 @@ const EXECUTES: Record<
   link_time_to_project: executeLinkTimeToProject,
   set_season: executeSetSeason,
   set_project_links: executeSetProjectLinks,
+  log_project_talk: executeLogProjectTalk,
   set_project_work: executeSetProjectWork,
   save_trip: executeSaveTrip,
   save_place: executeSavePlace,

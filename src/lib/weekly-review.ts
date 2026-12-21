@@ -38,7 +38,7 @@ function addDays(date: Date, days: number): Date {
   return value;
 }
 
-function mondayOf(date: Date): Date {
+export function mondayOf(date: Date): Date {
   const value = startOfDay(date);
   value.setDate(value.getDate() - ((value.getDay() + 6) % 7));
   return value;

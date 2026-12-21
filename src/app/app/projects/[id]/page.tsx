@@ -15,6 +15,8 @@ import { ProjectPlanSection } from "../_components/project-plan-section";
 import { ProjectToolsSection } from "../_components/project-tools-section";
 import { getProjectToolsView } from "@/lib/services/project-tools";
 import { listProjectWorkMarks, loadWorkTaskTest } from "@/lib/services/work-hours";
+import { listProjectTalks } from "@/lib/services/project-talks";
+import { ProjectTalks } from "../_components/project-talks";
 import { WorkProjectToggle } from "../_components/work-project-toggle";
 
 export const dynamic = "force-dynamic";
@@ -39,13 +41,14 @@ export default async function ProjectDetailPage({
   const userId = await resolveActiveUserId();
   const now = new Date();
 
-  const [detail, areas, plan, tools, isWork, workMarks] = await Promise.all([
+  const [detail, areas, plan, tools, isWork, workMarks, talks] = await Promise.all([
     getBoardProject(userId, id),
     listAreas(userId),
     getProjectPlan(userId, id).catch(() => null),
     getProjectToolsView(userId, id, now).catch(() => null),
     loadWorkTaskTest(userId),
     listProjectWorkMarks(userId),
+    listProjectTalks(userId, now),
   ]);
   if (!detail) notFound();
 
@@ -125,6 +128,13 @@ export default async function ProjectDetailPage({
           projectId={project.id}
           work={isWork({ id: "", projectId: project.id })}
           guessed={!workMarks.has(project.id)}
+        />
+      </Card>
+
+      <Card padding="sm" className="fade-in-delay-1">
+        <ProjectTalks
+          projectId={project.id}
+          talks={talks.get(project.id) ?? { goal: 0, thisWeek: 0, lastWeek: 0, recent: [] }}
         />
       </Card>
 
