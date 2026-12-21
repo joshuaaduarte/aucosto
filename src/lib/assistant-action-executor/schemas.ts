@@ -372,11 +372,12 @@ export const StartChallengeInput = z
   .object({
     habitName: z.string().trim().min(1).max(200).optional(),
     showUp: z.boolean().optional(),
+    accountedFor: z.boolean().optional(),
     target: z.number().int().min(3).max(7).optional(),
     stop: z.boolean().optional(),
   })
-  .refine((v) => v.stop === true || Boolean(v.habitName) !== (v.showUp === true), {
-    message: "give habitName or showUp: true (not both), or stop: true",
+  .refine((v) => v.stop === true || [Boolean(v.habitName), v.showUp === true, v.accountedFor === true].filter(Boolean).length === 1, {
+    message: "give one of habitName, accountedFor: true or showUp: true, or stop: true",
   });
 
 export const SetLowDayInput = z

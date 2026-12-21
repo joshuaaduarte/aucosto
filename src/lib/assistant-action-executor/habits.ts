@@ -19,7 +19,7 @@ import {
   StartChallengeInput,
 } from "./schemas";
 import { streakDayKey } from "@/lib/app-streak";
-import { currentChallenge } from "@/lib/game";
+import { ACCOUNTED_TITLE, currentChallenge } from "@/lib/game";
 import { listChallenges, setLowDay, setLowDayStep, startChallenge, stopChallenge } from "@/lib/services/streaks";
 import {
   classifyNameMatch,
@@ -299,7 +299,7 @@ export async function executeMergeHabits(
 export async function previewStartChallenge(userId: string, raw: unknown): Promise<PreviewResult> {
   const parsed = StartChallengeInput.safeParse(raw);
   if (!parsed.success) return zodErr(parsed.error);
-  const { habitName, target, stop } = parsed.data;
+  const { habitName, accountedFor, target, stop } = parsed.data;
   const running = currentChallenge(await listChallenges(userId, new Date()), new Date());
   if (stop) {
     if (!running) return err("No challenge is running.");
@@ -325,13 +325,13 @@ export async function previewStartChallenge(userId: string, raw: unknown): Promi
     }
     habit = { id: resolved.match.match!.id, title: resolved.match.match!.title };
   }
-  const title = habit?.title ?? "Show up in Aucosto";
+  const title = habit?.title ?? (accountedFor ? ACCOUNTED_TITLE : "Show up in Aucosto");
   return {
     ok: true,
     previewText: `Start a 7-day challenge: ${title}, ${days === 7 ? "every day" : `${days} of 7 days`}`,
     normalizedInput: {
       stop: false,
-      kind: habit ? "habit" : "app",
+      kind: habit ? "habit" : accountedFor ? "accounted" : "app",
       habitId: habit?.id ?? null,
       title,
       target: days,
@@ -350,7 +350,7 @@ export async function executeStartChallenge(
       return { ok: true, recordId: String(n.id), recordType: "Challenge", summary: "Challenge stopped" };
     }
     const challenge = await startChallenge(userId, {
-      kind: n.kind === "habit" ? "habit" : "app",
+      kind: n.kind === "habit" || n.kind === "accounted" ? n.kind : "app",
       habitId: typeof n.habitId === "string" ? n.habitId : null,
       title: String(n.title),
       target: Number(n.target),

@@ -6,10 +6,11 @@
 import "server-only";
 import { buildDayLedger, wakingStart, type DayLedger, type LedgerSource } from "@/lib/day-ledger";
 import { loadDayRecap } from "@/lib/day-recap";
-import { estimateSleep, macAppNames, macBlocks, type MacBlock, type SleepEstimate } from "@/lib/device-activity";
+import type { AppUseSession } from "@/lib/app-usage";
+import { estimateSleep, macAppNames, macBlocks, type DeviceActivity, type MacBlock, type SleepEstimate } from "@/lib/device-activity";
 import { getDeviceActivitySince } from "@/lib/services/device-activity";
 import { listPhoneSessionsSince } from "@/lib/services/phone";
-import { listRhythmSessionsBetween } from "@/lib/services/rhythms";
+import { listRhythmSessionsBetween, type RhythmSessionRecord } from "@/lib/services/rhythms";
 import { listEntriesBetween } from "@/lib/services/time";
 
 const HOUR = 3_600_000;
@@ -41,15 +42,62 @@ function coveredThrough(activity: { phoneThrough: number | null; macThrough: num
   return activity.phoneThrough;
 }
 
+/** Phone, device and sleep reads that several days can share. */
+type SharedReads = { phone: AppUseSession[]; activity: DeviceActivity; rhythms: RhythmSessionRecord[] };
+
+async function readShared(userId: string, since: Date, to: Date, now: Date): Promise<SharedReads> {
+  const [phone, activity, rhythms] = await Promise.all([
+    listPhoneSessionsSince(userId, since, now),
+    getDeviceActivitySince(userId, since),
+    listRhythmSessionsBetween(userId, { from: since, to }),
+  ]);
+  return { phone, activity, rhythms };
+}
+
 /**
- * `devicesSince`: read device events from this earlier moment instead of the
- * night before, so a page showing several days shares one read between them.
+ * The strips of several days, in the order given. The span's phone, device and
+ * sleep rows are read once, not once per day.
  */
+export async function loadDayLedgers(
+  userId: string,
+  days: Date[],
+  now: Date = new Date(),
+): Promise<Array<DayLedgerView | null>> {
+  if (days.length === 0) return [];
+  const times = days.map((day) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime());
+  const last = new Date(Math.max(...times));
+  const shared = readShared(
+    userId,
+    new Date(Math.min(...times) - 8 * HOUR),
+    new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1),
+    now,
+  );
+  return Promise.all(days.map((day) => loadDayLedger(userId, day, now, shared)));
+}
+
+/**
+ * The share accounted for on each of these local days (YYYY-MM-DD). Days
+ * nothing is known about are left out.
+ */
+export async function loadAccountedPct(userId: string, dayKeys: string[], now: Date = new Date()): Promise<Map<string, number>> {
+  const days = dayKeys.map((key) => {
+    const [y, m, d] = key.split("-").map(Number) as [number, number, number];
+    return new Date(y, m - 1, d);
+  });
+  const views = await loadDayLedgers(userId, days, now);
+  return new Map(
+    dayKeys.flatMap((key, i) => {
+      const ledger = views[i]?.ledger;
+      return ledger && ledger.awakeMinutes > 0 ? [[key, ledger.accountedPct] as const] : [];
+    }),
+  );
+}
+
 export async function loadDayLedger(
   userId: string,
   day: Date,
   now: Date = new Date(),
-  options: { devicesSince?: Date } = {},
+  shared?: Promise<SharedReads>,
 ): Promise<DayLedgerView | null> {
   try {
     const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
@@ -57,14 +105,16 @@ export async function loadDayLedger(
     const isToday = now >= dayStart && now < dayEnd;
     const until = isToday ? now : dayEnd;
     const since = new Date(dayStart.getTime() - 8 * HOUR);
-    const devicesSince = options.devicesSince && options.devicesSince < since ? options.devicesSince : since;
-    const [entries, recap, phone, activity, rhythms] = await Promise.all([
+    const [entries, recap, reads] = await Promise.all([
       listEntriesBetween(userId, { from: dayStart, to: dayEnd }),
       loadDayRecap({ userId, financeUserId: null }, day, now).catch(() => null),
-      listPhoneSessionsSince(userId, devicesSince, now),
-      getDeviceActivitySince(userId, devicesSince),
-      listRhythmSessionsBetween(userId, { from: since, to: dayEnd }),
+      shared ?? readShared(userId, since, dayEnd, now),
     ]);
+    const { activity } = reads;
+    // Shared reads span several days: keep what touches this one.
+    const near = (from: Date, to: Date | null) => from < dayEnd && (to ?? now) > since;
+    const phone = reads.phone.filter((session) => near(session.start, session.end));
+    const rhythms = reads.rhythms.filter((session) => near(session.startedAt, session.endedAt));
 
     const sources: LedgerSource[] = [];
     for (const entry of entries) {

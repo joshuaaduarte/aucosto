@@ -9,6 +9,7 @@
 // assistant snapshot or agent reads.
 
 import "server-only";
+import { memoPerRequest } from "@/lib/request-memo";
 import { requireCan } from "@/lib/auth/can";
 import { isValidPoint } from "@/lib/places-map";
 import { stopId, type RawStop, type StopAnswer, type StopCandidate, type StopMemory } from "@/lib/day-stops";
@@ -55,7 +56,7 @@ function readStop(id: string, meta: unknown): RawStop | null {
 }
 
 /** Stops that arrived since `since`, newest report per stop. Never throws. */
-export async function listStops(userId: string, since: Date): Promise<RawStop[]> {
+async function listStopsUncached(userId: string, since: Date): Promise<RawStop[]> {
   requireCan(userId, "location", "read");
   try {
     const rows = await listEventsFromRef(userId, [STOP_SEEN], stopId(since));
@@ -70,6 +71,8 @@ export async function listStops(userId: string, since: Date): Promise<RawStop[]>
     return [];
   }
 }
+
+export const listStops = memoPerRequest("listStops", listStopsUncached);
 
 /**
  * Takes what the phone sent, writing only what's news (a new stop, a
@@ -134,7 +137,7 @@ export type StopHistory = {
 };
 
 /** Every answer you've given (newest per stop), and what they teach. Never throws. */
-export async function readStopHistory(userId: string): Promise<StopHistory> {
+async function readStopHistoryUncached(userId: string): Promise<StopHistory> {
   requireCan(userId, "location", "read");
   const answers = new Map<string, StopAnswer>();
   const memory = new Map<string, StopMemory>();
@@ -165,6 +168,8 @@ export async function readStopHistory(userId: string): Promise<StopHistory> {
   }
   return { answers, memory: [...memory.values()], declined };
 }
+
+export const readStopHistory = memoPerRequest("readStopHistory", readStopHistoryUncached);
 
 export async function recordStopConfirmed(
   userId: string,

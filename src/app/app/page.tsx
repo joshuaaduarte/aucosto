@@ -786,19 +786,29 @@ export default async function HubPage() {
   if (phoneLock?.pick) {
     const { day, dayKey: pickDay, options, pickedIds } = phoneLock.pick;
     const picked = options.filter((option) => pickedIds.includes(option.id));
+    // Nothing was picked, so today's came from the Today list: one row says
+    // where the lock stands and lets him swap them.
+    const fromToday = day === "today" && phoneLock.state.auto;
+    const closed = phoneLock.state.tasks.filter((task) => task.done).length;
     forYou.push({
       key: "lock-pick",
       icon: "🔒",
-      title: picked.length > 0 ? `Picked for ${day}` : `Pick ${day}'s three`,
+      title: fromToday
+        ? `${phoneLock.app} is locked: ${closed} of ${phoneLock.state.needed} done`
+        : picked.length > 0
+          ? `Picked for ${day}`
+          : `Pick ${day}'s three`,
       detail:
         picked.length > 0
           ? picked.map((option) => option.title).join(", ")
           : `Closing them opens ${phoneLock.app} for ${LOCK_UNLOCK_MINUTES} minutes`,
       needsAnswer: picked.length === 0,
-      body: <LockTaskPicker key={pickDay} dayKey={pickDay} options={options} pickedIds={pickedIds} />,
+      body: (
+        <LockTaskPicker key={pickDay} dayKey={pickDay} options={options} pickedIds={pickedIds} fromToday={fromToday} />
+      ),
     });
   }
-  if (phoneLock?.state.status === "tasks") {
+  if (phoneLock?.state.status === "tasks" && !(phoneLock.state.auto && phoneLock.pick?.day === "today")) {
     const open = phoneLock.state.tasks.filter((task) => !task.done);
     forYou.push({
       key: "lock-today",

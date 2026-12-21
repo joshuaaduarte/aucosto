@@ -35,7 +35,7 @@ export function YesterdayMood({ dateKey }: { dateKey: string }) {
             type="button"
             disabled={pending}
             onClick={() => pick(step.value)}
-            className="btn-icon h-11 w-11 rounded-full border text-[1.375rem]"
+            className="btn-icon h-11 w-11 rounded-full border text-[1.5rem]"
             style={{
               borderColor: picked === step.value ? "var(--accent)" : "var(--border-faint)",
               background: "var(--bg-page)",
