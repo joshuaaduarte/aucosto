@@ -28,7 +28,7 @@ export async function loadAppStreak(
     const owners = household ? [personId, household] : [personId];
     const from = streakWindowStart(now);
     const [events, restDays] = await Promise.all([
-      listUsageEvents(owners, from, now),
+      listUsageEvents(owners, from, now, { leaveOutDevices: true }),
       listRestDays(personId, from),
     ]);
     const areas = context.role === "partner" ? PARTNER_STREAK_AREAS : null;

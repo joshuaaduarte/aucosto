@@ -10,7 +10,7 @@ import type { LinkedDoTaskRow, ProjectTaskCounts } from "@/lib/projects";
 import { localDayKey } from "@/lib/do-dates";
 import { type DoItemSummary, summarize } from "./shared";
 import { loadDoDates } from "./dates";
-import { memoPerRequest } from "@/lib/request-memo";
+import { memoPerRequest, pendingRequestRead } from "@/lib/request-memo";
 
 function laneRank(lane: string) {
   switch (lane) {
@@ -120,6 +120,11 @@ async function listDoItemsUncached(
   options: { includeDone?: boolean; limit?: number } = {},
 ): Promise<DoItemSummary[]> {
   requireCan(userId, "do", "read");
+  // When this page is already reading every task, the open ones are in there.
+  if (!options.includeDone && !options.limit) {
+    const all = pendingRequestRead<DoItemSummary[]>("listDoItems", [userId, { includeDone: true }]);
+    if (all) return (await all).filter((item) => item.status !== "done");
+  }
   // The timeEntries projection below selects TimeEntry.calendarEventId (added
   // with the planned-vs-actual calendar link). The column is created via raw
   // SQL rather than prisma migrate, so ensure it exists before querying —
@@ -332,8 +337,20 @@ export async function getDoItemText(userId: string, id: string): Promise<DoItemT
   });
 }
 
+/** Several tasks' words in one read, in the order asked; missing ones are left out. */
+export async function listDoItemTexts(userId: string, ids: string[]): Promise<DoItemText[]> {
+  requireCan(userId, "do", "read");
+  if (ids.length === 0) return [];
+  const rows = await prisma.doItem.findMany({
+    where: { userId, id: { in: ids } },
+    select: { id: true, title: true, notes: true, status: true, completedAt: true, projectId: true },
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 /** Tasks completed since a moment, newest first. */
-export async function listCompletedDoItemsSince(userId: string, since: Date): Promise<DoItemText[]> {
+async function listCompletedDoItemsSinceUncached(userId: string, since: Date): Promise<DoItemText[]> {
   requireCan(userId, "do", "read");
   return prisma.doItem.findMany({
     where: { userId, status: "done", completedAt: { gte: since } },
@@ -342,3 +359,5 @@ export async function listCompletedDoItemsSince(userId: string, since: Date): Pr
     take: 2000,
   });
 }
+
+export const listCompletedDoItemsSince = memoPerRequest("listCompletedDoItemsSince", listCompletedDoItemsSinceUncached);

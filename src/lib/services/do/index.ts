@@ -11,6 +11,7 @@ export {
   getDoItemText,
   listCompletedDoItemsSince,
   listDoItems,
+  listDoItemTexts,
   listDoTasksByProject,
   listDoTasksForProject,
   listSuggestedDoItems,

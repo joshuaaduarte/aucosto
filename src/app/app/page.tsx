@@ -173,6 +173,9 @@ export default async function HubPage() {
     0,
   );
   const accountsRead = forFinance((id) => listAccounts(id), []);
+  // Every task, asked for first: the reads that only want open ones take them
+  // from here (listDoItems).
+  const allTasksRead = forViewer((id) => listDoItems(id, { includeDone: true }), []);
   const habitsRead = forViewer((id) => listHabits(id), []);
   const entries8wRead = forViewer(
     (id) =>
@@ -292,7 +295,7 @@ export default async function HubPage() {
         }),
       [],
     ),
-    forViewer((id) => listDoItems(id, { includeDone: true }), []),
+    allTasksRead,
     wakeRead,
     forViewer((id) => getActiveRhythm(id, "sleep"), null),
     forViewer((id) => listRecentRhythms(id, { limit: 40 }), []),

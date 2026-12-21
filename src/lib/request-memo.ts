@@ -39,6 +39,14 @@ export function memoPerRequest<A extends unknown[], R>(
   };
 }
 
+/**
+ * A read this render has already started, or undefined. For a narrower read
+ * that can take its answer from a wider one instead of asking again.
+ */
+export function pendingRequestRead<R>(name: string, args: unknown[]): Promise<R> | undefined {
+  return store().get(`${name}:${JSON.stringify(args)}`) as Promise<R> | undefined;
+}
+
 /** Drop every memoized read in this render (called after each write). */
 export function forgetRequestReads(): void {
   store().clear();

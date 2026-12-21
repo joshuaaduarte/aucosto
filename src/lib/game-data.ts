@@ -79,7 +79,9 @@ async function loadSharedWeek(
   );
   if (!other) return null;
   const monday = weekStartOf(now);
-  const events = await listUsageEvents([other.userId, context.householdUserId], monday, now);
+  const events = await listUsageEvents([other.userId, context.householdUserId], monday, now, {
+    leaveOutDevices: true,
+  });
   const areas = other.role === "partner" ? PARTNER_STREAK_AREAS : null;
   return buildSharedWeek({
     youDays,
@@ -104,7 +106,7 @@ export async function loadGame(context: GameContext, now: Date): Promise<GameVie
   const areas = isPartner ? PARTNER_STREAK_AREAS : null;
 
   const events =
-    (await safe("events", () => listUsageEvents(owners, streakWindowStart(now), now))) ?? [];
+    (await safe("events", () => listUsageEvents(owners, streakWindowStart(now), now, { leaveOutDevices: true }))) ?? [];
   const weekDays = showUpDayKeys(events, personId, areas);
   const todayKey = streakDayKey(now);
 

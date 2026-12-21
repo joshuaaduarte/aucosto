@@ -8,6 +8,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
+import { memoPerRequest } from "@/lib/request-memo";
 import { recordEvent } from "@/lib/services/events";
 import {
   createDoItem,
@@ -451,7 +452,7 @@ export interface DoItemWorkContext {
 }
 
 /** Map of DoItem id → work context, for chips/filters on /app/do. */
-export async function getWorkContextForDoItems(
+async function getWorkContextForDoItemsUncached(
   userId: string,
 ): Promise<Map<string, DoItemWorkContext>> {
   requireCan(userId, "work", "read");
@@ -478,6 +479,8 @@ export async function getWorkContextForDoItems(
   }
   return map;
 }
+
+export const getWorkContextForDoItems = memoPerRequest("getWorkContextForDoItems", getWorkContextForDoItemsUncached);
 
 export interface RolodexWorkContext {
   workPersonId: string;
@@ -510,7 +513,7 @@ export async function getWorkContextForRolodexPerson(
 }
 
 /** Map of Aucosto Project id → workspace name, for chips on /app/projects. */
-export async function getWorkspaceNamesByProjectId(
+async function getWorkspaceNamesByProjectIdUncached(
   userId: string,
 ): Promise<Map<string, string>> {
   requireCan(userId, "work", "read");
@@ -532,11 +535,13 @@ export async function getWorkspaceNamesByProjectId(
   return map;
 }
 
+export const getWorkspaceNamesByProjectId = memoPerRequest("getWorkspaceNamesByProjectId", getWorkspaceNamesByProjectIdUncached);
+
 /**
  * Workspace (employer) and Work hub project names, linked or not: cues for
  * spotting job tasks on the Do List. Cosmetic read: empty on failure.
  */
-export async function getWorkNames(
+async function getWorkNamesUncached(
   userId: string,
 ): Promise<{ workspaces: string[]; projects: string[] }> {
   requireCan(userId, "work", "read");
@@ -565,6 +570,8 @@ export async function getWorkNames(
     return { workspaces: [], projects: [] };
   }
 }
+
+export const getWorkNames = memoPerRequest("getWorkNames", getWorkNamesUncached);
 
 /** What belonged to one job's workspace: cues for spotting its leftover tasks. */
 export async function getWorkspaceCues(

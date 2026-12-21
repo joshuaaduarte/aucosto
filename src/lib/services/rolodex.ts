@@ -3,6 +3,7 @@ import { loadCleanupState } from "@/lib/services/rolodex-hidden";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
+import { memoPerRequest } from "@/lib/request-memo";
 import { recordEvent } from "@/lib/services/events";
 import { daysUntilBirthday } from "@/lib/rolodex-reminders";
 import { scheduleMentionPass } from "@/lib/services/people-link-schedule";
@@ -275,7 +276,7 @@ function rowToInteraction(row: InteractionRow): RolodexInteraction {
 
 // ── Person CRUD ───────────────────────────────────────────────────────────
 
-export async function listPersons(
+async function listPersonsUncached(
   userId: string,
   opts: { search?: string; relationshipType?: string; contactKind?: string; includeHidden?: boolean } = {},
 ): Promise<RolodexPersonSummary[]> {
@@ -329,6 +330,8 @@ export async function listPersons(
     return [];
   }
 }
+
+export const listPersons = memoPerRequest("listPersons", listPersonsUncached);
 
 export async function getPerson(
   userId: string,
