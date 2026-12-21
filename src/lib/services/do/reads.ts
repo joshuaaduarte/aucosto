@@ -320,6 +320,7 @@ export type DoItemText = {
   notes: string | null;
   status: string;
   completedAt: Date | null;
+  projectId: string | null;
 };
 
 /** One task's words and whether it's done (people linking reads this). */
@@ -327,7 +328,7 @@ export async function getDoItemText(userId: string, id: string): Promise<DoItemT
   requireCan(userId, "do", "read");
   return prisma.doItem.findFirst({
     where: { userId, id },
-    select: { id: true, title: true, notes: true, status: true, completedAt: true },
+    select: { id: true, title: true, notes: true, status: true, completedAt: true, projectId: true },
   });
 }
 
@@ -336,7 +337,7 @@ export async function listCompletedDoItemsSince(userId: string, since: Date): Pr
   requireCan(userId, "do", "read");
   return prisma.doItem.findMany({
     where: { userId, status: "done", completedAt: { gte: since } },
-    select: { id: true, title: true, notes: true, status: true, completedAt: true },
+    select: { id: true, title: true, notes: true, status: true, completedAt: true, projectId: true },
     orderBy: { completedAt: "desc" },
     take: 2000,
   });

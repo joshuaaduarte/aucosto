@@ -7,6 +7,7 @@ import "server-only";
 import { requireCan } from "@/lib/auth/can";
 import { listEventsOfTypeSince, findLatestEvent, recordEvent } from "@/lib/services/events";
 import { listProjectPickerOptions } from "@/lib/services/projects";
+import type { WorkMoment } from "@/lib/project-evidence";
 import {
   PROJECT_LINKS_EVENT,
   hasAnyLink,
@@ -25,7 +26,9 @@ import {
 } from "@/lib/project-tools";
 import {
   clearProjectToolsCache,
+  fetchGithubMoments,
   fetchGithubSignals,
+  fetchLinearMoments,
   fetchLinearSignals,
   fetchVercelSignals,
   toolKeysPresent,
@@ -145,6 +148,33 @@ export async function listProjectNeeds(userId: string, now: Date): Promise<Proje
     return results.filter((result) => result.lines.length > 0);
   } catch (error) {
     console.error("[project-tools] listProjectNeeds failed", error);
+    return [];
+  }
+}
+
+/** My activity in linked GitHub repos and Linear teams since `from`. Empty without keys; never throws. */
+export async function listProjectMoments(userId: string, from: Date): Promise<WorkMoment[]> {
+  requireCan(userId, "projects", "read");
+  const keys = toolKeysPresent();
+  if (!keys.github && !keys.linear) return [];
+  try {
+    const [linksById, projects] = await Promise.all([listProjectLinks(userId), listProjectPickerOptions(userId)]);
+    const lists = await Promise.all(
+      projects
+        .filter((project) => linksById.has(project.id))
+        .slice(0, 6)
+        .map(async (project) => {
+          const links = linksById.get(project.id)!;
+          const [github, linear] = await Promise.all([
+            links.github ? fetchGithubMoments(links.github, from) : null,
+            links.linear ? fetchLinearMoments(links.linear, from) : null,
+          ]);
+          return [...(github ?? []), ...(linear ?? [])].map((row) => ({ ...row, projectId: project.id, project: project.name }));
+        }),
+    );
+    return lists.flat();
+  } catch (error) {
+    console.error("[project-tools] listProjectMoments failed", error);
     return [];
   }
 }
