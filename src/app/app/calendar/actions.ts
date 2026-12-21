@@ -261,3 +261,33 @@ export async function deleteCalendarItemAction(formData: FormData) {
   await deleteCalendarItem(userId, id);
   revalidateCalendar();
 }
+
+/**
+ * Drag on the timeline: a planned block moved or stretched. Only the window
+ * changes (status, title and notes stay, so a done block stays done). The
+ * client sends absolute ISO times worked out in the browser. Returns the id
+ * the block has now (moving one day of a repeating block makes its own copy)
+ * so the Undo can move that one back.
+ */
+export async function dragCalendarItemAction(input: {
+  id: string;
+  startIso: string;
+  endIso: string;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  try {
+    const userId = await resolveActiveUserId();
+    const id = String(input?.id ?? "").slice(0, 200);
+    const startsAt = new Date(String(input?.startIso ?? ""));
+    const endsAt = new Date(String(input?.endIso ?? ""));
+    const minutes = (endsAt.getTime() - startsAt.getTime()) / 60_000;
+    if (!id || Number.isNaN(minutes) || minutes < 5 || minutes > 24 * 60) {
+      return { ok: false, error: "Those times don't look right." };
+    }
+    const item = await updateCalendarItem(userId, id, { startsAt, endsAt });
+    if (!item) return { ok: false, error: "That block is gone." };
+    revalidateCalendar();
+    return { ok: true, id: item.id };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Could not move that." };
+  }
+}
