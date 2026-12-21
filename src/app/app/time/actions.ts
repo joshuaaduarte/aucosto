@@ -482,6 +482,7 @@ const quickFillSchema = z.object({
   endedAt: z.string().min(1),
   extendEntryId: z.string().trim().min(1).optional(),
   estimated: z.boolean().optional(),
+  projectId: z.string().trim().min(1).max(100).nullable().optional(),
 });
 
 /** Notes on an entry logged from the day strip: times came from a device, not a timer. */
@@ -495,6 +496,8 @@ export async function quickFillGap(input: {
   extendEntryId?: string;
   /** Marks the entry "(est.)" so it never teaches learned durations. */
   estimated?: boolean;
+  /** The project the entry belongs to, when the row's evidence named one. */
+  projectId?: string | null;
 }): Promise<QuickFillResult> {
   const parsed = quickFillSchema.safeParse(input);
   if (!parsed.success) {
@@ -521,6 +524,7 @@ export async function quickFillGap(input: {
     const entry = await timeService.createPastEntry(userId, {
       label: parsed.data.label,
       category: parsed.data.category,
+      projectId: parsed.data.projectId ?? null,
       ...(parsed.data.estimated ? { notes: STRIP_NOTE } : {}),
       startedAt,
       endedAt,

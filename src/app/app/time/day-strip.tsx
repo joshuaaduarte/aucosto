@@ -19,13 +19,15 @@ export type StripSegment = {
   minutes: number;
 };
 
-export type StripChip = { label: string; category: string | null };
+export type StripChip = { label: string; category: string | null; projectId?: string | null };
 
 export type StripRow = {
   key: string;
   kind: "mac" | "place" | "unknown";
   /** "On the Mac: Claude, Chrome" / "Costco Newark" / "Unknown" */
   title: string;
+  /** "Maybe Dash (planned then)": why the first choice leads. */
+  why: string | null;
   startIso: string;
   endIso: string;
   minutes: number;
@@ -72,6 +74,7 @@ export function DayStrip({ headline, since, segments, totals, rows, hint }: DayS
         startedAt: row.startIso,
         endedAt: row.endIso,
         estimated: true,
+        projectId: chip.projectId ?? null,
       });
       if (!result.ok) {
         setError(result.error);
@@ -187,12 +190,17 @@ export function DayStrip({ headline, since, segments, totals, rows, hint }: DayS
                     {clock(row.startIso)} to {clock(row.endIso)} · {words(row.minutes)}
                   </p>
                 </div>
+                {row.why ? (
+                  <p className="mt-0.5 text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+                    {row.why}
+                  </p>
+                ) : null}
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {row.chips.map((chip, index) => (
                     <button
                       key={chip.label}
                       type="button"
-                      className={`${index === 0 && row.kind !== "unknown" ? "btn-ink" : "btn-ghost"} h-8 px-2.5 text-[0.75rem]`}
+                      className={`${index === 0 && (row.why || row.kind !== "unknown") ? "btn-ink" : "btn-ghost"} h-8 px-2.5 text-[0.75rem]`}
                       onClick={() => log(row, chip)}
                       disabled={pending}
                     >

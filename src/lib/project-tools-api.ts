@@ -116,6 +116,44 @@ export async function fetchGithubSignals(link: GithubLink): Promise<GithubSignal
   });
 }
 
+/** When my pull requests in a repo were opened and committed to, since `from`. */
+export async function fetchGithubMoments(link: GithubLink, from: Date): Promise<{ kind: "commit" | "pull"; at: Date }[] | null> {
+  const token = env("GITHUB_TOKEN");
+  if (!token) return null;
+  const repo = `${link.owner}/${link.repo}`;
+  return cached(`github-moments:${repo}:${from.toISOString()}`, async () => {
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "aucosto",
+    };
+    const get = (path: string, label: string) => fetchJson(`${githubBase()}${path}`, { headers }, label);
+    const [me, pulls] = await Promise.all([
+      get("/user", "github user"),
+      get(`/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`, "github pulls"),
+    ]);
+    const login = (me as { login?: unknown } | null)?.login;
+    if (typeof login !== "string" || !Array.isArray(pulls)) return null;
+    const mine = (pulls as Record<string, unknown>[])
+      .filter((pr) => (pr.user as { login?: unknown } | null)?.login === login && new Date(String(pr.updated_at)) >= from)
+      .slice(0, 8);
+    const commitLists = await Promise.all(
+      mine.map((pr) => get(`/repos/${repo}/pulls/${Number(pr.number)}/commits?per_page=100`, "github pull commits")),
+    );
+    const out: { kind: "commit" | "pull"; at: Date }[] = [];
+    for (const pr of mine) out.push({ kind: "pull", at: new Date(String(pr.created_at)) });
+    const seen = new Set<string>();
+    for (const row of commitLists.flatMap((list) => (Array.isArray(list) ? (list as Record<string, unknown>[]) : []))) {
+      const sha = String(row.sha ?? "");
+      if (seen.has(sha)) continue;
+      seen.add(sha);
+      out.push({ kind: "commit", at: new Date(String((row.commit as { author?: { date?: unknown } } | null)?.author?.date)) });
+    }
+    return out.filter((moment) => moment.at >= from);
+  });
+}
+
 // ── Linear ──────────────────────────────────────────────────────────────────
 
 const linearBase = () => env("LINEAR_API_URL") ?? "https://api.linear.app/graphql";
@@ -162,6 +200,51 @@ export async function fetchLinearSignals(link: LinearLink): Promise<LinearSignal
       }))
       .filter((issue) => issue.identifier && issue.url.startsWith("https://"));
     return { assigned, myIssuesUrl: `https://linear.app/${workspace}/my-issues/assigned` };
+  });
+}
+
+const LINEAR_MOMENTS_QUERY = `query MyActivity($issues: IssueFilter, $comments: CommentFilter) {
+  viewer { id }
+  issues(first: 25, filter: $issues) { nodes { history(first: 25) { nodes { createdAt actor { id } } } } }
+  comments(first: 50, filter: $comments) { nodes { createdAt } }
+}`;
+
+/** When I moved or commented on issues, since `from`. */
+export async function fetchLinearMoments(link: LinearLink, from: Date): Promise<{ kind: "issue"; at: Date }[] | null> {
+  const key = env("LINEAR_API_KEY");
+  if (!key) return null;
+  return cached(`linear-moments:${link.workspace}:${link.teamKey ?? "*"}:${from.toISOString()}`, async () => {
+    const team = link.teamKey ? { team: { key: { eq: link.teamKey } } } : {};
+    const json = await fetchJson(
+      linearBase(),
+      {
+        method: "POST",
+        headers: { Authorization: key, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: LINEAR_MOMENTS_QUERY,
+          variables: {
+            issues: { updatedAt: { gte: from.toISOString() }, ...team },
+            comments: {
+              createdAt: { gte: from.toISOString() },
+              user: { isMe: { eq: true } },
+              ...(link.teamKey ? { issue: team } : {}),
+            },
+          },
+        }),
+      },
+      "linear activity",
+    );
+    const data = (json as { data?: Record<string, unknown> } | null)?.data;
+    const me = (data?.viewer as { id?: unknown } | undefined)?.id;
+    const issues = (data?.issues as { nodes?: unknown } | undefined)?.nodes;
+    const comments = (data?.comments as { nodes?: unknown } | undefined)?.nodes;
+    if (typeof me !== "string" || !Array.isArray(issues) || !Array.isArray(comments)) return null;
+    const moves = (issues as { history?: { nodes?: { createdAt?: unknown; actor?: { id?: unknown } | null }[] } }[])
+      .flatMap((issue) => issue.history?.nodes ?? [])
+      .filter((row) => row.actor?.id === me);
+    return [...moves, ...(comments as { createdAt?: unknown }[])]
+      .map((row) => ({ kind: "issue" as const, at: new Date(String(row.createdAt)) }))
+      .filter((moment) => moment.at >= from);
   });
 }
 
