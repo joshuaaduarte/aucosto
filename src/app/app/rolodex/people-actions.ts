@@ -14,7 +14,7 @@ import {
   getPerson,
   listPersons,
 } from "@/lib/services/rolodex";
-import { setKeepInTouch, snoozeLearnedNudge } from "@/lib/services/rolodex-reminders";
+import { saveCircle, setKeepInTouch, snoozeLearnedNudge } from "@/lib/services/rolodex-reminders";
 import {
   dismissMentionName,
   removeAutomaticInteraction,
@@ -66,6 +66,39 @@ export async function setKeepInTouchAction(personId: string, days: number | null
     return { ok: true };
   } catch (error) {
     return { ok: false, error: message(error, "Could not save that.") };
+  }
+}
+
+// ── Inner circle ──────────────────────────────────────────────────────────
+
+const circleSchema = z
+  .array(
+    z.object({
+      personId: z.string().min(1).max(100),
+      inCircle: z.boolean(),
+      cadenceDays: z.number().int().min(1).max(KEEP_IN_TOUCH_MAX_DAYS).nullable(),
+    }),
+  )
+  .max(600);
+
+/** Save the "Your people" screen: who is in the circle and how often to keep in touch. */
+export async function saveCircleAction(
+  picks: z.input<typeof circleSchema>,
+): Promise<Result<{ added: number; removed: number }>> {
+  const parsed = circleSchema.safeParse(picks);
+  if (!parsed.success) return { ok: false, error: "Could not read those picks." };
+  try {
+    const userId = await resolveActiveUserId();
+    const people = new Map((await listPersons(userId)).map((p) => [p.id, p.displayName]));
+    const valid = parsed.data
+      .filter((pick) => people.has(pick.personId))
+      .map((pick) => ({ ...pick, name: people.get(pick.personId)! }));
+    const result = await saveCircle(userId, valid);
+    revalidatePeople();
+    revalidatePath("/app/rolodex/circle");
+    return { ok: true, added: result.added, removed: result.removed };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not save your people.") };
   }
 }
 

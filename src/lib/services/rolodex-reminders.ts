@@ -25,6 +25,7 @@ import {
   type PeopleReminder,
 } from "@/lib/rolodex-reminders";
 import { localDayKey } from "@/lib/person-names";
+import { loadCircle, setInCircle } from "@/lib/services/rolodex-circle";
 
 export type KeepInTouchState = {
   cadences: Map<string, number>;
@@ -187,11 +188,12 @@ export async function snoozeLearnedNudge(userId: string, personId: string, perso
  */
 export async function listKeepInTouchStatuses(userId: string, now: Date): Promise<KeepInTouchStatus[]> {
   requireCan(userId, "rolodex", "read");
-  const [keep, people, lastContacts, learned] = await Promise.all([
+  const [keep, people, lastContacts, learned, circle] = await Promise.all([
     loadKeepInTouch(userId),
     listPersons(userId),
     listLastContacts(userId),
     loadLearnedRhythms(userId, now),
+    loadCircle(userId),
   ]);
   const named = people.map((person) => ({ id: person.id, name: person.displayName }));
   const manual = keepInTouchStatuses({
@@ -202,8 +204,9 @@ export async function listKeepInTouchStatuses(userId: string, now: Date): Promis
     now,
   });
   const learnedDue = learnedKeepInTouchStatuses({
+    // Once there is an inner circle, only its people get "been a while" nudges.
     people: people
-      .filter((person) => person.contactKind === "person")
+      .filter((person) => person.contactKind === "person" && (circle.size === 0 || circle.has(person.id)))
       .map((person) => ({ id: person.id, name: person.displayName })),
     contactDays: learned.contactDays,
     // Any setting, on or off, means the person chose: no learned nudge.
@@ -243,4 +246,36 @@ export async function loadPeopleReminders(userId: string, now: Date): Promise<Pe
     console.error("[rolodex] loadPeopleReminders failed", error);
     return [];
   }
+}
+
+export type CirclePick = { personId: string; name: string; inCircle: boolean; cadenceDays: number | null };
+
+/**
+ * Save the inner-circle screen: membership for each person whose tick
+ * changed, and the cadence for each person in the circle when it differs
+ * from what's set.
+ */
+export async function saveCircle(
+  userId: string,
+  picks: CirclePick[],
+): Promise<{ added: number; removed: number; cadences: number }> {
+  requireCan(userId, "rolodex", "write");
+  const [current, keep] = await Promise.all([loadCircle(userId), loadKeepInTouch(userId)]);
+  let added = 0;
+  let removed = 0;
+  let cadences = 0;
+  for (const pick of picks) {
+    if (pick.inCircle !== current.has(pick.personId)) {
+      await setInCircle(userId, pick.personId, pick.inCircle, pick.name);
+      if (pick.inCircle) added += 1;
+      else removed += 1;
+    }
+    if (!pick.inCircle) continue;
+    const existing = keep.cadences.get(pick.personId) ?? null;
+    if (existing !== pick.cadenceDays && (pick.cadenceDays !== null || keep.setAt.has(pick.personId))) {
+      await setKeepInTouch(userId, pick.personId, pick.cadenceDays, pick.name);
+      cadences += 1;
+    }
+  }
+  return { added, removed, cadences };
 }

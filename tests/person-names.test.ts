@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appendAutoBody,
+  autoLinkedInteractionIds,
   exactMentionMatches,
   findNamedPeople,
   groupMentionsByName,
@@ -86,6 +87,36 @@ describe("findNamedPeople", () => {
     expect(ids("@insight met with Troy today. Saw Dustin")).toEqual(["dustin"]);
   });
 
+  it("counts your people without a cue", () => {
+    expect(ids("Walk Ana around the block")).toEqual(["ana"]);
+    expect(ids("Send handoff to Sam")).toEqual(["sam1"]);
+    expect(ids("Buy flowers for Ana")).toEqual(["ana"]);
+  });
+
+  it("keeps strangers behind a cue", () => {
+    expect(ids("Send handoff to Dustin")).toEqual([]);
+    expect(ids("Drive to Troy")).toEqual([]);
+  });
+
+  it("does not read your people's names into possessives, common words or other surnames", () => {
+    expect(ids("Plan Ana's birthday")).toEqual([]);
+    expect(ids("Sam Smith dropped by")).toEqual([]);
+  });
+
+  it("prefers your inner circle when a first name is shared", () => {
+    const circle: NameCandidate[] = [
+      { id: "troy", displayName: "Troy", lastName: "Schmidt", hasHistory: false, close: true },
+      { id: "troyg", displayName: "Troy Gustin", hasHistory: false },
+      { id: "arlo", displayName: "Arlo", hasHistory: true },
+      { id: "willc", displayName: "Will", hasHistory: true },
+    ];
+    const find = (text: string) => findNamedPeople(text, circle).map((m) => m.personId);
+    expect(find("Dash huddle with Troy")).toEqual(["troy"]);
+    expect(find("Walk Arlo")).toEqual(["arlo"]);
+    expect(find("Troy Gustin intro")).toEqual(["troyg"]);
+    expect(find("Will call the bank")).toEqual([]);
+  });
+
   it("knows other cues", () => {
     expect(ids("1:1 Troy")).toEqual(["troy"]);
     expect(ids("Texted Dustin")).toEqual(["dustin"]);
@@ -108,6 +139,14 @@ describe("automatic contact rows", () => {
       { refId: null, meta: { people: [{ personId: "x" }] } },
     ]);
     expect([...pairs].sort()).toEqual(["ana|time:1", "troy|time:1"]);
+  });
+
+  it("forgets a link whose contact row was lost, not one you removed", () => {
+    const events = [
+      { refId: "time:1", meta: { people: [{ personId: "ana", interactionId: "i1" }, { personId: "troy", interactionId: "i2" }] } },
+    ];
+    expect(autoLinkedInteractionIds(events)).toEqual(["i1", "i2"]);
+    expect([...linkedPairsFromEvents(events, new Set(["i2"]))]).toEqual(["ana|time:1"]);
   });
 
   it("joins names", () => {
