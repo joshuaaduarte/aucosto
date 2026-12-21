@@ -4,12 +4,14 @@
 
 import "server-only";
 import { requireCan } from "@/lib/auth/can";
+import { openCopyDays, pickCopyDays, planDayCopy, type CopyDay, type CopySample } from "@/lib/copy-day";
 import {
+  leftOutLine,
   learnDayTemplate,
   planDraftFromTemplate,
+  type BusySpan,
   type DayTemplate,
   type DraftBlock,
-  type TemplateSample,
 } from "@/lib/day-template";
 import { dropOldJobBlocks } from "@/lib/job-switch";
 import { durationKey } from "@/lib/learned-durations";
@@ -48,6 +50,10 @@ export type DayDraft = {
   blocks: DraftBlock[];
   /** Usual blocks left out because something is already there. */
   leftOut: Array<{ title: string; usualStart: Date }>;
+  /** Your last planned days like this one, to copy from (src/lib/copy-day.ts). */
+  copyDays: CopyDay[];
+  /** On a trip that day, so nothing is drafted. */
+  away: boolean;
 };
 
 type DraftOptions = {
@@ -57,7 +63,12 @@ type DraftOptions = {
   skipExisting?: boolean;
 };
 
-async function loadDraft(userId: string, day: Date, options: DraftOptions): Promise<DayDraft> {
+type LoadedDraft = DayDraft & {
+  /** What's on the day already, for placing copied blocks around it. */
+  onDay: { busy: BusySpan[] };
+};
+
+async function loadDraft(userId: string, day: Date, options: DraftOptions): Promise<LoadedDraft> {
   const from = startOfLocalDay(day, -HISTORY_DAYS);
   const [past, existing, stats, jobSwitch] = await Promise.all([
     listCalendarItems(userId, { from, to: day }),
@@ -76,9 +87,10 @@ async function loadDraft(userId: string, day: Date, options: DraftOptions): Prom
     userId,
     plannable.map((item) => item.id),
   );
-  const samples: TemplateSample[] = plannable.map((item) => {
+  const samples: CopySample[] = plannable.map((item) => {
     const planned = plannedWindow(item, baselines.byId.get(item.id));
     return {
+      id: item.id,
       key: durationKey(item.title),
       title: item.title,
       startsAt: planned.startsAt,
@@ -87,28 +99,47 @@ async function loadDraft(userId: string, day: Date, options: DraftOptions): Prom
   });
   const template = learnDayTemplate(samples, day);
   const live = existing.filter((item) => item.status !== "cancelled");
-  const { blocks, leftOut } = planDraftFromTemplate({
-    template,
-    target: day,
+  const onDay = {
     existing: live
       .filter((item) => isPlannableBlock(item))
       .map((item) => ({ key: durationKey(item.title) })),
-    stats,
-    notBefore: options.notBefore,
     // Whatever is on the day already, linked-calendar meetings included.
     busy: live
       .filter((item) => !item.allDay)
       .map((item) => ({ startsAt: item.startsAt, endsAt: item.endsAt })),
+  };
+  const { blocks, leftOut } = planDraftFromTemplate({
+    template,
+    target: day,
+    ...onDay,
+    stats,
+    notBefore: options.notBefore,
   });
-  return { day: localDayKey(day), template, blocks, leftOut };
+  // Task blocks stay out (the task is done, or Fit them in places it), and so
+  // do events mirrored from the phone's calendars.
+  const copyable = new Set(
+    plannable
+      .filter((item) => item.sourceTool !== "do" && item.sourceTool !== "phone")
+      .map((item) => item.id),
+  );
+  const copyDays = openCopyDays(
+    pickCopyDays(
+      samples.filter((sample) => copyable.has(sample.id)),
+      day,
+    ),
+    { target: day, existing: onDay.existing, notBefore: options.notBefore },
+  );
+  return { day: localDayKey(day), template, blocks, leftOut, copyDays, away: false, onDay };
 }
 
-function emptyDraft(day: Date): DayDraft {
+function emptyDraft(day: Date, away = false): DayDraft {
   return {
     day: localDayKey(day),
     template: { dayType: "workday", daysSeen: 0, blocks: [] },
     blocks: [],
     leftOut: [],
+    copyDays: [],
+    away,
   };
 }
 
@@ -125,7 +156,7 @@ export async function getDayDraft(
   const day = startOfLocalDay(target);
   try {
     // Away on a trip: the usual day is a home day.
-    if (await isAway(userId, day)) return emptyDraft(day);
+    if (await isAway(userId, day)) return emptyDraft(day, true);
     return await loadDraft(userId, day, { notBefore: now });
   } catch (error) {
     console.error("[day-draft] load failed", error);
@@ -149,23 +180,21 @@ export async function getUsualDay(userId: string, target: Date): Promise<DayDraf
   }
 }
 
-/**
- * Add the draft to the calendar as tentative blocks. Idempotent in practice:
- * blocks already on the day are skipped, so running it twice adds nothing.
- */
-export async function draftDayFromTemplate(
+type CreatedBlock = { id: string; title: string; startsAt: Date; endsAt: Date };
+
+/** Write drafted blocks as tentative, with one event so they can be undone. */
+async function addDraftBlocks(
   userId: string,
-  target: Date,
-): Promise<{ day: string; created: Array<{ id: string; title: string; startsAt: Date; endsAt: Date }> }> {
-  requireCan(userId, "calendar", "write");
-  const draft = await getDayDraft(userId, target);
+  day: string,
+  blocks: DraftBlock[],
+  base: string,
+): Promise<CreatedBlock[]> {
   // A usual block named after a project in Now becomes that project's home
   // slot: linked to it, with its next step in the notes.
-  const projects = draft.blocks.length > 0 ? await listBoardProjects(userId) : [];
-  const created: Array<{ id: string; title: string; startsAt: Date; endsAt: Date }> = [];
-  for (const block of draft.blocks) {
+  const projects = blocks.length > 0 ? await listBoardProjects(userId) : [];
+  const created: CreatedBlock[] = [];
+  for (const block of blocks) {
     const project = nowProjectForTitle(block.title, projects);
-    const base = "Drafted from your usual day. Move or delete it freely.";
     const item = await createCalendarItem(userId, {
       title: block.title,
       startsAt: block.startsAt,
@@ -182,11 +211,62 @@ export async function draftDayFromTemplate(
       userId,
       tool: "calendar",
       type: DAY_DRAFTED_EVENT,
-      refId: draft.day,
-      meta: { day: draft.day, blocks: created.length, ids: created.map((item) => item.id) },
+      refId: day,
+      meta: { day: day, blocks: created.length, ids: created.map((item) => item.id) },
     });
   }
+  return created;
+}
+
+/**
+ * Add the draft to the calendar as tentative blocks. Idempotent in practice:
+ * blocks already on the day are skipped, so running it twice adds nothing.
+ */
+export async function draftDayFromTemplate(
+  userId: string,
+  target: Date,
+): Promise<{ day: string; created: CreatedBlock[] }> {
+  requireCan(userId, "calendar", "write");
+  const draft = await getDayDraft(userId, target);
+  const created = await addDraftBlocks(
+    userId,
+    draft.day,
+    draft.blocks,
+    "Drafted from your usual day. Move or delete it freely.",
+  );
   return { day: draft.day, created };
+}
+
+/**
+ * Copy picked blocks from one of the offered planned days onto `target` as
+ * tentative blocks, at the same times, around whatever is already there.
+ */
+export async function copyDayPlan(
+  userId: string,
+  target: Date,
+  sourceDay: string,
+  ids: string[],
+  now: Date = new Date(),
+): Promise<{ created: CreatedBlock[]; leftOut: string | null }> {
+  requireCan(userId, "calendar", "write");
+  const day = startOfLocalDay(target);
+  const draft = await loadDraft(userId, day, { notBefore: now });
+  const source = draft.copyDays.find((option) => option.day === sourceDay);
+  if (!source) throw new Error("That day can't be copied anymore.");
+  const { blocks, leftOut } = planDayCopy({
+    source,
+    picked: new Set(ids),
+    target: day,
+    busy: draft.onDay.busy,
+  });
+  const from = source.date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const created = await addDraftBlocks(
+    userId,
+    draft.day,
+    blocks,
+    `Copied from ${from}. Move or delete it freely.`,
+  );
+  return { created, leftOut: leftOutLine(leftOut) };
 }
 
 export const DAY_DRAFT_UNDONE_EVENT = "calendar.day_draft_undone";

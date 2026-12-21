@@ -106,7 +106,7 @@ const EVENT_LABELS: Record<string, string> = {
   "calendar.deleted": "deleted a calendar block",
   "calendar.plan_baseline": "kept the original plan for a moved block",
   "calendar.day_locked": "locked the day's plan",
-  "calendar.day_drafted": "drafted a day from your usual blocks",
+  "calendar.day_drafted": "drafted a day from days you planned",
   "calendar.day_draft_undone": "took back a drafted day",
   "calendar.tasks_fitted": "fit Today tasks into open time",
   "calendar.tasks_fit_undone": "took back fitted task blocks",

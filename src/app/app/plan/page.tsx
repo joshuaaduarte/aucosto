@@ -18,6 +18,7 @@ import { listPlannedBlocks } from "@/lib/services/day-plan";
 import { getRunningEntry } from "@/lib/services/time";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { getKnownNamesForClient } from "@/lib/services/activity-names";
+import { CopyDay } from "./copy-day";
 import { ConfirmList, type ConfirmBlock } from "./confirm-list";
 import { PlanForm } from "./plan-form";
 import { UsualDay, type UsualDayRow } from "./usual-day";
@@ -160,6 +161,21 @@ export default async function PlanPage() {
               learning={templateLearningLine(draft.template)}
               leftOut={leftOutLine(draft.leftOut)}
               calendarHref={`/app/calendar?view=1d&day=${localDayKey(targetDay)}`}
+            />
+          ) : null}
+          {draft && !draft.away ? (
+            <CopyDay
+              target={mode.dayOffset === 0 ? "today" : "tomorrow"}
+              days={draft.copyDays.map((option) => ({
+                day: option.day,
+                label: option.date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
+                blocks: option.blocks.map((block) => ({
+                  id: block.id,
+                  title: block.title,
+                  window: `${timeLabel(block.startsAt)}–${timeLabel(block.endsAt)}`,
+                  repeats: block.repeats,
+                })),
+              }))}
             />
           ) : null}
           <PlanForm
