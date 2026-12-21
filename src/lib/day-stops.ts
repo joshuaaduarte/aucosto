@@ -586,3 +586,36 @@ export function worthSaving(memory: StopMemory[], places: SavedPlaceRecord[], de
     return [{ ...latest, visits: items.length }];
   });
 }
+
+// ── Stops that log themselves ───────────────────────────────────────────────
+// A stop Aucosto is sure about that nobody answered by the end of its day is
+// logged as an estimate the next morning and listed in "Filled in for you"
+// with Undo. Unsure stops keep asking.
+
+/** How many finished days back the automatic log looks. */
+export const AUTO_LOG_DAYS_BACK = 3;
+
+/** Sure, finished, unanswered: safe to log without a tap. */
+export function isAutoLoggable(stop: Pick<DayStop, "status" | "guess" | "endsAt">): boolean {
+  return stop.status === "ask" && stop.guess.confidence === "sure" && Boolean(stop.guess.activity) && stop.endsAt !== null;
+}
+
+const localDayKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+/**
+ * The finished local days still to go through, oldest first: every day after
+ * `lastDay` (the newest day already done, "YYYY-MM-DD") up to yesterday, at
+ * most AUTO_LOG_DAYS_BACK of them. Each is noon of its day.
+ */
+export function autoLogDays(lastDay: string | null, now: Date): Date[] {
+  const days: Date[] = [];
+  for (let back = AUTO_LOG_DAYS_BACK; back >= 1; back--) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 12);
+    if (lastDay && localDayKey(day) <= lastDay) continue;
+    days.push(day);
+  }
+  return days;
+}
+
+export { localDayKey as stopDayKey };

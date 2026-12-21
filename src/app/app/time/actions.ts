@@ -1,5 +1,6 @@
 "use server";
 
+import { ESTIMATED_MARKER } from "@/lib/learned-durations";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import * as timeService from "@/lib/services/time";
@@ -480,7 +481,11 @@ const quickFillSchema = z.object({
   startedAt: z.string().min(1),
   endedAt: z.string().min(1),
   extendEntryId: z.string().trim().min(1).optional(),
+  estimated: z.boolean().optional(),
 });
+
+/** Notes on an entry logged from the day strip: times came from a device, not a timer. */
+const STRIP_NOTE = `${ESTIMATED_MARKER} from the day strip`;
 
 export async function quickFillGap(input: {
   label: string;
@@ -488,6 +493,8 @@ export async function quickFillGap(input: {
   startedAt: string;
   endedAt: string;
   extendEntryId?: string;
+  /** Marks the entry "(est.)" so it never teaches learned durations. */
+  estimated?: boolean;
 }): Promise<QuickFillResult> {
   const parsed = quickFillSchema.safeParse(input);
   if (!parsed.success) {
@@ -514,9 +521,13 @@ export async function quickFillGap(input: {
     const entry = await timeService.createPastEntry(userId, {
       label: parsed.data.label,
       category: parsed.data.category,
+      ...(parsed.data.estimated ? { notes: STRIP_NOTE } : {}),
       startedAt,
       endedAt,
     });
+    if (parsed.data.estimated) {
+      for (const path of ["/app", "/app/time", "/app/calendar"]) revalidatePath(path);
+    }
     return { ok: true, undo: { kind: "delete", entryId: entry.id } };
   } catch (error) {
     return {

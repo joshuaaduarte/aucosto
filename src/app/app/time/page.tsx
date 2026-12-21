@@ -41,6 +41,9 @@ import { suggestGapFills } from "@/lib/gap-suggestions";
 import { EntryDeleteButton, EntryNoteIndicator } from "./entry-row";
 import { AddEntryButton, EntryEditButton } from "./entry-editor";
 import { GapBackfillCard } from "./gap-backfill-card";
+import { DayStrip, type StripChip, type StripRow } from "./day-strip";
+import { loadDayLedger } from "@/lib/day-ledger-data";
+import { ledgerHeadline } from "@/lib/day-ledger";
 import { ConfirmEventsCard } from "../_components/confirm-events-card";
 import { PhoneChangesCard } from "../_components/phone-changes-card";
 import { loadPhoneChangeRows } from "../_components/phone-changes-data";
@@ -254,6 +257,7 @@ export default async function TimePage() {
   const recentRead = listRecentEntries(userId, { limit: 30 });
   const durationsRead = getLearnedDurations(userId, now, { fresh: true });
   const [
+    dayLedger,
     confirmRows,
     phoneChangeRows,
     running,
@@ -278,6 +282,8 @@ export default async function TimePage() {
     phoneNudges,
     pipState,
   ] = await Promise.all([
+    // The day as one strip: tracked time plus what the devices saw.
+    loadDayLedger(userId, now, now),
     loadConfirmRows(userId, now, 10),
     loadPhoneChangeRows(userId, todayStart, now),
     runningRead,
@@ -389,6 +395,74 @@ export default async function TimePage() {
     const norm = normalizeCategory(category);
     return (norm && customColors.get(norm)) || categoryColor(category);
   };
+  // The day strip's rows: what a device saw first, then the unknown gaps,
+  // each with one-tap names (what you log most this week, and Rest).
+  const stripChips: StripChip[] = (() => {
+    const counts = new Map<string, { label: string; category: string | null; count: number }>();
+    for (const entry of windowEntries) {
+      if (!entry.endedAt || entry.category === "commute" || /\(est\.\) from iPhone/.test(entry.notes ?? "")) continue;
+      const key = entry.label.trim().toLowerCase();
+      const item = counts.get(key) ?? { label: entry.label.trim(), category: entry.category ?? null, count: 0 };
+      item.count += 1;
+      counts.set(key, item);
+    }
+    const top = [...counts.values()]
+      .filter((item) => item.label.toLowerCase() !== "rest")
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3)
+      .map(({ label, category }) => ({ label, category }));
+    return [...top, { label: "Rest", category: "rest" }];
+  })();
+  const stripKindColor = { mac: categoryColor("computer"), place: categoryColor("errands"), phone: categoryColor("phone") } as const;
+  const dayStrip = dayLedger
+    ? (() => {
+        const { ledger, sleepEstimate } = dayLedger;
+        const rows: StripRow[] = [...ledger.drafts, ...ledger.gaps].map((segment) => ({
+          key: `${segment.kind}-${segment.start.getTime()}`,
+          kind: segment.kind as StripRow["kind"],
+          title: segment.kind === "unknown" ? "Nothing recorded" : segment.label,
+          startIso: segment.start.toISOString(),
+          endIso: segment.end.toISOString(),
+          minutes: segment.minutes,
+          chips:
+            segment.kind === "place"
+              ? [{ label: segment.label, category: null }, ...stripChips.filter((chip) => chip.label !== segment.label)].slice(0, 4)
+              : stripChips,
+        }));
+        const wakeClock = ledger.from.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+        return {
+          headline: ledgerHeadline(ledger),
+          since: sleepEstimate
+            ? `Up about ${wakeClock} (est. from your phone going quiet, ${formatHM(sleepEstimate.asleepMinutes * 60_000)})`
+            : `Since ${wakeClock}`,
+          segments: ledger.segments.map((segment) => ({
+            kind: segment.kind,
+            label: segment.label,
+            color:
+              segment.kind === "tracked"
+                ? colorFor(segment.category ?? segment.label)
+                : segment.kind === "unknown"
+                  ? "transparent"
+                  : stripKindColor[segment.kind],
+            startIso: segment.start.toISOString(),
+            endIso: segment.end.toISOString(),
+            minutes: segment.minutes,
+          })),
+          totals: [
+            { label: "Tracked", minutes: ledger.minutes.tracked, color: "var(--text)", faint: false },
+            { label: "On the Mac", minutes: ledger.minutes.mac, color: stripKindColor.mac, faint: true },
+            { label: "Out", minutes: ledger.minutes.place, color: stripKindColor.place, faint: true },
+            { label: "Phone apps", minutes: ledger.minutes.phone, color: stripKindColor.phone, faint: true },
+            { label: "Unknown", minutes: ledger.minutes.unknown, color: "transparent", faint: false },
+          ],
+          rows,
+          hint: dayLedger.devicesReporting
+            ? null
+            : "Time at home shows as unknown until the Mac sends which app is in front.",
+        };
+      })()
+    : null;
+
   const quickStartCategories = visibleCategories.map((category) => ({
     id: normalizeCategory(category.name),
     label: category.emoji ? `${category.emoji} ${category.name}` : category.name,
@@ -710,6 +784,13 @@ export default async function TimePage() {
         }
         actions={<PipLaunchButton state={pipState} className="btn-ghost inline-flex items-center gap-1.5" />}
       />
+
+      {/* The whole day on one strip, and what one tap can log */}
+      {dayStrip ? (
+        <section className="fade-in">
+          <DayStrip {...dayStrip} />
+        </section>
+      ) : null}
 
       {/* Timers stopped and drives logged from the phone's motion record */}
       {phoneChangeRows.length > 0 ? (

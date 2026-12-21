@@ -1,5 +1,6 @@
 import "server-only";
 import { loadPhoneChanges } from "@/lib/motion-confirmations";
+import { listAutoLoggedStops } from "@/lib/services/stops";
 
 export type PhoneChangeRow = {
   id: string;
@@ -33,8 +34,14 @@ function minutesLabel(minutes: number) {
  * Cosmetic: never throws.
  */
 export async function loadPhoneChangeRows(userId: string, since: Date, now: Date): Promise<PhoneChangeRow[]> {
-  const changes = await loadPhoneChanges(userId, since);
-  return changes.map((change) => {
+  const [changes, stops] = await Promise.all([loadPhoneChanges(userId, since), listAutoLoggedStops(userId, since)]);
+  // Stops nobody answered by the end of their day, logged the next morning.
+  const stopRows: PhoneChangeRow[] = stops.map((stop) => ({
+    id: stop.id,
+    text: `Logged ${stop.label}, ${time(stop.start)}–${time(stop.end)}`,
+    meta: `${minutesLabel(Math.round((stop.end.getTime() - stop.start.getTime()) / 60000))}${dayNote(stop.start, now)} · your phone stopped here · est.`,
+  }));
+  const changeRows = changes.map((change): PhoneChangeRow => {
     if (change.kind === "started") {
       return {
         id: change.id,
@@ -77,4 +84,5 @@ export async function loadPhoneChangeRows(userId: string, since: Date, now: Date
       meta: `${minutesLabel(minutes)}${dayNote(change.at, now)} · est.${change.linked ? " · linked to your plan" : ""}`,
     };
   });
+  return [...changeRows, ...stopRows];
 }

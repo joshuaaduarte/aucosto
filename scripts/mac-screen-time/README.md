@@ -16,3 +16,20 @@ Install (on the Mac):
 
 `IPHONE_PEER` is the iPhone's folder under `App.InFocus/remote/`; a new phone
 means a new peer id. The log keeps counts only.
+
+## What it sends (updated 2026-12-21)
+
+Besides the watched iPhone apps, the job now sends two more things, each
+resuming from its own mark (`devices` in the GET answer):
+
+- **When the iPhone had any app in front**, as start + end with no app names.
+  Aucosto uses the long quiet stretch overnight as a sleep estimate on nights
+  Apple Health sent none.
+- **Which app was in front on this Mac** (`App.InFocus/local`), as a short app
+  name + start + end. No window titles, no web addresses. Aucosto shows it as
+  "On the Mac" on the Time page's day strip, where one tap logs it.
+
+To update an installed copy, replace
+`~/Library/Application Support/Aucosto/screen-time-sync.py` with this folder's
+file. `--dry-run` prints what would be sent, including the Mac's top apps.
+The first run sends up to 35 days of each.
