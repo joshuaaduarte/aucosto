@@ -130,7 +130,7 @@ const FITS: Record<FitKey, Record<string, string>> = {
 /** Ana's spots on her side of the bed (x, z), and how high she sits or lies. */
 const ANA_SPOT: Record<AnaActivity, { at: THREE.Vector2; yaw: number; lift: number }> = {
   reading: { at: new THREE.Vector2(-1.9, 0.85), yaw: Math.PI / 2, lift: 0.78 },
-  sleeping: { at: new THREE.Vector2(-0.2, 0.85), yaw: Math.PI / 2, lift: 2.38 },
+  sleeping: { at: new THREE.Vector2(-0.2, 0.85), yaw: Math.PI / 2, lift: 1.46 },
 };
 
 const WALK_SPEED = 1.7; // room units per second
@@ -349,20 +349,35 @@ function holdProp(prop: THREE.Object3D | undefined, armL: THREE.Object3D | undef
 /** In bed they lie flat on their backs, head on the pillow. */
 const LIE_ANGLE = Math.PI / 2;
 
-/** Meshes outside the head: hidden while asleep so the covers lie over them, not through them. */
-function bodyMeshes(root: THREE.Object3D, head: THREE.Object3D | undefined): THREE.Mesh[] {
+/**
+ * Asleep, the head rests on the pillow and the body lies lower, on the mattress: a head this big
+ * is more than twice as deep as the chest, so lying dead flat would leave the body in mid-air.
+ * The head (and any long hair) is raised by this much from the body, which keeps the neck in the head.
+ */
+const SLEEP_DROP = { josh: 0.75, ana: 0.74 };
+
+/** What moves with the head when the body drops: the head itself and hair that hangs from it. */
+function headParts(root: THREE.Object3D, head: THREE.Object3D | undefined): Array<[THREE.Object3D, number]> {
+  const out: Array<[THREE.Object3D, number]> = [];
+  if (head) out.push([head, head.position.z]);
+  root.traverse((node) => {
+    if (node.name.startsWith("hair") && node.parent === head?.parent) out.push([node, node.position.z]);
+  });
+  return out;
+}
+
+/** Meshes under the covers (the legs): hidden while asleep so the duvet lies over them, not through them. */
+function coveredMeshes(root: THREE.Object3D): THREE.Mesh[] {
   const out: THREE.Mesh[] = [];
   root.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
-    let p: THREE.Object3D | null = node;
-    let prop = false;
-    while (p && p !== head) {
-      if (p.name.startsWith("prop_")) prop = true;
-      p = p.parent;
+    for (let p: THREE.Object3D | null = node; p; p = p.parent) {
+      if (/^leg_[lr]_pivot$/.test(p.name)) {
+        out.push(mesh);
+        return;
+      }
     }
-    // Props keep their own show/hide (showProps); hair stays (it frames the face on the pillow).
-    if (!p && !prop && !node.name.startsWith("hair")) out.push(mesh);
   });
   return out;
 }
@@ -426,7 +441,7 @@ export async function buildLiveRoom(
       if (node.name === "moon") node.visible = light.night;
       if (
         root !== ana &&
-        /^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$|^sleep_lump_(josh|ana)$|^bed_day$|^unlock_bed$|^chair$|^office_chair$|^meet_chair$|^park_arlo$|^scroll$|^car$|^wheel_/.test(node.name) &&
+        /^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$|^sleep_(lump|flat)_(josh|ana)$|^bed_day$|^unlock_bed$|^chair$|^office_chair$|^meet_chair$|^park_arlo$|^scroll$|^car$|^wheel_/.test(node.name) &&
         !named.has(node.name)
       )
         named.set(node.name, node);
@@ -460,7 +475,8 @@ export async function buildLiveRoom(
   const legR = joint("leg_r_pivot");
   const headNode = joint("head");
   const headBase = headNode.rotation.x;
-  const joshBody = bodyMeshes(josh, named.get("head"));
+  const joshCovered = coveredMeshes(josh);
+  const joshHeadParts = headParts(josh, named.get("head"));
   // His eyes (and their highlights) can drop to what he's holding.
   const eyes: Array<[THREE.Object3D, number]> = [];
   headNode.traverse((node) => {
@@ -477,6 +493,8 @@ export async function buildLiveRoom(
   const duvet = joint("sleep_duvet");
   const lumpJosh = joint("sleep_lump_josh");
   const lumpAna = joint("sleep_lump_ana");
+  const flatJosh = joint("sleep_flat_josh");
+  const flatAna = joint("sleep_flat_ana");
   const bedDay = joint("bed_day");
   const bedDressing = joint("unlock_bed");
   // Ana: her own joints, posed once for reading or sleeping.
@@ -493,7 +511,19 @@ export async function buildLiveRoom(
     ana.position.set(spot.at.x, 0.02 + spot.lift, spot.at.y);
     ana.rotation.y = spot.yaw;
     ana.rotation.x = -LIE_ANGLE * p.lie;
-    if (anaAt === "sleeping") for (const mesh of bodyMeshes(ana, anaHead)) mesh.visible = false;
+    if (anaAt === "sleeping") {
+      for (const mesh of coveredMeshes(ana)) mesh.visible = false;
+      for (const [node, z] of headParts(ana, anaHead)) {
+        node.position.z = z + SLEEP_DROP.ana;
+        // The hair that hangs to her shoulders is under her when she lies on it.
+        if (node !== anaHead) node.visible = false;
+      }
+      // Her pyjama top.
+      ana.traverse((node) => {
+        const material = (node as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (material?.name?.startsWith("ana_top")) material.color.set(material.name === "ana_top" ? "#F2B8C6" : "#E79DB0");
+      });
+    }
     anaJoints.get("arm_l_pivot")?.rotation.set(p.armLx, 0, p.armLz);
     anaJoints.get("arm_r_pivot")?.rotation.set(p.armRx, 0, p.armRz);
     anaJoints.get("leg_l_pivot")?.rotation.set(p.legL, 0, 0);
@@ -668,6 +698,9 @@ export async function buildLiveRoom(
     duvet.visible = joshInBed || anaAt === "sleeping";
     lumpJosh.visible = joshInBed;
     lumpAna.visible = anaAt === "sleeping";
+    // An empty side of the bed keeps its half of the duvet flat.
+    flatJosh.visible = duvet.visible && !joshInBed;
+    flatAna.visible = duvet.visible && anaAt !== "sleeping";
     bedDay.visible = !duvet.visible;
     bedDressing.visible = shown.has("unlock_bed") && !duvet.visible;
     phoneGlow.intensity = key === "scrolling" ? 0.5 + 0.5 * light.phoneGlow : 0;
@@ -829,12 +862,13 @@ export async function buildLiveRoom(
     josh.position.set(pos.x, 0.02 + lift + pose.bob + (car ? car.position.y : 0), pos.y);
     josh.rotation.y = facing;
     josh.rotation.x = -LIE_ANGLE * lying;
-    // Under the covers: only his head shows once he's lying down.
+    // Under the covers from the chest down: head, neck, shoulders and arms show once he's lying down.
     const hide = lying > 0.5 && duvet.visible;
     if (hide !== bodyHidden) {
       bodyHidden = hide;
-      for (const mesh of joshBody) mesh.visible = !hide;
+      for (const mesh of joshCovered) mesh.visible = !hide;
     }
+    for (const [node, z] of joshHeadParts) node.position.z = z + SLEEP_DROP.josh * lying;
     armL.rotation.set(pose.armLx, 0, pose.armLz);
     armR.rotation.set(pose.armRx, 0, pose.armRz);
     legL.rotation.x = pose.legL;
