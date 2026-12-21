@@ -197,7 +197,12 @@ function ApartmentCard({
   const cost = apartmentCost(apartment, plan);
   const { fails, ask } = apartmentFit(apartment, plan);
   const base = current && !apartment.current ? apartmentCost(current, plan) : null;
-  const diff = base?.totalCents != null && cost.totalCents !== null ? cost.totalCents - base.totalCents : null;
+  // A total that misses the drive would look cheaper than it is, so it isn't compared.
+  const driveMissing = cost.totalCents !== null && cost.commuteCents === null;
+  const diff =
+    base?.totalCents != null && base.commuteCents !== null && cost.totalCents !== null && !driveMissing
+      ? cost.totalCents - base.totalCents
+      : null;
   const mine = apartment.ratings[viewerId] ?? null;
   const others = Object.entries(apartment.ratings).filter(([id]) => id !== viewerId);
   const drive = driveUrl(apartment.address, plan.workAddress);
@@ -238,7 +243,9 @@ function ApartmentCard({
             label="Total a month"
             value={cost.totalCents === null ? "?" : dollars(cost.totalCents)}
             hint={
-              diff === null
+              driveMissing
+                ? "without the drive"
+                : diff === null
                 ? undefined
                 : diff === 0
                   ? "same as now"

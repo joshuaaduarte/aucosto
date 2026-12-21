@@ -197,6 +197,7 @@ export function apartmentFit(apartment: ApartmentInput, plan: MovePlan): { fails
   else if (plan.maxCommuteMinutes !== null && apartment.commuteMinutes > plan.maxCommuteMinutes) {
     fails.push("Drive is too long");
   }
+  if (apartment.commuteMiles === null) ask.push("Miles to work");
   if (apartment.parkingCents === null) ask.push("Parking cost");
   return { fails, ask };
 }
