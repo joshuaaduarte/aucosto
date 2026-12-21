@@ -18,6 +18,7 @@ export function CalendarHeader({
   title,
   dateLabel,
   summary,
+  workload = null,
   weekPct,
 }: {
   /** "Today" or "Tue, Dec 15". */
@@ -32,6 +33,8 @@ export function CalendarHeader({
     phoneMinutes?: number;
     phoneDuringTrackedMinutes?: number;
   };
+  /** "Rest of today: 3h planned · 2h open · 9 blocks (cap 8)". */
+  workload?: { line: string; overCap: boolean } | null;
   /** Last 7 days: share of planned time that has tracked time. */
   weekPct: number | null;
 }) {
@@ -65,6 +68,7 @@ export function CalendarHeader({
         title="Calendar"
         eyebrow={title === "Today" ? `Today · ${dateLabel}` : dateLabel}
         subtitle={
+          <>
           <span className="tabular">
             {parts.join(" · ")}
             {weekPct !== null ? (
@@ -74,6 +78,16 @@ export function CalendarHeader({
               </span>
             ) : null}
           </span>
+          {workload ? (
+            <span
+              className="tabular block text-[0.8125rem]"
+              data-testid="calendar-workload"
+              style={{ color: workload.overCap ? "var(--attention)" : "var(--text-muted)" }}
+            >
+              {workload.line}
+            </span>
+          ) : null}
+          </>
         }
         actions={<PageAddButton target="calendar-block" label="New event" />}
       />

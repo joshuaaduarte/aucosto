@@ -118,19 +118,39 @@ export type DraftBlock = {
   shifted: boolean;
 };
 
+/** Something already on the day that a drafted block must not land on. */
+export type BusySpan = { startsAt: Date; endsAt: Date };
+
+/** A usual block slides at most this far past its usual start to find room. */
+export const DRAFT_MAX_SLIDE_MINUTES = 90;
+
+export type DraftPlan = {
+  blocks: DraftBlock[];
+  /** Usual blocks left out because the day already holds something there. */
+  leftOut: Array<{ title: string; usualStart: Date }>;
+};
+
+const STEP_MS = 5 * 60_000;
+const roundUpTo5 = (ms: number) => Math.ceil(ms / STEP_MS) * STEP_MS;
+
 /**
  * Tomorrow's draft: each template block at its usual time, sized by how long
  * it really takes. A block that would overlap the one before it starts when
- * that one usually ends. Blocks already on the day (same name) are skipped.
+ * that one usually ends. Blocks already on the day (same name) are skipped,
+ * and nothing lands on top of what's already there (meetings from linked
+ * calendars, blocks you typed, tracked time): a usual block slides to the
+ * next gap within 90 minutes, else it's left out and named.
  */
-export function draftFromTemplate(input: {
+export function planDraftFromTemplate(input: {
   template: DayTemplate;
   target: Date;
   existing: Array<{ key: string }>;
   stats: DurationStat[];
   /** Leave out blocks that usually start before this (drafting today). */
   notBefore?: Date;
-}): DraftBlock[] {
+  /** Everything already on the day, whatever its name. */
+  busy?: BusySpan[];
+}): DraftPlan {
   const day = new Date(input.target);
   day.setHours(0, 0, 0, 0);
   const already = new Map<string, number>();
@@ -138,19 +158,40 @@ export function draftFromTemplate(input: {
 
   const endOfDay = new Date(day);
   endOfDay.setDate(endOfDay.getDate() + 1);
+  const busy = (input.busy ?? [])
+    .filter((span) => span.endsAt > span.startsAt)
+    .map((span) => ({ start: span.startsAt.getTime(), end: span.endsAt.getTime() }));
 
   const drafts: DraftBlock[] = [];
+  const leftOut: DraftPlan["leftOut"] = [];
   let cursor = day.getTime();
   for (const block of input.template.blocks) {
     const occurrence = Number(block.slot.split("#")[1] ?? 0);
     if (occurrence < (already.get(block.key) ?? 0)) continue;
     const stat = input.stats.find((candidate) => candidate.key === block.key);
-    const sized = suggestedMinutes(stat, block.plannedMinutes);
+    // Plan from the long end of your history when there's enough of it
+    // (the planning fallacy: the middle runs out more often than not).
+    const sized = suggestedMinutes(stat, block.plannedMinutes, { safe: true });
     const usualStart = new Date(day);
     usualStart.setHours(0, block.startMinute, 0, 0);
     if (input.notBefore && usualStart < input.notBefore) continue;
-    const start = Math.max(usualStart.getTime(), cursor);
-    const end = start + sized.minutes * 60_000;
+    const lengthMs = sized.minutes * 60_000;
+    const baseStart = Math.max(usualStart.getTime(), cursor);
+    let start = baseStart;
+    // Slide past anything already on the day.
+    for (let guard = 0; guard < 50; guard += 1) {
+      const end = start + lengthMs;
+      const clash = busy.find((span) => span.start < end && span.end > start);
+      if (!clash) break;
+      start = roundUpTo5(clash.end);
+    }
+    const end = start + lengthMs;
+    const slidMinutes = (start - baseStart) / 60_000;
+    const stillClashes = busy.some((span) => span.start < end && span.end > start);
+    if (stillClashes || slidMinutes > DRAFT_MAX_SLIDE_MINUTES) {
+      leftOut.push({ title: block.title, usualStart });
+      continue;
+    }
     if (end > endOfDay.getTime()) continue;
     drafts.push({
       title: block.title,
@@ -160,9 +201,28 @@ export function draftFromTemplate(input: {
       source: sized.source === "plan" ? "plan" : "history",
       shifted: start > usualStart.getTime(),
     });
+    busy.push({ start, end });
     cursor = end;
   }
-  return drafts;
+  return { blocks: drafts, leftOut };
+}
+
+/** The draft's blocks only (see planDraftFromTemplate). */
+export function draftFromTemplate(
+  input: Parameters<typeof planDraftFromTemplate>[0],
+): DraftBlock[] {
+  return planDraftFromTemplate(input).blocks;
+}
+
+/** "Left out Dash: something's already at 9:00 AM." */
+export function leftOutLine(leftOut: DraftPlan["leftOut"]): string | null {
+  if (leftOut.length === 0) return null;
+  const names = leftOut.map((item) => item.title);
+  const list =
+    names.length === 1
+      ? names[0]
+      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `Left out ${list}: something's already on the calendar at ${leftOut.length === 1 ? "that time" : "those times"}.`;
 }
 
 /** "Learning your usual workday · 3 of 4 days" or null once there's a template. */

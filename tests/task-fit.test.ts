@@ -38,10 +38,22 @@ describe("fitMinutes", () => {
     expect(fitMinutes(null, 20)).toEqual({ minutes: 20, source: "history" });
     expect(fitMinutes(null, null)).toEqual({ minutes: 30, source: "default" });
   });
-  it("clamps to 10–120", () => {
+  it("clamps to 10 minutes–4 hours", () => {
     expect(fitMinutes(5, null).minutes).toBe(10);
-    expect(fitMinutes(300, null).minutes).toBe(120);
-    expect(fitMinutes(null, 240).minutes).toBe(120);
+    expect(fitMinutes(300, null).minutes).toBe(240);
+    expect(fitMinutes(null, 180).minutes).toBe(180);
+  });
+
+  it("plans from the long end: the longer of estimate and history", () => {
+    expect(fitMinutes(30, 50)).toEqual({ minutes: 50, source: "history" });
+    expect(fitMinutes(30, 50, { safeMinutes: 70 })).toEqual({ minutes: 70, source: "safe" });
+    expect(fitMinutes(90, 50, { safeMinutes: 70 })).toEqual({ minutes: 90, source: "estimate" });
+  });
+
+  it("pads a guessed work task by a quarter, never its history", () => {
+    expect(fitMinutes(60, null, { work: true })).toEqual({ minutes: 75, source: "estimate" });
+    expect(fitMinutes(null, null, { work: true })).toEqual({ minutes: 40, source: "default" });
+    expect(fitMinutes(null, 60, { work: true })).toEqual({ minutes: 60, source: "history" });
   });
 });
 

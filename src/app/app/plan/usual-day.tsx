@@ -24,12 +24,15 @@ export function UsualDay({
   heading,
   rows,
   learning,
+  leftOut = null,
   calendarHref,
 }: {
   target: "today" | "tomorrow";
   heading: string;
   rows: UsualDayRow[];
   learning: string | null;
+  /** "Left out Dash: something's already on the calendar at that time." */
+  leftOut?: string | null;
   calendarHref: string;
 }) {
   const router = useRouter();
@@ -92,6 +95,11 @@ export function UsualDay({
           </div>
         </>
       )}
+      {leftOut ? (
+        <p className="mt-2 text-[0.75rem]" style={{ color: "var(--text-muted)" }} data-testid="usual-day-left-out">
+          {leftOut}
+        </p>
+      ) : null}
       {note ? (
         <p className="mt-2 text-[0.75rem]" role="status" style={{ color: "var(--text-muted)" }}>
           {note}

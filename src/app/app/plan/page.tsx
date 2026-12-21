@@ -5,11 +5,11 @@ import {
   resolvePlanMode,
   startOfDay,
 } from "@/lib/day-plan";
-import { draftLengthLabel, templateLearningLine } from "@/lib/day-template";
+import { draftLengthLabel, leftOutLine, templateLearningLine } from "@/lib/day-template";
 import { localDayKey } from "@/lib/plan-baseline";
 import { getDayDraft } from "@/lib/services/day-draft";
 import { listCalendarItems } from "@/lib/services/calendar";
-import { planLoadNotes } from "@/lib/plan-load";
+import { dayWorkload, planLoadNotes, workloadInputs } from "@/lib/plan-load";
 import { travelNotes } from "@/lib/places-travel";
 import { listSavedPlaces } from "@/lib/services/places";
 import { listPlannedBlocks } from "@/lib/services/day-plan";
@@ -67,6 +67,12 @@ export default async function PlanPage() {
       .filter((item) => item.sourceTool !== "feed" && item.sourceTool !== "phone")
       .map((item) => ({ title: item.title, startsAt: item.startsAt, endsAt: item.endsAt })),
   );
+  // How full the day is, first: hours planned vs open (the cap note below
+  // names the block count, so the line leaves it out).
+  const workload = dayWorkload({ ...workloadInputs(dayItems, targetDay), day: targetDay, now });
+  if (workload) {
+    loadNotes.unshift({ key: "workload", line: workload.line.replace(/ · \d+ blocks \(cap \d+\)$/, "") });
+  }
   // Drives between places count too, mirrored calendars included (a meeting
   // across town still needs the drive). Places: /app/places.
   const travel = travelNotes(
@@ -149,6 +155,7 @@ export default async function PlanPage() {
               heading={`Your usual ${targetDay.toLocaleDateString("en-US", { weekday: "long" })}`}
               rows={usualRows}
               learning={templateLearningLine(draft.template)}
+              leftOut={leftOutLine(draft.leftOut)}
               calendarHref={`/app/calendar?view=1d&day=${localDayKey(targetDay)}`}
             />
           ) : null}

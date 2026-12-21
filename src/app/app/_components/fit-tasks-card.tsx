@@ -113,7 +113,7 @@ export function FitTasksCard({
         </p>
         <ul className="mt-1.5 divide-y" style={{ borderColor: "var(--border-faint)" }}>
           {rows.map((row) => (
-            <li key={row.taskId} className="flex items-center gap-3 py-1.5">
+            <li key={`${row.taskId}-${row.startIso}`} className="flex items-center gap-3 py-1.5">
               <span
                 className="w-[4.5rem] shrink-0 text-[0.8125rem] tabular"
                 style={{ color: "var(--text)" }}

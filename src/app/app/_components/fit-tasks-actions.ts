@@ -16,7 +16,7 @@ const addSchema = z.object({
       }),
     )
     .min(1)
-    .max(6),
+    .max(8),
 });
 
 function revalidateDay() {
