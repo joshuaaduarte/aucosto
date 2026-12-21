@@ -133,6 +133,7 @@ const EVENT_LABELS: Record<string, string> = {
   "do.deleted": "deleted a do item",
   "do.bulk_deleted": "deleted a project's linked tasks",
   "do.timer_started": "started a timer from a do item",
+  "do.reminder_copied": "added a task from iPhone Reminders",
   "do.dates_set": "set a task's date",
   "do.repeat_spawned": "filed the next copy of a repeating task",
   "do.repeat_withdrawn": "took back a repeating task's next copy",

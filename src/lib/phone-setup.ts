@@ -4,11 +4,12 @@
 // tests/phone-setup.test.ts). The asks themselves live in
 // src/app/app/_components/phone-actions.ts.
 
-export type PhoneSetupItem = "notifications" | "calendars" | "contacts" | "motion" | "places";
+export type PhoneSetupItem = "notifications" | "calendars" | "contacts" | "motion" | "places" | "reminders";
 
 export const PHONE_SETUP_ITEMS: PhoneSetupItem[] = [
   "notifications",
   "calendars",
+  "reminders",
   "places",
   "motion",
   "contacts",
@@ -20,6 +21,8 @@ export type PhoneSetupStatus = {
   calendar: "fullAccess" | "writeOnly" | "denied" | "notDetermined" | null;
   /** Phone calendar settings saved on this phone (read or write on). */
   calendarsOn: boolean;
+  /** The "Aucosto" Reminders list (Siri). */
+  reminders: "fullAccess" | "denied" | "notDetermined" | null;
   contacts: "authorized" | "limited" | "denied" | "notDetermined" | null;
   /** Contacts were imported, or checked with nothing new to add. */
   contactsDone: boolean;
@@ -53,6 +56,12 @@ const COPY: Record<PhoneSetupItem, { title: string; benefit: string; denied: str
     denied: "Off. Allow full access in iPhone Settings → Aucosto → Calendars.",
     action: "Use phone calendars",
   },
+  reminders: {
+    title: "Add tasks with Siri",
+    benefit: 'Say "add call the dentist to my Aucosto list" and it becomes a task. Only that list is read.',
+    denied: "Off. Allow Reminders in iPhone Settings → Aucosto → Reminders.",
+    action: "Turn on",
+  },
   contacts: {
     title: "Contacts",
     benefit: "Bring the people from your phone into the Rolodex, so meetings land on the right person.",
@@ -85,6 +94,10 @@ export function phoneSetupState(item: PhoneSetupItem, status: PhoneSetupStatus):
       if (status.calendar === "denied") return "denied";
       if (status.calendar === "fullAccess" && status.calendarsOn) return null;
       return "ask";
+    case "reminders":
+      if (status.reminders === "notDetermined") return "ask";
+      if (status.reminders === "denied") return "denied";
+      return null;
     case "contacts":
       if (status.contacts === null || status.contactsDone) return null;
       if (status.contacts === "denied") return "denied";

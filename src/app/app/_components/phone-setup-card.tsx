@@ -15,6 +15,7 @@ import {
   askNotifications,
   askPhoneCalendars,
   askPlaces,
+  askReminders,
   checkPhoneContacts,
   dismissSetup,
   importPhoneContacts,
@@ -75,6 +76,12 @@ export function PhoneSetupCard() {
       case "calendars":
         return run(row.item, async () => {
           const result = await askPhoneCalendars();
+          if (result.ok) router.refresh();
+          return result.message;
+        });
+      case "reminders":
+        return run(row.item, async () => {
+          const result = await askReminders();
           if (result.ok) router.refresh();
           return result.message;
         });

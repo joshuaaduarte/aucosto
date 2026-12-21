@@ -31,6 +31,9 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "listCalendars", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readEvents", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "writePlan", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestRemindersAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readReminders", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "completeReminders", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestContactsAccess", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readContacts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "motionStatus", returnType: CAPPluginReturnPromise),
@@ -67,6 +70,7 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 "push": push,
                 "liveActivities": ActivityAuthorizationInfo().areActivitiesEnabled,
                 "calendar": PhoneCalendar.shared.status,
+                "reminders": PhoneReminders.shared.status,
                 "contacts": PhoneContacts.shared.status,
                 "pendingTaps": DeviceStore.loadQueue().count,
                 "appGroup": UserDefaults(suiteName: AucostoConfig.appGroup) != nil,
@@ -170,6 +174,43 @@ public class AucostoBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["written": written])
         } catch {
             call.reject("Couldn't write the Aucosto calendar: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Reminders (the "Aucosto" list only)
+
+    /// Asks for Reminders, then makes sure the "Aucosto" list exists.
+    @objc func requestRemindersAccess(_ call: CAPPluginCall) {
+        Task {
+            let granted = await PhoneReminders.shared.requestAccess()
+            let ready = granted ? ((try? PhoneReminders.shared.ensureList()) ?? false) : false
+            call.resolve(["granted": granted, "list": ready, "status": PhoneReminders.shared.status])
+        }
+    }
+
+    @objc func readReminders(_ call: CAPPluginCall) {
+        guard PhoneReminders.shared.status == "fullAccess" else {
+            call.resolve(["reminders": []])
+            return
+        }
+        Task {
+            do {
+                call.resolve(["reminders": try await PhoneReminders.shared.read()])
+            } catch {
+                call.reject("Couldn't read reminders: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    @objc func completeReminders(_ call: CAPPluginCall) {
+        guard PhoneReminders.shared.status == "fullAccess" else {
+            call.resolve(["completed": 0])
+            return
+        }
+        do {
+            call.resolve(["completed": try PhoneReminders.shared.complete(ids: call.getArray("ids", String.self) ?? [])])
+        } catch {
+            call.reject("Couldn't tick off reminders: \(error.localizedDescription)")
         }
     }
 

@@ -107,6 +107,7 @@ export async function readPhoneSetupStatus(): Promise<PhoneSetupStatus | null> {
     push: status.push ?? null,
     calendar: status.calendar ?? null,
     calendarsOn: Boolean(settings && (settings.read || settings.write)),
+    reminders: status.reminders ?? null,
     contacts: status.contacts ?? null,
     contactsDone: contactsDone(),
     motion,
@@ -162,6 +163,18 @@ export async function askPhoneCalendars(): Promise<AskResult> {
         ? `Phone calendars are on. ${kept} phone ${kept === 1 ? "event" : "events"} in Aucosto.`
         : "Phone calendars are on.",
   };
+}
+
+/** Siri tasks: the iOS sheet, then an "Aucosto" list in Reminders. */
+export async function askReminders(): Promise<AskResult> {
+  const { getBridge, syncReminders } = await bridgeModule();
+  const bridge = getBridge();
+  if (!bridge) return { ok: false, message: null };
+  const result = await bridge.requestRemindersAccess();
+  if (!result.granted) return { ok: false, message: "Allow Reminders in iPhone Settings → Aucosto → Reminders." };
+  if (!result.list) return { ok: false, message: 'Make a list called "Aucosto" in Reminders, then open Aucosto again.' };
+  await syncReminders();
+  return { ok: true, message: 'Ready. Try "Hey Siri, add call the dentist to my Aucosto list".' };
 }
 
 export type ContactsCheck =

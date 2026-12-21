@@ -48,6 +48,7 @@ export function PhonePlacesLine() {
     push: null,
     calendar: null,
     calendarsOn: false,
+    reminders: null,
     contacts: null,
     contactsDone: true,
     motion: null,
