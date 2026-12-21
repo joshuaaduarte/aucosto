@@ -6,6 +6,7 @@
 import "server-only";
 import { requireCan } from "@/lib/auth/can";
 import { listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
+import { listTripDays } from "@/lib/services/trips";
 import { randomUUID } from "node:crypto";
 import { REST_DAYS_EVENT, REST_DAYS_MAX_AHEAD, restDaysFromEvents } from "@/lib/app-streak";
 import {
@@ -41,8 +42,11 @@ export async function listRestDays(userId: string, since: Date): Promise<Set<str
   try {
     const from = new Date(since);
     from.setDate(from.getDate() - REST_DAYS_MAX_AHEAD - 1);
-    const events = await listEventsOfTypeSince(userId, REST_DAYS_EVENT, from, { limit: 500 });
-    return restDaysFromEvents(events);
+    const [events, away] = await Promise.all([
+      listEventsOfTypeSince(userId, REST_DAYS_EVENT, from, { limit: 500 }),
+      listTripDays(userId),
+    ]);
+    return restDaysFromEvents(events, away);
   } catch (error) {
     console.error("listRestDays failed", error);
     return new Set();

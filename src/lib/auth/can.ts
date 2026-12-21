@@ -30,7 +30,8 @@ export type Tool =
   | "review"
   | "streak"
   | "phone"
-  | "mini";
+  | "mini"
+  | "trip";
 export type Action = "read" | "write";
 
 export function can(

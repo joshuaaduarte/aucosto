@@ -280,10 +280,14 @@ const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Replay rest-day events (any order) into the set of rest days. Later events
- * win, so "undo" is just another event with rest = false.
+ * win, so "undo" is just another event with rest = false. Trip days start out
+ * as rest days, and can be switched off the same way.
  */
-export function restDaysFromEvents(events: Array<{ at: Date; meta: unknown }>): Set<string> {
-  const rest = new Set<string>();
+export function restDaysFromEvents(
+  events: Array<{ at: Date; meta: unknown }>,
+  tripDays: Iterable<string> = [],
+): Set<string> {
+  const rest = new Set<string>(tripDays);
   const ordered = [...events].sort((a, b) => a.at.getTime() - b.at.getTime());
   for (const event of ordered) {
     const days = metaField(event.meta, "days");

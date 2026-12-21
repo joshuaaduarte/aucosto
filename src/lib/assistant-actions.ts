@@ -330,6 +330,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Mark a project as work (work: true) or not (work: false). Tasks in a work project are only suggested in working hours (weekdays 8 to 5:30) unless due today or overdue. Undo by setting it back.",
   },
+  save_trip: {
+    action: "save_trip",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Save or update a trip by name: startOn and endOn (YYYY-MM-DD, both included), zone (the destination's IANA time zone, null = same as home), budgetDollars (null clears). Same name updates that trip; left-out fields stay. remove: true deletes it. While a trip is on, its days are rest days, the usual day isn't drafted, work tasks show only when due and chores don't push. Pack with add_home_list_items on the list \"Pack: <name>\".",
+  },
   save_place: {
     action: "save_place",
     risk: "low",

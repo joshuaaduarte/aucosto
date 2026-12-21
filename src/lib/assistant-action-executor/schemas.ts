@@ -473,6 +473,15 @@ export const SetProjectLinksInput = z.object({
   notion: z.string().max(500).optional(),
 });
 
+export const SaveTripInput = z.object({
+  name: z.string().trim().min(1).max(34),
+  startOn: z.string().optional(),
+  endOn: z.string().optional(),
+  zone: z.string().max(64).nullable().optional(),
+  budgetDollars: z.number().min(0).max(1_000_000).nullable().optional(),
+  remove: z.boolean().optional(),
+});
+
 export const SavePlaceInput = z
   .object({
     name: z.string().trim().min(1).max(60),
@@ -623,6 +632,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   set_season: SetSeasonInput,
   set_project_links: SetProjectLinksInput,
   set_project_work: SetProjectWorkInput,
+  save_trip: SaveTripInput,
   save_place: SavePlaceInput,
   answer_stop: AnswerStopInput,
   create_rolodex_person: CreateRolodexPersonInput,
