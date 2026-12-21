@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  categoryForLabel,
+  pickQuickStarts,
   liveActivityWorthy,
   pickBlockToStart,
   safeHex,
@@ -111,5 +113,59 @@ describe("timer target and content state", () => {
   it("keeps timers older than ~8 hours off the lock screen", () => {
     expect(liveActivityWorthy(at("06:00"), at("13:00"))).toBe(true);
     expect(liveActivityWorthy(at("04:00"), at("13:00"))).toBe(false);
+  });
+});
+
+describe("pickQuickStarts", () => {
+  const now = new Date(2026, 11, 21, 9, 0);
+  const at = (daysAgo: number, hour: number) => new Date(2026, 11, 21 - daysAgo, hour, 0);
+
+  it("ranks by count, with ones done around now counting more", () => {
+    const entries = [
+      { label: "Email", category: "work", startedAt: at(1, 15) },
+      { label: "Email", category: "work", startedAt: at(2, 15) },
+      { label: "Dash", category: "dash", startedAt: at(1, 9) },
+    ];
+    expect(pickQuickStarts(entries, now).map((q) => q.label)).toEqual(["Dash", "Email"]);
+  });
+
+  it("joins (est.) entries, skips the running one and old ones", () => {
+    const entries = [
+      { label: "Walk Arlo (est.)", category: null, startedAt: at(1, 8) },
+      { label: "Walk Arlo", category: "walk", startedAt: at(3, 8) },
+      { label: "Dash", category: "dash", startedAt: at(1, 9) },
+      { label: "Ancient", category: null, startedAt: at(40, 9) },
+    ];
+    const picks = pickQuickStarts(entries, now, { runningLabel: "dash" });
+    expect(picks).toEqual([{ label: "Walk Arlo", category: "walk" }]);
+  });
+
+  it("leaves one-offs out once there are repeats", () => {
+    const entries = [
+      { label: "Dash", category: "dash", startedAt: at(1, 6) },
+      { label: "Dash", category: "dash", startedAt: at(2, 6) },
+      { label: "Walk", category: "walk", startedAt: at(1, 12) },
+      { label: "Walk", category: "walk", startedAt: at(2, 12) },
+      { label: "Call the realtor", category: null, startedAt: at(1, 9) },
+    ];
+    expect(pickQuickStarts(entries, now).map((q) => q.label)).toEqual(["Walk", "Dash"]);
+  });
+
+  it("keeps to the limit", () => {
+    const entries = ["A", "B", "C", "D", "E"].map((label, i) => ({ label, category: null, startedAt: at(i + 1, 12) }));
+    expect(pickQuickStarts(entries, now)).toHaveLength(4);
+  });
+});
+
+describe("categoryForLabel", () => {
+  it("reuses the newest category for the same name", () => {
+    expect(
+      categoryForLabel("walk arlo", [
+        { label: "Walk Arlo (est.)", category: null },
+        { label: "Walk Arlo", category: "walk" },
+        { label: "Walk Arlo", category: "exercise" },
+      ]),
+    ).toBe("walk");
+    expect(categoryForLabel("New thing", [{ label: "Dash", category: "dash" }])).toBeNull();
   });
 });

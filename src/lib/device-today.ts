@@ -8,6 +8,10 @@
 
 import "server-only";
 import { getRunningEntry, listEntriesBetween } from "@/lib/services/time";
+import { getAppLock, getPhoneNudgeView } from "@/lib/services/phone";
+import { lockHeadline, lockHint, type AppLockState } from "@/lib/app-lock";
+import { LOCKABLE_APPS } from "@/lib/phone-nudges";
+import { MOTION_NOTE } from "@/lib/motion-trips";
 import { getRunningTimerCheck } from "@/lib/services/time-durations";
 import { getCalendarItemCategoryIds, listCalendarItems } from "@/lib/services/calendar";
 import { listTimeCategories } from "@/lib/services/time-categories";
@@ -20,7 +24,9 @@ import { homeDaysUntil, homeDueLabel } from "@/lib/home";
 import { startOfMonth } from "@/lib/money";
 import { categoryColor, normalizeCategory } from "@/lib/time-categories";
 import {
+  QUICK_START_DAYS,
   pickBlockToStart,
+  pickQuickStarts,
   safeHex,
   timerTargetEnd,
   upcomingBlocks,
@@ -56,6 +62,22 @@ export type DeviceToday = {
   tasks: Array<{ id: string; title: string }>;
   habits: Array<{ id: string; title: string; done: boolean }>;
   trackedMinutesToday: number;
+  /** One-tap Start buttons: the activities done most, around now first. */
+  quickStarts: Array<{ label: string; colorHex: string }>;
+  /** Watched phone apps today and the app lock, or null when not set up. */
+  phone: {
+    minutesToday: number;
+    opensToday: number;
+    topApp: string | null;
+    lock: {
+      status: AppLockState["status"];
+      locked: boolean;
+      headline: string;
+      hint: string;
+      tasksLeft: number;
+      minutesLeft: number;
+    } | null;
+  } | null;
   money: {
     weekLeftCents: number | null;
     monthSpentCents: number;
@@ -139,12 +161,25 @@ function toTodayBlock(block: DeviceBlock): DeviceTodayBlock {
 
 async function loadOwnerTime(userId: string, now: Date) {
   const { from } = dayBounds(now);
-  const [running, blocks, entries, categories] = await Promise.all([
+  const historyFrom = new Date(from.getTime() - QUICK_START_DAYS * 86_400_000);
+  const [running, blocks, history, categories] = await Promise.all([
     getRunningEntry(userId),
     loadDeviceBlocks(userId, now).catch(() => [] as DeviceBlock[]),
-    listEntriesBetween(userId, { from, to: now }).catch(() => []),
+    listEntriesBetween(userId, { from: historyFrom, to: now }).catch(() => []),
     listTimeCategories(userId, { includeHidden: true }).catch(() => []),
   ]);
+  const entries = history.filter((entry) => (entry.endedAt ?? now) > from);
+  const colorFor = (category: string | null, label: string) => {
+    const norm = category ? normalizeCategory(category) : null;
+    const custom = norm ? categories.find((c) => normalizeCategory(c.name) === norm) : undefined;
+    return safeHex(custom?.color ?? categoryColor(category ?? label));
+  };
+  // Trips the phone filled in by itself aren't things you start by hand.
+  const handTimed = history.filter((entry) => !entry.notes?.includes(MOTION_NOTE));
+  const quickStarts = pickQuickStarts(handTimed, now, { runningLabel: running?.label ?? null }).map((pick) => ({
+    label: pick.label,
+    colorHex: colorFor(pick.category, pick.label),
+  }));
   let runningOut: DeviceToday["running"] = null;
   if (running) {
     const check = await getRunningTimerCheck(userId, running, now);
@@ -180,7 +215,41 @@ async function loadOwnerTime(userId: string, now: Date) {
     nextBlock: next ? toTodayBlock(next) : null,
     blocks: upcomingBlocks(blocks, now).map(toTodayBlock),
     trackedMinutesToday: Math.round(trackedMs / 60_000),
+    quickStarts,
   };
+}
+
+/** Phone minutes on watched apps and where the app lock stands. Never throws. */
+async function loadPhone(
+  userId: string,
+  now: Date,
+): Promise<{ phone: DeviceToday["phone"]; lockTasks: Array<{ id: string; title: string }> }> {
+  try {
+    const [view, lock] = await Promise.all([getPhoneNudgeView(userId, now), getAppLock(userId, now)]);
+    const lockTasks = lock.tasks.filter((task) => !task.done).map(({ id, title }) => ({ id, title }));
+    if (!view) return { phone: null, lockTasks };
+    const app = LOCKABLE_APPS[0];
+    const phone: DeviceToday["phone"] = {
+      minutesToday: Math.round(view.headline?.totalMinutes ?? 0),
+      opensToday: view.headline?.totalOpens ?? 0,
+      topApp: view.headline?.app ?? null,
+      lock:
+        lock.status === "off"
+          ? null
+          : {
+              status: lock.status,
+              locked: lock.locked,
+              headline: lockHeadline(lock, app),
+              hint: lockHint(lock),
+              tasksLeft: Math.max(0, lock.needed - lock.tasks.filter((task) => task.done).length),
+              minutesLeft: lock.minutesLeft,
+            },
+    };
+    return { phone, lockTasks };
+  } catch (error) {
+    console.error("[device-today] phone read failed", error);
+    return { phone: null, lockTasks: [] };
+  }
 }
 
 async function loadOwnerLists(userId: string) {
@@ -264,12 +333,19 @@ export async function loadDeviceToday(
   now: Date = new Date(),
 ): Promise<DeviceToday> {
   const owner = viewer.role === "owner";
-  const [time, lists, money, home] = await Promise.all([
+  const [time, lists, money, home, phoneRead] = await Promise.all([
     owner ? loadOwnerTime(viewer.effectiveUserId, now) : null,
     owner ? loadOwnerLists(viewer.effectiveUserId) : null,
     viewer.financeVisible ? loadMoney(viewer.financeUserId, now) : Promise.resolve(null),
     loadHome(viewer.homeUserId, now),
+    owner ? loadPhone(viewer.effectiveUserId, now) : null,
   ]);
+  // The tasks that open the app come first: ticking one on the widget earns minutes.
+  const lockTasks = phoneRead?.lockTasks ?? [];
+  const tasks = [
+    ...lockTasks,
+    ...(lists?.tasks ?? []).filter((task) => !lockTasks.some((lockTask) => lockTask.id === task.id)),
+  ].slice(0, 5);
   return {
     generatedAt: secs(now),
     role: owner ? "owner" : "partner",
@@ -277,9 +353,11 @@ export async function loadDeviceToday(
     running: time?.running ?? null,
     nextBlock: time?.nextBlock ?? null,
     blocks: time?.blocks ?? [],
-    tasks: lists?.tasks ?? [],
+    tasks,
     habits: lists?.habits ?? [],
     trackedMinutesToday: time?.trackedMinutesToday ?? 0,
+    quickStarts: time?.quickStarts ?? [],
+    phone: phoneRead?.phone ?? null,
     money,
     home,
   };

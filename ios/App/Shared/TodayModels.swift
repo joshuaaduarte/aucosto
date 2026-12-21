@@ -66,6 +66,33 @@ struct TodayHome: Codable, Hashable {
     let dueChores: [TodayChore]
 }
 
+/// A one-tap Start button: an activity done often, around now first.
+struct TodayQuickStart: Codable, Hashable, Identifiable {
+    let label: String
+    let colorHex: String
+
+    var id: String { label }
+    var color: Color { Color(hex: colorHex) }
+}
+
+/// Where the Instagram lock stands ("2 tasks to open Instagram").
+struct TodayLock: Codable, Hashable {
+    let status: String
+    let locked: Bool
+    let headline: String
+    let hint: String
+    let tasksLeft: Int
+    let minutesLeft: Int
+}
+
+/// Watched phone apps today; nil when phone app use was never set up.
+struct TodayPhone: Codable, Hashable {
+    let minutesToday: Int
+    let opensToday: Int
+    let topApp: String?
+    let lock: TodayLock?
+}
+
 struct TodayPayload: Codable, Hashable {
     let generatedAt: Double
     let role: String
@@ -78,6 +105,9 @@ struct TodayPayload: Codable, Hashable {
     let trackedMinutesToday: Int
     let money: TodayMoney?
     let home: TodayHome?
+    // Newer fields: optional so an older server (or cached copy) still decodes.
+    var quickStarts: [TodayQuickStart]? = nil
+    var phone: TodayPhone? = nil
 
     var isPartner: Bool { role == "partner" }
 
@@ -111,6 +141,25 @@ struct TodayPayload: Codable, Hashable {
             items: [TodayHomeItem(id: "i1", title: "Eggs", checked: false), TodayHomeItem(id: "i2", title: "Coffee", checked: false)],
             openCount: 2,
             dueChores: []
+        ),
+        quickStarts: [
+            TodayQuickStart(label: "Dash", colorHex: "#7c3aed"),
+            TodayQuickStart(label: "Walk Arlo", colorHex: "#10b981"),
+            TodayQuickStart(label: "Read", colorHex: "#f59e0b"),
+            TodayQuickStart(label: "Chores", colorHex: "#0ea5e9"),
+        ],
+        phone: TodayPhone(
+            minutesToday: 34,
+            opensToday: 9,
+            topApp: "Instagram",
+            lock: TodayLock(
+                status: "tasks",
+                locked: true,
+                headline: "2 tasks to open Instagram",
+                hint: "Closing them earns 20 minutes.",
+                tasksLeft: 2,
+                minutesLeft: 0
+            )
         )
     )
 }
@@ -157,10 +206,11 @@ extension TodayPayload {
         if stopping {
             nextRunning = nil
         } else if let title = label ?? nextBlock?.title ?? (action == "next" ? nil : "Timer") {
+            let quickColor = label.flatMap { name in quickStarts?.first(where: { $0.label == name })?.colorHex }
             nextRunning = TodayRunning(
                 entryId: "offline-\(Int(date.timeIntervalSince1970))",
                 label: title,
-                colorHex: nextBlock?.colorHex ?? "#6366f1",
+                colorHex: quickColor ?? nextBlock?.colorHex ?? "#6366f1",
                 startedAt: date.timeIntervalSince1970,
                 targetEnd: label == nil ? nextBlock?.endsAt : nil,
                 blockId: label == nil ? nextBlock?.id : nil
@@ -177,7 +227,9 @@ extension TodayPayload {
             habits: habits,
             trackedMinutesToday: trackedMinutesToday,
             money: money,
-            home: home
+            home: home,
+            quickStarts: quickStarts?.filter { $0.label != nextRunning?.label },
+            phone: phone
         )
     }
 }

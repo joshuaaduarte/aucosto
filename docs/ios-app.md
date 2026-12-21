@@ -230,6 +230,22 @@ Activity, ends others, and push-starts one on phones not showing it.
 `Text(.timer)` counts on the phone by itself; the stale date is the block's
 planned end, which turns the view to "over". Live Activities last 8 hours.
 
+**Widgets.** Timer (small + lock screen), Today (blocks, tasks, habits, ticked
+in place), Next up (lock screen), Start (one tap starts an activity you
+usually do around now; `quickStarts` from `pickQuickStarts` in
+`src/lib/native-timer.ts`: the last 21 days of hand-timed entries, ones near
+this time of day count more, one-offs left out once there are repeats; a
+timer started by name reuses that name's last category via
+`categoryForLabel`), Phone time (lock screen: watched-app minutes and the
+Instagram lock, `phone` in the feed), Money and Home (Ana). The Earn-it tasks
+lead the Today widget's task list. Refresh budget: iOS allows roughly 40-70
+refreshes a day, so `TodayProvider` fetches every 30 minutes from 4 AM to
+10 PM and not overnight, and lays out entries at each block start/end and the
+timer's planned end so the widgets change on time without a fetch. Taps and
+the app opening reload straight away. On a free Personal Team build (no App
+Group) the app and the widgets keep separate caches and nothing is pushed, so
+a change made on the web shows at the next 30-minute fetch.
+
 **Meetings → people.** Confirming a linked or phone meeting in "Did these
 happen?" adds "Meeting: <title>" to each attendee matched by email or full
 name (`src/lib/meeting-people.ts`). Attendees are kept on the event's

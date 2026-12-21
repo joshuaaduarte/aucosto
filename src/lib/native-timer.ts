@@ -167,3 +167,90 @@ export function tapTime(at: string | null | undefined, now: Date = new Date()): 
   // Within a minute of now counts as now (keeps the fast path).
   return now.getTime() - date.getTime() < 60_000 ? undefined : date;
 }
+
+// ── Quick starts: the widget's one-tap Start buttons ───────────────────────
+
+export type QuickStartEntry = {
+  label: string;
+  category: string | null;
+  startedAt: Date;
+};
+
+export type QuickStart = { label: string; category: string | null };
+
+/** Entries this far back count toward the quick-start buttons. */
+export const QUICK_START_DAYS = 21;
+/** An entry started within this many minutes of now's time of day counts double. */
+const QUICK_START_NEAR_MINUTES = 90;
+
+/** "Walk Arlo (est.)" → "Walk Arlo": filled-in entries are the same activity. */
+export function quickStartLabel(label: string): string {
+  return label.replace(/\s*\((?:est\.?|estimated)\)\s*$/i, "").trim();
+}
+
+function minutesOfDay(date: Date): number {
+  return date.getHours() * 60 + date.getMinutes();
+}
+
+/**
+ * The activities worth a one-tap Start right now: the ones done most in the
+ * last three weeks, with ones usually done around this time of day counting
+ * more. Only activities done at least twice count once there are two of
+ * those. The running one is left out (it has its own Stop). Pure, tested.
+ */
+export function pickQuickStarts(
+  entries: QuickStartEntry[],
+  now: Date,
+  options: { runningLabel?: string | null; limit?: number } = {},
+): QuickStart[] {
+  const since = now.getTime() - QUICK_START_DAYS * 86_400_000;
+  const nowMinutes = minutesOfDay(now);
+  const running = options.runningLabel ? quickStartLabel(options.runningLabel).toLowerCase() : null;
+  const byKey = new Map<string, { label: string; category: string | null; score: number; last: number }>();
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    const at = entry.startedAt.getTime();
+    if (at < since || at > now.getTime()) continue;
+    const label = quickStartLabel(entry.label);
+    if (!label) continue;
+    const key = label.toLowerCase();
+    if (key === running) continue;
+    const gap = Math.abs(minutesOfDay(entry.startedAt) - nowMinutes);
+    const near = Math.min(gap, 1440 - gap) <= QUICK_START_NEAR_MINUTES;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const current = byKey.get(key);
+    const score = (current?.score ?? 0) + (near ? 3 : 1);
+    if (!current || at >= current.last) {
+      byKey.set(key, {
+        label,
+        category: entry.category ?? current?.category ?? null,
+        score,
+        last: at,
+      });
+    } else {
+      byKey.set(key, { ...current, score, category: current.category ?? entry.category ?? null });
+    }
+  }
+  // One-offs ("Call with the realtor") aren't worth a button. They only fill
+  // in while there's barely any history.
+  const all = [...byKey.values()].sort((a, b) => b.score - a.score || b.last - a.last);
+  const repeats = all.filter((pick) => (counts.get(pick.label.toLowerCase()) ?? 0) >= 2);
+  return (repeats.length >= 2 ? repeats : all)
+    .slice(0, options.limit ?? 4)
+    .map(({ label, category }) => ({ label, category }));
+}
+
+/**
+ * The category to give a timer started by name (widget button, Siri): the
+ * one its most recent entry of the same name had. Null when none did.
+ */
+export function categoryForLabel(
+  label: string,
+  recent: Array<{ label: string; category: string | null }>,
+): string | null {
+  const key = quickStartLabel(label).toLowerCase();
+  for (const entry of recent) {
+    if (entry.category && quickStartLabel(entry.label).toLowerCase() === key) return entry.category;
+  }
+  return null;
+}
