@@ -108,7 +108,6 @@ export async function saveCircleAction(
   }
 }
 
-<<<<<<< HEAD
 // ── Clean-up ──────────────────────────────────────────────────────────────
 
 const personIdSchema = z.string().min(1).max(100);
@@ -188,8 +187,6 @@ export async function undoMergeAction(mergeId: string): Promise<Result> {
   }
 }
 
-=======
->>>>>>> 562a7c2e7bf3ac2ee11944fdd1927ce401169e5f
 /** "Not now" on a learned keep-in-touch nudge: quiet for 30 days. */
 export async function snoozeLearnedNudgeAction(personId: string): Promise<Result> {
   const parsed = z.string().min(1).max(100).safeParse(personId);

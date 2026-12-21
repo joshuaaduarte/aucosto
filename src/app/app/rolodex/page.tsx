@@ -11,11 +11,8 @@ import { UnresolvedMentionsBanner } from "./unresolved-mentions";
 import { daysUntilBirthday } from "@/lib/rolodex-reminders";
 import { splitByHistory } from "@/lib/person-names";
 import { listLastContacts } from "@/lib/services/rolodex-reminders";
-<<<<<<< HEAD
 import { loadCleanupState } from "@/lib/services/rolodex-hidden";
 import { suggestCleanup } from "@/lib/rolodex-cleanup";
-=======
->>>>>>> 562a7c2e7bf3ac2ee11944fdd1927ce401169e5f
 import { loadCircle } from "@/lib/services/rolodex-circle";
 import { AddButton, EmptyState, PageHeader, PersonAvatar, Segmented, SectionLabel } from "@/components/ui";
 
@@ -73,22 +70,15 @@ export default async function RolodexPage({
   const { q, type, kind } = await searchParams;
   const userId = await resolveActiveUserId();
 
-<<<<<<< HEAD
   const [listed, unresolvedMentions, pendingFollowUps, circle, lastContacts, cleanup, viewer, details] = await Promise.all([
-=======
-  const [listed, unresolvedMentions, pendingFollowUps, circle, lastContacts] = await Promise.all([
->>>>>>> 562a7c2e7bf3ac2ee11944fdd1927ce401169e5f
     listPersons(userId, { search: q, relationshipType: type || undefined, contactKind: kind || undefined }).catch(() => []),
     listUnresolvedMentions(userId).catch(() => []),
     listAllPendingFollowUps(userId).catch(() => []),
     loadCircle(userId),
     listLastContacts(userId),
-<<<<<<< HEAD
     loadCleanupState(userId),
     getViewerContext(),
     listPersonMatchKeys(userId).catch(() => []),
-=======
->>>>>>> 562a7c2e7bf3ac2ee11944fdd1927ce401169e5f
   ]);
   // Time entries and @mentions count as contact too, not just logged interactions.
   const persons = listed.map((p) => ({ ...p, lastInteractionAt: lastContacts.get(p.id) ?? p.lastInteractionAt }));
@@ -151,7 +141,6 @@ export default async function RolodexPage({
   const filtered = Boolean(q || type || kind);
   const { seen: seenAll, rest: restAll } = splitByHistory(persons);
   // With an inner circle, it leads and everyone else (contacted or not) folds.
-<<<<<<< HEAD
   // Duplicates and entries that aren't people, offered on the clean-up screen.
   const suggested =
     filtered || !viewer
@@ -165,8 +154,6 @@ export default async function RolodexPage({
         });
   const toMerge = suggested.merges.length;
   const toHide = suggested.hides.length;
-=======
->>>>>>> 562a7c2e7bf3ac2ee11944fdd1927ce401169e5f
   const useCircle = circle.size > 0 && !filtered;
   const yourPeople = useCircle ? seenAll.concat(restAll).filter((p) => circle.has(p.id)) : [];
   const seen = useCircle ? [] : seenAll;
@@ -282,7 +269,6 @@ export default async function RolodexPage({
         </Link>
       ) : null}
 
-<<<<<<< HEAD
       {toMerge + toHide > 0 ? (
         <Link
           href="/app/rolodex/cleanup"
@@ -306,8 +292,6 @@ export default async function RolodexPage({
         </Link>
       ) : null}
 
-=======
->>>>>>> 562a7c2e7bf3ac2ee11944fdd1927ce401169e5f
       {/* Mobile-only compact attention strip: follow-ups due + birthdays.
           The full panel below is desktop-only, and Josh lives on the phone —
           without this, due follow-ups and birthdays were invisible unless the
