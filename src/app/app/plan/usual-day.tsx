@@ -7,7 +7,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { draftUsualDayAction } from "./actions";
+import { draftUsualDayAction, undoDayDraftAction } from "./actions";
 import { Card } from "@/components/ui";
 
 export type UsualDayRow = {
@@ -38,12 +38,14 @@ export function UsualDay({
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [undoable, setUndoable] = useState(false);
 
   const add = () => {
     setBusy(true);
     setNote(null);
     draftUsualDayAction(target)
       .then((result) => {
+        setUndoable(result.ok && result.added > 0);
         setNote(
           result.ok
             ? result.added > 0
@@ -54,6 +56,18 @@ export function UsualDay({
         router.refresh();
       })
       .catch(() => setNote("Could not draft the day."))
+      .finally(() => setBusy(false));
+  };
+
+  const undo = () => {
+    setBusy(true);
+    undoDayDraftAction(target)
+      .then((result) => {
+        setUndoable(!result.ok);
+        setNote(result.ok ? "Taken off the calendar." : result.error);
+        router.refresh();
+      })
+      .catch(() => setNote("Could not undo that."))
       .finally(() => setBusy(false));
   };
 
@@ -72,9 +86,13 @@ export function UsualDay({
             Blocks you planned on at least 4 of your last 6 days like this, sized by how long they
             really take.
           </p>
-          <ul className="mt-3 divide-y" style={{ borderColor: "var(--border-faint)" }}>
-            {rows.map((row) => (
-              <li key={`${row.title}-${row.window}`} className="flex items-baseline justify-between gap-3 py-1.5">
+          <ul className="mt-3">
+            {rows.map((row, index) => (
+              <li
+                key={`${row.title}-${row.window}`}
+                className="flex items-baseline justify-between gap-3 py-1.5"
+                style={index > 0 ? { borderTop: "1px solid var(--border-faint)" } : undefined}
+              >
                 <span className="min-w-0 truncate text-[0.875rem]" style={{ color: "var(--text)" }}>
                   {row.title}
                 </span>
@@ -102,7 +120,12 @@ export function UsualDay({
       ) : null}
       {note ? (
         <p className="mt-2 text-[0.75rem]" role="status" style={{ color: "var(--text-muted)" }}>
-          {note}
+          {note}{" "}
+          {undoable ? (
+            <button type="button" className="font-semibold underline" disabled={busy} onClick={undo}>
+              Undo
+            </button>
+          ) : null}
         </p>
       ) : null}
     </Card>

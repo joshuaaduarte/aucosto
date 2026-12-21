@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { slotWindow, startOfDay } from "@/lib/day-plan";
+import { localDayKey } from "@/lib/plan-baseline";
 import { confirmPlan, savePlan } from "@/lib/services/day-plan";
-import { draftDayFromTemplate } from "@/lib/services/day-draft";
+import { copyDayPlan, draftDayFromTemplate, undoDayDraft } from "@/lib/services/day-draft";
 import { startEntry } from "@/lib/services/time";
 import { setEntryCalendarLink } from "@/lib/services/time-calendar";
 import { withViewer } from "@/lib/server-action";
@@ -107,4 +108,39 @@ export async function draftUsualDayAction(target: "today" | "tomorrow") {
     revalidatePlanPaths();
     return { ok: true as const, added: result.created.length };
   }, "Could not draft the day.");
+}
+
+const copyDaySchema = z.object({
+  target: targetSchema,
+  sourceDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ids: z.array(z.string().min(1).max(200)).min(1).max(40),
+});
+
+/** "Copy a day you planned": the ticked blocks as tentative ones. */
+export async function copyDayPlanAction(input: z.input<typeof copyDaySchema>) {
+  const parsed = copyDaySchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Pick at least one block." };
+  return withViewer(async (userId) => {
+    const { target, sourceDay, ids } = parsed.data;
+    const result = await copyDayPlan(userId, resolveDay(target), sourceDay, ids);
+    revalidatePlanPaths();
+    return { ok: true as const, added: result.created.length, leftOut: result.leftOut };
+  }, "Could not copy the day.");
+}
+
+/** Undo the latest drafted or copied blocks on that day. */
+export async function undoDayDraftAction(target: "today" | "tomorrow") {
+  const parsed = targetSchema.safeParse(target);
+  if (!parsed.success) return { ok: false as const, error: "Unknown day." };
+  return withViewer(async (userId) => {
+    const { removed, kept } = await undoDayDraft(userId, localDayKey(resolveDay(parsed.data)));
+    revalidatePlanPaths();
+    if (removed === 0) {
+      return {
+        ok: false as const,
+        error: kept > 0 ? "Kept: you've already tracked time on those blocks." : "Those blocks are already gone.",
+      };
+    }
+    return { ok: true as const };
+  }, "Could not undo that.");
 }

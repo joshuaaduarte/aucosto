@@ -274,6 +274,7 @@ export async function previewDraftDayFromTemplate(
   const day = parseLocalDateTimeStrict(date, "12:00");
   if (!day.ok) return err(`Invalid date: ${day.error}`);
   const draft = await getDayDraft(userId, day.date);
+  if (draft.away) return err(`${date} is a trip day, so the usual day is not drafted.`);
   const learning = templateLearningLine(draft.template);
   if (draft.blocks.length === 0) {
     return err(
