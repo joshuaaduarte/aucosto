@@ -17,6 +17,7 @@ import { auth } from "@/auth";
 import { bearerMatches, bearerMatchesAny, parseSecrets } from "@/lib/bearer";
 import { isPartnerUser } from "@/lib/household";
 import { resolveOwnerUserId } from "@/lib/owner";
+import { ensureOwnerZone } from "@/lib/owner-zone";
 
 // Re-exported for existing callers/tests.
 export { bearerMatches };
@@ -45,6 +46,7 @@ export async function resolveAssistantAuth(
     // The assistant surface is owner-only: a household partner's session
     // never authenticates here (finance writes stay excluded regardless).
     if (await isPartnerUser(session.user.id)) return null;
+    await ensureOwnerZone(session.user.id);
     return { userId: session.user.id, via: "session" };
   }
 
@@ -61,5 +63,6 @@ export async function resolveAssistantAuth(
 
   const userId = await resolveOwnerUserId();
   if (!userId) return null;
+  await ensureOwnerZone(userId);
   return { userId, via: "bearer" };
 }

@@ -214,6 +214,7 @@ const EVENT_LABELS: Record<string, string> = {
   "whoop.disconnected": "disconnected Whoop",
 
   // location signals
+  "user.zone_changed": "changed time zone",
   "location.arrived": "arrived at a place",
   "location.left": "left a place",
   "location.place_saved": "saved a place",
