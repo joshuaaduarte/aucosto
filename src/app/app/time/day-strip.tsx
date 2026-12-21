@@ -9,6 +9,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Card, SectionLabel } from "@/components/ui";
 import { quickFillGap, undoQuickFill, type QuickFillUndo } from "./actions";
+import { setMacRuleAction, stopMacRuleAction } from "./mac-rule-actions";
 
 export type StripSegment = {
   kind: "tracked" | "mac" | "place" | "phone" | "unknown";
@@ -21,6 +22,17 @@ export type StripSegment = {
 
 export type StripChip = { label: string; category: string | null; projectId?: string | null };
 
+/** "Always log Claude on weekday mornings as Dash": offered once you've given that answer before. */
+export type StripAlways = {
+  app: string;
+  part: "morning" | "afternoon" | "evening";
+  weekend: boolean;
+  /** "Claude on weekday mornings" */
+  scope: string;
+  label: string;
+  category: string | null;
+};
+
 export type StripRow = {
   key: string;
   kind: "mac" | "place" | "unknown";
@@ -32,6 +44,7 @@ export type StripRow = {
   endIso: string;
   minutes: number;
   chips: StripChip[];
+  always: StripAlways | null;
 };
 
 export type DayStripProps = {
@@ -41,6 +54,8 @@ export type DayStripProps = {
   segments: StripSegment[];
   totals: { label: string; minutes: number; color: string; faint: boolean }[];
   rows: StripRow[];
+  /** Mac time that logs itself. */
+  rules: { key: string; scope: string; label: string }[];
   /** Shown when the Mac job hasn't sent device activity yet. */
   hint: string | null;
 };
@@ -55,10 +70,10 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "num
 
 const ROWS_SHOWN = 4;
 
-export function DayStrip({ headline, since, segments, totals, rows, hint }: DayStripProps) {
+export function DayStrip({ headline, since, segments, totals, rows, rules, hint }: DayStripProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [done, setDone] = useState<Record<string, { label: string; undo: QuickFillUndo }>>({});
+  const [done, setDone] = useState<Record<string, { label: string; undo: QuickFillUndo; always: StripAlways | null }>>({});
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   // "Other": the one row whose name is being typed.
@@ -80,7 +95,30 @@ export function DayStrip({ headline, since, segments, totals, rows, hint }: DayS
         setError(result.error);
         return;
       }
-      setDone((prev) => ({ ...prev, [row.key]: { label: chip.label, undo: result.undo } }));
+      setDone((prev) => ({ ...prev, [row.key]: { label: chip.label, undo: result.undo, always: row.always?.label === chip.label ? row.always : null } }));
+      router.refresh();
+    });
+  };
+
+  const setAlways = (key: string, always: StripAlways) => {
+    setError(null);
+    startTransition(async () => {
+      const { app, part, weekend, label, category } = always;
+      const result = await setMacRuleAction({ app, part, weekend, label, category });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setDone((prev) => (prev[key] ? { ...prev, [key]: { ...prev[key], always: null } } : prev));
+      router.refresh();
+    });
+  };
+
+  const stopRule = (key: string) => {
+    setError(null);
+    startTransition(async () => {
+      const result = await stopMacRuleAction(key);
+      if (!result.ok) setError(result.error);
       router.refresh();
     });
   };
@@ -162,10 +200,25 @@ export function DayStrip({ headline, since, segments, totals, rows, hint }: DayS
         <ul className="mt-3 space-y-1">
           {doneRows.map(([key, entry]) => (
             <li key={key} className="flex items-center justify-between gap-3 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-              <span>Logged {entry.label} as an estimate.</span>
-              <button type="button" className="btn-ghost h-8 px-2.5 text-[0.75rem]" onClick={() => undo(key)} disabled={pending}>
-                Undo
-              </button>
+              <span className="min-w-0">
+                Logged {entry.label} as an estimate.
+                {entry.always ? ` Log ${entry.always.scope} as ${entry.always.label} without asking?` : ""}
+              </span>
+              <span className="flex shrink-0 gap-1.5">
+                {entry.always ? (
+                  <button
+                    type="button"
+                    className="btn-ink h-8 px-2.5 text-[0.75rem]"
+                    onClick={() => entry.always && setAlways(key, entry.always)}
+                    disabled={pending}
+                  >
+                    Always
+                  </button>
+                ) : null}
+                <button type="button" className="btn-ghost h-8 px-2.5 text-[0.75rem]" onClick={() => undo(key)} disabled={pending}>
+                  Undo
+                </button>
+              </span>
             </li>
           ))}
         </ul>
@@ -250,6 +303,30 @@ export function DayStrip({ headline, since, segments, totals, rows, hint }: DayS
               Show {open.length - shown.length} more
             </button>
           ) : null}
+        </div>
+      ) : null}
+
+      {rules.length > 0 ? (
+        <div className="mt-4" data-testid="mac-rules">
+          <SectionLabel>Logs itself the next day</SectionLabel>
+          <ul className="mt-1 space-y-1">
+            {rules.map((rule) => (
+              <li key={rule.key} className="flex items-center justify-between gap-3 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                <span className="min-w-0">
+                  {rule.scope}: {rule.label}
+                </span>
+                <button
+                  type="button"
+                  className="btn-ghost h-8 px-2.5 text-[0.75rem]"
+                  onClick={() => stopRule(rule.key)}
+                  disabled={pending}
+                  aria-label={`Stop logging ${rule.scope} as ${rule.label}`}
+                >
+                  Stop
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

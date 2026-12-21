@@ -44,6 +44,8 @@ import { GapBackfillCard } from "./gap-backfill-card";
 import { DayStrip, type StripChip, type StripRow } from "./day-strip";
 import { loadDayLedger } from "@/lib/day-ledger-data";
 import { chipsWithEvidence, evidenceFor, evidenceLine } from "@/lib/project-evidence";
+import { rememberedAnswer, ruleScope, ruleScopeLabel, withRemembered } from "@/lib/mac-memory";
+import { loadMacMemory } from "@/lib/mac-memory-data";
 import { loadDayEvidence } from "@/lib/project-evidence-data";
 import { ledgerHeadline } from "@/lib/day-ledger";
 import { ConfirmEventsCard } from "../_components/confirm-events-card";
@@ -284,6 +286,7 @@ export default async function TimePage() {
     appUse,
     phoneNudges,
     pipState,
+    macMemory,
   ] = await Promise.all([
     // The day as one strip: tracked time plus what the devices saw.
     loadDayLedger(userId, now, now),
@@ -337,6 +340,8 @@ export default async function TimePage() {
     // habits, categories, total, upcoming events). Self-contained so the
     // timer bar can pop the same window from any page.
     loadPipState(userId),
+    // What you called Mac time like this before, and the answers that log themselves.
+    loadMacMemory(userId, now),
   ]);
   const durationRows = pickDurationRows(durationStats, now);
   const weeklySpark = weeklyTrackedSparkline(eightWeekEntries, {
@@ -418,16 +423,30 @@ export default async function TimePage() {
       .map(({ label, category }) => ({ label, category }));
     return [...top, { label: "Rest", category: "rest" }];
   })();
+  const projectIdByName = new Map(projectOptions.map((project) => [project.name.trim().toLowerCase(), project.id]));
   const stripKindColor = { mac: categoryColor("computer"), place: categoryColor("errands"), phone: categoryColor("phone") } as const;
   const dayStrip = dayLedger
     ? (() => {
         const { ledger, sleepEstimate } = dayLedger;
         const rows: StripRow[] = [...ledger.drafts, ...ledger.gaps].map((segment) => {
           // A place already names itself; the plan can't know better.
-          const evidence = segment.kind === "place" ? [] : evidenceFor(segment, dayEvidence);
+          const seen = segment.kind === "place" ? [] : evidenceFor(segment, dayEvidence);
+          const remembered =
+            segment.kind === "mac" ? rememberedAnswer(segment, macMemory.sessions, macMemory.answers) : null;
+          const evidence = withRemembered(seen, remembered, {
+            planned: evidenceFor(segment, { blocks: dayEvidence.blocks, moments: [] }).length > 0,
+            projectId: projectIdByName.get(remembered?.label.toLowerCase() ?? "") ?? null,
+          });
+          // Same answer again: the row can offer to log this kind of stretch by itself.
+          const scope = remembered ? ruleScope(segment, macMemory.sessions) : null;
+          const always =
+            remembered && scope && !macMemory.rules.some((rule) => rule.key === scope.key)
+              ? { app: scope.app, part: scope.part, weekend: scope.weekend, scope: ruleScopeLabel(scope), label: remembered.label, category: remembered.category }
+              : null;
           return {
             key: `${segment.kind}-${segment.start.getTime()}`,
             why: evidenceLine(evidence),
+            always,
             kind: segment.kind as StripRow["kind"],
             title: segment.kind === "unknown" ? "Nothing recorded" : segment.label,
             startIso: segment.start.toISOString(),
@@ -466,6 +485,7 @@ export default async function TimePage() {
             { label: "Unknown", minutes: ledger.minutes.unknown, color: "transparent", faint: false },
           ],
           rows,
+          rules: macMemory.rules.map((rule) => ({ key: rule.key, scope: ruleScopeLabel(rule), label: rule.label })),
           hint: dayLedger.devicesReporting
             ? null
             : "Time at home shows as unknown until the Mac sends which app is in front.",

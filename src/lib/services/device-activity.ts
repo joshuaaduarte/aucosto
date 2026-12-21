@@ -103,6 +103,19 @@ export async function getDeviceActivitySince(userId: string, since: Date): Promi
   }
 }
 
+/** App sessions on the Mac alone, and how far it has reported. For looking weeks back. Never throws. */
+export async function getMacActivitySince(userId: string, since: Date): Promise<Pick<DeviceActivity, "mac" | "macThrough">> {
+  requireCan(userId, "phone", "read");
+  try {
+    const events = await listEventsOfTypeSince(userId, DEVICE_ACTIVITY_SYNCED_EVENT, since, { limit: 2000, refId: "mac" });
+    const folded = foldDeviceBatches(events.map((event) => batchFromMeta(event.meta)).filter((b): b is DeviceBatch => b != null));
+    return { mac: folded.mac.filter((session) => session.end > since.getTime()), macThrough: folded.macThrough };
+  } catch (error) {
+    console.error("getMacActivitySince failed", error);
+    return { mac: [], macThrough: null };
+  }
+}
+
 /** Where the Mac job resumes each device's stream. Never throws. */
 export async function getDeviceActivitySyncState(userId: string): Promise<{ iphone: string | null; mac: string | null }> {
   requireCan(userId, "phone", "read");

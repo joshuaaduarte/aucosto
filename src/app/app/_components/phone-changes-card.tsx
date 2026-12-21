@@ -76,7 +76,7 @@ export function PhoneChangesCard({ rows }: { rows: PhoneChangeRow[] }) {
         Filled in for you
       </p>
       <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-        From what your iPhone saw, or timers that ran long with no answer. Undo anything that looks wrong.
+        From what your iPhone and Mac saw, or timers that ran long with no answer. Undo anything that looks wrong.
       </p>
 
       {shown.length > 0 ? (

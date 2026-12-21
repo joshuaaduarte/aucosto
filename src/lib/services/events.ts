@@ -73,11 +73,11 @@ async function listEventsOfTypeSinceUncached(
   userId: string,
   type: string,
   since: Date,
-  options: { limit?: number } = {},
+  options: { limit?: number; refId?: string } = {},
 ): Promise<Event[]> {
   requireCan(userId, "events", "read");
   return prisma.event.findMany({
-    where: { userId, type, at: { gte: since } },
+    where: { userId, type, at: { gte: since }, ...(options.refId ? { refId: options.refId } : {}) },
     orderBy: { at: "desc" },
     take: options.limit ?? 200,
   });
