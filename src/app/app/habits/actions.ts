@@ -19,6 +19,7 @@ import {
 } from "@/lib/services/habits";
 import { findHabitTemplate, templateTitle } from "@/lib/habit-templates";
 import { isHealthMetric } from "@/lib/health-habits";
+import { applyHabitTrim, snoozeHabitTrim, undoHabitTrim } from "@/lib/services/habits/trim";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { windowFromFormData } from "@/lib/wall-clock";
 
@@ -399,6 +400,44 @@ export async function saveFocusPicksAction(
     }
     return { ok: false, error: error instanceof Error ? error.message : "Could not save." };
   }
+  revalidateHabits();
+  return { ok: true };
+}
+
+/** Habit trim: keep the picked habits, archive the rest (one Undo for the batch). */
+export async function applyHabitTrimAction(
+  keepIds: string[],
+): Promise<{ ok: true; archived: number } | { ok: false; error: string }> {
+  const userId = await resolveActiveUserId();
+  const parsed = z.array(z.string().min(1).max(64)).min(1).max(50).safeParse(keepIds);
+  if (!parsed.success) return { ok: false, error: "Keep at least one habit." };
+  try {
+    const { archived } = await applyHabitTrim(userId, parsed.data);
+    revalidateHabits();
+    return { ok: true, archived };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Could not trim the list." };
+  }
+}
+
+export async function undoHabitTrimAction(
+  eventId: string,
+): Promise<{ ok: true; restored: number } | { ok: false; error: string }> {
+  const userId = await resolveActiveUserId();
+  const parsed = z.string().min(1).max(100).safeParse(eventId);
+  if (!parsed.success) return { ok: false, error: "Nothing to undo." };
+  try {
+    const restored = await undoHabitTrim(userId, parsed.data);
+    revalidateHabits();
+    return { ok: true, restored };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Could not bring them back." };
+  }
+}
+
+export async function snoozeHabitTrimAction(): Promise<{ ok: true }> {
+  const userId = await resolveActiveUserId();
+  await snoozeHabitTrim(userId);
   revalidateHabits();
   return { ok: true };
 }

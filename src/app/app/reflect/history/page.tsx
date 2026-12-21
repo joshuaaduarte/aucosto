@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   MOOD_SCALE,
   RATING_FIELDS,
+  isAssistantNote,
   moodColor,
   moodEmoji,
   summarizeSnapshot,
@@ -25,7 +26,10 @@ function formatDateKey(dateKey: string): string {
 
 export default async function ReflectHistoryPage() {
   const userId = await resolveActiveUserId();
-  const reflections = await listReflections(userId, { limit: 90 });
+  const rows = await listReflections(userId, { limit: 90 });
+  // Days he looked back on, apart from note-only rows an assistant left.
+  const reflections = rows.filter((row) => !isAssistantNote(row));
+  const assistantNotes = rows.filter(isAssistantNote);
 
   return (
     <div className="space-y-8">
@@ -55,6 +59,38 @@ export default async function ReflectHistoryPage() {
           ))}
         </ul>
       )}
+      {assistantNotes.length > 0 ? (
+        <details className="fade-in-delay-1 mt-6">
+          <summary
+            className="cursor-pointer list-none text-[0.8125rem] font-medium"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {assistantNotes.length} note{assistantNotes.length === 1 ? "" : "s"} from your assistant
+            <span className="ml-1.5 font-normal" style={{ color: "var(--text-faint)" }}>
+              not reflections, kept out of the list above
+            </span>
+          </summary>
+          <ul className="mt-2 space-y-2">
+            {assistantNotes.map((note) => (
+              <li
+                key={note.id}
+                className="rounded-lg border px-3.5 py-2.5"
+                style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
+              >
+                <p className="text-[0.75rem] font-medium" style={{ color: "var(--text-faint)" }}>
+                  {formatDateKey(note.dateKey)}
+                </p>
+                <p
+                  className="mt-0.5 whitespace-pre-line text-[0.8125rem] leading-[1.55]"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {note.freeNotes}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       </div>
     </div>
   );

@@ -133,6 +133,7 @@ const EVENT_LABELS: Record<string, string> = {
   "do.repeat_withdrawn": "took back a repeating task's next copy",
   "do.tidied": "moved old tasks down a lane",
   "do.tidy_undone": "moved old tasks back",
+  "do.later_cap_snoozed": "kept the Later list as it is",
   "do.tidy_dismissed": "dismissed the old-tasks note",
   "do.closeout_dismissed": "kept a task open after tracked work",
 
@@ -144,6 +145,9 @@ const EVENT_LABELS: Record<string, string> = {
   "habit.unlogged": "undid today's habit log",
   "habit.archived": "archived a habit",
   "habit.reopened": "reopened a habit",
+  "habit.trimmed": "trimmed the habit list",
+  "habit.trim_undone": "brought trimmed habits back",
+  "habit.trim_snoozed": "kept the habit list as it is",
   "habit.merged": "merged two habits",
   "habit.unmerged": "undid a habit merge",
   "habit.timer_started": "started a timer from a habit",

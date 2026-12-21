@@ -64,6 +64,42 @@ export function staleMoves(
   return moves;
 }
 
+export const LATER_CAP_SNOOZED_EVENT = "do.later_cap_snoozed";
+/** Later is meant to be a short list: this many, the rest wait in Someday. */
+export const LATER_CAP = 10;
+/** Only offer the cap once Later is this far over it. */
+export const LATER_CAP_OFFER_FROM = 15;
+/** "Not now" keeps the offer away this long. */
+export const LATER_CAP_QUIET_DAYS = 14;
+
+/**
+ * The Later cap: keep the `cap` most recently touched Later tasks, move the
+ * rest to Someday. Same care as the sink: tasks with a date or repeat, habit
+ * tasks, tasks in play and tasks of a Now project never move, and they don't
+ * count toward the cap. Empty until Later is well over the cap.
+ */
+export function laterCapMoves(
+  tasks: TidyTask[],
+  options: { nowProjectIds?: ReadonlySet<string>; cap?: number; offerFrom?: number } = {},
+): TidyMove[] {
+  const cap = options.cap ?? LATER_CAP;
+  const movable = tasks.filter(
+    (task) =>
+      task.lane === "later" &&
+      (task.status === "ready" || task.status === "open") &&
+      !task.startOn &&
+      !task.dueOn &&
+      !task.repeat &&
+      !task.habitId &&
+      !(task.projectId && options.nowProjectIds?.has(task.projectId)),
+  );
+  if (movable.length < (options.offerFrom ?? LATER_CAP_OFFER_FROM)) return [];
+  return movable
+    .sort((a, b) => lastTouched(b).getTime() - lastTouched(a).getTime())
+    .slice(cap)
+    .map((task) => ({ id: task.id, from: "later" as const, to: "someday" as const }));
+}
+
 /** Moves stored in a `do.tidied` event's meta (bad rows are dropped). */
 export function movesFromMeta(meta: unknown): TidyMove[] {
   const raw = meta && typeof meta === "object" ? (meta as Record<string, unknown>).moves : null;

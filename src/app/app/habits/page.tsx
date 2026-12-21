@@ -12,6 +12,8 @@ import { PageAddButton } from "../_components/page-add-button";
 import { DoneHabitChip, HabitCard } from "./habit-card";
 import { TemplatePicker } from "./_components/template-picker";
 import { FocusPicker } from "./_components/focus-picker";
+import { HabitTrimCard, HabitTrimNotice } from "./_components/trim-card";
+import { loadHabitTrim } from "@/lib/services/habits/trim";
 import { Card, PageHeader, SectionLabel, sectionLabelClass, sectionLabelStyle } from "@/components/ui";
 
 /** More active habits than this and none marked → offer the focus picker. */
@@ -25,9 +27,10 @@ function currentTime() {
 
 export default async function HabitsPage() {
   const userId = await resolveActiveUserId();
-  const [habits, prefsReady] = await Promise.all([
+  const [habits, prefsReady, trim] = await Promise.all([
     listHabits(userId, { includeArchived: true }),
     habitPreferencesReady(userId),
+    loadHabitTrim(userId),
   ]);
 
   const allActive = habits.filter((habit) => !habit.archivedAt);
@@ -86,7 +89,13 @@ export default async function HabitsPage() {
         actions={<PageAddButton target="habit" label="New habit" />}
       />
 
-      {showFocusPicker ? (
+      {trim.offer ? (
+        <HabitTrimCard keep={trim.offer.keep} archive={trim.offer.archive} />
+      ) : trim.notice ? (
+        <HabitTrimNotice eventId={trim.notice.eventId} titles={trim.notice.titles} />
+      ) : null}
+
+      {trim.offer ? null : showFocusPicker ? (
         <section className="fade-in-delay-1">
           <FocusPicker habits={pickerHabits} suggested={suggestFocusHabits(allActive)} />
         </section>
