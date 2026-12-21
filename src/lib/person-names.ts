@@ -9,8 +9,13 @@
 //   comes right after a cue ("with", "call", "met", "1:1", ...), or continues
 //   a list after one ("with Ana and Troy", "with Ana, Troy").
 // - "Ana's birthday" (a possessive) is never contact.
+// - Your people (contact history, or ticked into your inner circle) also
+//   count without a cue in a title: "Walk Arlo", "Send handoff to Aditya". Their first
+//   name still has to be capitalised, not possessive, not a common word
+//   ("Will", "Mark") and not followed by someone else's surname.
 // - A name must point to exactly one person. When several share it, the one
-//   with contact history wins only if exactly one has history.
+//   with contact history (or in your inner circle) wins only if exactly one
+//   has it.
 // - @mentions are left to the mention parser, so nothing counts twice.
 
 import { parseMentions, RESERVED_MARKERS } from "@/lib/mention-parser";
@@ -22,6 +27,8 @@ export type NameCandidate = {
   lastName?: string | null;
   aliases?: string[];
   hasHistory: boolean;
+  /** Ticked into the inner circle. Counts like contact history. */
+  close?: boolean;
 };
 
 export type NamedPersonMatch = {
@@ -104,13 +111,26 @@ export function maskMentions(text: string): string {
   return masked.replace(/(?<![a-zA-Z0-9_])@[\w[\]]+/g, (m) => " ".repeat(m.length));
 }
 
-/** Exactly one person, or the only one with contact history, or nobody. */
+/** Someone you're in touch with: contact history or the inner circle. */
+export function isYourPerson(candidate: NameCandidate): boolean {
+  return candidate.hasHistory || !!candidate.close;
+}
+
+/** Exactly one person, or the only one of your people, or nobody. */
 function pickOne(candidates: NameCandidate[]): NameCandidate | null {
   const unique = [...new Map(candidates.map((c) => [c.id, c])).values()];
   if (unique.length === 1) return unique[0]!;
-  const withHistory = unique.filter((c) => c.hasHistory);
-  return withHistory.length === 1 ? withHistory[0]! : null;
+  const yours = unique.filter(isYourPerson);
+  return yours.length === 1 ? yours[0]! : null;
 }
+
+// First names that are also ordinary words: these still need a cue.
+const COMMON_WORDS = new Set([
+  "will", "may", "mark", "bill", "art", "grace", "hope", "joy", "faith", "rose",
+  "jack", "frank", "pat", "rob", "sue", "dawn", "june", "summer", "autumn",
+  "sky", "rich", "chase", "chip", "max", "ray", "drew", "gene", "page", "reed",
+  "dash", "love", "honey", "baby", "mom", "dad", "home", "work", "gym", "lunch",
+]);
 
 function fullNames(person: NameCandidate): string[] {
   const names = new Set<string>();
@@ -215,6 +235,29 @@ export function findNamedPeople(text: string, people: NameCandidate[]): NamedPer
       const sep = LIST_SEPARATOR_RE.exec(masked.slice(tokenEnd));
       if (!sep) break;
       pos = tokenEnd + sep[0].length;
+    }
+  }
+
+  // 3. Your people's first names, anywhere in the first line (the title; a
+  // note's passing mention is not time together).
+  const firstLine = masked.split("\n")[0] ?? "";
+  const ANY_TOKEN_RE = /(?<![\p{L}\p{N}@_'’-])(\p{Lu}[\p{L}\p{M}'’-]*)/gu;
+  let any: RegExpExecArray | null;
+  while ((any = ANY_TOKEN_RE.exec(firstLine)) !== null) {
+    const token = any[1]!;
+    const start = any.index;
+    const end = start + token.length;
+    if (covered.some(([s, e]) => start < e && end > s)) continue;
+    if (isPossessive(token)) continue;
+    const key = token.toLowerCase();
+    if (COMMON_WORDS.has(key) || RESERVED_MARKERS.has(key)) continue;
+    const nextWord = /^\s+(\p{Lu}[\p{L}\p{M}'’-]*)/u.exec(firstLine.slice(end))?.[1];
+    if (nextWord && !NOT_SURNAMES.has(nextWord.replace(/['’]s$/i, "").toLowerCase())) continue;
+    const yours = [...new Map((byShort.get(key) ?? []).filter(isYourPerson).map((c) => [c.id, c])).values()];
+    if (yours.length !== 1) continue;
+    const person = yours[0]!;
+    if (!out.has(person.id)) {
+      out.set(person.id, { personId: person.id, displayName: person.displayName, matched: token });
     }
   }
 

@@ -180,6 +180,7 @@ const EVENT_LABELS: Record<string, string> = {
   "rolodex.followup_added": "Added follow-up",
   "rolodex.gift_idea_added": "Added gift idea",
   "rolodex.keep_in_touch_set": "Set how often to keep in touch",
+  "rolodex.circle_set": "Changed your inner circle",
   "rolodex.gift_saved": "Updated a gift list",
   "rolodex.gift_budget_set": "Set a gift budget",
   "rolodex.auto_linked": "Logged contact from your day",

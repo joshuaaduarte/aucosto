@@ -9,6 +9,8 @@ import {
 import { UnresolvedMentionsBanner } from "./unresolved-mentions";
 import { daysUntilBirthday } from "@/lib/rolodex-reminders";
 import { splitByHistory } from "@/lib/person-names";
+import { listLastContacts } from "@/lib/services/rolodex-reminders";
+import { loadCircle } from "@/lib/services/rolodex-circle";
 import { AddButton, EmptyState, PageHeader, PersonAvatar, Segmented, SectionLabel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -65,11 +67,15 @@ export default async function RolodexPage({
   const { q, type, kind } = await searchParams;
   const userId = await resolveActiveUserId();
 
-  const [persons, unresolvedMentions, pendingFollowUps] = await Promise.all([
+  const [listed, unresolvedMentions, pendingFollowUps, circle, lastContacts] = await Promise.all([
     listPersons(userId, { search: q, relationshipType: type || undefined, contactKind: kind || undefined }).catch(() => []),
     listUnresolvedMentions(userId).catch(() => []),
     listAllPendingFollowUps(userId).catch(() => []),
+    loadCircle(userId),
+    listLastContacts(userId),
   ]);
+  // Time entries and @mentions count as contact too, not just logged interactions.
+  const persons = listed.map((p) => ({ ...p, lastInteractionAt: lastContacts.get(p.id) ?? p.lastInteractionAt }));
 
   // Fetch the full (unfiltered) person list for:
   // 1. The unresolved-mentions "link to existing" picker
@@ -127,7 +133,12 @@ export default async function RolodexPage({
   // People you've been in touch with first, most recent first; everyone else
   // folded away by name. A search or filter shows every match, still in that order.
   const filtered = Boolean(q || type || kind);
-  const { seen, rest } = splitByHistory(persons);
+  const { seen: seenAll, rest: restAll } = splitByHistory(persons);
+  // With an inner circle, it leads and everyone else (contacted or not) folds.
+  const useCircle = circle.size > 0 && !filtered;
+  const yourPeople = useCircle ? seenAll.concat(restAll).filter((p) => circle.has(p.id)) : [];
+  const seen = useCircle ? [] : seenAll;
+  const rest = useCircle ? seenAll.concat(restAll).filter((p) => !circle.has(p.id)) : restAll;
   const renderPerson = (person: (typeof persons)[number]) => {
                 const birthdayLabel = upcomingBirthdayLabel(person.birthday);
                 const fuStatus = followUpStatus.get(person.id);
@@ -219,6 +230,25 @@ export default async function RolodexPage({
       />
 
       <PhoneContactsOffer />
+
+      {circle.size === 0 && persons.length > 20 && !filtered ? (
+        <Link
+          href="/app/rolodex/circle"
+          className="flex items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-bg-hover"
+          style={{ background: "var(--accent-tint)", border: "1px solid var(--border-faint)" }}
+        >
+          <span className="text-[1.25rem]" aria-hidden>⭐</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
+              Pick your people
+            </span>
+            <span className="block text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+              {persons.length} contacts, and a few who matter. Tick about 15; they come first and get keep-in-touch reminders.
+            </span>
+          </span>
+          <span aria-hidden style={{ color: "var(--text-faint)" }}>›</span>
+        </Link>
+      ) : null}
 
       {/* Mobile-only compact attention strip: follow-ups due + birthdays.
           The full panel below is desktop-only, and Josh lives on the phone —
@@ -330,9 +360,20 @@ export default async function RolodexPage({
               />
             ) : (
               <>
+                {useCircle ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                      <SectionLabel>Your people</SectionLabel>
+                      <Link href="/app/rolodex/circle" className="text-[0.8125rem] font-medium" style={{ color: "var(--accent)" }}>
+                        Edit
+                      </Link>
+                    </div>
+                    {yourPeople.map(renderPerson)}
+                  </div>
+                ) : null}
                 {seen.map(renderPerson)}
-                {rest.length > 0 && (filtered || seen.length === 0) ? rest.map(renderPerson) : null}
-                {rest.length > 0 && !filtered && seen.length > 0 ? (
+                {rest.length > 0 && (filtered || (seen.length === 0 && !useCircle)) ? rest.map(renderPerson) : null}
+                {rest.length > 0 && !filtered && (seen.length > 0 || useCircle) ? (
                   <details className="group space-y-2">
                     <summary
                       className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-3 text-[0.875rem] font-medium [@media(pointer:coarse)]:min-h-[2.75rem]"

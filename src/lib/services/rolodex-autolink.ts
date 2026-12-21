@@ -16,6 +16,8 @@ import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { listEventsForRefs, recordEvent } from "@/lib/services/events";
 import { dismissMention, listPersons, listUnresolvedMentions } from "@/lib/services/rolodex";
+import { loadCircle } from "@/lib/services/rolodex-circle";
+import { listLastContacts } from "@/lib/services/rolodex-reminders";
 import {
   AUTO_LINKED_EVENT,
   AUTO_LINK_REMOVED_EVENT,
@@ -30,19 +32,26 @@ import {
   type NameCandidate,
 } from "@/lib/person-names";
 
-/** Everyone who can be named: people only (not pets, orgs or groups). */
+/** Everyone who can be named: people and pets (not orgs or groups). */
 export async function loadNameCandidates(userId: string): Promise<NameCandidate[]> {
   requireCan(userId, "rolodex", "read");
-  const people = await listPersons(userId);
+  const [people, circle, lastContacts] = await Promise.all([
+    listPersons(userId),
+    loadCircle(userId),
+    listLastContacts(userId),
+  ]);
   return people
-    .filter((person) => person.contactKind === "person")
+    .filter((person) => person.contactKind === "person" || person.contactKind === "pet")
     .map((person) => ({
       id: person.id,
       displayName: person.displayName,
       firstName: person.firstName,
       lastName: person.lastName,
       aliases: person.aliases,
-      hasHistory: !!person.lastInteractionAt,
+      // Any contact, not just interaction rows: someone may only have been on
+      // a time entry or in an @mention.
+      hasHistory: lastContacts.has(person.id) || !!person.lastInteractionAt,
+      close: circle.has(person.id),
     }));
 }
 

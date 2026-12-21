@@ -5,6 +5,7 @@
 // only, no prisma.
 
 import "server-only";
+import { loadCircle } from "@/lib/services/rolodex-circle";
 import { z } from "zod";
 import {
   getLinkedTimeEntries,
@@ -67,6 +68,8 @@ export interface AssistantPersonRow {
   learnedRhythmDays: number | null;
   /** True when there's no cadence set and it's been too long by the learned rhythm (and not snoozed). */
   learnedNudgeDue: boolean;
+  /** Ticked into the inner circle ("Your people" on the Rolodex). */
+  inCircle: boolean;
 }
 
 function learnedFields(
@@ -86,11 +89,12 @@ export async function fetchAssistantPeople(
   query: PeopleQuery,
 ): Promise<{ items: AssistantPersonRow[]; count: number; total: number }> {
   const now = new Date();
-  const [people, lastContacts, keep, learned] = await Promise.all([
+  const [people, lastContacts, keep, learned, circle] = await Promise.all([
     listPersons(userId, { search: query.q || undefined, relationshipType: query.relationship }),
     listLastContacts(userId),
     loadKeepInTouch(userId),
     loadLearnedRhythms(userId, now),
+    loadCircle(userId),
   ]);
   const items = people.map((person): AssistantPersonRow => {
     const lastContactAt = lastContacts.get(person.id) ?? person.lastInteractionAt ?? null;
@@ -109,8 +113,11 @@ export async function fetchAssistantPeople(
       keepInTouchDays: cadence,
       keepInTouchOverdueBy: cadence && since !== null ? since - cadence : null,
       ...learnedFields(person.id, keep, learned),
+      inCircle: circle.has(person.id),
     };
   });
+  // Your people first, then the rest in the usual order.
+  items.sort((a, b) => Number(b.inCircle) - Number(a.inCircle));
   return { items: items.slice(0, query.limit), count: Math.min(items.length, query.limit), total: items.length };
 }
 
