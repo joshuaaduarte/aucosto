@@ -26,6 +26,10 @@ export type EditableEntry = {
 export type LinkableTask = {
   id: string;
   title: string;
+  /** On the Do List's Today lane (offered first when planning a block). */
+  today?: boolean;
+  /** Already has a block on the calendar (not offered again as a title). */
+  scheduled?: boolean;
 };
 
 function dateValue(iso: string) {
