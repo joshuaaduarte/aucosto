@@ -231,6 +231,9 @@ describe("look", () => {
     expect(roomLight(0, 12).night).toBe(false);
     expect(roomLight(0, 21).night).toBe(true);
     expect(roomLight(4, 12).dim).toBe(1);
+    // The window light follows the hour.
+    expect([5, 7, 12, 16, 19].map((h) => roomLight(0, h).time)).toEqual(["night", "dawn", "day", "golden", "night"]);
+    expect(roomLight(4, 12).backdrop).not.toEqual(roomLight(0, 12).backdrop);
     expect(roomLight(4, 12, true).dim).toBe(0);
     expect(roomLight(4, 12, true).phoneGlow).toBe(0);
   });

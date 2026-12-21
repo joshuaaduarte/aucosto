@@ -54,6 +54,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   const [pick, setPick] = useState<Aim>("him");
   const [views, setViews] = useState<ViewKey[]>([]);
   const [peek, setPeek] = useState(false);
+  const [sky, setSky] = useState<[string, string] | null>(null);
   const [say, setSay] = useState<string | null>(null);
   const [canDecorate, setCanDecorate] = useState(false);
   const [decorating, setDecorating] = useState(false);
@@ -101,13 +102,14 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
       .then(async ({ buildLiveRoom }) => {
         const rect = el.getBoundingClientRect();
         const hour = (new Date().getHours() + (opts.peek ? 12 : 0)) % 24;
+        const light = roomLight(opts.stage, hour, opts.building);
         const room = await buildLiveRoom(cv, rect.width, rect.height, {
           sceneUrl: `/mini-me/${opts.scene}.glb`,
           scene: opts.scene,
           outfit: opts.outfit,
           joshUrl: asleep ? "/mini-me/josh-sleep.glb" : moodModel(opts.mood),
           pieces: opts.pieces,
-          light: roomLight(opts.stage, hour, opts.building),
+          light,
           motion: !reduce,
           cycle: opts.cycle,
           ana: opts.ana,
@@ -122,6 +124,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           return;
         }
         handle.current = room;
+        setSky(light.backdrop);
         setViews(room.views);
         setCanDecorate(room.canDecorate);
         if (room.canDecorate && decorOn.current) room.setDecorate(true);
@@ -343,6 +346,11 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
       data-ready={ready ? "true" : "false"}
       data-peek={peek ? "true" : "false"}
     >
+      <div
+        className="absolute inset-0 transition-opacity duration-500"
+        style={{ opacity: ready && !failed ? 1 : 0, background: sky ? `linear-gradient(${sky[0]}, ${sky[1]})` : undefined }}
+        aria-hidden="true"
+      />
       <canvas
         ref={canvas}
         className="absolute inset-0 h-full w-full transition-opacity duration-500"
