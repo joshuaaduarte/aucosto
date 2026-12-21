@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ACCOUNTED_PCT,
   CHALLENGE_DAYS,
   challengeLine,
   type ChallengeProgress,
@@ -51,8 +52,8 @@ function StartChallenge({
   onStarted: (progress: ChallengeProgress | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [pick, setPick] = useState<string>(habits[0]?.id ?? "app");
-  const [target, setTarget] = useState(5);
+  const [pick, setPick] = useState<string>("accounted");
+  const [target, setTarget] = useState<number>(CHALLENGE_DAYS);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,8 +77,8 @@ function StartChallenge({
     setError(null);
     try {
       const result = await startChallengeAction({
-        kind: pick === "app" ? "app" : "habit",
-        habitId: pick === "app" ? null : pick,
+        kind: pick === "app" || pick === "accounted" ? pick : "habit",
+        habitId: pick === "app" || pick === "accounted" ? null : pick,
         target,
       });
       if (!result.ok) setError(result.error);
@@ -103,6 +104,7 @@ function StartChallenge({
         onChange={(e) => setPick(e.target.value)}
         aria-label="What to do"
       >
+        <option value="accounted">{ACCOUNTED_PCT}% of the day accounted for</option>
         {habits.map((habit) => (
           <option key={habit.id} value={habit.id}>
             {habit.title}

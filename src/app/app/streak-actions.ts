@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { restDayRange, streakDayKey } from "@/lib/app-streak";
 import { withViewer } from "@/lib/server-action";
-import { challengeProgress, type ChallengeProgress } from "@/lib/game";
+import { loadAccountedProgress } from "@/lib/game-data";
+import { ACCOUNTED_TITLE, challengeProgress, type ChallengeProgress } from "@/lib/game";
 import { listHabitEntriesBetween, listHabits } from "@/lib/services/habits";
 import {
   setLowDay,
@@ -65,7 +66,7 @@ export type ChallengeResult =
   | { ok: false; error: string };
 
 const ChallengeInput = z.object({
-  kind: z.enum(["habit", "app"]),
+  kind: z.enum(["habit", "app", "accounted"]),
   habitId: z.string().max(100).nullable().optional(),
   target: z.number().int().min(3).max(7),
 });
@@ -73,10 +74,11 @@ const ChallengeInput = z.object({
 /**
  * Start a 7-day challenge today. A habit challenge counts days the habit is
  * ticked (by hand, by Claude, or from Apple Health); an app challenge counts
- * showed-up days. The title is the habit's own name, read server-side.
+ * showed-up days; an accounted one counts days the day strip knows 80% of.
+ * The title is the habit's own name, read server-side.
  */
 export async function startChallengeAction(input: {
-  kind: "habit" | "app";
+  kind: "habit" | "app" | "accounted";
   habitId?: string | null;
   target: number;
 }): Promise<ChallengeResult> {
@@ -84,7 +86,7 @@ export async function startChallengeAction(input: {
   if (!parsed.success) return { ok: false, error: "Pick a habit and how many days." };
   return withViewer(async (userId) => {
     const now = new Date();
-    let title = "Show up in Aucosto";
+    let title = parsed.data.kind === "accounted" ? ACCOUNTED_TITLE : "Show up in Aucosto";
     if (parsed.data.kind === "habit") {
       const habits = await listHabits(userId);
       const habit = habits.find((h) => h.id === parsed.data.habitId);
@@ -97,6 +99,9 @@ export async function startChallengeAction(input: {
       now,
     );
     revalidateStreaks();
+    if (challenge.kind === "accounted") {
+      return { ok: true as const, progress: await loadAccountedProgress(userId, challenge, now) };
+    }
     // Today's tick may already be in: count it so the line is right at once.
     let doneDays = new Set<string>();
     if (challenge.kind === "habit") {

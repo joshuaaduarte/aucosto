@@ -112,7 +112,8 @@ export async function leftAppForPauseAction(app: string): Promise<Result> {
 
 /**
  * Pick the tasks that unlock an app. Tomorrow's can change until midnight;
- * today's only when none were picked, so a hard one can't be swapped out.
+ * today's only when none were picked (ones that came from the Today list can
+ * be swapped once), so a hard one can't be swapped out.
  */
 export async function setLockTasksAction(dayKey: string, taskIds: string[]): Promise<Result> {
   const userId = await ownerId();

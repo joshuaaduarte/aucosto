@@ -6,10 +6,11 @@
 import "server-only";
 import { buildDayLedger, wakingStart, type DayLedger, type LedgerSource } from "@/lib/day-ledger";
 import { loadDayRecap } from "@/lib/day-recap";
-import { estimateSleep, macAppNames, macBlocks, type MacBlock, type SleepEstimate } from "@/lib/device-activity";
+import type { AppUseSession } from "@/lib/app-usage";
+import { estimateSleep, macAppNames, macBlocks, type DeviceActivity, type MacBlock, type SleepEstimate } from "@/lib/device-activity";
 import { getDeviceActivitySince } from "@/lib/services/device-activity";
 import { listPhoneSessionsSince } from "@/lib/services/phone";
-import { listRhythmSessionsBetween } from "@/lib/services/rhythms";
+import { listRhythmSessionsBetween, type RhythmSessionRecord } from "@/lib/services/rhythms";
 import { listEntriesBetween } from "@/lib/services/time";
 
 const HOUR = 3_600_000;
@@ -41,20 +42,68 @@ function coveredThrough(activity: { phoneThrough: number | null; macThrough: num
   return activity.phoneThrough;
 }
 
-export async function loadDayLedger(userId: string, day: Date, now: Date = new Date()): Promise<DayLedgerView | null> {
+/** Phone, device and sleep reads that several days can share. */
+type SharedReads = { phone: AppUseSession[]; activity: DeviceActivity; rhythms: RhythmSessionRecord[] };
+
+async function readShared(userId: string, since: Date, to: Date, now: Date): Promise<SharedReads> {
+  const [phone, activity, rhythms] = await Promise.all([
+    listPhoneSessionsSince(userId, since, now),
+    getDeviceActivitySince(userId, since),
+    listRhythmSessionsBetween(userId, { from: since, to }),
+  ]);
+  return { phone, activity, rhythms };
+}
+
+/**
+ * The share accounted for on each of these local days (YYYY-MM-DD, oldest
+ * first). Days nothing is known about are left out. The week's phone, device
+ * and sleep rows are read once, not once per day.
+ */
+export async function loadAccountedPct(userId: string, dayKeys: string[], now: Date = new Date()): Promise<Map<string, number>> {
+  const days = dayKeys.map((key) => {
+    const [y, m, d] = key.split("-").map(Number) as [number, number, number];
+    return { key, date: new Date(y, m - 1, d) };
+  });
+  const first = days[0];
+  const last = days[days.length - 1];
+  if (!first || !last) return new Map();
+  const shared = readShared(
+    userId,
+    new Date(first.date.getTime() - 8 * HOUR),
+    new Date(last.date.getFullYear(), last.date.getMonth(), last.date.getDate() + 1),
+    now,
+  );
+  const views = await Promise.all(days.map(({ date }) => loadDayLedger(userId, date, now, shared)));
+  return new Map(
+    days.flatMap(({ key }, i) => {
+      const ledger = views[i]?.ledger;
+      return ledger && ledger.awakeMinutes > 0 ? [[key, ledger.accountedPct] as const] : [];
+    }),
+  );
+}
+
+export async function loadDayLedger(
+  userId: string,
+  day: Date,
+  now: Date = new Date(),
+  shared?: Promise<SharedReads>,
+): Promise<DayLedgerView | null> {
   try {
     const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
     const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
     const isToday = now >= dayStart && now < dayEnd;
     const until = isToday ? now : dayEnd;
     const since = new Date(dayStart.getTime() - 8 * HOUR);
-    const [entries, recap, phone, activity, rhythms] = await Promise.all([
+    const [entries, recap, reads] = await Promise.all([
       listEntriesBetween(userId, { from: dayStart, to: dayEnd }),
       loadDayRecap({ userId, financeUserId: null }, day, now).catch(() => null),
-      listPhoneSessionsSince(userId, since, now),
-      getDeviceActivitySince(userId, since),
-      listRhythmSessionsBetween(userId, { from: since, to: dayEnd }),
+      shared ?? readShared(userId, since, dayEnd, now),
     ]);
+    const { activity } = reads;
+    // Shared reads span several days: keep what touches this one.
+    const near = (from: Date, to: Date | null) => from < dayEnd && (to ?? now) > since;
+    const phone = reads.phone.filter((session) => near(session.start, session.end));
+    const rhythms = reads.rhythms.filter((session) => near(session.startedAt, session.endedAt));
 
     const sources: LedgerSource[] = [];
     for (const entry of entries) {

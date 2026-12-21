@@ -55,6 +55,7 @@ const AUTOMATIC_TYPES = new Set([
   "do.tidied",
   "time.mac_auto_day",
   "time.mac_auto_logged",
+  "phone.lock_tasks_auto",
 ]);
 
 /** An event this close to an audited agent action was written by that action. */
