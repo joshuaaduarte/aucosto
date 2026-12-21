@@ -39,6 +39,12 @@ export async function updatePrivacySettings(
   });
 }
 
+/** The zone the owner's phone is in now; the app's days follow it. */
+export async function setUserZone(userId: string, zone: { from: string; to: string }): Promise<void> {
+  await prisma.user.update({ where: { id: userId }, data: { timezone: zone.to } });
+  await recordEvent({ userId, tool: "events", type: "user.zone_changed", meta: zone });
+}
+
 export async function hasPassword(userId: string): Promise<boolean> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { password: true } });
   return Boolean(user?.password);

@@ -83,19 +83,18 @@ describe("slotForHour / localHourToUtcHour", () => {
 
 describe("DST-proof cron schedule", () => {
   it("needs one UTC line per offset for each slot", () => {
-    expect(cronUtcHours(5)).toEqual([12, 13]); // 05:00 in PDT, PST
-    expect(cronUtcHours(21)).toEqual([4, 5]); // 21:00 in PDT, PST
+    expect(cronUtcHours(5)).toEqual([9, 10, 11, 12, 13]); // 05:00, Eastern to Pacific
+    expect(cronUtcHours(21)).toEqual([1, 2, 3, 4, 5]); // 21:00, Eastern to Pacific
     expect(cronUtcHours(5, [-7, -7])).toEqual([12]);
   });
 
   it("sends on exactly one line per slot in each DST state", () => {
-    for (const offset of [-7, -8]) {
+    for (const offset of [-4, -5, -6, -7, -8]) {
       for (const slot of NUDGE_SLOTS) {
         const due = cronUtcHours(NUDGE_LOCAL_HOURS[slot])
           .map((utc) => ((utc + offset) % 24 + 24) % 24)
           .map((local) => slotDueAt(local));
         expect(due.filter((d) => d === slot)).toHaveLength(1);
-        expect(due.filter((d) => d !== slot && d !== null)).toHaveLength(0);
       }
     }
   });
@@ -117,9 +116,10 @@ describe("DST-proof cron schedule", () => {
       .filter((cron) => cron.path === "/api/cron/nudges")
       .map((cron) => Number(cron.schedule.split(" ")[1]))
       .sort((a, b) => a - b);
-    const expected = NUDGE_SLOTS.flatMap((slot) => cronUtcHours(NUDGE_LOCAL_HOURS[slot])).sort(
-      (a, b) => a - b,
-    );
+    // One line can serve two slots (01:00 UTC is 5 PM Pacific and 9 PM Eastern).
+    const expected = [
+      ...new Set(NUDGE_SLOTS.flatMap((slot) => cronUtcHours(NUDGE_LOCAL_HOURS[slot]))),
+    ].sort((a, b) => a - b);
     expect(scheduled).toEqual(expected);
   });
 });

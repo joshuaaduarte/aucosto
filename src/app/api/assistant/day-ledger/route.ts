@@ -7,6 +7,8 @@
 import { NextResponse } from "next/server";
 import { resolveAssistantAuth } from "@/lib/assistant-auth";
 import { loadDayLedger } from "@/lib/day-ledger-data";
+import { evidenceFor } from "@/lib/project-evidence";
+import { loadDayEvidence } from "@/lib/project-evidence-data";
 import { ledgerHeadline, type LedgerSegment } from "@/lib/day-ledger";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +29,17 @@ export async function GET(req: Request) {
   if ((asked && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) || Number.isNaN(day.getTime())) {
     return NextResponse.json({ error: "date must be YYYY-MM-DD" }, { status: 400 });
   }
-  const view = await loadDayLedger(authed.userId, day);
+  const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+  const [view, evidence] = await Promise.all([
+    loadDayLedger(authed.userId, day),
+    loadDayEvidence(authed.userId, dayStart, dayEnd),
+  ]);
+  // What the plan, finished tasks or project tools say it was (a guess to ask about, never a fact).
+  const guessed = (segment: LedgerSegment) => ({
+    ...row(segment),
+    maybe: segment.kind === "place" ? [] : evidenceFor(segment, evidence).map(({ label, why }) => ({ label, why })),
+  });
   const date = day.toLocaleDateString("en-CA");
   if (!view) return NextResponse.json({ date, known: false });
   const { ledger, sleepEstimate } = view;
@@ -50,8 +62,8 @@ export async function GET(req: Request) {
           source: "device_quiet_estimate",
         }
       : null,
-    drafts: ledger.drafts.map(row),
-    gaps: ledger.gaps.map(row),
+    drafts: ledger.drafts.map(guessed),
+    gaps: ledger.gaps.map(guessed),
     segments: ledger.segments.map(row),
   });
 }

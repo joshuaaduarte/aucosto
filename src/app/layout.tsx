@@ -21,6 +21,8 @@ const jetbrains = localFont({
 });
 
 export const metadata: Metadata = {
+  // Absolute base for the link-preview image (opengraph-image.tsx).
+  metadataBase: new URL("https://aucosto.com"),
   title: "Aucosto | Personal workspace",
   description: "A day planner that fills itself in: see where your day actually went, with your plan next to what really happened.",
   applicationName: "Aucosto",

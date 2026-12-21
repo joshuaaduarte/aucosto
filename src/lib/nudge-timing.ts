@@ -96,8 +96,9 @@ export const NUDGE_LOCAL_HOURS: Record<NudgeSlot, number> = {
   evening: 21,
 };
 
-/** UTC offsets the owner's zone takes across the year (LA: PDT -7, PST -8). */
-export const ZONE_UTC_OFFSETS = [-7, -8] as const;
+/** UTC offsets the nudges can reach: Pacific to Eastern, summer and winter, so
+ *  they still arrive on time when the owner is travelling in the US. */
+export const ZONE_UTC_OFFSETS = [-4, -5, -6, -7, -8] as const;
 
 /**
  * UTC hours a cron must fire at to hit `localHour` in every DST state.

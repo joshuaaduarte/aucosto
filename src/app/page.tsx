@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { auth } from "@/auth";
 import {
   DoListMock,
   FitTasksMock,
@@ -16,6 +18,21 @@ import {
 
 // Public landing page (logged-out). Previews are drawn in code from made-up
 // data — see _landing/mockups.tsx — so they never show a real account.
+// Reads the session cookie (no DB) so a signed-in visitor gets "Open Aucosto".
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Aucosto | Know where your day actually went",
+};
+
+async function isSignedIn(): Promise<boolean> {
+  try {
+    return Boolean((await auth())?.user);
+  } catch (error) {
+    console.error("landing: session read failed", error);
+    return false;
+  }
+}
 
 function ArrowRight(): React.ReactElement {
   return (
@@ -86,6 +103,20 @@ function Caption({ title, body }: { title: string; body: string }) {
   );
 }
 
+/** Three cards side by side; on a phone, one row to swipe with the next peeking. */
+function CardRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      className="-mx-6 mt-8 flex snap-x snap-mandatory scroll-px-6 gap-4 overflow-x-auto px-6 pb-8 [scrollbar-width:none] sm:-mx-10 sm:scroll-px-10 sm:px-10 md:mx-0 md:mt-12 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden [&>*]:w-[82%] [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-[46%] md:[&>*]:w-auto"
+    >
+      {children}
+    </div>
+  );
+}
+
 function Section({
   children,
   id,
@@ -103,7 +134,7 @@ function Section({
         background: tinted ? "var(--bg-tint)" : undefined,
       }}
     >
-      <div className="mx-auto w-full max-w-6xl px-6 py-16 sm:px-10 sm:py-24">{children}</div>
+      <div className="mx-auto w-full max-w-6xl px-6 py-12 sm:px-10 sm:py-24">{children}</div>
     </section>
   );
 }
@@ -119,15 +150,26 @@ const everything: Array<[string, string]> = [
   ["People", "Keep in touch, birthdays and gift lists"],
   ["Reflect", "A short evening check-in"],
   ["Weekly review", "Look back, then pick three"],
-  ["Insights", "Patterns across all of it"],
-  ["iPhone app", "Widgets, lock-screen timer, Health"],
+  ["Health", "Sleep, steps and workouts from Apple Health"],
+  ["iPhone app", "Widgets, lock-screen timer, notifications"],
 ];
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const enter = (await isSignedIn())
+    ? { href: "/app", label: "Open Aucosto" }
+    : { href: "/login", label: "Sign in" };
   return (
     <div
       className="flex min-h-screen flex-col overflow-x-hidden"
-      style={{ backgroundColor: "var(--bg-app)", color: "var(--text)" }}
+      style={
+        {
+          backgroundColor: "var(--bg-app)",
+          color: "var(--text)",
+          // The faint grey is under 4.5:1 on this background; a public page
+          // made of small captions uses the readable one throughout.
+          "--text-faint": "var(--text-muted)",
+        } as React.CSSProperties
+      }
     >
       {/* Top bar */}
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5 sm:px-10 sm:py-6">
@@ -135,11 +177,11 @@ export default function LandingPage() {
           aucosto
         </span>
         <Link
-          href="/login"
+          href={enter.href}
           className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-[0.8125rem] font-medium transition-colors hover:bg-bg-hover"
           style={{ color: "var(--text-muted)" }}
         >
-          Sign in
+          {enter.label}
           <ArrowRight />
         </Link>
       </header>
@@ -164,8 +206,8 @@ export default function LandingPage() {
             next to what really happened, so you mostly just tap yes.
           </p>
           <div className="fade-in-delay-2 mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Link href="/login" className="btn-ink">
-              Sign in
+            <Link href={enter.href} className="btn-ink">
+              {enter.label}
               <span className="ml-2">
                 <ArrowRight />
               </span>
@@ -178,8 +220,9 @@ export default function LandingPage() {
               See how it works
             </a>
           </div>
-          <p className="fade-in-delay-3 mt-6 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-            Invite only. Made for one person, or one household.
+          <p className="fade-in-delay-3 mt-6 max-w-sm text-[0.75rem] leading-relaxed" style={{ color: "var(--text-faint)" }}>
+            Invite only, for one person or one household. Got an invite link? Open
+            it to set up your sign-in.
           </p>
         </div>
 
@@ -201,9 +244,9 @@ export default function LandingPage() {
           eyebrow="Low-effort capture"
           title="You barely log anything."
           muted="The day writes itself down, and you check it."
-          body="Timers are the part everyone quits. So most of your day arrives on its own, and anything Aucosto guesses waits for a yes."
+          body="Timers are the part everyone quits. So most of your day arrives on its own. When Aucosto is sure, it logs it and you can undo it. When it's guessing, it asks first."
         />
-        <div className="mt-12 grid gap-8 md:grid-cols-3 md:gap-5">
+        <CardRow label="Ways the day gets logged">
           <div>
             <TellClaudeMock />
             <Caption
@@ -215,7 +258,7 @@ export default function LandingPage() {
             <PhoneNoticesMock />
             <Caption
               title="Your phone notices"
-              body="The iPhone app picks up drives and walks, and arriving at or leaving a saved place starts or stops a timer."
+              body="The iPhone app picks up drives, walks and stops, and arriving at or leaving a saved place starts or stops a timer."
             />
           </div>
           <div>
@@ -225,7 +268,7 @@ export default function LandingPage() {
               body="Forgot to log the morning? Today drafts it from your usual day and phone trips. One tap logs it."
             />
           </div>
-        </div>
+        </CardRow>
       </Section>
 
       {/* Three layers */}
@@ -248,7 +291,7 @@ export default function LandingPage() {
           title="Less upkeep."
           muted="Your lists clean up after themselves."
         />
-        <div className="mt-12 grid gap-8 md:grid-cols-3 md:gap-5">
+        <CardRow label="Lists that tend themselves">
           <div>
             <DoListMock />
             <Caption
@@ -270,7 +313,7 @@ export default function LandingPage() {
               body="Write “lunch with Sam” and Sam gets a contact note. Aucosto nudges you when it's been a while."
             />
           </div>
-        </div>
+        </CardRow>
       </Section>
 
       {/* Phone + streaks */}
@@ -305,8 +348,8 @@ export default function LandingPage() {
           <SectionHead
             eyebrow="For two"
             title="Money and Home, shared."
-            muted="Everything else stays yours."
-            body="Invite a partner. They get Money and Home only: budgets, bills, purchases to approve, shared lists and chores. Your days, tasks and notes stay private."
+            muted="Your plans and notes stay yours."
+            body="Invite a partner. They get Money and Home: budgets, bills, purchases to approve, shared lists and chores. Home also shows them a small card with how your day is going, phone time included. Your calendar, tasks and notes stay private."
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <MoneyMock />
@@ -322,13 +365,13 @@ export default function LandingPage() {
           title="All connected."
           muted="A timer knows its task, a task knows its project, and Today shows only what matters now."
         />
-        <ul className="mt-10 grid grid-cols-1 gap-px overflow-hidden rounded-xl sm:grid-cols-2 lg:grid-cols-3" style={{ background: "var(--border-soft)", border: "1px solid var(--border-soft)" }}>
+        <ul className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-xl sm:mt-10 lg:grid-cols-3" style={{ background: "var(--border-soft)", border: "1px solid var(--border-soft)" }}>
           {everything.map(([name, line]) => (
-            <li key={name} className="px-5 py-4" style={{ background: "var(--bg-page)" }}>
+            <li key={name} className="px-4 py-3 sm:px-5 sm:py-4" style={{ background: "var(--bg-page)" }}>
               <p className="text-[0.9375rem] font-semibold tracking-tight" style={{ color: "var(--text)" }}>
                 {name}
               </p>
-              <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+              <p className="mt-0.5 hidden text-[0.8125rem] sm:block" style={{ color: "var(--text-muted)" }}>
                 {line}
               </p>
             </li>
@@ -347,8 +390,8 @@ export default function LandingPage() {
             <br />
             <span style={{ color: "var(--text-muted)" }}>Know more about your days.</span>
           </h2>
-          <Link href="/login" className="btn-ink w-full shrink-0 sm:w-auto">
-            Sign in
+          <Link href={enter.href} className="btn-ink w-full shrink-0 sm:w-auto">
+            {enter.label}
             <span className="ml-2">
               <ArrowRight />
             </span>
@@ -362,11 +405,11 @@ export default function LandingPage() {
             Aucosto · Invite only
           </p>
           <Link
-            href="/login"
+            href={enter.href}
             className="text-[0.8125rem] font-medium hover:underline"
             style={{ color: "var(--text-muted)" }}
           >
-            Sign in
+            {enter.label}
           </Link>
         </div>
       </footer>
