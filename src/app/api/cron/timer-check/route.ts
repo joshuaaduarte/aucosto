@@ -14,6 +14,7 @@
 
 import { NextResponse } from "next/server";
 import { bearerMatches } from "@/lib/bearer";
+import { ensureOwnerZone } from "@/lib/owner-zone";
 import { runTimerChecks } from "@/lib/timer-overrun";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
   if (!secret || !bearerMatches(request.headers.get("authorization"), secret)) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
+  await ensureOwnerZone();
   const result = await runTimerChecks(new Date());
   if (result.stopped > 0 || result.sent > 0) console.log("[cron/timer-check]", result);
   return NextResponse.json({ ok: true, ...result });
