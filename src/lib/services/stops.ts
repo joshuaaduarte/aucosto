@@ -12,7 +12,7 @@ import "server-only";
 import { requireCan } from "@/lib/auth/can";
 import { isValidPoint } from "@/lib/places-map";
 import { stopId, type RawStop, type StopAnswer, type StopCandidate, type StopMemory } from "@/lib/day-stops";
-import { deleteEventsOfTypes, findLatestEvent, listEventsFromRef, listEventsOfTypes, pruneEventsBeforeRef, recordEvent } from "@/lib/services/events";
+import { deleteEventsOfTypes, findLatestEvent, listEventsFromRef, listEventsOfTypeSince, listEventsOfTypes, pruneEventsBeforeRef, recordEvent } from "@/lib/services/events";
 
 export const STOP_SEEN = "location.stop_seen";
 export const STOP_CONFIRMED = "location.stop_confirmed";
@@ -20,6 +20,8 @@ export const STOP_SKIPPED = "location.stop_skipped";
 export const STOP_UNDONE = "location.stop_undone";
 export const STOP_SAVE_DECLINED = "location.stop_save_declined";
 export const STOPS_ERASED = "location.stops_erased";
+/** Marker: the newest finished day whose sure stops were logged automatically. */
+export const STOPS_AUTO_LOGGED = "location.stops_auto_logged";
 
 export const KEEP_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -167,7 +169,14 @@ export async function readStopHistory(userId: string): Promise<StopHistory> {
 export async function recordStopConfirmed(
   userId: string,
   stop: RawStop,
-  answer: { name: string; label: string; category: string | null; entryId: string | null },
+  answer: {
+    name: string;
+    label: string;
+    category: string | null;
+    entryId: string | null;
+    /** Logged without a tap (the day ended with no answer): shown in "Filled in for you". */
+    auto?: { start: string; end: string };
+  },
 ): Promise<void> {
   requireCan(userId, "location", "write");
   await recordEvent({
@@ -200,4 +209,49 @@ export async function eraseStops(userId: string): Promise<number> {
   const count = await deleteEventsOfTypes(userId, [STOP_SEEN, STOP_CONFIRMED, STOP_SKIPPED, STOP_UNDONE, STOP_SAVE_DECLINED]);
   await recordEvent({ userId, tool: "location", type: STOPS_ERASED, meta: { count } });
   return count;
+}
+
+/** The newest day ("YYYY-MM-DD") already gone through by the automatic log. Never throws. */
+export async function readAutoLogDay(userId: string): Promise<string | null> {
+  requireCan(userId, "location", "read");
+  try {
+    const meta = (await findLatestEvent(userId, STOPS_AUTO_LOGGED))?.meta as { day?: unknown } | null | undefined;
+    return typeof meta?.day === "string" ? meta.day : null;
+  } catch (error) {
+    console.error("[stops] auto-log marker read failed", error);
+    return null;
+  }
+}
+
+export async function markAutoLogDay(userId: string, day: string, logged: number): Promise<void> {
+  requireCan(userId, "location", "write");
+  await recordEvent({ userId, tool: "location", type: STOPS_AUTO_LOGGED, meta: { day, logged } });
+}
+
+export type AutoLoggedStop = { id: string; label: string; start: Date; end: Date; entryId: string | null; at: Date };
+
+/** Stops logged without a tap since `since` that still stand (not undone or re-answered). Never throws. */
+export async function listAutoLoggedStops(userId: string, since: Date): Promise<AutoLoggedStop[]> {
+  requireCan(userId, "location", "read");
+  try {
+    const rows = await listEventsOfTypeSince(userId, STOP_CONFIRMED, since);
+    const auto = rows.flatMap((row) => {
+      const m = (row.meta ?? {}) as { label?: unknown; entryId?: unknown; auto?: { start?: unknown; end?: unknown } };
+      const start = new Date(String(m.auto?.start ?? ""));
+      const end = new Date(String(m.auto?.end ?? ""));
+      if (!row.refId || !m.auto || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [];
+      return [{ id: row.refId, label: typeof m.label === "string" ? m.label : "Stop", start, end, entryId: typeof m.entryId === "string" ? m.entryId : null, at: row.at }];
+    });
+    if (auto.length === 0) return [];
+    const { answers } = await readStopHistory(userId);
+    return auto
+      .filter((item) => {
+        const answer = answers.get(item.id);
+        return answer?.kind === "confirmed" && answer.entryId === item.entryId;
+      })
+      .sort((a, b) => b.start.getTime() - a.start.getTime());
+  } catch (error) {
+    console.error("[stops] auto-logged read failed", error);
+    return [];
+  }
 }

@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { undoStop } from "@/lib/day-recap";
+import { isStopId } from "@/lib/day-stops";
 import { resumePhoneChange, undoPhoneChange } from "@/lib/motion-confirmations";
 import { withViewer } from "@/lib/server-action";
 
@@ -25,8 +27,10 @@ export async function undoPhoneChangeAction(
   const parsed = z.string().min(1).max(100).safeParse(changeId);
   if (!parsed.success) return { ok: false, error: "Nothing to undo." };
   return withViewer(async (userId) => {
-    await undoPhoneChange(userId, parsed.data);
-    for (const path of ["/app", "/app/time", "/app/calendar"]) revalidatePath(path);
+    // A stop that logged itself: its entry goes and the stop asks again on Your day.
+    if (isStopId(parsed.data)) await undoStop(userId, parsed.data);
+    else await undoPhoneChange(userId, parsed.data);
+    for (const path of ["/app", "/app/time", "/app/calendar", "/app/day"]) revalidatePath(path);
     return { ok: true as const };
   }, "Could not undo that.");
 }

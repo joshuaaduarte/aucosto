@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Send the iPhone's app sessions, as synced to this Mac by Screen Time, to Aucosto.
 
-Reads one folder only: the iPhone's App.InFocus stream in ~/Library/Biome.
-Sends only the apps in APPS, as app name + start + end. Logs counts only.
+Reads two folders in ~/Library/Biome: the iPhone's App.InFocus stream and
+this Mac's own. Sends three things, and logs counts only:
+- the iPhone apps in APPS, as app name + start + end;
+- when the iPhone had any app in front, as start + end with no app names
+  (so Aucosto can tell when the phone went quiet at night);
+- which app was in front on this Mac, as app name + start + end. No window
+  titles, no web addresses, nothing typed.
 Python 3.9+, standard library only. Run with --dry-run to send nothing.
 
 Installed on Josh's Mac at ~/Library/Application Support/Aucosto/ (see README.md).
@@ -27,6 +32,35 @@ IPHONE_PEER = "82DC31B8-9510-4E3B-BBA0-9B9E3EB028EF"
 STREAM = os.path.expanduser(
     "~/Library/Biome/streams/restricted/App.InFocus/remote/" + IPHONE_PEER
 )
+LOCAL_STREAM = os.path.expanduser("~/Library/Biome/streams/restricted/App.InFocus/local")
+# Mac apps that mean "nobody is using it".
+MAC_IGNORED = {"com.apple.loginwindow", "com.apple.ScreenSaver.Engine", "com.apple.screensaver"}
+MAC_NAMES = {
+    "com.anthropic.claudefordesktop": "Claude",
+    "com.google.Chrome": "Chrome",
+    "com.apple.Safari": "Safari",
+    "com.apple.dt.Xcode": "Xcode",
+    "com.apple.Terminal": "Terminal",
+    "com.microsoft.VSCode": "VS Code",
+    "com.todesktop.230313mzl4w4u92": "Cursor",
+    "com.tinyspeck.slackmacgap": "Slack",
+    "com.apple.MobileSMS": "Messages",
+    "com.apple.mail": "Mail",
+    "com.apple.finder": "Finder",
+    "com.apple.Notes": "Notes",
+    "com.apple.Photos": "Photos",
+    "net.whatsapp.WhatsApp": "WhatsApp",
+    "com.apple.iCal": "Calendar",
+    "com.apple.Preview": "Preview",
+    "notion.id": "Notion",
+    "com.linear": "Linear",
+    "com.figma.Desktop": "Figma",
+    "us.zoom.xos": "Zoom",
+    "com.spotify.client": "Spotify",
+}
+# Phone use this close together is one stretch.
+ACTIVE_JOIN_MS = 60 * 1000
+MAC_MIN_SESSION_MS = 20 * 1000
 LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screen-time-sync.log")
 APPS = {
     "com.burbn.instagram": "Instagram",
@@ -137,17 +171,17 @@ def proto_fields(buf):
     return out
 
 
-def read_events():
+def read_events(stream=STREAM, what="iPhone"):
     """All (time in Unix ms, bundle id, opened?) events, oldest first."""
     try:
-        names = sorted(os.listdir(STREAM))
+        names = sorted(os.listdir(stream))
     except PermissionError:
         raise SyncError("No Full Disk Access: macOS blocked the Screen Time folder")
     except FileNotFoundError:
-        raise SyncError("The iPhone's Screen Time folder is not on this Mac")
+        raise SyncError("The %s's Screen Time folder is not on this Mac" % what)
     seen, events = set(), []
     for name in names:
-        path = os.path.join(STREAM, name)
+        path = os.path.join(stream, name)
         if not os.path.isfile(path) or os.path.getsize(path) == 0:
             continue
         with open(path, "rb") as fh:
@@ -166,7 +200,7 @@ def read_events():
         except (ValueError, IndexError, struct.error) as err:
             raise SyncError("Could not decode a Screen Time file: %s" % err)
     if not events:
-        raise SyncError("No iPhone records found")
+        raise SyncError("No %s records found" % what)
     events.sort(key=lambda e: e[0])  # stable: same-time events keep file order
     return events
 
@@ -195,6 +229,56 @@ def build_sessions(events):
             current = None
     # An app still open at the end is left out; a later run sends it once it closes.
     return sessions, too_long
+
+
+def mac_app_name(bundle):
+    """A short name for a Mac app: the known ones, else the bundle id's last part."""
+    if bundle in MAC_NAMES:
+        return MAC_NAMES[bundle]
+    if bundle.startswith("com.google.Chrome.app."):
+        return "Chrome app"
+    last = bundle.rsplit(".", 1)[-1]
+    return (last[:1].upper() + last[1:])[:60] or "App"
+
+
+def build_spans(events, ignored=()):
+    """(start, end, bundle) for every stretch with one app in front."""
+    spans, current, start = [], None, 0
+    for ms, bundle, opened in events:
+        if opened:
+            if bundle == current:
+                continue
+            if current is not None and ms > start:
+                spans.append((start, ms, current))
+            current, start = bundle, ms
+        elif bundle == current:
+            if ms > start:
+                spans.append((start, ms, current))
+            current = None
+    return [s for s in spans if s[2] not in ignored and s[1] - s[0] <= MAX_SESSION * 1000]
+
+
+def phone_active(events):
+    """When the iPhone had any app in front: merged (start, end), no names."""
+    merged = []
+    for start, end, _ in build_spans(events):
+        if merged and start <= merged[-1][1] + ACTIVE_JOIN_MS:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [(a, b) for a, b in merged]
+
+
+def mac_sessions(events):
+    """(start, end, app name) on this Mac; back-to-back stretches of one app joined."""
+    out = []
+    for start, end, bundle in build_spans(events, MAC_IGNORED):
+        name = mac_app_name(bundle)
+        if out and out[-1][2] == name and start - out[-1][1] <= ACTIVE_JOIN_MS:
+            out[-1][1] = end
+        else:
+            out.append([start, end, name])
+    return [(a, b, n) for a, b, n in out if b - a >= MAC_MIN_SESSION_MS]
 
 
 # --- Server -----------------------------------------------------------------
@@ -256,7 +340,8 @@ def run(dry_run):
         )
     events = read_events()
     through = events[-1][0]
-    last = call(key).get("lastThrough") if key else None
+    state = call(key) if key else {}
+    last = state.get("lastThrough")
     if last:
         start = parse_iso(last)
     else:
@@ -281,12 +366,18 @@ def run(dry_run):
         for s, e, app in sessions[-5:]:
             local = [dt.datetime.fromtimestamp(x / 1000).strftime("%m-%d %H:%M:%S") for x in (s, e)]
             print("  %-10s %s to %s" % (app, local[0], local[1]))
+        for device, frm, to, spans in device_posts(state.get("devices") or {}, events):
+            print("%-7s %d stretches, %s to %s" % (device, len(spans), iso(frm), iso(to)))
+            if device == "mac":
+                mins = collections.Counter()
+                for a, b, n in spans:
+                    mins[n] += (b - a) // 60000
+                print("        top apps (minutes):", dict(mins.most_common(8)))
         return
 
     if through <= start:
         log("Nothing new from the iPhone")
-        return
-    for frm, to, chunk in batches(sessions, start, through):
+    for frm, to, chunk in batches(sessions, start, through) if through > start else []:
         call(
             key,
             {
@@ -297,6 +388,46 @@ def run(dry_run):
             },
         )
         log("Sent %d sessions, through %s" % (len(chunk), iso(to)))
+    send_devices(key, state.get("devices") or {}, events)
+
+
+def first_start(events):
+    now = int(dt.datetime.now().timestamp() * 1000)
+    return max(now - FIRST_RUN_DAYS * 86400 * 1000, events[0][0])
+
+
+def device_posts(devices, phone_events):
+    """(device, from, through, spans) still to send, per device."""
+    posts = []
+    last = devices.get("iphone")
+    start = parse_iso(last) if last else first_start(phone_events)
+    through = phone_events[-1][0]
+    if through > start:
+        posts.append(("iphone", start, through, [s for s in phone_active(phone_events) if s[1] > start]))
+    try:
+        mac_events = read_events(LOCAL_STREAM, "Mac")
+    except SyncError as err:
+        log("Mac app history skipped: %s" % err)
+        return posts
+    last = devices.get("mac")
+    start = parse_iso(last) if last else first_start(mac_events)
+    through = mac_events[-1][0]
+    if through > start:
+        posts.append(("mac", start, through, [s for s in mac_sessions(mac_events) if s[1] > start]))
+    return posts
+
+
+def send_devices(key, devices, phone_events):
+    """What the devices saw beyond the watched apps (see the top of this file)."""
+    for device, start, through, spans in device_posts(devices, phone_events):
+        for frm, to, chunk in batches(spans, start, through):
+            body = {"device": device, "from": iso(frm), "through": iso(to)}
+            if device == "mac":
+                body["sessions"] = [{"app": n, "start": iso(a), "end": iso(b)} for a, b, n in chunk]
+            else:
+                body["active"] = [[iso(a), iso(b)] for a, b in chunk]
+            call(key, body)
+            log("Sent %d %s stretches, through %s" % (len(chunk), device, iso(to)))
 
 
 def main():

@@ -89,6 +89,8 @@ import { AgentAddedCard } from "./_components/agent-added-card";
 import { PhoneChangesCard } from "./_components/phone-changes-card";
 import { PlaceSuggestionsNudge } from "./_components/place-suggestions-nudge";
 import { loadDayAsks } from "./_components/day-asks-data";
+import { autoLogSureStops } from "@/lib/day-recap";
+import { loadSleepEstimate } from "@/lib/day-ledger-data";
 import { DayTimeline } from "./day/_components/day-timeline";
 import { StopsSwitch } from "./day/_components/stops-switch";
 import { PhoneSetupCard } from "./_components/phone-setup-card";
@@ -156,6 +158,12 @@ export default async function HubPage() {
 
   // The 8-week entries feed phone time; accounts and habits feed the "data
   // stopped arriving" card. Those chain off these promises.
+  // Yesterday's stops nobody answered log themselves before the rows that
+  // list them are read. One marker read when there is nothing to do.
+  const stopsFilled = forOwner(
+    (id) => autoLogSureStops({ userId: id, financeUserId: financeVisible ? (financeUserId ?? id) : null }, now),
+    0,
+  );
   const accountsRead = forFinance((id) => listAccounts(id), []);
   const habitsRead = forViewer((id) => listHabits(id), []);
   const entries8wRead = forViewer(
@@ -234,6 +242,7 @@ export default async function HubPage() {
     phoneChangeRows,
     phoneLock,
     healthGlance,
+    deviceSleep,
     lowDay,
     restDaysToday,
     miniMe,
@@ -307,21 +316,25 @@ export default async function HubPage() {
     forOwner((id) => getSeason(id), null),
     forOwner((id) => loadConfirmRows(id, now), []),
     // Stops the phone noticed that still need a yes (/app/day).
-    forOwner(
-      (id) => loadDayAsks({ userId: id, financeUserId: financeVisible ? (financeUserId ?? id) : null }, now),
-      [],
+    stopsFilled.then(() =>
+      forOwner(
+        (id) => loadDayAsks({ userId: id, financeUserId: financeVisible ? (financeUserId ?? id) : null }, now),
+        [],
+      ),
     ),
     // Nothing logged and no plan by late morning: draft the day so far from
     // the usual day and the phone's drives and walks. Never throws.
     forOwner((id) => getQuietDay(id, now), null),
     forOwner((id) => loadAgentAddedRows(id, startOfToday()), []),
-    forOwner((id) => loadPhoneChangeRows(id, startOfToday(), now), []),
+    stopsFilled.then(() => forOwner((id) => loadPhoneChangeRows(id, startOfToday(), now), [])),
     // The app lock: today's picked tasks and, in the evening, tomorrow's
     // pick. Null unless the phone sends app signals and a lock is on.
     forOwner((id) => loadPhoneLock(id, now), null),
     // Last night's sleep and steps so far, for the glance row's Health tile.
     // Null until the phone has sent something; never throws.
     forOwner((id) => loadHealthGlance(id, now), null),
+    // Last night from device use alone (the Mac job), for when Health sent no sleep.
+    forOwner((id) => loadSleepEstimate(id, now), null),
     // Low-day mode: today's state, the rest menu, and whether today is a
     // rest day (no low-day offer then). Never throws.
     forOwner((id) => getLowDay(id, todayKey, now), null),
@@ -682,7 +695,10 @@ export default async function HubPage() {
   const lastNightMinutes =
     healthGlance?.sleepMinutes ??
     wakeStatus?.sleepMinutes ??
-    (nowHour < 18 && cycleSleep?.endedAt ? cycleSleep.durationMinutes ?? null : null);
+    (nowHour < 18 && cycleSleep?.endedAt ? cycleSleep.durationMinutes ?? null : null) ??
+    // Nothing from Health or a check-in: the devices' quiet stretch (an estimate).
+    deviceSleep?.asleepMinutes ??
+    null;
   const lowDayIsOn = lowDay?.state.on ?? false;
   // The low day's one must-do: first open Today task, but no work task out of
   // working hours unless it's due.

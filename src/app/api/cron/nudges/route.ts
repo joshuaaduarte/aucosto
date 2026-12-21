@@ -35,6 +35,7 @@ import { syncAllStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { runTimerChecks } from "@/lib/timer-overrun";
 import { runDailyTaskSink } from "@/lib/services/do/tidy";
 import { pruneOldStops } from "@/lib/services/stops";
+import { autoLogSureStops } from "@/lib/day-recap";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +89,14 @@ export async function GET(request: Request) {
       } catch (error) {
         console.error("[cron/nudges] task sink failed", { userId }, error);
       }
+    }
+  }
+
+  // Yesterday's stops Aucosto is sure about and nobody answered log
+  // themselves (Today lists them with Undo). The hub does the same on open.
+  if (slot === "morning") {
+    for (const userId of userIds) {
+      await autoLogSureStops({ userId, financeUserId: null }, now);
     }
   }
 
