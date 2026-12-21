@@ -43,6 +43,8 @@ import { AddEntryButton, EntryEditButton } from "./entry-editor";
 import { GapBackfillCard } from "./gap-backfill-card";
 import { DayStrip, type StripChip, type StripRow } from "./day-strip";
 import { loadDayLedger } from "@/lib/day-ledger-data";
+import { chipsWithEvidence, evidenceFor, evidenceLine } from "@/lib/project-evidence";
+import { loadDayEvidence } from "@/lib/project-evidence-data";
 import { ledgerHeadline } from "@/lib/day-ledger";
 import { ConfirmEventsCard } from "../_components/confirm-events-card";
 import { PhoneChangesCard } from "../_components/phone-changes-card";
@@ -258,6 +260,7 @@ export default async function TimePage() {
   const durationsRead = getLearnedDurations(userId, now, { fresh: true });
   const [
     dayLedger,
+    dayEvidence,
     confirmRows,
     phoneChangeRows,
     running,
@@ -284,6 +287,8 @@ export default async function TimePage() {
   ] = await Promise.all([
     // The day as one strip: tracked time plus what the devices saw.
     loadDayLedger(userId, now, now),
+    // What the plan, finished tasks and project tools say an untracked stretch was.
+    loadDayEvidence(userId, todayStart, tomorrow),
     loadConfirmRows(userId, now, 10),
     loadPhoneChangeRows(userId, todayStart, now),
     runningRead,
@@ -417,18 +422,23 @@ export default async function TimePage() {
   const dayStrip = dayLedger
     ? (() => {
         const { ledger, sleepEstimate } = dayLedger;
-        const rows: StripRow[] = [...ledger.drafts, ...ledger.gaps].map((segment) => ({
-          key: `${segment.kind}-${segment.start.getTime()}`,
-          kind: segment.kind as StripRow["kind"],
-          title: segment.kind === "unknown" ? "Nothing recorded" : segment.label,
-          startIso: segment.start.toISOString(),
-          endIso: segment.end.toISOString(),
-          minutes: segment.minutes,
-          chips:
-            segment.kind === "place"
-              ? [{ label: segment.label, category: null }, ...stripChips.filter((chip) => chip.label !== segment.label)].slice(0, 4)
-              : stripChips,
-        }));
+        const rows: StripRow[] = [...ledger.drafts, ...ledger.gaps].map((segment) => {
+          // A place already names itself; the plan can't know better.
+          const evidence = segment.kind === "place" ? [] : evidenceFor(segment, dayEvidence);
+          return {
+            key: `${segment.kind}-${segment.start.getTime()}`,
+            why: evidenceLine(evidence),
+            kind: segment.kind as StripRow["kind"],
+            title: segment.kind === "unknown" ? "Nothing recorded" : segment.label,
+            startIso: segment.start.toISOString(),
+            endIso: segment.end.toISOString(),
+            minutes: segment.minutes,
+            chips:
+              segment.kind === "place"
+                ? [{ label: segment.label, category: null }, ...stripChips.filter((chip) => chip.label !== segment.label)].slice(0, 4)
+                : chipsWithEvidence<StripChip>(evidence, stripChips),
+          };
+        });
         const wakeClock = ledger.from.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
         return {
           headline: ledgerHeadline(ledger),
