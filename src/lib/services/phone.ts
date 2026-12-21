@@ -432,6 +432,17 @@ export async function countPauseOpensSince(userId: string, since: Date): Promise
   }
 }
 
+/** Pause and lock screens answered since `since`, any choice (rotates the quote shown). */
+export async function countPauseAnswersSince(userId: string, since: Date): Promise<number> {
+  requireCan(userId, "phone", "read");
+  try {
+    return (await listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, since, { limit: 500 })).length;
+  } catch (error) {
+    console.error("countPauseAnswersSince failed", error);
+    return 0;
+  }
+}
+
 // ── Screen Time from the Mac ───────────────────────────────────────────────
 
 export type ScreenTimeSyncInput = {

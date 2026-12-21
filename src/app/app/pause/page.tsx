@@ -22,13 +22,15 @@ import { streakDayKey } from "@/lib/app-streak";
 import { appUseTotals, normalizeAppName } from "@/lib/app-usage";
 import { localDayKey } from "@/lib/do-dates";
 import { lockHeadline, lockHint } from "@/lib/app-lock";
-import { countPauseOpensSince, getAppLock, listPhoneSessionsSince } from "@/lib/services/phone";
+import { countPauseAnswersSince, countPauseOpensSince, getAppLock, listPhoneSessionsSince } from "@/lib/services/phone";
 import { listDoItems } from "@/lib/services/do";
 import { loadWorkTaskTest } from "@/lib/services/work-hours";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LockScreen } from "./lock-screen";
 import { PauseChoice } from "./pause-choice";
 import { MiniJoshState, MiniJoshStateFallback } from "./mini-josh-state";
+import { Quote } from "@/components/ui";
+import { quoteForPause } from "@/lib/action-quotes";
 
 export const dynamic = "force-dynamic";
 
@@ -48,13 +50,14 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
 
-  const [lock, records, opensToday, tasks, isWorkTask, lowDay] = await Promise.all([
+  const [lock, records, opensToday, tasks, isWorkTask, lowDay, answeredToday] = await Promise.all([
     getAppLock(userId, now, app),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
     countPauseOpensSince(userId, todayStart),
     listDoItems(userId).catch(() => []),
     loadWorkTaskTest(userId),
     getLowDay(userId, streakDayKey(now), now).catch(() => null),
+    countPauseAnswersSince(userId, todayStart),
   ]);
   // Never offer the app being paused as the rest ("One YouTube video" on YouTube's pause).
   const restPick = lowDay
@@ -68,6 +71,8 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
     appUseTotals(records, todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
   // Work tasks wait for working hours (rules in src/lib/work-tasks.ts).
   const task = pickPutOffTask(tasks, localDayKey(now), now, { isWorkTask });
+  // A new line each time today; kinder ones on a low day (src/lib/action-quotes.ts).
+  const quote = quoteForPause({ dayKey: streakDayKey(now), pausesToday: answeredToday, lowDay: Boolean(lowDay?.state.on) });
 
   if (lock.status !== "off" && lock.status !== "no_tasks") {
     // Used up: any task earns more, so offer the one that has waited longest.
@@ -92,6 +97,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
             </p>
           )}
         </div>
+        <Quote quote={quote} align="center" className="-mt-2" testId="lock-quote" />
         <LockScreen app={app} link={appLink(app)} locked={lock.locked} focus={lock.status === "focus"} tasks={shown} />
       </div>
     );
@@ -103,6 +109,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
       <p className="text-[2rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="pause-fact">
         {minutes > 0 ? `${fmtMinutes(minutes)} on ${app} today` : `First ${app} of the day`}
       </p>
+      <Quote quote={quote} align="center" className="-mt-3" testId="pause-quote" />
       {restPick ? (
         <p className="-mt-3 text-[0.875rem]" style={{ color: "var(--text-muted)" }} data-testid="pause-rest">
           Want rest instead? {restPick}.

@@ -34,6 +34,7 @@ import { getViewerContext } from "@/lib/viewer-context";
 import { ConnectionsSection } from "./_components/connections-section";
 import { GlanceRow } from "./_components/glance-row";
 import { MiniMeCard } from "./_components/mini-me-card";
+import { quoteForLowDay, quoteWhenDrifting } from "@/lib/action-quotes";
 import { loadMiniMe } from "@/lib/mini-me-data";
 import { loadHealthGlance } from "@/lib/health-history";
 import { ForYouList, type ForYouItem } from "./_components/for-you-list";
@@ -951,7 +952,17 @@ export default async function HubPage() {
         }
       />
 
-      {miniMe ? <MiniMeCard view={miniMe} /> : null}
+      {miniMe ? (
+        <MiniMeCard
+          view={miniMe}
+          quote={quoteWhenDrifting({
+            stage: miniMe.stage,
+            focusBuilding: miniMe.focus.building,
+            dayKey: todayKey,
+            hour: nowHour,
+          })}
+        />
+      ) : null}
 
       {returnState.isReturning ? (
         <ReturnCard
@@ -971,6 +982,7 @@ export default async function HubPage() {
             mustDo: lowDayMustDo,
             restMenu: lowDay.restMenu,
             restPick: restPickForDay(lowDay.restMenu, todayKey),
+            quote: quoteForLowDay(todayKey),
           }}
         />
       ) : null}

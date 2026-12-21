@@ -6,9 +6,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { MOOD_BACKDROP, moodPicture } from "@/lib/mini-me-look";
 import type { MiniMeFull } from "@/lib/mini-me-data";
+import type { ActionQuote } from "@/lib/action-quotes";
+import { Quote } from "@/components/ui";
 import { MiniMeFixButton } from "../me/_components/mini-me-fix-button";
 
-export function MiniMeCard({ view }: { view: MiniMeFull }) {
+// `quote`: shown once phone time has him drifting (quoteWhenDrifting).
+export function MiniMeCard({ view, quote = null }: { view: MiniMeFull; quote?: ActionQuote | null }) {
   const moodLine = view.focus.building ? "Focused" : view.stageName;
   return (
     <section
@@ -51,6 +54,7 @@ export function MiniMeCard({ view }: { view: MiniMeFull }) {
             <MiniMeFixButton fix={view.fix} variant="ghost" testId="mini-me-card-fix" />
           </div>
         ) : null}
+        {quote ? <Quote quote={quote} className="mt-0.5" testId="mini-me-quote" /> : null}
       </div>
     </section>
   );

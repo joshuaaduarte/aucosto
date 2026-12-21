@@ -10,7 +10,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { TaskMeta, TaskRow } from "@/components/ui";
+import { Quote, TaskMeta, TaskRow } from "@/components/ui";
+import type { ActionQuote } from "@/lib/action-quotes";
 import { LOW_DAY_STEPS } from "@/lib/low-day";
 import { setLowDayAction, setLowDayStepAction, setRestMenuAction } from "../streak-actions";
 
@@ -19,6 +20,8 @@ export type LowDayCardView = {
   mustDo: { id: string; title: string } | null;
   restMenu: string[];
   restPick: string | null;
+  /** One kind line for the day (quoteForLowDay). */
+  quote?: ActionQuote | null;
 };
 
 export function LowDayCard({ view }: { view: LowDayCardView }) {
@@ -105,6 +108,7 @@ export function LowDayCard({ view }: { view: LowDayCardView }) {
           ? "Anything else is a bonus. Bed by 9 and tomorrow starts fresh."
           : "The full plan can wait. Finishing this list counts as a full day."}
       </p>
+      {view.quote ? <Quote quote={view.quote} className="mt-2.5" testId="low-day-quote" /> : null}
 
       <ul className="mt-3 space-y-1">
         {LOW_DAY_STEPS.map((step) => {
