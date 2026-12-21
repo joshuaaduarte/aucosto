@@ -245,7 +245,11 @@ export function TimelineLane({
           return (
             <div
               key={`${gap.topPct}-${gap.minutes}`}
-              className="absolute inset-x-1 flex items-center justify-center overflow-hidden rounded"
+              // Under the plan (phone), plan titles sit top-left, so the label
+              // moves to the bottom-right and only shows on longer gaps.
+              className={`absolute inset-x-1 flex overflow-hidden rounded ${
+                underPlan ? "items-end justify-end p-1" : "items-center justify-center"
+              }`}
               style={{
                 top: `${gap.topPct}%`,
                 height: `${gap.heightPct}%`,
@@ -257,7 +261,7 @@ export function TimelineLane({
               title={`Not tracked · ${gap.label}`}
               data-testid="calendar-not-tracked"
             >
-              {gapPx >= 20 && !narrow ? (
+              {gapPx >= (underPlan ? 48 : 20) && !narrow ? (
                 <span
                   className="truncate rounded-sm px-1 text-[0.5625rem] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--text-faint)", background: "var(--bg-tint)" }}
