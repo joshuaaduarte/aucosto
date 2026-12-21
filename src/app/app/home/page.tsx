@@ -5,6 +5,7 @@ import { homeDaysUntil, homeDueLabel, personShare } from "@/lib/home";
 import { ShareCard, type ShareRow } from "./_components/share-card";
 import { billsDueWithin, dueLabel } from "@/lib/finance-planning";
 import { formatUSDFromCents } from "@/lib/money";
+import { loadApartments } from "@/lib/services/apartments";
 import { listEventsByTool } from "@/lib/services/events";
 import { listBills } from "@/lib/services/finance";
 import { isHomeReady, listHomeLists, listHomeTasks } from "@/lib/services/home";
@@ -50,7 +51,7 @@ export default async function HomePage() {
   }
 
   const shared = Boolean(context.householdId);
-  const [lists, tasks, members, names, events, bills, streak, game] = await Promise.all([
+  const [lists, tasks, members, names, events, bills, streak, game, move] = await Promise.all([
     listHomeLists(userId),
     listHomeTasks(userId),
     context.householdId ? listHouseholdMembers(context.householdId) : Promise.resolve([]),
@@ -60,7 +61,9 @@ export default async function HomePage() {
     // The owner sees their streak on the hub; a partner lands here instead.
     context.role === "partner" ? loadAppStreak(context, now) : Promise.resolve(null),
     context.role === "partner" ? loadGame(context, now) : Promise.resolve(null),
+    loadApartments(userId).catch(() => null),
   ]);
+  const places = move?.apartments.filter((a) => !a.current && a.status !== "passed").length ?? 0;
   const gameLines = game
     ? [
         game.milestones ? milestoneLine(game.milestones) : null,
@@ -156,6 +159,19 @@ export default async function HomePage() {
 
       <Section title="Lists">
         <HomeLists lists={listViews} showAttribution={shared} />
+      </Section>
+
+      <Section title="The move">
+        <Link
+          href="/app/home/apartments"
+          className="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[0.875rem] hover:bg-bg-hover"
+          style={{ borderColor: "var(--border-soft)", color: "var(--text)" }}
+        >
+          <span className="font-medium">Apartments</span>
+          <span className="text-right text-[0.75rem]" style={faint}>
+            {places > 0 ? `${places} in the running` : "Compare places by real monthly cost"}
+          </span>
+        </Link>
       </Section>
 
       {billsSoon.length ? (

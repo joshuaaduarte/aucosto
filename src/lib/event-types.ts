@@ -99,6 +99,9 @@ const EVENT_LABELS: Record<string, string> = {
   "home.task_updated": "edited a home task",
   "home.task_done": "finished a home task",
   "home.task_archived": "removed a home task",
+  "home.apartment_saved": "updated an apartment",
+  "home.apartment_rated": "rated an apartment",
+  "home.move_set": "changed the move plan",
 
   // calendar
   "calendar.created": "added a calendar block",
