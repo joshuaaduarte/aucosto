@@ -32,7 +32,8 @@ export function DayBars({
   height = 120,
   testId,
 }: {
-  points: Array<{ date: string; value: number | null }>;
+  /** `estimated` bars are drawn lighter. */
+  points: Array<{ date: string; value: number | null; estimated?: boolean }>;
   color: string;
   guide?: number | null;
   format: (value: number) => string;
@@ -58,11 +59,11 @@ export function DayBars({
             <div
               key={point.date}
               className="min-w-0 flex-1 rounded-t-[2px]"
-              title={`${shortDate(point.date)} · ${point.value === null ? "nothing sent" : format(point.value)}`}
+              title={`${shortDate(point.date)} · ${point.value === null ? "nothing sent" : format(point.value)}${point.estimated ? " (est.)" : ""}`}
               style={{
                 height: point.value === null ? "2px" : `${Math.max(2, (point.value / max) * 100)}%`,
                 background: point.value === null ? "var(--bg-tint-strong)" : color,
-                opacity: point.value === null ? 1 : 0.85,
+                opacity: point.value === null ? 1 : point.estimated ? 0.4 : 0.85,
               }}
             />
           ))}
@@ -94,7 +95,7 @@ export function SleepTiming({
   targets,
   color,
 }: {
-  nights: Array<{ date: string; bed: number; wake: number }>;
+  nights: Array<{ date: string; bed: number; wake: number; estimated?: boolean }>;
   /** Every date in the window, so missing nights leave a gap. */
   dates: string[];
   targets: { bedtime: number; wake: number };
@@ -145,8 +146,8 @@ export function SleepTiming({
                 <div key={date} className="relative min-w-0 flex-1">
                   <div
                     className="absolute inset-x-0 rounded-[2px]"
-                    title={`${shortDate(date)} · ${formatClock(night.bed)} to ${formatClock(night.wake)}`}
-                    style={{ top: `${top}%`, height: `${bottom - top}%`, background: color, opacity: 0.8 }}
+                    title={`${shortDate(date)} · ${formatClock(night.bed)} to ${formatClock(night.wake)}${night.estimated ? " (est.)" : ""}`}
+                    style={{ top: `${top}%`, height: `${bottom - top}%`, background: color, opacity: night.estimated ? 0.4 : 0.8 }}
                   />
                 </div>
               );
@@ -158,6 +159,89 @@ export function SleepTiming({
             <span
               key={date}
               className="min-w-0 flex-1 overflow-visible whitespace-nowrap text-[0.625rem]"
+              style={{ color: faint }}
+            >
+              {(dates.length - 1 - index) % every === 0 ? axisLabel(date, dates.length) : ""}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * When you ate: one dot per meal on a clock running 4 AM (top) to midnight
+ * (bottom), a column per day. Late dinners and skipped breakfasts show
+ * without a word about them.
+ */
+export function MealTimes({
+  meals,
+  dates,
+  color,
+}: {
+  meals: Array<{ id: string; date: string; minutes: number; title: string }>;
+  dates: string[];
+  color: string;
+}) {
+  const from = 4 * 60;
+  const span = 20 * 60;
+  // A bite after midnight sits at the top edge of its own date.
+  const pos = (minutes: number) => (Math.min(span, Math.max(0, minutes - from)) / span) * 100;
+  const every = labelEvery(dates.length);
+  const size = dates.length > 45 ? 3 : dates.length > 14 ? 6 : 10;
+  const marks = [6 * 60, 12 * 60, 18 * 60];
+  return (
+    <div className="flex gap-2" data-testid="meal-times">
+      <div className="relative w-11 shrink-0 text-right" style={{ height: 132 }} aria-hidden>
+        {marks.map((mark) => (
+          <span
+            key={mark}
+            className="absolute right-0 -translate-y-1/2 text-[0.625rem]"
+            style={{ top: `${pos(mark)}%`, color: faint }}
+          >
+            {formatClock(mark).replace(":00", "")}
+          </span>
+        ))}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="relative rounded-sm" style={{ height: 132, background: "var(--bg-tint)" }}>
+          {marks.map((mark) => (
+            <div
+              key={mark}
+              className="pointer-events-none absolute inset-x-0 border-t"
+              style={{ top: `${pos(mark)}%`, borderColor: "var(--border-faint)" }}
+            />
+          ))}
+          <div className="relative flex h-full">
+            {dates.map((date) => (
+              <div key={date} className="relative min-w-0 flex-1">
+                {meals
+                  .filter((meal) => meal.date === date)
+                  .map((meal) => (
+                    <span
+                      key={meal.id}
+                      className="absolute left-1/2 rounded-full"
+                      title={`${shortDate(date)}, ${formatClock(meal.minutes)} · ${meal.title}`}
+                      style={{
+                        top: `${pos(meal.minutes)}%`,
+                        width: size,
+                        height: size,
+                        marginLeft: -size / 2,
+                        marginTop: -size / 2,
+                        background: color,
+                      }}
+                    />
+                  ))}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="mt-1.5 flex">
+          {dates.map((date, index) => (
+            <span
+              key={date}
+              className={`min-w-0 flex-1 overflow-visible whitespace-nowrap text-[0.625rem] ${dates.length <= 7 ? "text-center" : ""}`}
               style={{ color: faint }}
             >
               {(dates.length - 1 - index) % every === 0 ? axisLabel(date, dates.length) : ""}

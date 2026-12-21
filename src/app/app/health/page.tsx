@@ -24,21 +24,26 @@ import {
   formatNumber,
   formatPounds,
   kgToLb,
+  localDayKey,
   measureSeries,
   nightMinutes,
   parseHealthRange,
   shortDate,
   versusUsual,
   weightAverages,
+  type DataSource,
   type HealthRange,
   type HealthSession,
   type SessionGroup,
 } from "@/lib/health-trends";
+import { mealTagLine, mealTitle, type TagCount } from "@/lib/meals";
 import { categoryColor } from "@/lib/time-categories";
 import { PageHeader, Segmented, StatGrid, StatTile } from "@/components/ui";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { EmptyNote, SectionCard, StackedColumns } from "../insights/_components/charts";
-import { DayBars, SleepTiming, StageBar, TrendLine } from "./_components/health-charts";
+import { DayBars, MealTimes, SleepTiming, StageBar, TrendLine } from "./_components/health-charts";
+import { FoodAppConnect } from "./_components/food-app-connect";
+import { FoodToday, type DrinkCount } from "./_components/food-today";
 import { HealthConnect } from "./_components/health-connect";
 import { LogWeightForm } from "./_components/log-weight-form";
 
@@ -50,6 +55,7 @@ const COLORS = {
   energy: categoryColor("cooking"),
   body: categoryColor("reading"),
   heart: categoryColor("social"),
+  food: categoryColor("eating"),
   stages: { deep: "#4338ca", rem: "#818cf8", core: "#c7d2fe" },
 };
 
@@ -96,6 +102,7 @@ export default async function HealthPage({
   const flights = measureSeries(history.days, history.keys, "flights");
   const pastDays = (series: Array<{ date: string; value: number | null }>) =>
     series.filter((point) => point.date < history.todayKey).map((point) => point.value);
+  const estimatedNights = history.nights.filter((night) => night.source === "estimate").length;
   const thisWeek = history.weeks[history.weeks.length - 1];
   const rangeLabel = range === 7 ? "the last 7 days" : `the last ${range} days`;
 
@@ -105,7 +112,7 @@ export default async function HealthPage({
         title="Health"
         subtitle={
           <>
-            Sleep, movement and body ·{" "}
+            Sleep, movement, food and body ·{" "}
             <span data-testid="health-sync-line">{relativeSync(history.lastSyncAt, now)}</span>
           </>
         }
@@ -123,7 +130,11 @@ export default async function HealthPage({
       <StatGrid columns={4} className="fade-in-delay-1" aria-label="Health today" data-testid="health-today">
         <Tile
           label="Sleep last night"
-          value={lastNight ? formatDuration(nightMinutes(lastNight)) : "No night yet"}
+          value={
+            lastNight
+              ? `${formatDuration(nightMinutes(lastNight))}${lastNight.source === "estimate" ? " est." : ""}`
+              : "No night yet"
+          }
           muted={!lastNight}
           note={
             lastNight
@@ -133,7 +144,11 @@ export default async function HealthPage({
                 : "Arrives with the phone's sleep"
           }
           detail={
-            lastNight ? versusUsual(nightMinutes(lastNight), history.usualSleepMinutes) : null
+            lastNight
+              ? lastNight.source === "estimate"
+                ? "From your phone going quiet"
+                : versusUsual(nightMinutes(lastNight), history.usualSleepMinutes)
+              : null
           }
         />
         <Tile
@@ -162,6 +177,8 @@ export default async function HealthPage({
       </StatGrid>
 
       <div className="fade-in-delay-2 grid gap-5 sm:gap-6 lg:grid-cols-2">
+        <FoodCard history={history} rangeLabel={rangeLabel} />
+
         {/* Sleep */}
         <SectionCard
           eyebrow="Sleep"
@@ -201,7 +218,11 @@ export default async function HealthPage({
                   testId="sleep-bars"
                   points={history.keys.map((date) => {
                     const night = history.nights.find((candidate) => candidate.date === date);
-                    return { date, value: night ? nightMinutes(night) : null };
+                    return {
+                      date,
+                      value: night ? nightMinutes(night) : null,
+                      estimated: night?.source === "estimate",
+                    };
                   })}
                   color={COLORS.sleep}
                   guide={history.usualSleepMinutes}
@@ -220,11 +241,18 @@ export default async function HealthPage({
                     date: night.date,
                     bed: night.bedAt.getHours() * 60 + night.bedAt.getMinutes(),
                     wake: night.wakeAt.getHours() * 60 + night.wakeAt.getMinutes(),
+                    estimated: night.source === "estimate",
                   }))}
                   targets={SLEEP_TARGETS}
                   color={COLORS.sleep}
                 />
               </div>
+              {estimatedNights > 0 ? (
+                <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }} data-testid="sleep-estimate-note">
+                  {estimatedNights === history.nights.length ? "Every night here is" : `${estimatedNights} of ${history.nights.length} nights are`}{" "}
+                  estimated from your phone going quiet, drawn lighter. A night from Apple Health replaces the estimate.
+                </p>
+              ) : null}
               {history.lastNight?.stages ? (
                 <div>
                   <ChartLabel>Stages, {shortDate(history.lastNight.date)}</ChartLabel>
@@ -425,6 +453,8 @@ export default async function HealthPage({
             <HeartRows history={history} />
           </div>
         </SectionCard>
+
+        <SourcesCard sources={history.sources} todayKey={history.todayKey} />
       </div>
 
       {/* Recent sessions */}
@@ -442,6 +472,134 @@ export default async function HealthPage({
         </SectionCard>
       </div>
     </div>
+  );
+}
+
+type History = Awaited<ReturnType<typeof loadHealthHistory>>;
+
+/** Meals, water and coffee: log at the top, the window's pattern below. */
+function FoodCard({ history, rangeLabel }: { history: History; rangeLabel: string }) {
+  const today = history.food.meals.filter((meal) => localDayKey(meal.at) === history.todayKey);
+  const summary = history.mealSummary;
+  const clockOf = (date: Date) =>
+    `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const drinkCount = (kind: "water" | "coffee"): DrinkCount => {
+    const list = history.food.drinks.filter((drink) => drink.kind === kind && localDayKey(drink.at) === history.todayKey);
+    const last = list[list.length - 1];
+    return { count: list.length, lastLabel: last ? timeFormat(last.at) : null };
+  };
+  const share = (label: string, tag: TagCount) =>
+    tag.known > 0 ? { label, value: `${tag.yes} of ${tag.known}` } : null;
+  const eaten = average(
+    measureSeries(history.days, history.keys, "foodCalories")
+      .filter((point) => point.date < history.todayKey)
+      .map((point) => point.value),
+  );
+  return (
+    <SectionCard
+      eyebrow="Food"
+      title={today.length > 0 ? `${today.length} ${today.length === 1 ? "meal" : "meals"} today` : "What did you eat?"}
+      aside={
+        <Aside>
+          {summary.meals > 0 ? `${summary.meals} ${summary.meals === 1 ? "meal" : "meals"} in ${rangeLabel}` : null}
+        </Aside>
+      }
+    >
+      <div className="space-y-5" id="food" data-testid="food-card">
+        <FoodToday
+          rows={today.map((meal) => ({
+            id: meal.id,
+            title: mealTitle(meal),
+            text: meal.text,
+            clock: clockOf(meal.at),
+            atIso: meal.at.toISOString(),
+            timeLabel: timeFormat(meal.at),
+            tags: mealTagLine(meal),
+            protein: meal.protein,
+            plants: meal.plants,
+            out: meal.out,
+            fromTime: meal.source === "time",
+          }))}
+          usual={history.usualMeals}
+          water={drinkCount("water")}
+          coffee={drinkCount("coffee")}
+        />
+        {summary.meals > 0 ? (
+          <>
+            <Facts
+              items={[
+                share("With protein", summary.protein),
+                share("With veg or fruit", summary.plants),
+                share("Ate out", summary.out),
+                summary.lastMeal !== null ? { label: "Usually eat last", value: formatClock(summary.lastMeal) } : null,
+                eaten !== null ? { label: "Eaten a day", value: `${formatNumber(eaten)} cal` } : null,
+              ]}
+            />
+            <div>
+              <ChartLabel>When you ate</ChartLabel>
+              <MealTimes
+                dates={history.keys}
+                color={COLORS.food}
+                meals={history.food.meals.map((meal) => ({
+                  id: meal.id,
+                  date: localDayKey(meal.at),
+                  minutes: meal.at.getHours() * 60 + meal.at.getMinutes(),
+                  title: mealTitle(meal),
+                }))}
+              />
+            </div>
+          </>
+        ) : (
+          <EmptyNote>
+            A few words is enough, and time you log as Eating counts by itself. After a few days this shows when you
+            eat and how often a meal had protein or veg.
+          </EmptyNote>
+        )}
+        <FoodAppConnect />
+      </div>
+    </SectionCard>
+  );
+}
+
+const SOURCE_HELP: Record<DataSource["key"], string> = {
+  steps: "Your iPhone counts these. Open the Aucosto app to send them.",
+  activeCalories: "From Oura or your iPhone, through Apple Health.",
+  sleep:
+    "Nothing is writing sleep to Apple Health. With Oura, turn on Sleep in its Apple Health settings; with only an iPhone, set a sleep schedule in the Health app.",
+  workouts: "In Strava, open Settings, Manage Apps and Devices, Health, and turn on Send to Health.",
+  weight: "Log it above, from the + button, or with a scale that writes to Apple Health.",
+  restingHeartRate: "Needs a ring or watch that writes it to Apple Health.",
+};
+
+/** Each measure and when it last arrived; a gap says where to look. */
+function SourcesCard({ sources, todayKey }: { sources: DataSource[]; todayKey: string }) {
+  const fresh = sources.filter((source) => source.fresh).length;
+  return (
+    <SectionCard eyebrow="What's coming in" title={`${fresh} of ${sources.length} arriving`}>
+      <ul data-testid="health-sources">
+        {sources.map((source) => (
+          <li key={source.key} className="border-t py-2.5 first:border-t-0" style={{ borderColor: "var(--border-soft)" }}>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+                {source.label}
+              </span>
+              <span className="shrink-0 text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+                {source.lastDate === null
+                  ? "Nothing lately"
+                  : source.lastDate === todayKey
+                    ? "Today"
+                    : `Last ${shortDate(source.lastDate)}`}
+              </span>
+            </div>
+            {source.fresh ? null : (
+              <p className="mt-0.5 text-[0.75rem] leading-[1.5]" style={{ color: "var(--text-faint)" }}>
+                {SOURCE_HELP[source.key]}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </SectionCard>
   );
 }
 

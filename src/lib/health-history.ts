@@ -17,6 +17,9 @@ import {
   readWeightLogs,
   storedBlocksSince,
 } from "@/lib/health-confirmations";
+import { believableNight, estimateSleep, type SleepEstimate } from "@/lib/device-activity";
+import { loadFoodLog, type FoodLog } from "@/lib/meal-log";
+import { summarizeMeals, usualMeals, type MealSummary, type UsualMeal } from "@/lib/meals";
 import {
   foldTotalsDays,
   foldTotalsNights,
@@ -24,6 +27,7 @@ import {
   type HealthTotalsDay,
 } from "@/lib/health-sync";
 import {
+  dataSources,
   dayKeyDate,
   dayKeysEnding,
   localDayKey,
@@ -36,6 +40,7 @@ import {
   usualFor,
   weekStartKey,
   weightReadings,
+  type DataSource,
   type DayMeasure,
   type HealthNight,
   type HealthRange,
@@ -45,6 +50,7 @@ import {
   type WeightPoint,
   type WeightSummary,
 } from "@/lib/health-trends";
+import { getDeviceActivitySince } from "@/lib/services/device-activity";
 import { findLatestEvent, listEventsOfTypeSince } from "@/lib/services/events";
 import { listSleepSessions } from "@/lib/services/rhythms";
 import { listEntriesBetween } from "@/lib/services/time";
@@ -57,6 +63,23 @@ export const SLEEP_TARGETS = { bedtime: 21 * 60, wake: 4 * 60 + 30 } as const;
 
 /** Usual is the 28 days before today, so read a little further back than the window. */
 const USUAL_DAYS = 28;
+
+/** How far back nights are estimated from phone use: the phone posts every half hour, so this stays bounded. */
+const ESTIMATE_DAYS = 30;
+
+/** An estimate for each morning the phone reported past; callers let real nights win. */
+function estimatesFor(
+  activity: Awaited<ReturnType<typeof getDeviceActivitySince>>,
+  keys: string[],
+): SleepEstimate[] {
+  return keys
+    .map((key) =>
+      believableNight(
+        estimateSleep({ active: activity.active, coveredThrough: activity.phoneThrough, morning: startOfDayKey(key) }),
+      ),
+    )
+    .filter((estimate): estimate is SleepEstimate => estimate !== null);
+}
 
 export type HealthHistory = {
   range: HealthRange;
@@ -79,6 +102,12 @@ export type HealthHistory = {
   sessionsThisWeek: number;
   weights: WeightPoint[];
   weight: WeightSummary | null;
+  /** Meals and drinks in the window, oldest first. */
+  food: FoodLog;
+  mealSummary: MealSummary;
+  /** One-tap repeats for the meal form. */
+  usualMeals: UsualMeal[];
+  sources: DataSource[];
 };
 
 const MEASURES: DayMeasure[] = [
@@ -90,6 +119,7 @@ const MEASURES: DayMeasure[] = [
   "restingHeartRate",
   "respiratoryRate",
   "hrvMs",
+  "foodCalories",
 ];
 
 function startOfDayKey(key: string | undefined): Date {
@@ -113,13 +143,15 @@ export async function loadHealthHistory(
       return fallback;
     });
 
-  const [totalsEvents, latestTotals, latestBlocks, sleepSessions, blocks, loggedEvents, weightEvents, entries] =
+  const estimateKeys = dayKeysEnding(todayKey, ESTIMATE_DAYS);
+  const entriesRead = settle(listEntriesBetween(userId, { from: readFrom, to: now }), [], "time");
+  const [totalsEvents, latestTotals, latestBlocks, sleepSessions, blocks, loggedEvents, weightEvents, allEntries, foodLog, activity] =
     await Promise.all([
       settle(listEventsOfTypeSince(userId, HEALTH_TOTALS_EVENT, readFrom, { limit: 2500 }), [], "totals"),
       settle(findLatestEvent(userId, HEALTH_TOTALS_EVENT), null, "latest totals"),
       settle(findLatestEvent(userId, HEALTH_SYNCED_EVENT), null, "latest sync"),
       settle(listSleepSessions(userId, { from: readFrom, to: now }), [], "sleep"),
-      settle(storedBlocksSince(userId, windowFrom), [], "workouts"),
+      settle(storedBlocksSince(userId, readFrom), [], "workouts"),
       settle(listEventsOfTypeSince(userId, HEALTH_BLOCK_LOGGED_EVENT, windowFrom, { limit: 500 }), [], "logged"),
       // Weight needs a week before the window for the first 7-day average.
       settle(
@@ -129,12 +161,18 @@ export async function loadHealthHistory(
         [],
         "weights",
       ),
-      settle(listEntriesBetween(userId, { from: windowFrom, to: now }), [], "time"),
+      entriesRead,
+      loadFoodLog(userId, readFrom, now, { entries: entriesRead }),
+      getDeviceActivitySince(userId, new Date(startOfDayKey(estimateKeys[0]).getTime() - 8 * 3_600_000)),
     ]);
+  const entries = allEntries.filter((entry) => !entry.endedAt || entry.endedAt > windowFrom);
 
   const totals = totalsEvents.map((event) => ({ at: event.at, meta: readHealthTotalsMeta(event.meta) }));
   const days = foldTotalsDays(totals);
-  const allNights = mergeNights({ healthNights: foldTotalsNights(totals), sleepSessions });
+  const allNights = mergeNights({ healthNights: foldTotalsNights(totals),
+    sleepSessions,
+    estimates: estimatesFor(activity, estimateKeys),
+  });
   const inWindow = new Set(keys);
   const nights = allNights.filter((night) => inWindow.has(night.date));
   const lastNight = allNights[allNights.length - 1] ?? null;
@@ -165,6 +203,10 @@ export async function loadHealthHistory(
       .filter((at): at is Date => Boolean(at))
       .sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
 
+  const food: FoodLog = {
+    meals: foodLog.meals.filter((meal) => inWindow.has(localDayKey(meal.at))),
+    drinks: foodLog.drinks.filter((drink) => inWindow.has(localDayKey(drink.at))),
+  };
   const windowDays = keys.map((key) => days.get(key)).filter(Boolean);
   return {
     range,
@@ -187,6 +229,16 @@ export async function loadHealthHistory(
     sessionsThisWeek: weeks.find((week) => week.weekStart === thisWeek)?.total ?? 0,
     weights,
     weight: summarizeWeight(weights, keys),
+    food,
+    mealSummary: summarizeMeals(food.meals, keys, todayKey),
+    usualMeals: usualMeals(foodLog.meals, now),
+    sources: dataSources({
+      days,
+      nights: allNights,
+      workoutDates: blocks.filter((block) => block.kind === "workout").map((block) => localDayKey(block.startsAt)),
+      weights,
+      todayKey,
+    }),
   };
 }
 
@@ -194,6 +246,9 @@ export type HealthGlance = {
   /** Last night: minutes asleep (or in bed for a hand log); null when none ended today. */
   sleepMinutes: number | null;
   stepsToday: number | null;
+  mealsToday: number;
+  /** sleepMinutes comes from the phone going quiet, not Health or a log. */
+  sleepEstimated?: boolean;
 };
 
 /**
@@ -206,17 +261,19 @@ export async function loadHealthGlance(userId: string, now: Date = new Date()): 
     const todayKey = localDayKey(now);
     const todayStart = startOfDayKey(todayKey);
     const nightFrom = new Date(todayStart.getTime() - 18 * 3_600_000);
-    const [events, sessions] = await Promise.all([
+    const [events, sessions, food] = await Promise.all([
       listEventsOfTypeSince(userId, HEALTH_TOTALS_EVENT, nightFrom, { limit: 40 }),
       listSleepSessions(userId, { from: nightFrom, to: now }),
+      loadFoodLog(userId, todayStart, now),
     ]);
     const totals = events.map((event) => ({ at: event.at, meta: readHealthTotalsMeta(event.meta) }));
     const night = mergeNights({ healthNights: foldTotalsNights(totals), sleepSessions: sessions }).find(
       (candidate) => candidate.date === todayKey,
     );
     const steps = foldTotalsDays(totals).get(todayKey)?.steps ?? null;
-    if (!night && steps === null) return null;
-    return { sleepMinutes: night ? nightMinutes(night) : null, stepsToday: steps };
+    const mealsToday = food.meals.length;
+    if (!night && steps === null && mealsToday === 0) return null;
+    return { sleepMinutes: night ? nightMinutes(night) : null, stepsToday: steps, mealsToday };
   } catch (error) {
     console.error("[health] glance failed", error);
     return null;

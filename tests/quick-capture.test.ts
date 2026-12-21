@@ -121,6 +121,8 @@ describe("hourCaptureMode", () => {
     expect(hourCaptureMode(20, true)).toBeUndefined();
     expect(hourCaptureMode(7, false)).toBe("habit");
     expect(hourCaptureMode(14, false)).toBeUndefined();
+    expect(hourCaptureMode(12, false)).toBe("meal");
+    expect(hourCaptureMode(17, false)).toBe("meal");
   });
   it("comes after the page's entry and before recent picks", () => {
     const available = ["task", "timer", "reflect", "event"] as const;

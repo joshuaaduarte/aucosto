@@ -135,21 +135,27 @@ function PhoneTile({ headline, summary }: { headline: PhoneHeadline; summary: Ph
 }
 
 function HealthTile({ health }: { health: HealthGlance }) {
-  const sleep = health.sleepMinutes !== null ? formatDuration(health.sleepMinutes) : null;
+  const sleep =
+    health.sleepMinutes !== null
+      ? `${formatDuration(health.sleepMinutes)}${health.sleepEstimated ? " est." : ""}`
+      : null;
   const steps = health.stepsToday !== null ? `${formatNumber(health.stepsToday)} steps` : null;
+  const meals = health.mealsToday > 0 ? `${health.mealsToday} ${health.mealsToday === 1 ? "meal" : "meals"}` : null;
+  const value = sleep ?? steps ?? meals;
+  const rest = [steps, meals].filter((part) => part !== null && part !== value).join(" · ");
   return (
     <TileLink href="/app/health" testId="glance-health">
       <span className={labelClass} style={{ color: "var(--text-faint)" }}>
-        {sleep ? "Health · slept" : "Health · steps"}
+        {sleep ? "Health · slept" : steps ? "Health · steps" : "Health · food"}
       </span>
       <span className="mt-1 block">
         <span className={valueClass} style={{ color: "var(--text)", letterSpacing: "-0.02em" }}>
-          {sleep ?? steps}
+          {value}
         </span>
       </span>
-      {sleep && steps ? (
+      {rest ? (
         <span className="mt-0.5 block truncate text-[0.6875rem] sm:text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-          {steps} so far
+          {rest}
         </span>
       ) : null}
     </TileLink>

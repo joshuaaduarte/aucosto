@@ -57,17 +57,20 @@ export type HealthNight = {
   /** Minutes asleep as Apple Health scored them; null for a hand-logged sleep. */
   asleepMinutes: number | null;
   stages: SleepStageMinutes | null;
-  source: "apple_health" | "logged";
+  /** estimate = read from the phone going quiet (src/lib/device-activity.ts). */
+  source: "apple_health" | "logged" | "estimate";
 };
 
 /**
  * One night per wake date. Apple Health nights come first (they carry minutes
- * asleep); a hand-logged sleep fills a morning Health didn't report. Several
- * sleeps ending the same morning: the longest stands for the night.
+ * asleep); a hand-logged sleep fills a morning Health didn't report, and the
+ * phone's quiet stretch fills one nobody reported. Several sleeps ending the
+ * same morning: the longest stands for the night.
  */
 export function mergeNights(input: {
   healthNights: HealthNightTotals[];
   sleepSessions: Array<{ startedAt: Date; endedAt: Date | null }>;
+  estimates?: Array<{ start: Date; end: Date; asleepMinutes: number }>;
 }): HealthNight[] {
   const byDate = new Map<string, HealthNight>();
   const consider = (night: HealthNight) => {
@@ -114,6 +117,19 @@ export function mergeNights(input: {
       asleepMinutes: null,
       stages: null,
       source: "logged",
+    });
+  }
+  for (const estimate of input.estimates ?? []) {
+    const date = localDayKey(estimate.end);
+    if (byDate.has(date)) continue;
+    byDate.set(date, {
+      date,
+      bedAt: estimate.start,
+      wakeAt: estimate.end,
+      inBedMinutes: Math.round((estimate.end.getTime() - estimate.start.getTime()) / 60000),
+      asleepMinutes: estimate.asleepMinutes,
+      stages: null,
+      source: "estimate",
     });
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -206,7 +222,8 @@ export type DayMeasure =
   | "flights"
   | "restingHeartRate"
   | "respiratoryRate"
-  | "hrvMs";
+  | "hrvMs"
+  | "foodCalories";
 
 /** One measure over the window's dates; null where the phone sent nothing. */
 export function measureSeries(
@@ -405,6 +422,23 @@ export function mergeSessions(input: {
       twin.distanceMeters = twin.distanceMeters ?? workout.distanceMeters ?? null;
       continue;
     }
+    // Two apps can record the same workout (Strava and Oura): keep one, with
+    // whatever calories and distance either of them has.
+    const same = sessions.find((session) => {
+      const overlap = Math.min(end, session.endsAt.getTime()) - Math.max(start, session.startsAt.getTime());
+      const shorter = Math.min(end - start, session.endsAt.getTime() - session.startsAt.getTime());
+      return shorter > 0 && overlap >= shorter / 2;
+    });
+    if (same) {
+      same.energyKcal = same.energyKcal ?? workout.energyKcal ?? null;
+      same.distanceMeters = same.distanceMeters ?? workout.distanceMeters ?? null;
+      same.logged = same.logged || workout.logged;
+      if (same.group === "other" && sessionGroup(workout.label) !== "other") {
+        same.label = workout.label;
+        same.group = sessionGroup(workout.label);
+      }
+      continue;
+    }
     sessions.push({
       id: workout.id,
       label: workout.label,
@@ -461,6 +495,46 @@ export function sessionsByWeek(sessions: HealthSession[], windowKeys: string[]):
     weeks.set(start, week);
   }
   return [...weeks.values()].sort((a, b) => a.weekStart.localeCompare(b.weekStart));
+}
+
+// ── What's coming in ────────────────────────────────────────────────────────
+
+export type DataSourceKey = "sleep" | "steps" | "activeCalories" | "workouts" | "weight" | "restingHeartRate";
+
+export type DataSource = {
+  key: DataSourceKey;
+  label: string;
+  /** Newest date it arrived in the days read, or null. */
+  lastDate: string | null;
+  /** Arrived today or in the two days before. Workouts and weight get a week. */
+  fresh: boolean;
+};
+
+/** Each measure and when it last arrived, so a gap says which app to look at. */
+export function dataSources(input: {
+  days: Map<string, HealthTotalsDay>;
+  nights: HealthNight[];
+  workoutDates: string[];
+  weights: WeightPoint[];
+  todayKey: string;
+}): DataSource[] {
+  const newest = (dates: string[]) => dates.reduce<string | null>((max, date) => (!max || date > max ? date : max), null);
+  const measured = (measure: DayMeasure) =>
+    newest([...input.days.values()].filter((day) => typeof day[measure] === "number").map((day) => day.date));
+  const row = (key: DataSourceKey, label: string, lastDate: string | null, days: number): DataSource => ({
+    key,
+    label,
+    lastDate,
+    fresh: lastDate !== null && lastDate >= localDayKey(dayKeyDate(input.todayKey, -days)),
+  });
+  return [
+    row("steps", "Steps", measured("steps"), 2),
+    row("activeCalories", "Active calories", measured("activeCalories"), 2),
+    row("sleep", "Sleep", newest(input.nights.filter((n) => n.source === "apple_health").map((n) => n.date)), 2),
+    row("workouts", "Workouts", newest(input.workoutDates), 7),
+    row("weight", "Weight", newest(input.weights.map((point) => point.date)), 7),
+    row("restingHeartRate", "Resting heart rate", measured("restingHeartRate"), 2),
+  ];
 }
 
 // ── Formatting ──────────────────────────────────────────────────────────────

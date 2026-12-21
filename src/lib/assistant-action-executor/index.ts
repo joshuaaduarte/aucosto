@@ -28,6 +28,7 @@ import {
   previewSuggestPurchases,
 } from "./finance";
 import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
+import { executeLogDrink, executeLogMeal, executeLogWeight, previewLogDrink, previewLogMeal, previewLogWeight } from "./health";
 import { executeSavePlace, previewSavePlace } from "./places";
 import { executeAnswerStop, previewAnswerStop } from "./stops";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
@@ -114,6 +115,9 @@ const PREVIEWS: Record<
   add_home_list_items: previewAddHomeListItems,
   log_wake_time: previewLogWakeTime,
   log_sleep: previewLogSleep,
+  log_meal: previewLogMeal,
+  log_drink: previewLogDrink,
+  log_weight: previewLogWeight,
   suggest_purchase: previewSuggestPurchase,
   suggest_purchases: previewSuggestPurchases,
 };
@@ -177,6 +181,9 @@ const EXECUTES: Record<
   add_home_list_items: executeAddHomeListItems,
   log_wake_time: executeLogWakeTime,
   log_sleep: executeLogSleep,
+  log_meal: executeLogMeal,
+  log_drink: executeLogDrink,
+  log_weight: executeLogWeight,
   suggest_purchase: executeSuggestPurchase,
   suggest_purchases: executeSuggestPurchases,
 };

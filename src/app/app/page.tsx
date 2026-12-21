@@ -92,6 +92,7 @@ import { PlaceSuggestionsNudge } from "./_components/place-suggestions-nudge";
 import { loadDayAsks } from "./_components/day-asks-data";
 import { autoLogSureStops } from "@/lib/day-recap";
 import { loadSleepEstimate } from "@/lib/day-ledger-data";
+import { believableNight } from "@/lib/device-activity";
 import { DayTimeline } from "./day/_components/day-timeline";
 import { StopsSwitch } from "./day/_components/stops-switch";
 import { PhoneSetupCard } from "./_components/phone-setup-card";
@@ -936,7 +937,17 @@ export default async function HubPage() {
         lines={digest.lines}
         streak={appStreak}
         phone={phoneToday ? { headline: phoneToday.headline, summary: phoneToday.summary } : null}
-        health={healthGlance}
+        health={
+          // No night from Health or a log: show the phone's estimate, marked as one.
+          deviceSleep && believableNight(deviceSleep) && healthGlance?.sleepMinutes == null
+            ? {
+                stepsToday: healthGlance?.stepsToday ?? null,
+                mealsToday: healthGlance?.mealsToday ?? 0,
+                sleepMinutes: deviceSleep.asleepMinutes,
+                sleepEstimated: true,
+              }
+            : healthGlance
+        }
         caption={
           game ? (
             <GameLines
