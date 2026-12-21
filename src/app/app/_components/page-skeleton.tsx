@@ -1,7 +1,7 @@
-// Route-transition skeleton for every tool page. Server-fetching pages give
+// Skeleton for every tool page (shown by page-stage.tsx). Server-fetching pages give
 // no feedback between tap and render — on a phone that reads as a dead tap.
 // Shapes loosely echo the shared page anatomy (eyebrow, title, cards).
-export default function AppLoading() {
+export function PageSkeleton() {
   return (
     <div className="animate-pulse space-y-8" aria-hidden>
       <div className="space-y-3">
