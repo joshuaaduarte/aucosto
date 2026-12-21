@@ -5,6 +5,7 @@
 // against one shared y-axis. All positioning math lives in ../_lib/timeline.ts
 // (pure, tested); drag-to-create lives in ./timeline-lane.tsx.
 
+import { BlockMovedToast } from "./block-moved-toast";
 import {
   type PointerEvent as ReactPointerEvent,
   useEffect,
@@ -440,6 +441,7 @@ export function CalendarTimeline({
     <Card as="section" padding="none" className="p-4 sm:p-5">
       <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <LayerSwitch layer={layer} onChange={changeLayer} />
+        <BlockMovedToast />
         <div className="flex items-center gap-2">
           {/* Phones: the timeline is single-day; the agenda list is one tap away. */}
           <Link href="/app/calendar/month" className="btn-ghost text-[0.75rem] md:hidden">
@@ -593,6 +595,7 @@ export function CalendarTimeline({
                     tasks={tasks}
                     categories={categories}
                     layer={layer}
+                    overlay
                   />
                 </div>
               ))}
@@ -739,6 +742,7 @@ function DayColumn({
   tasks,
   categories,
   layer,
+  overlay = false,
 }: {
   column: CalendarColumn;
   height: number;
@@ -756,6 +760,13 @@ function DayColumn({
   tasks: LinkableTask[];
   categories: PickableCategory[];
   layer: CalendarLayer;
+  /**
+   * Phone, one day, both layers: one full-width column instead of two half
+   * ones. What happened is drawn solid underneath; the plan sits on top as
+   * see-through outlines, so titles get the whole width and a slip shows as
+   * the fill sliding out of its outline.
+   */
+  overlay?: boolean;
 }) {
   const { model, isToday } = column;
   const windowStartIso = model.windowStart.toISOString();
@@ -766,8 +777,9 @@ function DayColumn({
   // One day, two layers: the plan gets the wider column (it carries titles),
   // what really happened sits beside it as solid bars. Multi-day columns are
   // too narrow to favour one side.
+  const stacked = overlay && !multiDay && showPlan && showActual;
   const template =
-    showPlan && showActual
+    showPlan && showActual && !stacked
       ? multiDay
         ? "minmax(0,1fr) minmax(0,1fr)"
         : "minmax(0,1.55fr) minmax(0,1fr)"
@@ -807,8 +819,14 @@ function DayColumn({
             className="grid w-full items-end gap-1.5"
             style={{ gridTemplateColumns: template }}
           >
-            {showPlan ? <LaneLabel text="Plan" /> : null}
-            {showActual ? <LaneLabel text="Actual" /> : null}
+            {stacked ? (
+              <LaneLabel text="Plan outlined · actual filled" />
+            ) : (
+              <>
+                {showPlan ? <LaneLabel text="Plan" /> : null}
+                {showActual ? <LaneLabel text="Actual" /> : null}
+              </>
+            )}
           </div>
         )}
       </div>
@@ -820,7 +838,43 @@ function DayColumn({
           className="grid gap-1.5"
           style={{ gridTemplateColumns: template }}
         >
-          {showPlan ? (
+          {stacked ? (
+            <div className="grid" style={{ gridArea: "1 / 1" }}>
+              <div style={{ gridArea: "1 / 1" }}>
+                <TimelineLane
+                  blocks={model.actual}
+                  hourMarks={hourMarks}
+                  windowStartIso={windowStartIso}
+                  windowEndIso={windowEndIso}
+                  height={height}
+                  variant="actual"
+                  payloads={payloads}
+                  tasks={tasks}
+                  categories={categories}
+                  context={model.context}
+                  gaps={model.untracked}
+                  phone={model.phone}
+                  underPlan
+                />
+              </div>
+              <div style={{ gridArea: "1 / 1" }} className="pointer-events-none">
+                <TimelineLane
+                  blocks={model.planned}
+                  hourMarks={[]}
+                  windowStartIso={windowStartIso}
+                  windowEndIso={windowEndIso}
+                  height={height}
+                  variant="planned"
+                  payloads={payloads}
+                  tasks={tasks}
+                  categories={categories}
+                  habits={model.habits}
+                  seeThrough
+                />
+              </div>
+            </div>
+          ) : null}
+          {showPlan && !stacked ? (
             <TimelineLane
               blocks={model.planned}
               hourMarks={hourMarks}
@@ -836,7 +890,7 @@ function DayColumn({
               enableCreate={allowCreate}
             />
           ) : null}
-          {showActual ? (
+          {showActual && !stacked ? (
             <TimelineLane
               blocks={model.actual}
               hourMarks={hourMarks}

@@ -67,6 +67,8 @@ export function TimelineLane({
   gaps = [],
   phone = [],
   enableCreate = false,
+  seeThrough = false,
+  underPlan = false,
 }: {
   blocks: TimelineBlock[];
   hourMarks: TimelineHourMark[];
@@ -90,6 +92,10 @@ export function TimelineLane({
   phone?: PhoneBurst[];
   /** Allow dragging out a new block (planned lane) / entry (tracked lane). */
   enableCreate?: boolean;
+  /** One-column phone view: the plan drawn as outlines over what happened. */
+  seeThrough?: boolean;
+  /** One-column phone view: the tracked lane drawn under the plan. */
+  underPlan?: boolean;
 }) {
   const laneRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef(0);
@@ -171,10 +177,14 @@ export function TimelineLane({
         className="relative flex flex-col overflow-hidden rounded"
         style={{
           height,
-          background:
-            variant === "planned" ? "var(--bg-tint)" : "transparent",
+          background: seeThrough
+            ? "transparent"
+            : variant === "planned" || underPlan
+              ? "var(--bg-tint)"
+              : "transparent",
           boxShadow:
-            variant === "planned" ? undefined : "inset 0 0 0 1px var(--border-faint)",
+            variant === "planned" || underPlan ? undefined : "inset 0 0 0 1px var(--border-faint)",
+          pointerEvents: seeThrough ? "none" : undefined,
           touchAction: enableCreate ? "none" : undefined,
           cursor: enableCreate ? "crosshair" : undefined,
           userSelect: enableCreate ? "none" : undefined,
@@ -265,13 +275,17 @@ export function TimelineLane({
             HabitGhostBlock) so it still receives taps and can open its action
             popover even when a planned block shares the slot. */}
         {habits.map((ghost) => (
-          <HabitGhostBlock key={ghost.id} block={ghost} narrow={narrow} />
+          <div key={ghost.id} style={{ pointerEvents: "auto" }}>
+            <HabitGhostBlock block={ghost} narrow={narrow} />
+          </div>
         ))}
 
-        <TimelineNowLine
-          windowStartIso={windowStartIso}
-          windowEndIso={windowEndIso}
-        />
+        {seeThrough ? null : (
+          <TimelineNowLine
+            windowStartIso={windowStartIso}
+            windowEndIso={windowEndIso}
+          />
+        )}
 
         {/* Drag-to-create preview. */}
         {drag ? (
@@ -313,6 +327,9 @@ export function TimelineLane({
               payload={payload}
               tasks={tasks}
               categories={categories}
+              minutesPerPx={variant === "planned" && height > 0 ? totalMinutes / height : 0}
+              seeThrough={seeThrough}
+              underPlan={underPlan}
             />
           );
         })}
@@ -328,7 +345,7 @@ export function TimelineLane({
           />
         ))}
 
-        {blocks.length === 0 && habits.length === 0 && gaps.length === 0 && phone.length === 0 && !drag && !narrow ? (
+        {blocks.length === 0 && habits.length === 0 && gaps.length === 0 && phone.length === 0 && !drag && !narrow && !seeThrough && !underPlan ? (
           // Grow to fill the lane and centre the hint statically within it.
           // flex-1 makes this the only flow child that expands to the lane's
           // full height; items/justify-center park the text in the middle. It

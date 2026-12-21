@@ -19,11 +19,14 @@ import {
   type EditableEntry,
   type LinkableTask,
 } from "../../time/entry-editor";
-import { fillIsoWindowFields } from "@/lib/wall-clock";
+import { fillIsoWindowFields, wallClockWindow } from "@/lib/wall-clock";
+import { dragLabel, type DragWindow } from "@/lib/block-drag";
+import { BLOCK_MOVED_EVENT, useBlockDrag, type BlockMovedDetail } from "./use-block-drag";
 import { useBodyScrollLock } from "../../_components/use-body-scroll-lock";
 import {
   completeCalendarItemAction,
   createCalendarBlockAction,
+  dragCalendarItemAction,
   deleteCalendarItemAction,
   updateCalendarBlockAction,
 } from "../actions";
@@ -69,6 +72,9 @@ export function TimelineBlockButton({
   payload,
   tasks,
   categories = [],
+  minutesPerPx = 0,
+  seeThrough = false,
+  underPlan = false,
 }: {
   block: TimelineBlock;
   variant: "planned" | "actual";
@@ -80,9 +86,64 @@ export function TimelineBlockButton({
   tasks: LinkableTask[];
   /** TimeCategory options for the planned-block edit sheet's picker. */
   categories?: PickableCategory[];
+  /** Lane minutes per pixel; set to let a planned block be dragged. */
+  minutesPerPx?: number;
+  /** Plan outline over what happened (one-column phone view). */
+  seeThrough?: boolean;
+  /** Tracked block drawn under the plan: label at the bottom right. */
+  underPlan?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+
+  // Drag to move / stretch: your own planned blocks only (linked calendars
+  // are read-only, tracked time is edited in its sheet).
+  const item = payload.type === "item" ? payload.item : null;
+  const draggable =
+    variant === "planned" && minutesPerPx > 0 && item !== null && !item.linkedCalendar;
+  const original: DragWindow | null = item
+    ? wallClockWindow(item.dateValue, item.startValue, item.endValue)
+    : null;
+  const { elementRef, preview, clearPreview, consumeClick, handlers } = useBlockDrag({
+    enabled: draggable,
+    original,
+    minutesPerPx,
+    onDrop: async (next, before) => {
+      if (!item) return false;
+      const result = await dragCalendarItemAction({
+        id: item.id,
+        startIso: next.startsAt.toISOString(),
+        endIso: next.endsAt.toISOString(),
+      });
+      const detail: BlockMovedDetail = result.ok
+        ? {
+            id: result.id,
+            title: item.title,
+            before: { startIso: before.startsAt.toISOString(), endIso: before.endsAt.toISOString() },
+            label: dragLabel(next),
+          }
+        : { error: result.error };
+      window.dispatchEvent(new CustomEvent(BLOCK_MOVED_EVENT, { detail }));
+      if (result.ok) router.refresh();
+      return result.ok;
+    },
+  });
+  // The page came back with the block in its new spot: drop the preview.
+  useEffect(() => {
+    clearPreview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [block.topPct, block.heightPct]);
+  const shiftPx =
+    preview && original && minutesPerPx > 0
+      ? (preview.window.startsAt.getTime() - original.startsAt.getTime()) / 60_000 / minutesPerPx
+      : 0;
+  const growPx =
+    preview && original && minutesPerPx > 0
+      ? ((preview.window.endsAt.getTime() - preview.window.startsAt.getTime()) -
+          (original.endsAt.getTime() - original.startsAt.getTime())) /
+        60_000 /
+        minutesPerPx
+      : 0;
   // Hover popover (narrow columns only). Captured in viewport coords and
   // portalled to <body> so the lane's overflow-clip can't trap it.
   const [pop, setPop] = useState<{
@@ -100,6 +161,8 @@ export function TimelineBlockButton({
   // (hover/tap still surfaces the detail). Narrow columns are a designed
   // single-line strip affordance, so they always keep their label.
   const showTitle = narrow || heightPx >= 18;
+  // On touch screens every block is at least 2.75rem tall (a finger target),
+  // so a short block still has room for its title there.
 
   const category = payload.type === "entry" ? payload.entry.category : null;
   const notes = payload.type === "entry" ? payload.entry.notes : null;
@@ -122,32 +185,53 @@ export function TimelineBlockButton({
     <>
       <button
         type="button"
+        ref={elementRef}
         // Keep block taps from starting a drag-create on the lane underneath.
-        onPointerDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          handlers.onPointerDown(event);
+        }}
+        onPointerMove={handlers.onPointerMove}
+        onPointerUp={handlers.onPointerUp}
+        onPointerCancel={handlers.onPointerCancel}
+        onContextMenu={draggable ? (event) => event.preventDefault() : undefined}
         onMouseEnter={onEnter}
         onMouseLeave={() => setPop(null)}
         onClick={(event) => {
           event.stopPropagation();
           setPop(null);
+          if (consumeClick()) return;
           if (payload.type === "running") {
             router.push("/app/time");
             return;
           }
           setOpen(true);
         }}
-        className={`absolute flex flex-col justify-start overflow-hidden rounded text-left min-h-[15px] [@media(pointer:coarse)]:min-h-[2.75rem] ${
+        className={`absolute flex flex-col ${underPlan ? "items-end justify-end text-right" : "justify-start text-left"} overflow-hidden rounded min-h-[15px] [@media(pointer:coarse)]:min-h-[2.75rem] ${
           narrow ? "px-1 py-0.5" : "px-1.5 py-0.5"
         }`}
+        data-draggable={draggable ? "true" : undefined}
         style={{
           top: `${block.topPct}%`,
-          height: `${block.heightPct}%`,
+          height: growPx ? `calc(${block.heightPct}% + ${growPx}px)` : `${block.heightPct}%`,
+          transform: shiftPx ? `translateY(${shiftPx}px)` : undefined,
+          zIndex: preview ? 30 : undefined,
+          boxShadow: preview ? "0 6px 18px rgba(0,0,0,0.18)" : undefined,
+          cursor: draggable ? (preview ? "grabbing" : "grab") : undefined,
+          WebkitTouchCallout: draggable ? "none" : undefined,
+          userSelect: draggable ? "none" : undefined,
           left: `calc(${block.leftPct}% + 4px)`,
           width: `calc(${block.widthPct}% - 8px)`,
           // The plan is an outline (what you meant to do); tracked time is a
           // solid fill (what happened). A plan block that got done fills in
           // lightly and carries a check, so the two layers read as one day.
+          pointerEvents: seeThrough ? "auto" : undefined,
           background:
-            variant === "planned"
+            variant === "planned" && seeThrough
+              ? preview
+                ? "var(--bg-page)"
+                : "transparent"
+              : variant === "planned"
               ? block.muted
                 ? `color-mix(in srgb, ${block.color} 10%, var(--bg-page))`
                 : "var(--bg-page)"
@@ -163,9 +247,9 @@ export function TimelineBlockButton({
         }}
         title={`${block.title} · ${block.detail}${block.note ? ` · ${block.note}` : ""}`}
       >
-        {showTitle ? (
+        {(
           <p
-            className="truncate text-[0.6875rem] font-medium leading-tight"
+            className={`truncate text-[0.6875rem] font-medium leading-tight ${showTitle ? "" : "hidden [@media(pointer:coarse)]:block"}`}
             style={{ color: "var(--text)" }}
           >
             {block.running ? (
@@ -181,14 +265,21 @@ export function TimelineBlockButton({
             ) : null}
             {block.title}
           </p>
-        ) : null}
+        )}
         {showTime ? (
           <p
             className="truncate text-[0.625rem] leading-tight"
             style={{ color: "var(--text-faint)" }}
           >
-            {block.detail}
+            {preview ? dragLabel(preview.window) : block.detail}
           </p>
+        ) : null}
+        {draggable ? (
+          // Grab the bottom edge to change the length.
+          <span
+            aria-hidden
+            className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize [@media(pointer:coarse)]:h-3.5"
+          />
         ) : null}
         {showCategory && category ? (
           <span
