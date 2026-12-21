@@ -5,10 +5,13 @@
 import "server-only";
 import { isHomePlace } from "@/lib/location-visits";
 import {
+  autoLogDays,
   buildDay,
   freeSpan,
   guessStop,
+  isAutoLoggable,
   stopActivity,
+  stopDayKey,
   stopsInWindow,
   summarizeDay,
   tidyStops,
@@ -29,6 +32,8 @@ import {
   KEEP_DAYS,
   declineSavingStop,
   listStops,
+  markAutoLogDay,
+  readAutoLogDay,
   readStopHistory,
   recordStopConfirmed,
   recordStopSkipped,
@@ -148,7 +153,7 @@ export async function confirmStop(
   return logStop(userId, stop, pick.name?.trim().slice(0, 60) || null, now);
 }
 
-async function logStop(userId: string, stop: DayStop, typed: string | null, now: Date) {
+async function logStop(userId: string, stop: DayStop, typed: string | null, now: Date, options: { auto?: boolean } = {}) {
   const own = typed && stop.guess.name?.toLowerCase() !== typed.toLowerCase();
   const option = own ? stop.guess.options.find((item) => item.name.toLowerCase() === typed.toLowerCase()) : null;
   // Your own words are logged as you typed them; the rules only pick a category.
@@ -190,7 +195,13 @@ async function logStop(userId: string, stop: DayStop, typed: string | null, now:
       category = entry.category;
     }
   }
-  await recordStopConfirmed(userId, stop, { name, label, category, entryId });
+  await recordStopConfirmed(userId, stop, {
+    name,
+    label,
+    category,
+    entryId,
+    ...(options.auto && free ? { auto: { start: free.start.toISOString(), end: free.end.toISOString() } } : {}),
+  });
   return { label, entryId };
 }
 
@@ -204,6 +215,38 @@ export async function confirmSureStops(scope: RecapScope, day: Date, now: Date =
     logged.push(stop.id);
   }
   return logged;
+}
+
+/**
+ * Stops that log themselves: on finished days nobody went through, every
+ * stop Aucosto is sure about is logged as an estimate ("Filled in for you"
+ * lists each with Undo). One marker read when there is nothing to do.
+ * Never throws; returns how many stops were logged.
+ */
+export async function autoLogSureStops(scope: RecapScope, now: Date = new Date()): Promise<number> {
+  try {
+    const days = autoLogDays(await readAutoLogDay(scope.userId), now);
+    if (days.length === 0) return 0;
+    let logged = 0;
+    for (const day of days) {
+      const recap = await loadDayRecap(scope, day, now);
+      for (const stop of recap.stops) {
+        // A stop that began the day before belongs to that day's pass.
+        if (!isAutoLoggable(stop) || stop.arrivedAt < recap.from) continue;
+        try {
+          await logStop(scope.userId, stop, null, now, { auto: true });
+          logged += 1;
+        } catch (error) {
+          console.error("[recap] automatic stop log failed", { stop: stop.id }, error);
+        }
+      }
+    }
+    await markAutoLogDay(scope.userId, stopDayKey(days[days.length - 1]!), logged);
+    return logged;
+  } catch (error) {
+    console.error("[recap] automatic stop log failed", error);
+    return 0;
+  }
 }
 
 export async function skipStop(userId: string, id: string): Promise<void> {

@@ -1050,6 +1050,12 @@ Save or update places with `save_place`.
 
 ### Stops (where the day went)
 
+```
+GET /api/assistant/day-ledger?date=2026-12-21
+```
+(date defaults to today.) The day as one strip: `{ date, known, headline, awakeFrom, awakeTo, awakeMinutes, accountedPct, trackedPct, minutes: { tracked, mac, place, phone, unknown }, sleepEstimate, drafts, gaps, segments }`.
+`accountedPct` is tracked time plus what a device saw (at the Mac, out at a place, on a watched phone app) as a share of the waking day; `drafts` are device stretches nothing tracked covers and `gaps` are stretches nothing knows about, both longest first, so a wrap-up can ask about the three biggest gaps instead of the whole day. `sleepEstimate` (source `device_quiet_estimate`) is last night from the phone going quiet, present only when no sleep or wake was logged; treat it as an estimate. `known: false` until anything is seen that day. Read-only.
+
 ```http
 GET /api/assistant/stops?date=2026-12-13
 ```
