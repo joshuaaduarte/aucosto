@@ -26,6 +26,7 @@ import {
   TIDY_UNDONE_EVENT,
   laterCapMoves,
   movesFromMeta,
+  oldJobOfBatch,
   staleMoves,
   type TidyLane,
   type TidyMove,
@@ -91,7 +92,8 @@ export async function runDailyTaskSink(userId: string, now: Date = new Date()): 
 }
 
 export type TidyNoticeRow = { id: string; title: string; from: TidyLane; to: TidyLane };
-export type TidyNotice = { eventId: string; at: Date; rows: TidyNoticeRow[] };
+/** `job`: the batch is what was left from a job, not tasks gone stale. */
+export type TidyNotice = { eventId: string; at: Date; rows: TidyNoticeRow[]; job: string | null };
 
 /**
  * The latest batch from the past week that is still worth showing: minus
@@ -121,7 +123,7 @@ export async function loadTidyNotice(userId: string, now: Date = new Date()): Pr
       if (!task || undoneIds.has(move.id) || task.lane !== move.to) return [];
       return [{ id: move.id, title: task.title, from: move.from, to: move.to }];
     });
-    return rows.length > 0 ? { eventId: latest.id, at: latest.at, rows } : null;
+    return rows.length > 0 ? { eventId: latest.id, at: latest.at, rows, job: oldJobOfBatch(latest.meta) } : null;
   } catch (error) {
     console.error("[do] loadTidyNotice failed", error);
     return null;

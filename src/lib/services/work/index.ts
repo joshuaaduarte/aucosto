@@ -2,6 +2,7 @@
 export {
   getDefaultWorkspace,
   getOrCreateDefaultWorkspace,
+  listWorkspaces,
   listAreas,
   listProjects,
   listPeople,
@@ -59,6 +60,7 @@ export {
   getWorkContextForRolodexPerson,
   getWorkspaceNamesByProjectId,
   getWorkNames,
+  getWorkspaceCues,
   getWorkAssistantSummary,
   type DoItemWorkContext,
   type RolodexWorkContext,

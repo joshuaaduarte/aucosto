@@ -31,6 +31,7 @@ import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
 import { executeSavePlace, previewSavePlace } from "./places";
 import { executeAnswerStop, previewAnswerStop } from "./stops";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
+import { executeSetJobSwitch, previewSetJobSwitch } from "./work";
 import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeLinkTimeToProject, executeSetSeason, executeSetProjectLinks, executeSetProjectWork, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewLinkTimeToProject, previewSetSeason, previewSetProjectLinks, previewSetProjectWork, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
 import { executeAddReflection, previewAddReflection } from "./reflect";
 import { executeAddGiftIdea, executeAddPersonFollowup, executeAddRolodexInteraction, executeCreateRolodexPerson, executeUpdateRolodexPerson, previewAddGiftIdea, previewAddPersonFollowup, previewAddRolodexInteraction, previewCreateRolodexPerson, previewUpdateRolodexPerson } from "./rolodex";
@@ -98,6 +99,7 @@ const PREVIEWS: Record<
   set_season: previewSetSeason,
   set_project_links: previewSetProjectLinks,
   set_project_work: previewSetProjectWork,
+  set_job_switch: previewSetJobSwitch,
   save_place: previewSavePlace,
   answer_stop: previewAnswerStop,
   // rolodex
@@ -161,6 +163,7 @@ const EXECUTES: Record<
   set_season: executeSetSeason,
   set_project_links: executeSetProjectLinks,
   set_project_work: executeSetProjectWork,
+  set_job_switch: executeSetJobSwitch,
   save_place: executeSavePlace,
   answer_stop: executeAnswerStop,
   // rolodex

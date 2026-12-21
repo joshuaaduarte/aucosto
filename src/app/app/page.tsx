@@ -78,6 +78,10 @@ import { LOCK_UNLOCK_MINUTES, lockDayLine } from "@/lib/app-lock";
 import { loadConfirmRows } from "./_components/confirm-events-data";
 import { loadCloseoutOffers } from "@/lib/services/do/closeout";
 import { loadTidyNotice, runDailyTaskSink } from "@/lib/services/do/tidy";
+import { getJobSwitch } from "@/lib/services/job-switch";
+import { loadJobLeftovers } from "@/lib/services/job-leftovers";
+import { NEW_JOB_ROW_DAYS, daysIntoJob } from "@/lib/job-switch";
+import { JobLeftoversCard } from "./_components/job-leftovers-card";
 import { TidyTasksCard } from "./_components/tidy-tasks-card";
 import { QuietDayCard } from "./_components/quiet-day-card";
 import { getQuietDay } from "@/lib/services/quiet-day";
@@ -226,6 +230,8 @@ export default async function HubPage() {
     whoopPrefill,
     taskCloseRows,
     tidyNotice,
+    jobSwitch,
+    jobLeftovers,
     fitPlan,
     lastActivityAt,
     todayPlan,
@@ -295,6 +301,9 @@ export default async function HubPage() {
     ),
     sinkDone.then(() => forOwner((id) => loadCloseoutOffers(id, now), [])),
     sinkDone.then(() => forOwner((id) => loadTidyNotice(id, now), null)),
+    // A new job on its first days, and what the old one left open.
+    forOwner((id) => getJobSwitch(id), null),
+    sinkDone.then(() => forOwner((id) => loadJobLeftovers(id, now), null)),
     sinkDone.then(() => forViewer((id) => getTaskFitPlan(id, now, now), null)),
     // Re-entry after a gap. Cosmetic: falls back to the "not returning" shape.
     forViewer((id) => getLastActivityBefore(id, planDayStart).catch(() => null), null),
@@ -894,13 +903,33 @@ export default async function HubPage() {
       body: <PhoneChangesCard rows={phoneChangeRows} />,
     });
   }
+  const jobDay = jobSwitch ? daysIntoJob(jobSwitch, todayKey) : null;
+  if (jobSwitch && jobDay !== null && jobDay < NEW_JOB_ROW_DAYS) {
+    forYou.push({
+      key: "new-job",
+      icon: "🎒",
+      title: jobDay === 0 ? `First day at ${jobSwitch.to}` : `Your first week at ${jobSwitch.to}`,
+      detail: "Work is set up for it, start here",
+      href: "/app/work",
+    });
+  }
+  if (jobLeftovers) {
+    forYou.push({
+      key: "job-leftovers",
+      icon: "📦",
+      title: `${jobLeftovers.job} is done`,
+      detail: `${jobLeftovers.rows.length} of its tasks still open`,
+      needsAnswer: true,
+      body: <JobLeftoversCard job={jobLeftovers.job} rows={jobLeftovers.rows} />,
+    });
+  }
   if (tidyNotice) {
     forYou.push({
       key: "tidy",
       icon: "🧹",
       title: tidyHeadline(tidyNotice.rows),
-      detail: "Untouched for a while, moved down",
-      body: <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} />,
+      detail: tidyNotice.job ? `Left over from ${tidyNotice.job}` : "Untouched for a while, moved down",
+      body: <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} job={tidyNotice.job} />,
     });
   }
   if (agentAddedRows.length > 0) {

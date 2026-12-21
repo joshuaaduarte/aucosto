@@ -12,7 +12,8 @@ export const LATER_TO_SOMEDAY_DAYS = 90;
 /** How long the "moved to Later" line stays on the hub and Do page. */
 export const TIDY_NOTICE_DAYS = 7;
 
-export type TidyLane = "next" | "later" | "someday";
+/** "today" only as a `from`: a job you left can have tasks there. */
+export type TidyLane = "today" | "next" | "later" | "someday";
 export type TidyMove = { id: string; from: TidyLane; to: TidyLane };
 
 export type TidyTask = {
@@ -104,7 +105,7 @@ export function laterCapMoves(
 export function movesFromMeta(meta: unknown): TidyMove[] {
   const raw = meta && typeof meta === "object" ? (meta as Record<string, unknown>).moves : null;
   if (!Array.isArray(raw)) return [];
-  const lanes = new Set(["next", "later", "someday"]);
+  const lanes = new Set(["today", "next", "later", "someday"]);
   return raw.flatMap((row) => {
     if (!row || typeof row !== "object") return [];
     const { id, from, to } = row as Record<string, unknown>;
@@ -113,7 +114,7 @@ export function movesFromMeta(meta: unknown): TidyMove[] {
   });
 }
 
-const LANE_WORD: Record<TidyLane, string> = { next: "Next", later: "Later", someday: "Someday" };
+const LANE_WORD: Record<TidyLane, string> = { today: "Today", next: "Next", later: "Later", someday: "Someday" };
 
 /** "12 old tasks moved to Later." / "9 old tasks moved to Later and 3 to Someday." */
 export function tidyHeadline(moves: Array<Pick<TidyMove, "to">>): string {
@@ -123,6 +124,12 @@ export function tidyHeadline(moves: Array<Pick<TidyMove, "to">>): string {
   if (toLater > 0 && toSomeday > 0) return `${noun(toLater)} moved to Later and ${toSomeday} to Someday.`;
   if (toSomeday > 0) return `${noun(toSomeday)} moved to Someday.`;
   return `${noun(toLater)} moved to Later.`;
+}
+
+/** The old job's name when a batch is "tasks from a job you left", else null. */
+export function oldJobOfBatch(meta: unknown): string | null {
+  const m = meta && typeof meta === "object" ? (meta as Record<string, unknown>) : {};
+  return m.source === "old_job" && typeof m.job === "string" && m.job ? m.job : null;
 }
 
 export function laneWord(lane: TidyLane): string {

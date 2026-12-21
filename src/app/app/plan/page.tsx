@@ -10,7 +10,9 @@ import { localDayKey } from "@/lib/plan-baseline";
 import { getDayDraft } from "@/lib/services/day-draft";
 import { listCalendarItems } from "@/lib/services/calendar";
 import { dayWorkload, planLoadNotes, workloadInputs } from "@/lib/plan-load";
+import { placesOnDay } from "@/lib/job-switch";
 import { travelNotes } from "@/lib/places-travel";
+import { getJobSwitch } from "@/lib/services/job-switch";
 import { listSavedPlaces } from "@/lib/services/places";
 import { listPlannedBlocks } from "@/lib/services/day-plan";
 import { getRunningEntry } from "@/lib/services/time";
@@ -75,9 +77,10 @@ export default async function PlanPage() {
   }
   // Drives between places count too, mirrored calendars included (a meeting
   // across town still needs the drive). Places: /app/places.
+  const [savedPlaces, jobSwitch] = await Promise.all([listSavedPlaces(userId), getJobSwitch(userId)]);
   const travel = travelNotes(
     dayItems.map((item) => ({ title: item.title, startsAt: item.startsAt, endsAt: item.endsAt, location: item.location })),
-    await listSavedPlaces(userId),
+    placesOnDay(savedPlaces, jobSwitch, localDayKey(targetDay)),
   );
   travel.forEach((note, index) => loadNotes.push({ key: `travel-${index}`, line: note.line }));
   const draft = mode.kind === "plan" ? await getDayDraft(userId, targetDay) : null;

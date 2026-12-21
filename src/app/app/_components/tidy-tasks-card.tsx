@@ -14,7 +14,16 @@ import { dismissTidyAction, undoTidyAction } from "./tidy-tasks-actions";
 
 export type TidyCardRow = { id: string; title: string; from: TidyLane; to: TidyLane };
 
-export function TidyTasksCard({ eventId, rows }: { eventId: string; rows: TidyCardRow[] }) {
+export function TidyTasksCard({
+  eventId,
+  rows,
+  job = null,
+}: {
+  eventId: string;
+  rows: TidyCardRow[];
+  /** Set when these were left over from a job, not stale. */
+  job?: string | null;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [back, setBack] = useState<Set<string>>(() => new Set());
@@ -69,7 +78,9 @@ export function TidyTasksCard({ eventId, rows }: { eventId: string; rows: TidyCa
           </p>
           <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
             {visible.length > 0
-              ? "Nobody touched them for a while, so they moved down to keep your list short."
+              ? job
+                ? `Left over from ${job}, so they moved off your list.`
+                : "Nobody touched them for a while, so they moved down to keep your list short."
               : note}
           </p>
         </div>
