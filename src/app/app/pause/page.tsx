@@ -84,8 +84,10 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
           ? [{ id: task.id, title: task.title, done: false }]
           : [];
     return (
-      <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center gap-7 px-2 py-10 text-center">
-        {mini()}
+      <div
+        className={`mx-auto flex min-h-[70vh] max-w-md flex-col px-2 text-center ${shown.length > 0 ? "justify-start gap-5 py-2" : "justify-center gap-7 py-10"}`}
+      >
+        {mini(shown.length > 0)}
         <div>
           <p className="text-[2rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="lock-headline">
             {lock.emergencyUntil
