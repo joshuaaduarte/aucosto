@@ -12,6 +12,12 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Going back to a page seen in the last 30 seconds shows it at once instead
+    // of asking the server again. Server actions that revalidate clear it, and
+    // LiveRefresh clears it when something changes elsewhere.
+    staleTimes: { dynamic: 30 },
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

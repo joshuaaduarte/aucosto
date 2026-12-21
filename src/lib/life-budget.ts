@@ -193,7 +193,7 @@ export type MaybeStretch = { label: string; category: string | null; why: string
 
 export type BudgetActivity = { key: string; label: string; minutes: number };
 
-export type GoalStatus = "funded" | "open" | "short" | "watching";
+export type GoalStatus = "funded" | "open" | "short" | "watching" | "off";
 
 export type GoalWeek = {
   id: string;
@@ -344,11 +344,13 @@ export function buildBudgetWeek(input: {
     const budget = Math.round((goal.minutes * (7 - restDays)) / 7);
     const maybes = (input.maybes ?? []).filter((maybe) => match(maybe) === goal.id);
     const left = budget - minutes;
-    const status: GoalStatus = !active ? "watching" : left <= 0 ? "funded" : finished ? "short" : "open";
+    const status: GoalStatus = !active ? "watching" : restDays === 7 ? "off" : left <= 0 ? "funded" : finished ? "short" : "open";
     const line =
       status === "watching"
         ? `${formatMinutes(goal.minutes)} a week from ${mondayLabel(plan.startsWeek)}`
-        : status === "funded"
+        : status === "off"
+          ? "Week off, nothing asked"
+          : status === "funded"
           ? "Funded"
           : status === "short"
             ? minutes === 0
@@ -404,6 +406,7 @@ export function budgetHeadline(view: BudgetWeek): string {
     if (view.finished) return `Where the hours went. Your budget starts ${mondayLabel(view.startsWeek!)}.`;
     return `Your budget starts ${mondayLabel(view.startsWeek!)}. Until then this only shows where the hours went.`;
   }
+  if (view.restDays === 7) return "A week off. Whatever you put in is extra.";
   if (view.finished) return `${view.fundedCount} of ${total} goals funded.`;
   const left = view.daysLeft === 1 ? "last day of the week" : `${view.daysLeft} days left`;
   return view.fundedCount === total ? `Every goal is funded, ${left}.` : `${view.fundedCount} of ${total} goals funded, ${left}.`;
@@ -436,12 +439,18 @@ export type OpenSlot = { startsAt: Date; endsAt: Date };
 /**
  * Up to three open hours in the next week, on different days: the first two
  * that fit and the first weekend one. Weekdays 8 to 6:30 are taken by the job
- * and the drive home.
+ * and the drive home; rest days and trips are left alone.
  */
-export function openSlots(busy: BusyWindow[], now: Date, minutes = BOOK_MINUTES): OpenSlot[] {
+export function openSlots(
+  busy: BusyWindow[],
+  now: Date,
+  restDays: ReadonlySet<string> = new Set(),
+  minutes = BOOK_MINUTES,
+): OpenSlot[] {
   const found: OpenSlot[] = [];
   for (let ahead = 0; ahead < BOOK_DAYS_AHEAD; ahead += 1) {
     const day = addDays(new Date(now.getFullYear(), now.getMonth(), now.getDate()), ahead);
+    if (restDays.has(dayKey(day))) continue;
     const weekend = day.getDay() === 0 || day.getDay() === 6;
     const at = (hour: number, minute: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
     const job = weekend ? [] : [{ startsAt: at(8, 0), endsAt: at(18, 30), bufferAfterMinutes: 0 }];

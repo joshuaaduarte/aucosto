@@ -11,6 +11,7 @@ import { requireCan } from "@/lib/auth/can";
 import { isWorkingHours } from "@/lib/phone-nudges";
 import { localDayKey } from "@/lib/plan-baseline";
 import { listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
+import { isAway } from "@/lib/services/trips";
 import { listSuggestedDoItems, type DoItemSummary } from "@/lib/services/do";
 import { listProjectPickerOptions } from "@/lib/services/projects";
 import {
@@ -83,15 +84,18 @@ export function okToSuggest(
   return isWorkingHours(now) || !isWork(task) || isDueBy(task, now);
 }
 
-/** Outside working hours, drop work tasks that aren't due today or overdue. */
+/** Outside working hours (or on a trip), drop work tasks that aren't due today or overdue. */
 export async function dropAfterHoursWorkTasks<T extends TaskLike>(
   userId: string,
   tasks: T[],
   now: Date,
 ): Promise<T[]> {
-  if (tasks.length === 0 || isWorkingHours(now)) return tasks;
+  if (tasks.length === 0) return tasks;
+  // On a trip there are no working hours: only what's due.
+  const away = await isAway(userId, now);
+  if (isWorkingHours(now) && !away) return tasks;
   const isWork = await loadWorkTaskTest(userId);
-  return tasks.filter((task) => okToSuggest(task, now, isWork));
+  return tasks.filter((task) => !isWork(task) || isDueBy(task, now));
 }
 
 /** The suggested next tasks, minus work tasks out of working hours. */

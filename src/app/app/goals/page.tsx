@@ -80,7 +80,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
         <>
           <Card as="section" aria-label="Hours by goal">
             <GoalRows view={week} choices={choices} />
-            {week.restDays > 0 && week.judged ? (
+            {week.restDays > 0 && week.restDays < 7 && week.judged ? (
               <p className="mt-4 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
                 {week.restDays === 1 ? "1 rest day" : `${week.restDays} rest days`} this week, so it asks for less.
               </p>

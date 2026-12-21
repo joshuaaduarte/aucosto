@@ -115,6 +115,13 @@ describe("a week", () => {
     // Two working days left, not five.
     expect(view.goals[0]!.line).toBe("6h 40m to go, about 3h 20m a day");
   });
+  it("asks nothing in a week that is all rest days", () => {
+    const view = week({ restDays: new Set(Array.from({ length: 7 }, (_, i) => `2027-01-${String(4 + i).padStart(2, "0")}`)) });
+    expect(view.goals.map((goal) => goal.status)).toEqual(["off", "off", "off"]);
+    expect(view.fundedCount).toBe(0);
+    expect(budgetHeadline(view)).toContain("A week off");
+    expect(neediestGoal(view)).toBeNull();
+  });
   it("a finished week is funded or short", () => {
     const view = week({ now: at(12, 9), entries: [entry("Gym", 5, 6, 300), entry("Acme", 5, 12, 100)] });
     expect(view.goals.map((goal) => goal.line)).toEqual(["10h short", "Funded", "Got no tracked time"]);
@@ -159,6 +166,7 @@ describe("open slots", () => {
     expect(slots.map((slot) => slot.startsAt.getDate())).toEqual([7, 8, 9]);
     expect(slots[0]!.startsAt.getHours()).toBe(18);
     expect(slots[2]!.startsAt.getHours()).toBe(8);
+    expect(openSlots([], at(6, 12), new Set(["2027-01-07"])).map((slot) => slot.startsAt.getDate())).toEqual([6, 8, 9]);
   });
 });
 

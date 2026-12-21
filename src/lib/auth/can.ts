@@ -31,7 +31,8 @@ export type Tool =
   | "goals"
   | "streak"
   | "phone"
-  | "mini";
+  | "mini"
+  | "trip";
 export type Action = "read" | "write";
 
 export function can(

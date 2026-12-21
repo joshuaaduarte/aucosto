@@ -54,6 +54,7 @@ const AUTOMATIC_TYPES = new Set([
   "finance.connection_synced",
   "finance.webhook_transactions_processed",
   "do.tidied",
+  "phone.lock_tasks_auto",
 ]);
 
 /** An event this close to an audited agent action was written by that action. */

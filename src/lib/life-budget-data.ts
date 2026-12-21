@@ -118,10 +118,14 @@ export async function loadBudgetWeek(
 export async function loadOpenSlots(userId: string, now: Date = new Date()): Promise<OpenSlot[]> {
   try {
     const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const items = await listCalendarItems(userId, { from, to: shiftDays(from, BOOK_DAYS_AHEAD) });
+    const [items, restDays] = await Promise.all([
+      listCalendarItems(userId, { from, to: shiftDays(from, BOOK_DAYS_AHEAD) }),
+      listRestDays(userId, from),
+    ]);
     return openSlots(
       items.filter((item) => !item.allDay && item.status !== "cancelled"),
       now,
+      restDays,
     );
   } catch (error) {
     console.error("[life-budget] open slots failed", error);

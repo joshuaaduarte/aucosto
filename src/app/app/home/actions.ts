@@ -12,6 +12,7 @@ export type HomeState = { ok: true; message?: string } | { ok: false; error: str
 function revalidateHome() {
   revalidatePath("/app");
   revalidatePath("/app/home");
+  revalidatePath("/app/trips");
 }
 
 function parseDateOnly(value: string): Date {

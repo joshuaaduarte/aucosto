@@ -119,6 +119,8 @@ import { listProjectNeeds } from "@/lib/services/project-tools";
 import { needsHeadline } from "@/lib/project-tools";
 import { deadlinesHeadline, deadlinesView } from "@/lib/deadlines";
 import { homeZone, sameClock, zoneName } from "@/lib/server-zone";
+import { listTrips } from "@/lib/services/trips";
+import { TRIP_SOON_DAYS, daysBetween, leadTrip, tripRange, tripWhen } from "@/lib/trips";
 import { deriveDailyDigest } from "./_lib/daily-digest";
 import { deriveHubPrompts } from "./_lib/hub-prompts";
 import { buildTodayTimeline, pickNowCards } from "./_lib/hub-now";
@@ -261,6 +263,7 @@ export default async function HubPage() {
     workTaskTest,
     phoneToday,
     staleNotices,
+    trips,
   ] = await Promise.all([
     forViewer((id) => getRunningEntry(id), null),
     forViewer((id) => listCompletedSince(id, startOfWeek()), []),
@@ -375,6 +378,7 @@ export default async function HubPage() {
         [],
       ),
     ),
+    forOwner((id) => listTrips(id), []),
   ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
@@ -701,6 +705,16 @@ export default async function HubPage() {
   const firstPerson = peopleReminders[0] ? peopleReminderLine(peopleReminders[0]) : null;
   const confirmCount = confirmRows.length + taskCloseRows.length;
   const forYou: ForYouItem[] = [];
+  const trip = leadTrip(trips, todayKey);
+  if (trip && daysBetween(todayKey, trip.startOn) <= TRIP_SOON_DAYS) {
+    forYou.push({
+      key: "trip",
+      icon: "🧳",
+      title: trip.name,
+      detail: `${tripWhen(trip, todayKey)} · ${tripRange(trip)}`,
+      href: "/app/trips",
+    });
+  }
   // Low day: offered after a short night (rules in src/lib/low-day.ts).
   const lastNightMinutes =
     healthGlance?.sleepMinutes ??
@@ -791,19 +805,29 @@ export default async function HubPage() {
   if (phoneLock?.pick) {
     const { day, dayKey: pickDay, options, pickedIds } = phoneLock.pick;
     const picked = options.filter((option) => pickedIds.includes(option.id));
+    // Nothing was picked, so today's came from the Today list: one row says
+    // where the lock stands and lets him swap them.
+    const fromToday = day === "today" && phoneLock.state.auto;
+    const closed = phoneLock.state.tasks.filter((task) => task.done).length;
     forYou.push({
       key: "lock-pick",
       icon: "🔒",
-      title: picked.length > 0 ? `Picked for ${day}` : `Pick ${day}'s three`,
+      title: fromToday
+        ? `${phoneLock.app} is locked: ${closed} of ${phoneLock.state.needed} done`
+        : picked.length > 0
+          ? `Picked for ${day}`
+          : `Pick ${day}'s three`,
       detail:
         picked.length > 0
           ? picked.map((option) => option.title).join(", ")
           : `Closing them opens ${phoneLock.app} for ${LOCK_UNLOCK_MINUTES} minutes`,
       needsAnswer: picked.length === 0,
-      body: <LockTaskPicker key={pickDay} dayKey={pickDay} options={options} pickedIds={pickedIds} />,
+      body: (
+        <LockTaskPicker key={pickDay} dayKey={pickDay} options={options} pickedIds={pickedIds} fromToday={fromToday} />
+      ),
     });
   }
-  if (phoneLock?.state.status === "tasks") {
+  if (phoneLock?.state.status === "tasks" && !(phoneLock.state.auto && phoneLock.pick?.day === "today")) {
     const open = phoneLock.state.tasks.filter((task) => !task.done);
     forYou.push({
       key: "lock-today",
@@ -848,7 +872,7 @@ export default async function HubPage() {
     });
   }
   // Goals: this week's hours, led by the goal furthest from its own.
-  if (goalBudget?.week?.judged) {
+  if (goalBudget?.week?.judged && goalBudget.week.restDays < 7) {
     const goal = neediestGoal(goalBudget.week);
     forYou.push({
       key: "goals",

@@ -372,11 +372,12 @@ export const StartChallengeInput = z
   .object({
     habitName: z.string().trim().min(1).max(200).optional(),
     showUp: z.boolean().optional(),
+    accountedFor: z.boolean().optional(),
     target: z.number().int().min(3).max(7).optional(),
     stop: z.boolean().optional(),
   })
-  .refine((v) => v.stop === true || Boolean(v.habitName) !== (v.showUp === true), {
-    message: "give habitName or showUp: true (not both), or stop: true",
+  .refine((v) => v.stop === true || [Boolean(v.habitName), v.showUp === true, v.accountedFor === true].filter(Boolean).length === 1, {
+    message: "give one of habitName, accountedFor: true or showUp: true, or stop: true",
   });
 
 export const SetGoalsInput = z.object({
@@ -487,6 +488,15 @@ export const SetProjectLinksInput = z.object({
   vercel: z.string().max(500).optional(),
   slack: z.string().max(500).optional(),
   notion: z.string().max(500).optional(),
+});
+
+export const SaveTripInput = z.object({
+  name: z.string().trim().min(1).max(34),
+  startOn: z.string().optional(),
+  endOn: z.string().optional(),
+  zone: z.string().max(64).nullable().optional(),
+  budgetDollars: z.number().min(0).max(1_000_000).nullable().optional(),
+  remove: z.boolean().optional(),
 });
 
 export const SavePlaceInput = z
@@ -640,6 +650,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   set_season: SetSeasonInput,
   set_project_links: SetProjectLinksInput,
   set_project_work: SetProjectWorkInput,
+  save_trip: SaveTripInput,
   save_place: SavePlaceInput,
   answer_stop: AnswerStopInput,
   create_rolodex_person: CreateRolodexPersonInput,
