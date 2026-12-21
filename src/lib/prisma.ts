@@ -17,7 +17,9 @@ function createClient(): PrismaClient {
     throw new Error("DATABASE_URL is not set");
   }
   return new PrismaClient({
-    adapter: new PrismaPg({ connectionString: databaseUrl }),
+    // Today asks ~165 questions per load, so pg's default of 10 connections made
+    // them queue. 15 keeps a few server instances well under the pooler's cap.
+    adapter: new PrismaPg({ connectionString: databaseUrl, max: 15 }),
   });
 }
 

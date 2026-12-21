@@ -13,9 +13,11 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { requireCan } from "@/lib/auth/can";
-import type { Event, Prisma } from "@/generated/prisma/client";
+import { Prisma, type Event } from "@/generated/prisma/client";
 import type { Tool } from "@/lib/auth/can";
 import { currentActorUserId, currentActorVia } from "@/lib/actor";
+import { toolForEventType, toolsForEventTypes } from "@/lib/event-tool";
+import { createPastDaysCache } from "@/lib/past-days-cache";
 import { forgetRequestReads, memoPerRequest } from "@/lib/request-memo";
 
 export type EventInput = {
@@ -25,6 +27,17 @@ export type EventInput = {
   refId?: string | null;
   meta?: Prisma.InputJsonValue | null;
 };
+
+/** Narrow a read by type to its tool as well, so it can use the (userId, tool, at) index. */
+function ofType(type: string): { type: string; tool?: string } {
+  const tool = toolForEventType(type);
+  return tool ? { type, tool } : { type };
+}
+
+function ofTypes(types: string[]): { type: { in: string[] }; tool?: { in: string[] } } {
+  const tools = toolsForEventTypes(types);
+  return tools ? { type: { in: types }, tool: { in: tools } } : { type: { in: types } };
+}
 
 export async function listRecentEvents(
   userId: string,
@@ -64,7 +77,7 @@ export async function countEventsSince(
   since: Date,
 ): Promise<number> {
   requireCan(userId, "events", "read");
-  return prisma.event.count({ where: { userId, type, at: { gte: since } } });
+  return prisma.event.count({ where: { userId, ...ofType(type), at: { gte: since } } });
 }
 
 /** Most recent event of one type (optionally for one refId), or null. */
@@ -77,7 +90,7 @@ async function listEventsOfTypeSinceUncached(
 ): Promise<Event[]> {
   requireCan(userId, "events", "read");
   return prisma.event.findMany({
-    where: { userId, type, at: { gte: since }, ...(options.refId ? { refId: options.refId } : {}) },
+    where: { userId, ...ofType(type), at: { gte: since }, ...(options.refId ? { refId: options.refId } : {}) },
     orderBy: { at: "desc" },
     take: options.limit ?? 200,
   });
@@ -92,7 +105,7 @@ async function findLatestEventUncached(
 ): Promise<Event | null> {
   requireCan(userId, "events", "read");
   return prisma.event.findFirst({
-    where: { userId, type, ...(refId ? { refId } : {}) },
+    where: { userId, ...ofType(type), ...(refId ? { refId } : {}) },
     orderBy: { at: "desc" },
   });
 }
@@ -108,7 +121,7 @@ async function listEventsOfTypesUncached(
   requireCan(userId, "events", "read");
   if (types.length === 0) return [];
   return prisma.event.findMany({
-    where: { userId, type: { in: types } },
+    where: { userId, ...ofTypes(types) },
     orderBy: { at: "asc" },
     take: options.limit ?? 2000,
   });
@@ -125,7 +138,7 @@ async function listEventsForRefsUncached(
   requireCan(userId, "events", "read");
   if (refIds.length === 0) return [];
   return prisma.event.findMany({
-    where: { userId, type, refId: { in: refIds } },
+    where: { userId, ...ofType(type), refId: { in: refIds } },
     orderBy: { at: "asc" },
     take: 2000,
   });
@@ -148,7 +161,7 @@ async function listEventsFromRefUncached(
   requireCan(userId, "events", "read");
   if (types.length === 0) return [];
   return prisma.event.findMany({
-    where: { userId, type: { in: types }, refId: { gte: fromRef, ...(options.toRef ? { lt: options.toRef } : {}) } },
+    where: { userId, ...ofTypes(types), refId: { gte: fromRef, ...(options.toRef ? { lt: options.toRef } : {}) } },
     orderBy: { at: "asc" },
     take: options.limit ?? 2000,
   });
@@ -287,7 +300,29 @@ export type EventDayRow = {
 async function listEventDayRowsUncached(userIds: string[]): Promise<EventDayRow[]> {
   for (const userId of userIds) requireCan(userId, "events", "read");
   if (userIds.length === 0) return [];
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const [past, current] = await Promise.all([
+    pastEventDays.get(`${[...userIds].sort().join(",")}|${today.getTime()}`, () =>
+      readEventDayRows(userIds, { before: today }),
+    ),
+    readEventDayRows(userIds, { from: today }),
+  ]);
+  return [...past, ...current];
+}
+
+/** Days before today can't gain events, so the big read is kept for half an hour. */
+const pastEventDays = createPastDaysCache<EventDayRow[]>({ ttlMs: 30 * 60_000, maxEntries: 20 });
+
+function readEventDayRows(
+  userIds: string[],
+  range: { before: Date } | { from: Date },
+): Promise<EventDayRow[]> {
   const tz = process.env.TZ || "America/Los_Angeles";
+  const window =
+    "from" in range
+      ? Prisma.sql`"at" >= (${range.from.toISOString()}::timestamptz AT TIME ZONE 'UTC')`
+      : Prisma.sql`"at" < (${range.before.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
   return prisma.$queryRaw<EventDayRow[]>`
     SELECT "userId",
            "type",
@@ -295,7 +330,7 @@ async function listEventDayRowsUncached(userIds: string[]): Promise<EventDayRow[
            "meta"->>'via' AS "via",
            "meta"->>'actorUserId' AS "actor"
     FROM "Event"
-    WHERE "userId" = ANY(${userIds}::text[])
+    WHERE "userId" = ANY(${userIds}::text[]) AND ${window}
     GROUP BY 1, 2, 3, 4, 5
     LIMIT 50000
   `;

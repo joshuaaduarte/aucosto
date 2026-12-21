@@ -71,7 +71,7 @@ import { timerCheckLine } from "@/lib/learned-durations";
 import { getPhoneDaySummary, getPhoneNudgeView, summarizeAppUse } from "@/lib/services/phone";
 import { headers } from "next/headers";
 import { PhoneTimeSection } from "./phone-time-section";
-import { Card, PageHeader, ProjectChip, SectionLabel, StatGrid, StatTile } from "@/components/ui";
+import { Card, PageHeader, ProjectChip, SectionLabel, Segmented, StatGrid, StatTile } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -241,7 +241,8 @@ function SleepMarkerRow({
   );
 }
 
-export default async function TimePage() {
+export default async function TimePage({ searchParams }: { searchParams: Promise<{ strip?: string }> }) {
+  const { strip } = await searchParams;
   const userId = await resolveActiveUserId();
 
   const now = new Date();
@@ -251,6 +252,12 @@ export default async function TimePage() {
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
   const tomorrow = new Date(todayStart);
   tomorrow.setDate(tomorrow.getDate() + 1);
+  // The day strip can also show yesterday (`?strip=yesterday`), to fill in what was missed.
+  const stripYesterday = strip === "yesterday";
+  const stripStart = new Date(todayStart);
+  if (stripYesterday) stripStart.setDate(stripStart.getDate() - 1);
+  const stripEnd = new Date(stripStart);
+  stripEnd.setDate(stripEnd.getDate() + 1);
   const eightWeeksAgo = new Date(todayStart);
   eightWeeksAgo.setDate(eightWeeksAgo.getDate() - 8 * 7);
 
@@ -289,9 +296,9 @@ export default async function TimePage() {
     macMemory,
   ] = await Promise.all([
     // The day as one strip: tracked time plus what the devices saw.
-    loadDayLedger(userId, now, now),
+    loadDayLedger(userId, stripStart, now),
     // What the plan, finished tasks and project tools say an untracked stretch was.
-    loadDayEvidence(userId, todayStart, tomorrow),
+    loadDayEvidence(userId, stripStart, stripEnd),
     loadConfirmRows(userId, now, 10),
     loadPhoneChangeRows(userId, todayStart, now),
     runningRead,
@@ -460,7 +467,7 @@ export default async function TimePage() {
         });
         const wakeClock = ledger.from.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
         return {
-          headline: ledgerHeadline(ledger),
+          headline: ledgerHeadline(ledger, stripYesterday ? "yesterday" : "today"),
           since: sleepEstimate
             ? `Up about ${wakeClock} (est. from your phone going quiet, ${formatHM(sleepEstimate.asleepMinutes * 60_000)})`
             : `Since ${wakeClock}`,
@@ -816,9 +823,26 @@ export default async function TimePage() {
       />
 
       {/* The whole day on one strip, and what one tap can log */}
-      {dayStrip ? (
-        <section className="fade-in">
-          <DayStrip {...dayStrip} />
+      {dayStrip || stripYesterday ? (
+        <section className="fade-in space-y-2">
+          <Segmented
+            aria-label="Day on the strip"
+            value={stripYesterday ? "yesterday" : "today"}
+            scroll={false}
+            options={[
+              { value: "today", label: "Today", href: "/app/time" },
+              { value: "yesterday", label: "Yesterday", href: "/app/time?strip=yesterday" },
+            ]}
+          />
+          {dayStrip ? (
+            <DayStrip key={stripYesterday ? "yesterday" : "today"} {...dayStrip} />
+          ) : (
+            <Card>
+              <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
+                Nothing was recorded yesterday.
+              </p>
+            </Card>
+          )}
         </section>
       ) : null}
 
