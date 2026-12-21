@@ -12,7 +12,8 @@
 // TZ already set to UTC, so deferring to a pre-existing TZ silently keeps
 // the bug. APP_TIMEZONE is the only supported override.
 //
-// Single-user app, single timezone.
+// This is the home zone. While the owner travels, src/lib/server-zone.ts moves
+// it to the zone their phone reports.
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {

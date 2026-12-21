@@ -11,6 +11,8 @@ import {
   type HouseholdRole,
 } from "@/lib/household-access";
 import { memoPerRequest } from "@/lib/request-memo";
+import { ensureOwnerZone } from "@/lib/owner-zone";
+import { applyServerZone } from "@/lib/server-zone";
 
 export const DEMO_MODE_COOKIE = "aucosto_demo_mode";
 
@@ -65,6 +67,9 @@ async function getViewerContextUncached(): Promise<ViewerContext | null> {
 
   const role: HouseholdRole = membership?.role ?? "owner";
   const accessRemoved = role === "partner" && membership?.removed === true;
+  // Day math runs in the owner's current zone (src/lib/server-zone.ts).
+  if (role === "owner") applyServerZone(owner.timezone);
+  else await ensureOwnerZone();
   const householdUserId = membership && !membership.removed ? membership.dataUserId : null;
 
   // Demo mode is an owner-only tool; partners never enter it.
@@ -116,6 +121,9 @@ export async function getViewerContextForUser(userId: string): Promise<ViewerCon
   const membership = await getHouseholdMembership(owner.id);
   const role: HouseholdRole = membership?.role ?? "owner";
   const accessRemoved = role === "partner" && membership?.removed === true;
+  // Day math runs in the owner's current zone (src/lib/server-zone.ts).
+  if (role === "owner") applyServerZone(owner.timezone);
+  else await ensureOwnerZone();
   const householdUserId = membership && !membership.removed ? membership.dataUserId : null;
   const financeScope: FinanceScope = householdUserId ? parseFinanceScope(undefined) : "personal";
   return {

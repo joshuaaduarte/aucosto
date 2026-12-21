@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { bearerMatches } from "@/lib/bearer";
 import { z } from "zod";
 import { resolveOwnerUserId } from "@/lib/owner";
+import { ensureOwnerZone } from "@/lib/owner-zone";
 import { recordLocationEvent } from "@/lib/services/location";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ export async function POST(request: Request) {
   }
 
   const userId = await resolveOwnerUserId();
+  if (userId) await ensureOwnerZone(userId);
   if (!userId) {
     return NextResponse.json({ error: "No owner user found." }, { status: 500 });
   }

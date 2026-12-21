@@ -221,7 +221,7 @@ Decision: **Server Actions stay for the UI**; future agent endpoints will be rou
 
 ### Time / timezone
 
-Timestamps are stored in UTC. Display-side, the **server runtime is pinned to the owner's timezone** via `src/instrumentation.ts` (sets `process.env.TZ`, default `America/Los_Angeles`, override with `APP_TIMEZONE`). This makes server-rendered `toLocaleX(...)` calls and day/week-boundary math (`startOfToday`, timeline windows, gap detection) agree with what the browser renders — without it, Vercel's UTC servers shift every displayed time. `User.timezone` exists in the schema but is currently unused. No date library is bundled — plain `Date` + `toLocaleX(...)` with explicit options. If formatting needs grow (e.g. multi-timezone), install `date-fns` and thread `User.timezone` through instead.
+Timestamps are stored in UTC. Display-side, the **server runtime is pinned to the owner's timezone** via `src/instrumentation.ts` (sets `process.env.TZ`, default `America/Los_Angeles`, override with `APP_TIMEZONE`). This makes server-rendered `toLocaleX(...)` calls and day/week-boundary math (`startOfToday`, timeline windows, gap detection) agree with what the browser renders — without it, Vercel's UTC servers shift every displayed time. **The zone follows the owner's phone:** `_components/zone-sync.tsx` reports it (phones only, never computers), it is saved in `User.timezone` ("UTC" = home) and `applyServerZone` (`src/lib/server-zone.ts`) sets `process.env.TZ` in `getViewerContext`, `resolveAssistantAuth`, the crons and the token routes (`ensureOwnerZone`). A new entry point that does day math must do the same. Past days are read in the current zone too; date-only values are saved at noon so they don't slip a day. No date library is bundled — plain `Date` + `toLocaleX(...)` with explicit options. If formatting needs grow (e.g. multi-timezone), install `date-fns` and thread `User.timezone` through instead.
 
 ### Shared UI (one look for every page)
 
@@ -268,7 +268,7 @@ The pattern, learned the hard way (two production outages — `docs/lessons.md` 
 
 - **Reflect service uses `$queryRaw`** (`src/lib/services/reflect.ts`): the DailyReflection model was authored in an environment that couldn't run `prisma generate`, so the generated client predates it. Once `npm run db:generate` has run with the current schema, the raw queries can be swapped for `prisma.dailyReflection.*` without changing callers. Until then: every date parameter needs an explicit `::date` cast, and **never** do parameterized date arithmetic (lessons #2).
 - **Raw-SQL tables outside migrations**: rolodex, captured insights, work, time categories/people/calendar links, project board/planning, calendar category/recurrence, habit windows and the assistant audit table were created by runtime DDL that has been removed (2026-11). Their schema of record is `scripts/consolidate-runtime-ddl.sql` (applied to production 2026-11-03). **Never add request-time DDL** — new tables go in an idempotent `scripts/*.sql` file applied with `apply-sql.ts`. A fresh DB needs that file applied after the migrations. Still to do: re-baseline migrations and move these services to the typed client (lessons #11).
-- `origin/nextjs-rewrite` is a stale branch; `User.timezone` column exists but is unused (the runtime TZ pin supersedes it for now).
+- `origin/nextjs-rewrite` is a stale branch.
 
 ### Per-request DB client
 
@@ -306,7 +306,7 @@ OAuth connect lives at Settings → Whoop; hidden guidance shows until `WHOOP_CL
 
 ### Web Push (implemented)
 
-`public/sw.js` is push-only — **never add a fetch/caching handler**. Nudges are sent by `/api/cron/nudges` (four vercel.json crons — each slot has one UTC line per DST offset, and the route sends only on the line whose local hour matches `NUDGE_LOCAL_HOURS` in `src/lib/nudge-timing.ts`; a test keeps vercel.json in sync), each skipped when the thing it nudges for already happened. iOS only delivers pushes to the installed home-screen app.
+`public/sw.js` is push-only — **never add a fetch/caching handler**. Nudges are sent by `/api/cron/nudges` (vercel.json crons — each slot has one UTC line per US offset, Pacific to Eastern, and the route sends only on the line whose local hour matches `NUDGE_LOCAL_HOURS` in `src/lib/nudge-timing.ts`; a test keeps vercel.json in sync), each skipped when the thing it nudges for already happened. iOS only delivers pushes to the installed home-screen app.
 
 ### Location signals (implemented)
 
