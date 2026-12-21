@@ -130,6 +130,21 @@ export type ReflectionContextSnapshot = {
   ratingsUnset?: boolean;
 };
 
+/**
+ * A row nobody rated and that holds only a free note: an assistant's log
+ * line (a health sync, a status note), not a reflection. Reflect's history
+ * keeps these apart from the days the person actually looked back on.
+ */
+export function isAssistantNote(reflection: {
+  mood: number | null;
+  wentWell: string | null;
+  carryForward: string | null;
+  freeNotes: string | null;
+}): boolean {
+  const has = (text: string | null) => Boolean(text && text.trim().length > 0);
+  return reflection.mood === null && !has(reflection.wentWell) && !has(reflection.carryForward) && has(reflection.freeNotes);
+}
+
 export function summarizeSnapshot(snapshot: ReflectionContextSnapshot): string {
   const hours = Math.floor(snapshot.trackedMinutes / 60);
   const minutes = snapshot.trackedMinutes % 60;

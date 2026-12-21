@@ -14,8 +14,10 @@ import { Sparkline } from "../insights/_components/charts";
 import { todayKeyNow } from "@/lib/do-dates";
 import { findDurationStat } from "@/lib/learned-durations";
 import { getLearnedDurations } from "@/lib/services/time-durations";
-import { loadTidyNotice } from "@/lib/services/do/tidy";
+import { LATER_CAP } from "@/lib/do-tidy";
+import { loadTidyNotice, previewLaterCap } from "@/lib/services/do/tidy";
 import { TidyTasksCard } from "../_components/tidy-tasks-card";
+import { LaterCapCard } from "../_components/later-cap-card";
 import { DoCreateForm } from "./create-form";
 import { DoItemCard } from "./do-item-card";
 import { Card, EmptyState, PageHeader, SectionLabel, Segmented } from "@/components/ui";
@@ -115,12 +117,13 @@ export default async function DoPage({
 }) {
   const { context: rawContext } = await searchParams;
   const userId = await resolveActiveUserId();
-  const [allItems, projects, workContext, durations, tidyNotice] = await Promise.all([
+  const [allItems, projects, workContext, durations, tidyNotice, laterCap] = await Promise.all([
     listDoItems(userId, { includeDone: true }),
     listProjects(userId),
     getWorkContextForDoItems(userId),
     getLearnedDurations(userId),
     loadTidyNotice(userId),
+    previewLaterCap(userId),
   ]);
   const todayKey = todayKeyNow();
   // The usual length learned from tracked time, for tasks with no estimate.
@@ -245,6 +248,12 @@ export default async function DoPage({
       />
 
       {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} /> : null}
+      {laterCap ? (
+        <LaterCapCard
+          keep={LATER_CAP}
+          rows={laterCap.map((move) => ({ id: move.id, title: move.title }))}
+        />
+      ) : null}
 
       {workspaceName ? (
         <Segmented
