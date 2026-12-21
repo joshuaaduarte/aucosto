@@ -14,7 +14,7 @@ import {
   setNoteResolved,
   deleteNote,
   saveReview,
-  getOrCreateDefaultWorkspace,
+  listWorkspaces,
   // Orchestrators — work objects are created in the owning tools (Do,
   // Calendar, Rolodex, Projects) and linked into the workspace.
   createWorkTask,
@@ -29,6 +29,9 @@ import {
   createLinkedWorkProject,
   linkExistingProject,
 } from "@/lib/services/work";
+import { withViewer } from "@/lib/server-action";
+import { clearJobSwitch, setJobSwitch } from "@/lib/services/job-switch";
+import { moveJobLeftovers, snoozeJobLeftovers } from "@/lib/services/job-leftovers";
 import { workDayKey, workWeekKey } from "@/lib/work";
 
 export type WorkFormState = { error?: string } | undefined;
@@ -336,7 +339,7 @@ export async function createPersonAction(
     async (userId) => {
       // Saved as a Rolodex coworker at the workspace's organization, then
       // linked in — Work never grows its own duplicate contacts table.
-      const workspace = await getOrCreateDefaultWorkspace(userId);
+      const workspace = (await listWorkspaces(userId)).find((row) => row.id === workspaceId);
       await createCoworker(userId, workspaceId, workspace?.name ?? "Work", input);
     },
     "Could not add the person.",
@@ -483,6 +486,53 @@ export async function deleteNoteAction(formData: FormData): Promise<void> {
   if (typeof noteId !== "string" || !noteId) return;
   await deleteNote(userId, noteId);
   revalidateWork();
+}
+
+// ── Changing jobs ─────────────────────────────────────────────────────────
+
+const jobSwitchSchema = z.object({
+  from: z.string().trim().min(1).max(60),
+  to: z.string().trim().min(1, "Say where you're starting.").max(60),
+  lastDay: z.string().trim().min(1, "Pick your last day."),
+  startDay: z.string().trim().min(1, "Pick your first day."),
+});
+
+export async function setJobSwitchAction(_prev: WorkFormState, formData: FormData): Promise<WorkFormState> {
+  const parsed = parse(jobSwitchSchema, formData);
+  if (!parsed.ok) return { error: parsed.error };
+  return runForm(
+    (userId) => setJobSwitch(userId, parsed.data).then(() => {}),
+    "Could not save the dates.",
+    ["/app/plan"],
+  );
+}
+
+export async function clearJobSwitchAction(): Promise<void> {
+  const userId = await requireViewer();
+  if (!userId) return;
+  await clearJobSwitch(userId);
+  revalidateWork("/app/plan");
+}
+
+const taskIds = z.array(z.string().min(1).max(100)).min(1).max(500);
+
+/** The old job's open tasks go to Someday; the usual tidy line has Undo. */
+export async function moveJobLeftoversAction(ids: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = taskIds.safeParse(ids);
+  if (!parsed.success) return { ok: false, error: "Nothing to move." };
+  return withViewer(async (userId) => {
+    await moveJobLeftovers(userId, parsed.data);
+    revalidateWork("/app/do");
+    return { ok: true as const };
+  }, "Could not move them.");
+}
+
+export async function snoozeJobLeftoversAction(): Promise<{ ok: true } | { ok: false; error: string }> {
+  return withViewer(async (userId) => {
+    await snoozeJobLeftovers(userId);
+    revalidateWork();
+    return { ok: true as const };
+  }, "Could not hide that.");
 }
 
 // ── Reviews ───────────────────────────────────────────────────────────────

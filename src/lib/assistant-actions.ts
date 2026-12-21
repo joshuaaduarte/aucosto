@@ -330,6 +330,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Mark a project as work (work: true) or not (work: false). Tasks in a work project are only suggested in working hours (weekdays 8 to 5:30) unless due today or overdue. Undo by setting it back.",
   },
+  set_job_switch: {
+    action: "set_job_switch",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Set the date the person changes jobs: to (the new employer), lastDay and startDay as YYYY-MM-DD, from (default: the current Work workspace). Nothing changes until startDay; from then the Work page, the employer cue and \"Work\" on a block mean the new job, and the old workspace stays readable. The latest wins; clear: true calls it off before startDay. Only from what the person said.",
+  },
   save_trip: {
     action: "save_trip",
     risk: "low",

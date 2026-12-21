@@ -11,6 +11,7 @@ import {
   type DraftBlock,
   type TemplateSample,
 } from "@/lib/day-template";
+import { dropOldJobBlocks } from "@/lib/job-switch";
 import { durationKey } from "@/lib/learned-durations";
 import { isPlannableBlock, localDayKey, plannedWindow } from "@/lib/plan-baseline";
 import {
@@ -21,6 +22,7 @@ import {
   listPlanBaselines,
 } from "@/lib/services/calendar";
 import { findLatestEvent, recordEvent } from "@/lib/services/events";
+import { getJobSwitch } from "@/lib/services/job-switch";
 import { listBlockWork } from "@/lib/services/time-calendar";
 import { listBoardProjects } from "@/lib/services/projects";
 import { homeSlotNotes, nowProjectForTitle } from "@/lib/project-link";
@@ -57,14 +59,19 @@ type DraftOptions = {
 
 async function loadDraft(userId: string, day: Date, options: DraftOptions): Promise<DayDraft> {
   const from = startOfLocalDay(day, -HISTORY_DAYS);
-  const [past, existing, stats] = await Promise.all([
+  const [past, existing, stats, jobSwitch] = await Promise.all([
     listCalendarItems(userId, { from, to: day }),
     options.skipExisting === false
       ? Promise.resolve([])
       : listCalendarItems(userId, { from: day, to: startOfLocalDay(day, 1) }),
     getLearnedDurations(userId),
+    getJobSwitch(userId),
   ]);
-  const plannable = past.filter((item) => item.status !== "cancelled" && isPlannableBlock(item));
+  const plannable = dropOldJobBlocks(
+    past.filter((item) => item.status !== "cancelled" && isPlannableBlock(item)),
+    jobSwitch,
+    localDayKey(day),
+  );
   const baselines = await listPlanBaselines(
     userId,
     plannable.map((item) => item.id),

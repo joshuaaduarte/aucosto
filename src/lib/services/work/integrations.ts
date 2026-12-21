@@ -37,7 +37,10 @@ import {
   type WorkMeetingSummary,
   type WorkTaskSummary,
 } from "@/lib/work";
-import { getOrCreateDefaultWorkspace, getWorkTodaySnapshot } from "./reads";
+import { getOrCreateDefaultWorkspace, getWorkTodaySnapshot, listWorkspaces } from "./reads";
+import { employerOn } from "@/lib/job-switch";
+import { localDayKey } from "@/lib/plan-baseline";
+import { getJobSwitch } from "@/lib/services/job-switch";
 import {
   createMeeting,
   createProject,
@@ -389,19 +392,23 @@ export async function listCoworkerCandidates(
 ): Promise<RolodexPersonSummary[]> {
   requireCan(userId, "work", "read");
   try {
-    const [persons, linked] = await Promise.all([
+    const [persons, workspaces, linked] = await Promise.all([
       listPersons(userId),
-      prisma.$queryRawUnsafe<Array<{ rolodexPersonId: string | null }>>(
-        `SELECT "rolodexPersonId" FROM "WorkPerson"
-         WHERE "userId" = $1 AND "workspaceId" = $2`,
+      listWorkspaces(userId),
+      prisma.$queryRawUnsafe<Array<{ rolodexPersonId: string | null; workspaceId: string }>>(
+        `SELECT "rolodexPersonId", "workspaceId" FROM "WorkPerson" WHERE "userId" = $1`,
         userId,
-        workspaceId,
       ),
     ]);
     return filterCoworkerCandidates(
       persons,
-      linked.map((row) => row.rolodexPersonId),
+      linked.filter((row) => row.workspaceId === workspaceId).map((row) => row.rolodexPersonId),
       workspaceName,
+      {
+        // Coworkers from another job aren't coworkers here.
+        employers: workspaces.filter((row) => row.id !== workspaceId).map((row) => row.name),
+        personIds: linked.filter((row) => row.workspaceId !== workspaceId).map((row) => row.rolodexPersonId),
+      },
     );
   } catch (error) {
     console.error("[work] listCoworkerCandidates failed", error);
@@ -534,7 +541,8 @@ export async function getWorkNames(
 ): Promise<{ workspaces: string[]; projects: string[] }> {
   requireCan(userId, "work", "read");
   try {
-    const [workspaces, projects] = await Promise.all([
+    const [change, workspaces, projects] = await Promise.all([
+      getJobSwitch(userId),
       prisma.$queryRawUnsafe<Array<{ name: string }>>(
         `SELECT "name" FROM "WorkWorkspace" WHERE "userId" = $1`,
         userId,
@@ -544,14 +552,47 @@ export async function getWorkNames(
         userId,
       ),
     ]);
+    // The new job is a cue from its first day, page opened or not. The old one
+    // stays a cue, so its leftover tasks don't start showing up in the evening.
+    const employers = new Set(workspaces.map((row) => row.name));
+    if (change) employers.add(employerOn(change, localDayKey(new Date())));
     return {
-      workspaces: workspaces.map((row) => row.name),
+      workspaces: [...employers],
       projects: projects.map((row) => row.name),
     };
   } catch (error) {
     console.error("[work] getWorkNames failed", error);
     return { workspaces: [], projects: [] };
   }
+}
+
+/** What belonged to one job's workspace: cues for spotting its leftover tasks. */
+export async function getWorkspaceCues(
+  userId: string,
+  workspaceName: string,
+): Promise<{ workTaskIds: Set<string>; workProjectIds: Set<string>; workProjectNames: string[] }> {
+  requireCan(userId, "work", "read");
+  const [tasks, projects] = await Promise.all([
+    prisma.$queryRawUnsafe<Array<{ doItemId: string }>>(
+      `SELECT t."doItemId" FROM "WorkTask" t
+       JOIN "WorkWorkspace" w ON w."id" = t."workspaceId"
+       WHERE t."userId" = $1 AND lower(w."name") = lower($2) AND t."doItemId" IS NOT NULL`,
+      userId,
+      workspaceName,
+    ),
+    prisma.$queryRawUnsafe<Array<{ name: string; projectId: string | null }>>(
+      `SELECT p."name", p."projectId" FROM "WorkProject" p
+       JOIN "WorkWorkspace" w ON w."id" = p."workspaceId"
+       WHERE p."userId" = $1 AND lower(w."name") = lower($2)`,
+      userId,
+      workspaceName,
+    ),
+  ]);
+  return {
+    workTaskIds: new Set(tasks.map((row) => row.doItemId)),
+    workProjectIds: new Set(projects.flatMap((row) => (row.projectId ? [row.projectId] : []))),
+    workProjectNames: projects.map((row) => row.name),
+  };
 }
 
 // ── Assistant snapshot summary ─────────────────────────────────────────────

@@ -256,6 +256,9 @@ const EVENT_LABELS: Record<string, string> = {
   "mini.layout_set": "rearranged Mini Josh's room",
 
   // work
+  "work.job_switch_set": "set the date for a new job",
+  "work.job_switch_cleared": "called off a job switch",
+  "work.job_leftovers_snoozed": "put off tidying an old job's tasks",
   "work.area_created": "added a work area",
   "work.area_updated": "updated a work area",
   "work.project_created": "added a work project",

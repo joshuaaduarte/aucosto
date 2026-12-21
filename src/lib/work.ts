@@ -344,13 +344,18 @@ export interface CoworkerCandidateInput {
  * Rolodex people that look like coworkers at the workspace's organization and
  * aren't linked into the workspace yet. Matches `organization` containing the
  * workspace name (case-insensitive, so workspace "Lucid" matches org
- * "Lucid Motors") or `relationshipType === "coworker"`.
+ * "Lucid Motors") or `relationshipType === "coworker"`. With `elsewhere`,
+ * people tied to another job's workspace (linked there, or at that employer)
+ * are left out.
  */
 export function filterCoworkerCandidates<T extends CoworkerCandidateInput>(
   persons: T[],
   linkedRolodexIds: Iterable<string | null>,
   workspaceName: string,
+  elsewhere: { employers?: readonly string[]; personIds?: Iterable<string | null> } = {},
 ): T[] {
+  const otherJobs = (elsewhere.employers ?? []).map((name) => name.trim().toLowerCase()).filter(Boolean);
+  const otherPeople = new Set([...(elsewhere.personIds ?? [])].filter(Boolean));
   const linked = new Set([...linkedRolodexIds].filter(Boolean));
   const needle = workspaceName.trim().toLowerCase();
   return persons.filter((person) => {
@@ -359,6 +364,10 @@ export function filterCoworkerCandidates<T extends CoworkerCandidateInput>(
     const orgMatch =
       needle.length > 0 &&
       (person.organization?.toLowerCase().includes(needle) ?? false);
+    if (!orgMatch) {
+      const org = person.organization?.toLowerCase() ?? "";
+      if (otherPeople.has(person.id) || otherJobs.some((name) => org.includes(name))) return false;
+    }
     return orgMatch || person.relationshipType === "coworker";
   });
 }

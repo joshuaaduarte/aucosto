@@ -143,10 +143,10 @@ export default async function DoPage({
         ? !workContext.has(item.id)
         : true,
   );
+  // Tasks from two jobs: the filter covers both, so it just says Work.
+  const workspaceNames = new Set([...workContext.values()].map((entry) => entry.workspaceName));
   const workspaceName =
-    workContext.size > 0
-      ? [...workContext.values()][0]!.workspaceName
-      : null;
+    workspaceNames.size > 1 ? "Work" : ([...workspaceNames][0] ?? null);
 
   const openItems = items.filter((item) => item.status !== "done");
   // Tasks waiting for their day sit under Upcoming, out of the four lanes.
@@ -247,7 +247,7 @@ export default async function DoPage({
         }
       />
 
-      {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} /> : null}
+      {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} job={tidyNotice.job} /> : null}
       {laterCap ? (
         <LaterCapCard
           keep={LATER_CAP}

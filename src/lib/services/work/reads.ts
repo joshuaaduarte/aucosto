@@ -1,6 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
+import { employerOn } from "@/lib/job-switch";
+import { localDayKey } from "@/lib/plan-baseline";
+import { getJobSwitch } from "@/lib/services/job-switch";
 import {
   groupTasksForToday,
   meetingsOnDay,
@@ -34,46 +37,62 @@ import {
 // Reads power page/widget rendering — degrade to empty on failure so a
 // missing table can never take down the hub (lessons #2–#4).
 
-/** The existing workspace, without creating one (for read-only callers like the "+" sheet). */
-export async function getDefaultWorkspace(userId: string): Promise<WorkWorkspaceSummary | null> {
+/** Every workspace, oldest first: one per job. */
+export async function listWorkspaces(userId: string): Promise<WorkWorkspaceSummary[]> {
   requireCan(userId, "work", "read");
   try {
-    const rows = await prisma.$queryRawUnsafe<WorkspaceRow[]>(
+    return await prisma.$queryRawUnsafe<WorkspaceRow[]>(
       `SELECT "id", "name", "description" FROM "WorkWorkspace"
-       WHERE "userId" = $1 ORDER BY "createdAt" ASC LIMIT 1`,
+       WHERE "userId" = $1 ORDER BY "createdAt" ASC`,
       userId,
     );
-    return rows[0] ?? null;
   } catch (error) {
-    console.error("[work] getDefaultWorkspace failed", error);
-    return null;
+    console.error("[work] listWorkspaces failed", error);
+    return [];
   }
 }
 
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /**
- * The single Work workspace for now. Creates "Lucid" on first use so the
- * Work Hub is immediately usable without a seed script.
+ * The workspace for today's job, without creating one (for read-only callers
+ * like the "+" sheet). A job switch (src/lib/job-switch.ts) decides by date
+ * which it is; null when that job has no workspace yet.
+ */
+export async function getDefaultWorkspace(userId: string): Promise<WorkWorkspaceSummary | null> {
+  requireCan(userId, "work", "read");
+  const [workspaces, change] = await Promise.all([listWorkspaces(userId), getJobSwitch(userId)]);
+  if (!change) return workspaces[0] ?? null;
+  const employer = employerOn(change, localDayKey(new Date()));
+  return workspaces.find((workspace) => sameName(workspace.name, employer)) ?? null;
+}
+
+/**
+ * Today's workspace, created on first use so the Work Hub is immediately
+ * usable: "Lucid" to begin with, then the new job's from its first day.
  */
 export async function getOrCreateDefaultWorkspace(
   userId: string,
 ): Promise<WorkWorkspaceSummary | null> {
   requireCan(userId, "work", "read");
   try {
-    const rows = await prisma.$queryRawUnsafe<WorkspaceRow[]>(
-      `SELECT "id", "name", "description" FROM "WorkWorkspace"
-       WHERE "userId" = $1 ORDER BY "createdAt" ASC LIMIT 1`,
-      userId,
-    );
-    if (rows[0]) return rows[0];
+    const [existing, change] = await Promise.all([getDefaultWorkspace(userId), getJobSwitch(userId)]);
+    if (existing) return existing;
+    const name = change ? employerOn(change, localDayKey(new Date())) : "Lucid";
+    // Two first loads at once must not make two workspaces.
     const created = await prisma.$queryRawUnsafe<WorkspaceRow[]>(
-      `INSERT INTO "WorkWorkspace" ("userId", "name", "description")
-       VALUES ($1, $2, $3)
+      `INSERT INTO "WorkWorkspace" ("id", "userId", "name", "description", "updatedAt")
+       SELECT gen_random_uuid()::text, $1::text, $2::text, $3::text, NOW()
+       WHERE NOT EXISTS (
+         SELECT 1 FROM "WorkWorkspace" WHERE "userId" = $1::text AND lower("name") = lower($2::text)
+       )
        RETURNING "id", "name", "description"`,
       userId,
-      "Lucid",
-      "Job workspace — ongoing responsibilities, projects, people, and meetings at Lucid.",
+      name,
+      `Responsibilities, projects, people and meetings at ${name}.`,
     );
-    return created[0] ?? null;
+    if (created[0]) return created[0];
+    return (await listWorkspaces(userId)).find((workspace) => sameName(workspace.name, name)) ?? null;
   } catch (error) {
     console.error("[work] getOrCreateDefaultWorkspace failed", error);
     return null;
@@ -273,12 +292,7 @@ export async function getWorkTodaySnapshot(
 ): Promise<WorkTodaySnapshot | null> {
   requireCan(userId, "work", "read");
   try {
-    const rows = await prisma.$queryRawUnsafe<WorkspaceRow[]>(
-      `SELECT "id", "name", "description" FROM "WorkWorkspace"
-       WHERE "userId" = $1 ORDER BY "createdAt" ASC LIMIT 1`,
-      userId,
-    );
-    const workspace = rows[0];
+    const workspace = await getDefaultWorkspace(userId);
     if (!workspace) return null;
     const [meetings, tasks] = await Promise.all([
       listMeetings(userId, workspace.id),

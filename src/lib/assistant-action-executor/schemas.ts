@@ -504,6 +504,14 @@ export const AnswerStopInput = z.object({
   name: z.string().trim().min(1).max(60).optional(),
 });
 
+export const SetJobSwitchInput = z.object({
+  from: z.string().trim().min(1).max(60).optional(),
+  to: z.string().trim().min(1).max(60).optional(),
+  lastDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "lastDay must be YYYY-MM-DD").optional(),
+  startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDay must be YYYY-MM-DD").optional(),
+  clear: z.boolean().optional(),
+});
+
 export const SetProjectWorkInput = z.object({
   projectName: z.string().min(1).max(200).optional(),
   projectId: z.string().min(1).max(64).optional(),
@@ -633,6 +641,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   set_season: SetSeasonInput,
   set_project_links: SetProjectLinksInput,
   set_project_work: SetProjectWorkInput,
+  set_job_switch: SetJobSwitchInput,
   save_trip: SaveTripInput,
   save_place: SavePlaceInput,
   answer_stop: AnswerStopInput,

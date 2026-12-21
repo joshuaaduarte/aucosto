@@ -6,7 +6,7 @@ import { createDoItem, updateDoItem, getDoItemSummary } from "@/lib/services/do"
 import { mergeDates, type TaskDatesPatch } from "@/lib/services/do/dates";
 import { previewTaskSink, runTaskSink } from "@/lib/services/do/tidy";
 import { NO_DATES, dayLabel, dueLabel, effectiveLane, repeatLabel, todayKeyNow, type TaskDates } from "@/lib/do-dates";
-import { laneWord, tidyHeadline } from "@/lib/do-tidy";
+import { laneWord, tidyHeadline, type TidyLane } from "@/lib/do-tidy";
 import { CompleteTaskInput, CreateTaskInput, TidyTasksInput, UpdateTaskInput } from "./schemas";
 import { err, err2, idNotFound, resolveProjectByName, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
@@ -272,7 +272,7 @@ export async function executeUpdateTask(
   };
 }
 
-function describeMoves(moves: Array<{ title: string; from: "next" | "later" | "someday"; to: "next" | "later" | "someday" }>): string {
+function describeMoves(moves: Array<{ title: string; from: TidyLane; to: TidyLane }>): string {
   return moves
     .slice(0, 40)
     .map((move) => `- ${move.title} (${laneWord(move.from)} → ${laneWord(move.to)})`)
