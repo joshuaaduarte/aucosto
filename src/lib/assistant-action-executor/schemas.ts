@@ -379,6 +379,22 @@ export const StartChallengeInput = z
     message: "give habitName or showUp: true (not both), or stop: true",
   });
 
+export const SetGoalsInput = z.object({
+  goals: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        hours: z.number().min(0).max(80).optional(),
+        words: z.array(z.string().trim().min(2).max(40)).max(24).optional(),
+        newName: z.string().trim().min(1).max(60).optional(),
+      }),
+    )
+    .min(1)
+    .max(6),
+  startsWeek: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  replace: z.boolean().optional(),
+});
+
 export const SetLowDayInput = z
   .object({
     on: z.boolean().optional(),
@@ -603,6 +619,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   shift_rest_of_day: ShiftRestOfDayInput,
   join_activity_names: JoinActivityNamesInput,
   start_challenge: StartChallengeInput,
+  set_goals: SetGoalsInput,
   set_low_day: SetLowDayInput,
   log_sleep: LogSleepInput,
   suggest_purchase: SuggestPurchaseInput,

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { budgetHeadline, phoneLine } from "@/lib/life-budget";
+import { loadBudgetWeek } from "@/lib/life-budget-data";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import { classifyUsageEvent, usageAreaKey } from "@/lib/insights";
 import { listExecutedAuditTimes } from "@/lib/services/assistant-audit";
@@ -35,6 +37,9 @@ import {
 } from "@/lib/weekly-review";
 import { formatCents, formatHoursMs } from "../_components/hub-format";
 import { EmptyNote, SectionCard } from "../insights/_components/charts";
+import { BookHour } from "../goals/_components/book-hour";
+import { loadBookHour } from "../goals/_components/book-hour-data";
+import { GoalRows } from "../goals/_components/goal-rows";
 import { ProjectReview } from "./project-review";
 import { Card, PageHeader, StatGrid, StatTile, TaskCheck, TaskMeta, TaskRow } from "@/components/ui";
 import { ReviewForm, type ReviewCandidate } from "./review-form";
@@ -75,6 +80,7 @@ export default async function WeeklyReviewPage() {
     boardProjects,
     nextWeekItems,
     shippedWeeks,
+    { budget, book },
   ] = await Promise.all([
     listEntriesBetween(userId, range),
     listHabits(userId),
@@ -90,6 +96,10 @@ export default async function WeeklyReviewPage() {
     listBoardProjects(userId),
     listCalendarItems(userId, nextWeek).catch(() => []),
     listShippedWeeks(userId, reviewsSince),
+    loadBudgetWeek(userId, week.start, now).then(async ({ week: budget }) => ({
+      budget,
+      book: await loadBookHour(userId, budget, now),
+    })),
   ]);
 
   const usedDays = new Set<string>();
@@ -104,6 +114,7 @@ export default async function WeeklyReviewPage() {
   const habitReview = reviewHabits(habits, habitEntries, week);
   const tasks = reviewCompletedTasks(allTasks, week);
   const money = context.financeVisible ? reviewMoney(transactions, week) : null;
+  const budgetPhone = budget ? phoneLine(budget) : null;
   const headline = reviewHeadline({
     week,
     daysUsed: usedDays.size,
@@ -220,6 +231,36 @@ export default async function WeeklyReviewPage() {
             ? `You shared "${lastShip.title}". One more thing out in the world.`
             : `You planned to share "${lastShip.title}" and it didn't go out. Make this week's smaller.`}
         </Card>
+      ) : null}
+
+      {budget ? (
+        <div className="fade-in-delay-1">
+          <SectionCard
+            eyebrow="Goals"
+            title={budgetHeadline(budget)}
+            aside={
+              <Link
+                href={week.isCurrent ? "/app/goals" : "/app/goals?week=last"}
+                className="text-[0.75rem] underline underline-offset-2"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Change the hours
+              </Link>
+            }
+          >
+            <GoalRows view={budget} />
+            {budgetPhone ? (
+              <p className="mt-4 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                {budgetPhone}
+              </p>
+            ) : null}
+            {book ? (
+              <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--border-faint)" }}>
+                <BookHour key={`${book.goalName}:${book.title}`} {...book} />
+              </div>
+            ) : null}
+          </SectionCard>
+        </div>
       ) : null}
 
       <div className="fade-in-delay-2 grid gap-6 lg:grid-cols-2">

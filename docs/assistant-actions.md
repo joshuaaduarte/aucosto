@@ -411,7 +411,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `save_place`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `save_place`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_goals`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -1376,6 +1376,16 @@ as a failure; don't add that wording in replies either.
 Agent writes that record what the owner *did* (`time.logged/started/stopped/
 resumed`, `habit.logged`, `reflect.saved`, `rhythm.*`, `do.completed`) count
 toward the weekly app streak and "finished this week"; planning writes don't.
+
+## Goals and their weekly hours (`set_goals`)
+
+`GET /api/assistant/goals?date=YYYY-MM-DD` (any day of the week, default today) returns `{ set, headline, week, goals }`: each goal's tracked minutes against the week's budget, `maybeMinutes` (at the Mac, not logged, never counted), what counted (`activities`), and `other`, tracked time that counted toward no goal. `judged: false` means the goals haven't started yet: report hours, not a verdict.
+
+```json
+{ "action": "set_goals", "input": { "goals": [{ "name": "Get in great shape", "hours": 5, "words": ["gym", "run"] }], "startsWeek": "2027-01-04" } }
+```
+
+Hours are the owner's to set: use numbers they gave or agreed to. A listed name updates that goal and leaves the others alone; `replace: true` drops the rest. A change starts on a Monday, so weeks already judged keep their hours.
 
 ## Low days (`set_low_day`)
 

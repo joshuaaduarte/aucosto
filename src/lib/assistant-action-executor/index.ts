@@ -28,6 +28,7 @@ import {
   previewSuggestPurchases,
 } from "./finance";
 import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
+import { executeSetGoals, previewSetGoals } from "./goals";
 import { executeSavePlace, previewSavePlace } from "./places";
 import { executeAnswerStop, previewAnswerStop } from "./stops";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
@@ -80,6 +81,7 @@ const PREVIEWS: Record<
   delete_time_entry: previewDeleteTimeEntry,
   log_habit: previewLogHabit,
   start_challenge: previewStartChallenge,
+  set_goals: previewSetGoals,
   set_low_day: previewSetLowDay,
   create_habit: previewCreateHabit,
   archive_habit: previewArchiveHabit,
@@ -143,6 +145,7 @@ const EXECUTES: Record<
   delete_time_entry: executeDeleteTimeEntry,
   log_habit: executeLogHabit,
   start_challenge: executeStartChallenge,
+  set_goals: executeSetGoals,
   set_low_day: executeSetLowDay,
   create_habit: executeCreateHabit,
   archive_habit: executeArchiveHabit,

@@ -196,6 +196,8 @@ const EVENT_LABELS: Record<string, string> = {
   "insight.captured": "captured an insight",
 
   // weekly review
+  "goals.set": "set the weekly hours for goals",
+  "goals.counted_as": "said which goal an activity counts toward",
   "review.saved": "did the weekly review",
   "review.shipped": "shared the week's one thing",
 

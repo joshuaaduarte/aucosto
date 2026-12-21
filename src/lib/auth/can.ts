@@ -28,6 +28,7 @@ export type Tool =
   | "home"
   | "household"
   | "review"
+  | "goals"
   | "streak"
   | "phone"
   | "mini";
