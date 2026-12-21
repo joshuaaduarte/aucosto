@@ -86,7 +86,18 @@ export function HomeLists({ lists, showAttribution }: { lists: ListView[]; showA
   );
 }
 
-function ListCard({ list, showAttribution }: { list: ListView; showAttribution: boolean }) {
+export function ListCard({
+  list,
+  showAttribution,
+  placeholder,
+  verb = "get",
+}: {
+  list: ListView;
+  showAttribution: boolean;
+  placeholder?: string;
+  /** What the open items still need: "3 to get", "3 to pack". */
+  verb?: "get" | "pack";
+}) {
   const [items, setOptimistic] = useOptimistic(
     list.items,
     (current, change: { id: string; checked?: boolean; removed?: boolean }) =>
@@ -169,7 +180,7 @@ function ListCard({ list, showAttribution }: { list: ListView; showAttribution: 
         <input
           ref={inputRef}
           className="field"
-          placeholder={`Add to ${list.name}: milk, eggs…`}
+          placeholder={placeholder ?? `Add to ${list.name}: milk, eggs…`}
           aria-label={`Add to ${list.name}`}
           enterKeyHint="send"
           autoComplete="off"
@@ -199,7 +210,7 @@ function ListCard({ list, showAttribution }: { list: ListView; showAttribution: 
 
       <div className="flex items-center justify-between gap-2 border-t px-3 py-2" style={{ borderColor: "var(--border-faint)" }}>
         <span className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-          {open.length ? `${open.length} to get` : "All got"}
+          {open.length ? `${open.length} to ${verb}` : verb === "pack" ? (done.length ? "All packed" : "Nothing to pack yet") : "All got"}
           {done.length ? ` · ${done.length} checked` : ""}
         </span>
         <div className="flex items-center gap-1">

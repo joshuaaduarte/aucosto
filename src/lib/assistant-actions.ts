@@ -122,7 +122,7 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     confirmationRequired: false,
     supported: true,
     description:
-      "Start a 7-day challenge today, only when the owner asked for one: habitName (exact habit) or showUp: true (show up in the app), and target days of 7 (3-7, default 7). One runs at a time; a new one replaces the running one. stop: true ends the running challenge. Progress shows on Today and in the snapshot (facts.game)",
+      "Start a 7-day challenge today, only when the owner asked for one: habitName (exact habit), accountedFor: true (days with 80% of waking time accounted for on the day strip) or showUp: true (show up in the app), and target days of 7 (3-7, default 7). One runs at a time; a new one replaces the running one. stop: true ends the running challenge. Progress shows on Today and in the snapshot (facts.game)",
   },
   set_low_day: {
     action: "set_low_day",
@@ -329,6 +329,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description:
       "Mark a project as work (work: true) or not (work: false). Tasks in a work project are only suggested in working hours (weekdays 8 to 5:30) unless due today or overdue. Undo by setting it back.",
+  },
+  save_trip: {
+    action: "save_trip",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Save or update a trip by name: startOn and endOn (YYYY-MM-DD, both included), zone (the destination's IANA time zone, null = same as home), budgetDollars (null clears). Same name updates that trip; left-out fields stay. remove: true deletes it. While a trip is on, its days are rest days, the usual day isn't drafted, work tasks show only when due and chores don't push. Pack with add_home_list_items on the list \"Pack: <name>\".",
   },
   save_place: {
     action: "save_place",

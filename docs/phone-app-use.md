@@ -118,14 +118,20 @@ sessions by `getAppLock` in `services/phone.ts`. Instagram only for now
   locked even with minutes earned. The screen can stop a forgotten timer.
 - **Emergency unlock.** A 60-second wait, then 15 minutes. Recorded and shown
   in the evening check-in and the snapshot.
-- **No tasks picked** means the normal pause, so a missed evening never locks
-  anyone out. A failed read also falls back to the pause.
+- **No tasks picked** (2026-12-21): the top of the Today list stands in, up to
+  three, due ones first. Waiting and habit tasks are left out, and work tasks
+  count only when due that very day. They are chosen once, at the first read
+  after 4 AM, and kept for the day (`phone.lock_tasks_auto`), so closing one
+  doesn't pull the next one in. A pick always wins, and until 6 PM Today's
+  lock row can swap them once. A rest day, or nothing on Today, means the
+  normal pause. A failed read also falls back to the pause.
 - While minutes are earned or an emergency unlock runs, the app opens without
   the pause, and the last alert fires when that time is up.
 - Events: `phone.lock_tasks_set` (refId = day, newest per day wins) and
   `phone.lock_emergency`. `phone.pause_shown` carries `locked: true` for the
   locked screen, which is left out of "skipped X of Y at the pause".
-- Snapshot: `facts.today.phone.lock`, with `pickedForTomorrow`.
+- Snapshot: `facts.today.phone.lock` (`fromTodayList` when nothing was
+  picked), with `pickedForTomorrow`.
 
 It is a gate, not a block: swiping back, the website, or switching off the
 automation all get past it, and an already open app isn't closed when minutes
