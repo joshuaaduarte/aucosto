@@ -22,6 +22,7 @@
     "ios:open": "cap open ios"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@auth/prisma-adapter": "^2.11.2",
     "@capacitor/core": "^8.6.3",
     "@capacitor/ios": "^8.6.3",

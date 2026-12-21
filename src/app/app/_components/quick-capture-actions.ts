@@ -19,6 +19,7 @@ import { getDefaultWorkspace, listAreas, listProjects } from "@/lib/services/wor
 import { listAccounts, listTransactions } from "@/lib/services/finance";
 import { isHomeReady, listHomeLists, listHomeTasks } from "@/lib/services/home";
 import { listRecentEntries } from "@/lib/services/time";
+import { tellAucostoEnabled } from "@/lib/tell-aucosto-model";
 import { getViewerContext } from "@/lib/viewer-context";
 
 export type QuickCaptureData = {
@@ -38,6 +39,8 @@ export type QuickCaptureData = {
   people: Array<{ id: string; name: string; lastAt: string | null }>;
   /** Null until Work is set up (a workspace with at least one area or project). */
   work: { workspaceId: string; projects: Array<{ id: string; name: string }> } | null;
+  /** "Tell Aucosto" (plain words read by Claude): owner only, once the API key is set. */
+  tell: boolean;
 };
 
 
@@ -58,7 +61,7 @@ async function loadWork(userId: string): Promise<QuickCaptureData["work"]> {
 export async function loadQuickCapture(): Promise<QuickCaptureData> {
   const context = await getViewerContext();
   if (!context) {
-    return { finance: null, lists: [], chores: [], timers: [], habits: [], reflectedToday: false, people: [], work: null };
+    return { finance: null, lists: [], chores: [], timers: [], habits: [], reflectedToday: false, people: [], work: null, tell: false };
   }
   const isPartner = context.role === "partner";
 
@@ -138,5 +141,5 @@ export async function loadQuickCapture(): Promise<QuickCaptureData> {
     owner ? loadWork(userId).catch(() => null) : Promise.resolve(null),
   ]);
 
-  return { finance, lists, chores, timers, habits, reflectedToday, people, work };
+  return { finance, lists, chores, timers, habits, reflectedToday, people, work, tell: owner && tellAucostoEnabled() };
 }
