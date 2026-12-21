@@ -31,3 +31,4 @@ export {
   type TaskRowProps,
   type DueChipProps,
 } from "./task";
+export { Quote, type QuoteProps } from "./quote";
