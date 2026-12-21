@@ -266,7 +266,27 @@ export const CHALLENGE_DAYS = 7;
 /** A finished challenge stays on Today this many days after its last day. */
 export const CHALLENGE_RESULT_DAYS = 2;
 
-export type ChallengeKind = "habit" | "app";
+export type ChallengeKind = "habit" | "app" | "accounted";
+
+/** A day counts for an "accounted" challenge from this share of it on. */
+export const ACCOUNTED_PCT = 80;
+export const ACCOUNTED_TITLE = `${ACCOUNTED_PCT}% of the day accounted for`;
+
+/**
+ * Days that reached the share. Today never counts yet: a morning at 100% can
+ * still end at 60%.
+ */
+export function accountedDayKeys(pctByDay: ReadonlyMap<string, number>, now: Date): Set<string> {
+  const todayKey = streakDayKey(now);
+  return new Set([...pctByDay].filter(([key, pct]) => key < todayKey && pct >= ACCOUNTED_PCT).map(([key]) => key));
+}
+
+/** Local day keys of a challenge up to and including today. */
+export function challengeDaysSoFar(challenge: Pick<Challenge, "startDay">, now: Date): string[] {
+  const todayKey = streakDayKey(now);
+  const start = dayFromKey(challenge.startDay);
+  return Array.from({ length: CHALLENGE_DAYS }, (_, i) => streakDayKey(addDays(start, i))).filter((key) => key <= todayKey);
+}
 
 export type Challenge = {
   id: string;
@@ -295,7 +315,8 @@ export function challengesFromEvents(
     const id = metaField(event.meta, "id");
     if (typeof id !== "string" || !id) continue;
     if (event.type === CHALLENGE_STARTED_EVENT) {
-      const kind = metaField(event.meta, "kind") === "habit" ? "habit" : "app";
+      const rawKind = metaField(event.meta, "kind");
+      const kind: ChallengeKind = rawKind === "habit" || rawKind === "accounted" ? rawKind : "app";
       const habitId = metaField(event.meta, "habitId");
       const title = metaField(event.meta, "title");
       const startDay = metaField(event.meta, "startDay");
@@ -348,6 +369,8 @@ export type ChallengeProgress = {
   status: ChallengeStatus;
   /** The target can still be reached. */
   reachable: boolean;
+  /** "Accounted" challenges: today's share so far (0 to 100). */
+  todayPct: number | null;
   days: Array<{ key: string; state: "done" | "open" | "missed" | "future" }>;
 };
 
@@ -355,6 +378,7 @@ export function challengeProgress(
   challenge: Challenge,
   doneDays: Set<string>,
   now: Date,
+  todayPct: number | null = null,
 ): ChallengeProgress {
   const todayKey = streakDayKey(now);
   const start = dayFromKey(challenge.startDay);
@@ -388,6 +412,7 @@ export function challengeProgress(
     doneToday: doneDays.has(todayKey),
     status,
     reachable: done + futureOrToday >= challenge.target,
+    todayPct: over ? null : todayPct,
     days,
   };
 }
@@ -409,7 +434,8 @@ export function challengeLine(progress: ChallengeProgress): string {
   }
   if (status === "won") return `${challenge.title}: ${done} of ${target} days, done 🏆`;
   if (status === "ended") return `${challenge.title}: ${done} of 7 days kept`;
-  return `${challenge.title} · ${done} of ${target} days · ends ${dayLabel(challenge.endDay)}`;
+  const line = `${challenge.title} · ${done} of ${target} days · ends ${dayLabel(challenge.endDay)}`;
+  return progress.todayPct === null ? line : `${line} · today ${progress.todayPct}% so far`;
 }
 
 /** Validate a new challenge's inputs. */

@@ -7,18 +7,22 @@ import {
   STREAK_WINDOW_WEEKS,
 } from "@/lib/app-streak";
 import {
+  accountedDayKeys,
   buildMilestones,
   buildSharedWeek,
   buildWinsWeek,
+  challengeDaysSoFar,
   challengeProgress,
   currentChallenge,
   dayFromKey,
   showUpDaysFromRows,
+  type Challenge,
   type ChallengeProgress,
   type Milestones,
   type SharedWeek,
   type WinsWeek,
 } from "@/lib/game";
+import { loadAccountedPct } from "@/lib/day-ledger-data";
 import { listHouseholdMembers } from "@/lib/household";
 import { weekStartOf } from "@/lib/insights/shared";
 import { listEventDayRows, listUsageEvents } from "@/lib/services/events";
@@ -85,6 +89,12 @@ async function loadSharedWeek(
   });
 }
 
+/** An "accounted" challenge's days, read from the day strip. */
+export async function loadAccountedProgress(userId: string, challenge: Challenge, now: Date): Promise<ChallengeProgress> {
+  const pct = await loadAccountedPct(userId, challengeDaysSoFar(challenge, now), now);
+  return challengeProgress(challenge, accountedDayKeys(pct, now), now, pct.get(streakDayKey(now)) ?? null);
+}
+
 export async function loadGame(context: GameContext, now: Date): Promise<GameView> {
   const personId = context.effectiveUserId;
   const household =
@@ -106,7 +116,9 @@ export async function loadGame(context: GameContext, now: Date): Promise<GameVie
 
   let challenge: ChallengeProgress | null = null;
   const running = challenges ? currentChallenge(challenges, now) : null;
-  if (running) {
+  if (running?.kind === "accounted") {
+    challenge = await safe("accounted days", () => loadAccountedProgress(personId, running, now));
+  } else if (running) {
     let doneDays = weekDays;
     if (running.kind === "habit" && running.habitId) {
       const from = dayFromKey(running.startDay);

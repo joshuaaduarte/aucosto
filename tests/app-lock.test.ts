@@ -3,6 +3,7 @@ process.env.TZ = "America/Los_Angeles";
 import { describe, expect, it } from "vitest";
 import {
   appLockState,
+  autoLockTaskIds,
   isFocusTimer,
   lockDayLine,
   lockHeadline,
@@ -189,5 +190,51 @@ describe("the words", () => {
     const state = appLockState({ ...base, tasks: allDone, emergencies: [at("07:10")] });
     expect(lockDayLine(state)).toBe("3 of 3 picked tasks closed · 20m earned · emergency unlock at 7:10 AM");
     expect(lockDayLine(appLockState({ ...base, tasks: [] }))).toBeNull();
+  });
+});
+
+describe("autoLockTaskIds: nothing was picked", () => {
+  const row = (id: string, over: Partial<LockPickCandidate> = {}): LockPickCandidate => ({
+    id,
+    title: `Task ${id}`,
+    status: "open",
+    effectiveLane: "today",
+    habitId: null,
+    startOn: null,
+    dueOn: null,
+    createdAt: at("08:00", 1),
+    ...over,
+  });
+  const never = () => false;
+
+  it("takes three from Today, due ones first, and never reaches into Next", () => {
+    const rows = [
+      row("next", { effectiveLane: "next" }),
+      row("new", { createdAt: at("08:00", 9) }),
+      row("old"),
+      row("due", { effectiveLane: "later", dueOn: "2026-12-15", createdAt: at("08:00", 12) }),
+      row("newest", { createdAt: at("08:00", 14) }),
+    ];
+    expect(autoLockTaskIds(rows, "2026-12-15", never)).toEqual(["due", "old", "new"]);
+    expect(autoLockTaskIds([rows[0]!], "2026-12-15", never)).toEqual([]);
+  });
+
+  it("leaves out waiting, habit and done tasks", () => {
+    const rows = [row("w", { status: "waiting" }), row("h", { habitId: "h1" }), row("d", { status: "done" }), row("ok")];
+    expect(autoLockTaskIds(rows, "2026-12-15", never)).toEqual(["ok"]);
+  });
+
+  it("counts a work task only on the day it is due, not when overdue", () => {
+    const rows = [row("plain"), row("overdue", { dueOn: "2026-12-11" }), row("dueToday", { dueOn: "2026-12-15" })];
+    expect(autoLockTaskIds(rows, "2026-12-15", () => true)).toEqual(["dueToday"]);
+    expect(autoLockTaskIds(rows, "2026-12-15", never)).toContain("overdue");
+  });
+
+  it("says where the tasks came from", () => {
+    const state = appLockState({ ...base, auto: true });
+    expect(state).toMatchObject({ status: "tasks", locked: true, auto: true });
+    expect(lockHint(state)).toBe("From the top of your Today list. Closing them earns 20 minutes.");
+    expect(lockDayLine(state)).toBe("0 of 3 Today tasks closed");
+    expect(appLockState({ ...base, tasks: [], auto: true })).toMatchObject({ status: "no_tasks", locked: false, auto: false });
   });
 });

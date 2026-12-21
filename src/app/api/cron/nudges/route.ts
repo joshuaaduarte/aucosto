@@ -31,6 +31,7 @@ import { homeDaysUntil, householdNudgeText } from "@/lib/home";
 import { countEntriesSince, listBills } from "@/lib/services/finance";
 import { resolveFinanceScopeUserId } from "@/lib/household";
 import { LOG_NUDGE, shouldNudgeToLog, thirtyDaysBefore } from "@/lib/finance-entries";
+import { isAway } from "@/lib/services/trips";
 import { listHomeTasks } from "@/lib/services/home";
 import { syncAllStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { runTimerChecks } from "@/lib/timer-overrun";
@@ -143,13 +144,16 @@ async function sendHouseholdNudges(subscribed: Set<string>, now: Date): Promise<
     const recipients = household.memberUserIds.filter((id) => subscribed.has(id));
     if (recipients.length === 0) continue;
     try {
-      const [tasks, bills] = await Promise.all([
+      const [tasks, bills, away] = await Promise.all([
         listHomeTasks(household.dataUserId),
         listBills(household.dataUserId),
+        Promise.all(household.memberUserIds.map((id) => isAway(id, now))),
       ]);
+      // Chores wait while someone is on a trip; bills don't.
+      const choresWait = away.some(Boolean);
       const text = householdNudgeText({
         dueTaskTitles: tasks
-          .filter((task) => homeDaysUntil(task.nextDueAt, now) <= 0)
+          .filter((task) => !choresWait && homeDaysUntil(task.nextDueAt, now) <= 0)
           .map((task) => task.title),
         bills: billsDueWithin(
           bills.filter((bill) => !bill.autopay),

@@ -12,10 +12,13 @@ export function LockTaskPicker({
   dayKey,
   options,
   pickedIds,
+  fromToday = false,
 }: {
   dayKey: string;
   options: { id: string; title: string }[];
   pickedIds: string[];
+  /** Nobody picked these: they came from the Today list. */
+  fromToday?: boolean;
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<string[]>(pickedIds);
@@ -38,7 +41,9 @@ export function LockTaskPicker({
   return (
     <div data-testid="lock-picker">
       <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-        Up to {LOCK_MAX_TASKS}. After a short night, any one of them is enough.
+        {fromToday
+          ? "You didn't pick any, so these came from the top of your Today list. You can swap them once."
+          : `Up to ${LOCK_MAX_TASKS}. After a short night, any one of them is enough.`}
       </p>
       <ul className="mt-2 space-y-1">
         {options.map((option) => {

@@ -12,8 +12,14 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // Bank statement PDFs run past the 1 MB default; Vercel itself stops at 4.5 MB.
-  experimental: { serverActions: { bodySizeLimit: "4.4mb" } },
+  experimental: {
+    // Bank statement PDFs run past the 1 MB default; Vercel itself stops at 4.5 MB.
+    serverActions: { bodySizeLimit: "4.4mb" },
+    // Going back to a page seen in the last 30 seconds shows it at once instead
+    // of asking the server again. Server actions that revalidate clear it, and
+    // LiveRefresh clears it when something changes elsewhere.
+    staleTimes: { dynamic: 30 },
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

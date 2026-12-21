@@ -626,6 +626,8 @@ export async function buildAssistantSnapshot(
             ? {
                 status: phoneLock.status,
                 line: lockDayLine(phoneLock),
+                /** True: nothing was picked, so these are the top of his Today list. */
+                fromTodayList: phoneLock.auto,
                 tasks: phoneLock.tasks.map((task) => ({ title: task.title, done: task.done })),
                 earnedMinutes: phoneLock.earnedMinutes,
                 minutesLeft: phoneLock.minutesLeft,
