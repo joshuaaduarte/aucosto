@@ -25,6 +25,10 @@ import { MobileDateStrip } from "./mobile-date-strip";
 import { Card, SegmentedButtons } from "@/components/ui";
 
 const PX_PER_HOUR = 44;
+// The phone's one-day pager gets more room per hour, so a 22-minute block
+// (the shortest the layout draws, see MIN_BLOCK_MINUTES) is ~24px: tall
+// enough for its title and a thumb, without spilling onto the next block.
+const MOBILE_PX_PER_HOUR = 64;
 const HEADER_PX = 26;
 /** One line of all-day chips (or the sleep line). */
 const EXTRAS_LINE_PX = 30;
@@ -422,7 +426,7 @@ export function CalendarTimeline({
     ? (mobileBase.windowEnd.getTime() - mobileBase.windowStart.getTime()) /
       3_600_000
     : 15;
-  const mobileHeight = Math.round(mobileHours * PX_PER_HOUR);
+  const mobileHeight = Math.round(mobileHours * MOBILE_PX_PER_HOUR);
   const mobileHourMarks = mobileBase?.hourMarks ?? [];
 
   // All-day chips + last night's sleep sit between the header and the grid.
@@ -545,7 +549,7 @@ export function CalendarTimeline({
               {mobileHourMarks.map((mark) => (
                 <span
                   key={mark.hour}
-                  className="absolute right-1 -translate-y-1/2 text-[0.625rem] tabular"
+                  className="absolute right-1 -translate-y-1/2 whitespace-nowrap text-[0.625rem] tabular"
                   style={{ top: `${mark.topPct}%`, color: "var(--text-faint)" }}
                 >
                   {mark.label}
@@ -624,7 +628,7 @@ export function CalendarTimeline({
                 {hourMarks.map((mark) => (
                   <span
                     key={mark.hour}
-                    className="absolute right-1 -translate-y-1/2 text-[0.625rem] tabular"
+                    className="absolute right-1 -translate-y-1/2 whitespace-nowrap text-[0.625rem] tabular"
                     style={{ top: `${mark.topPct}%`, color: "var(--text-faint)" }}
                   >
                     {mark.label}
@@ -688,7 +692,7 @@ export function CalendarTimeline({
                 {hourMarks.map((mark) => (
                   <span
                     key={mark.hour}
-                    className="absolute right-1 -translate-y-1/2 text-[0.625rem] tabular"
+                    className="absolute right-1 -translate-y-1/2 whitespace-nowrap text-[0.625rem] tabular"
                     style={{ top: `${mark.topPct}%`, color: "var(--text-faint)" }}
                   >
                     {mark.label}

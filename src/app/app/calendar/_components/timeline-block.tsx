@@ -161,8 +161,10 @@ export function TimelineBlockButton({
   // (hover/tap still surfaces the detail). Narrow columns are a designed
   // single-line strip affordance, so they always keep their label.
   const showTitle = narrow || heightPx >= 18;
-  // On touch screens every block is at least 2.75rem tall (a finger target),
-  // so a short block still has room for its title there.
+  // No taller minimum on touch: the layout already draws every block at least
+  // 22 minutes tall and packs neighbours by that height, so a bigger CSS
+  // minimum would spill one short block over the next. The phone pager gets
+  // more pixels per hour instead (day-timeline.tsx).
 
   const category = payload.type === "entry" ? payload.entry.category : null;
   const notes = payload.type === "entry" ? payload.entry.notes : null;
@@ -207,7 +209,7 @@ export function TimelineBlockButton({
           }
           setOpen(true);
         }}
-        className={`absolute flex flex-col ${underPlan ? "items-end justify-end text-right" : "justify-start text-left"} overflow-hidden rounded min-h-[15px] [@media(pointer:coarse)]:min-h-[2.75rem] ${
+        className={`absolute flex flex-col ${underPlan ? "items-end justify-end text-right" : "justify-start text-left"} overflow-hidden rounded min-h-[15px] ${
           narrow ? "px-1 py-0.5" : "px-1.5 py-0.5"
         }`}
         data-draggable={draggable ? "true" : undefined}
@@ -249,7 +251,7 @@ export function TimelineBlockButton({
       >
         {(
           <p
-            className={`truncate text-[0.6875rem] font-medium leading-tight ${showTitle ? "" : "hidden [@media(pointer:coarse)]:block"}`}
+            className={`truncate text-[0.6875rem] font-medium leading-tight ${showTitle ? "" : "hidden"}`}
             style={{ color: "var(--text)" }}
           >
             {block.running ? (
