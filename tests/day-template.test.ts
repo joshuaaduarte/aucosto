@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+
+// These cases are about which blocks repeat, not how full a day is.
+const ANY_DAY = { minBlocksPerDay: 1 };
 import {
   TEMPLATE_MIN_DAYS,
   dayType,
@@ -38,7 +41,7 @@ describe("learnDayTemplate", () => {
       ...[0, 1, 2, 3].map((i) => sample(i, "Dash work", "dash", 6, 30, 60)),
       ...[0, 1, 2].map((i) => sample(i, "Walk Arlo", "walk arlo", 8, 0, 20)),
     ];
-    const template = learnDayTemplate(samples, target);
+    const template = learnDayTemplate(samples, target, ANY_DAY);
     expect(TEMPLATE_MIN_DAYS).toBe(4);
     expect(template.blocks.map((block) => block.key)).toEqual(["dash"]);
     expect(template.blocks[0]).toMatchObject({ startMinute: 390, plannedMinutes: 60, days: 4 });
@@ -50,7 +53,7 @@ describe("learnDayTemplate", () => {
       ...[0, 1, 2, 3, 4, 5, 6].map((i) => sample(i, "Dash work", "dash", 6, 30, 60)),
       ...[3, 4, 5, 6].map((i) => sample(i, "Read", "read", 21, 0, 30)),
     ];
-    const template = learnDayTemplate(samples, target);
+    const template = learnDayTemplate(samples, target, ANY_DAY);
     expect(template.daysSeen).toBe(6);
     expect(template.blocks.map((block) => block.key)).toEqual(["dash"]);
   });
@@ -61,8 +64,8 @@ describe("learnDayTemplate", () => {
       return { key: "hike", title: "Hike", startsAt, endsAt: new Date(startsAt.getTime() + 3_600_000) };
     };
     const samples = [28, 21, 14, 7].map(saturday);
-    expect(learnDayTemplate(samples, target).blocks).toEqual([]);
-    expect(learnDayTemplate(samples, new Date(2026, 11, 5)).blocks.map((b) => b.key)).toEqual(["hike"]);
+    expect(learnDayTemplate(samples, target, ANY_DAY).blocks).toEqual([]);
+    expect(learnDayTemplate(samples, new Date(2026, 11, 5), ANY_DAY).blocks.map((b) => b.key)).toEqual(["hike"]);
   });
 
   it("keeps a block planned twice a day as two slots", () => {
@@ -70,7 +73,7 @@ describe("learnDayTemplate", () => {
       sample(i, "Dash work", "dash", 6, 30, 60),
       sample(i, "Dash work (evening)", "dash", 19, 0, 60),
     ]);
-    const template = learnDayTemplate(samples, target);
+    const template = learnDayTemplate(samples, target, ANY_DAY);
     expect(template.blocks.map((block) => [block.slot, block.startMinute])).toEqual([
       ["dash#0", 390],
       ["dash#1", 1140],
@@ -78,7 +81,7 @@ describe("learnDayTemplate", () => {
   });
 
   it("explains what it's still learning", () => {
-    expect(templateLearningLine(learnDayTemplate([sample(0, "Dash work", "dash", 6, 30, 60)], target))).toBe(
+    expect(templateLearningLine(learnDayTemplate([sample(0, "Dash work", "dash", 6, 30, 60)], target, ANY_DAY))).toBe(
       "Learning your usual workday · 1 of 4 planned days",
     );
   });
@@ -89,7 +92,7 @@ describe("draftFromTemplate", () => {
     sample(i, "Dash work", "dash", 6, 30, 60),
     sample(i, "Breakfast", "breakfast", 7, 30, 30),
   ]);
-  const template = learnDayTemplate(samples, target);
+  const template = learnDayTemplate(samples, target, ANY_DAY);
 
   it("sizes by history and pushes the next block when one runs long", () => {
     const sessions: DurationSession[] = [80, 82, 78, 81, 79].map((actualMinutes, i) => ({
@@ -122,7 +125,7 @@ describe("draftFromTemplate when drafting today", () => {
       sample(i, "Dash work", "dash", 6, 30, 60),
       sample(i, "Lunch", "lunch", 12, 0, 45),
     ]);
-    const template = learnDayTemplate(samples, target);
+    const template = learnDayTemplate(samples, target, ANY_DAY);
     const drafts = draftFromTemplate({
       template,
       target,

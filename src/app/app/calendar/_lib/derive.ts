@@ -1,3 +1,4 @@
+import { FIT_DAY_END } from "@/lib/task-fit";
 import { daysUntil, formatUSDFromCents } from "@/lib/money";
 import { parseHabitDays } from "@/lib/habits";
 import { UNCATEGORIZED_COLOR, categoryColor } from "@/lib/time-categories";
@@ -336,7 +337,12 @@ export function deriveGapSuggestions(input: {
   isWorkTask?: (task: DoItemSummary) => boolean;
 }): CalendarGapSuggestion[] {
   const now = input.now ?? new Date();
-  const dayEnd = endOfDay(now);
+  // Open time ends where every fill ends (bed by 9, half an hour to wind
+  // down), not at midnight.
+  const fillEnd = new Date(now);
+  fillEnd.setHours(FIT_DAY_END.hour, FIT_DAY_END.minute, 0, 0);
+  const dayEnd = fillEnd < endOfDay(now) ? fillEnd : endOfDay(now);
+  if (now >= dayEnd) return [];
   const sorted = [...input.todayItems]
     .filter((item) => item.status !== "cancelled")
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());

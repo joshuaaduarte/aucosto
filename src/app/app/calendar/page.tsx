@@ -443,7 +443,9 @@ export default async function CalendarPage({
 
       <FitTasksCard plan={toFitTasksView(fitPlan)} variant="calendar" />
 
-      <OpenTimeSection gapSuggestions={gapSuggestions} />
+      {/* One way to fill open time: while "Fit them in" has tasks to place,
+          the per-gap suggestions would offer the same tasks again. */}
+      {fitPlan.placed.length === 0 ? <OpenTimeSection gapSuggestions={gapSuggestions} /> : null}
 
       <WeekOverview weekDays={weekDays} weekItems={weekItems} work={blockWork} load={weekLoad} />
 
