@@ -428,6 +428,7 @@ export function TimelineLane({
             mode="create"
             defaults={pending}
             categories={categories}
+            tasks={tasks}
             onClose={() => setPending(null)}
           />
         ) : (

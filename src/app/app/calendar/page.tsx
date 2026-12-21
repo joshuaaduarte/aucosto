@@ -352,10 +352,15 @@ export default async function CalendarPage({
       },
     };
   }
-  const linkableTasks = openTasks.map((task) => ({
-    id: task.id,
-    title: task.title,
-  }));
+  // Today-lane tasks first, so "Plan a block" offers them before the rest.
+  const linkableTasks = openTasks
+    .map((task) => ({
+      id: task.id,
+      title: task.title,
+      today: task.effectiveLane === "today",
+      scheduled: task.status === "scheduled",
+    }))
+    .sort((a, b) => Number(b.today) - Number(a.today));
 
   // Last-7-days plan-vs-actual strip under the timeline.
   const planVsActual7d = derivePlanVsActual(trailingItems, trailingEntries, {

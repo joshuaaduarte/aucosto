@@ -444,11 +444,15 @@ export type BlockDefaults = { date: string; start: string; end: string };
  * drag-to-create flow) prefills the dragged window and submits
  * `createCalendarBlockAction`. Both expose the same category picker.
  */
+// How many open tasks "Plan a block" offers as one-tap titles.
+const TASK_CHOICES = 5;
+
 export function CalendarBlockModal({
   mode,
   item,
   defaults,
   categories = [],
+  tasks = [],
   onClose,
 }: {
   mode: "create" | "edit";
@@ -457,9 +461,14 @@ export function CalendarBlockModal({
   /** Required for create mode — the dragged-out window. */
   defaults?: BlockDefaults;
   categories?: PickableCategory[];
+  /** Create mode: open tasks offered as one-tap titles (linked to the task). */
+  tasks?: LinkableTask[];
   onClose: () => void;
 }) {
   useBodyScrollLock();
+  const [taskId, setTaskId] = useState("");
+  const taskChoices =
+    mode === "create" ? tasks.filter((task) => !task.scheduled).slice(0, TASK_CHOICES) : [];
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [deleteArmed, setDeleteArmed] = useState(false);
@@ -541,6 +550,7 @@ export function CalendarBlockModal({
           }}
         >
           {item ? <input type="hidden" name="id" value={item.id} /> : null}
+          {taskId ? <input type="hidden" name="doItemId" value={taskId} /> : null}
           <input type="hidden" name="categoryId" value={categoryId} />
           <input type="hidden" name="startsAtIso" defaultValue="" />
           <input type="hidden" name="endsAtIso" defaultValue="" />
@@ -561,7 +571,39 @@ export function CalendarBlockModal({
               placeholder={mode === "create" ? "Deep work, workout, errands..." : undefined}
               defaultValue={item?.title ?? ""}
               className="field"
+              onChange={() => setTaskId("")}
             />
+            {taskChoices.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5 pt-1" data-testid="plan-block-tasks">
+                {taskChoices.map((task) => {
+                  const picked = taskId === task.id;
+                  return (
+                    <button
+                      key={task.id}
+                      type="button"
+                      className="max-w-full truncate rounded-full px-2.5 py-1 text-[0.75rem]"
+                      style={{
+                        background: picked ? "var(--text)" : "var(--bg-tint)",
+                        color: picked ? "var(--bg-page)" : "var(--text-muted)",
+                      }}
+                      aria-pressed={picked}
+                      onClick={() => {
+                        const input = titleRef.current;
+                        if (picked) {
+                          setTaskId("");
+                          if (input) input.value = "";
+                          return;
+                        }
+                        if (input) input.value = task.title;
+                        setTaskId(task.id);
+                      }}
+                    >
+                      {task.title}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
 
           <CategoryPicker
