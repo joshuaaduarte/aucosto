@@ -38,6 +38,7 @@ const AUTOMATIC_TYPES = new Set([
   "do.tidied",
   "rolodex.auto_linked",
   "location.stop_seen",
+  "phone.lock_tasks_auto",
 ]);
 
 /**
