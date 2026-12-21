@@ -120,12 +120,14 @@ export async function saveReflectionAction(
 }
 
 /**
- * Two-tap evening check-in: save today's mood from the hub. Other ratings
+ * Quick mood from the hub: today in the evening check-in, or yesterday from
+ * its "For you" row (any other day goes through the form). Other ratings
  * keep what the day already has, else follow the mood; notes stay as they
  * are (an agent's morning note survives). The full form can refine it.
  */
 export async function quickMoodAction(
   mood: number,
+  forDateKey?: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const parsed = rating.safeParse(mood);
   if (!parsed.success) return { ok: false, error: "Pick a mood from 1 to 5." };
@@ -138,12 +140,19 @@ export async function quickMoodAction(
   try {
     const now = new Date();
     const todayKey = dayKey(now);
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const targetKey = forDateKey ?? todayKey;
+    if (targetKey !== todayKey && targetKey !== dayKey(yesterday)) {
+      return { ok: false, error: "That day has passed. Open Reflect to rate it." };
+    }
+    const snapshotAt = targetKey === todayKey ? now : new Date(`${targetKey}T23:59:59`);
     const [existing, contextSnapshot] = await Promise.all([
-      getReflection(userId, todayKey),
-      buildReflectionSnapshot(userId, now),
+      getReflection(userId, targetKey),
+      buildReflectionSnapshot(userId, snapshotAt),
     ]);
     await upsertReflection(userId, {
-      dateKey: todayKey,
+      dateKey: targetKey,
       mood: parsed.data,
       energyLevel: existing?.energyLevel ?? parsed.data,
       productivityRating: existing?.productivityRating ?? parsed.data,
@@ -158,6 +167,7 @@ export async function quickMoodAction(
   }
   revalidatePath("/app");
   revalidatePath("/app/reflect");
+  revalidatePath("/app/reflect/history");
   revalidatePath("/app/insights");
   return { ok: true };
 }

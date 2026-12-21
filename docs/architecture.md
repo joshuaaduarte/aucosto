@@ -317,6 +317,7 @@ unsorted entries one card at a time (`src/lib/finance-sort.ts`). View model: `_l
   `buildReflectionSnapshot` composes tracked minutes, entry notes, tasks
   completed, and habit progress from the other services.
 - **UI:** `page.tsx` (context card + mood-dot strip),
+  Today's "How was Friday?" row (`_components/yesterday-mood.tsx`, five faces),
   `reflection-form.tsx` (emoji 1–5 scales, pre-filled when today exists),
   `history/page.tsx` (mood-edged expandable rows).
 - **Pure lib:** `src/lib/reflect.ts` (MOOD_SCALE, dayKey, snapshot types).
