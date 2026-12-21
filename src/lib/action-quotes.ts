@@ -5,12 +5,11 @@
 // Josh asked for these (2026-12-21): "quotes that encourage action and growth
 // ... when I am getting distracted or not being as strong as I can".
 //
-// Attributions were checked against the usual misquote traps (Quote
-// Investigator, Wikiquote's "misattributed" lists). Quotes famously pinned on
-// the wrong person (the Twain frog, the Churchill "success is not final", the
-// Gandhi "be the change", most Einstein lines) are left out on purpose rather
-// than kept under a hedged name. Keep it that way when adding: if you can't
-// name the person who really said it, use "Proverb" or leave it out.
+// Credits: most were written from memory, and only about a dozen doubtful ones
+// were looked up (2026-12-21; several failed and were dropped or corrected). So
+// a quote with no `source` shows as "Credited to ..." (src/lib/quote-credit.ts).
+// Add a `source` only when you know the work, letter or talk it comes from, and
+// leave out lines known to be pinned on the wrong person.
 //
 // Copy rule from the phone nudges: encourage, never shame. A quote that reads
 // as a scolding (e.g. Proverbs 6:6, "Go to the ant, you sluggard") stays out.
@@ -63,7 +62,6 @@ export const ACTION_QUOTES: ActionQuote[] = [
   { text: "Begin at once to live, and count each separate day as a separate life.", by: "Seneca", source: "Letters to Lucilius", themes: ["start", "gentle"] },
   { text: "Even if you're on the right track, you'll get run over if you just sit there.", by: "Will Rogers", themes: ["start"] },
   { text: "Inspiration is for amateurs. The rest of us just show up and get to work.", by: "Chuck Close", themes: ["start", "discipline", "build"] },
-  { text: "Inspiration exists, but it has to find you working.", by: "Pablo Picasso", themes: ["start", "build"] },
   { text: "The man who moves a mountain begins by carrying away small stones.", by: "Proverb", themes: ["start", "gentle"] },
   { text: "Nothing is particularly hard if you divide it into small jobs.", by: "Henry Ford", themes: ["start", "gentle"] },
   { text: "Your future is created by what you do today, not tomorrow.", by: "Robert Kiyosaki", themes: ["start"] },
@@ -95,7 +93,7 @@ export const ACTION_QUOTES: ActionQuote[] = [
   { text: "What is important is seldom urgent and what is urgent is seldom important.", by: "Dwight D. Eisenhower", themes: ["focus"] },
   { text: "Plans are worthless, but planning is everything.", by: "Dwight D. Eisenhower", themes: ["focus"] },
   { text: "Focus is a matter of deciding what things you're not going to do.", by: "John Carmack", themes: ["focus", "build"] },
-  { text: "Focus means saying no to the hundred other good ideas.", by: "Steve Jobs", source: "WWDC 1997", themes: ["focus", "build"] },
+  { text: "People think focus means saying yes to the thing you've got to focus on. But that's not what it means at all. It means saying no to the hundred other good ideas that there are.", by: "Steve Jobs", source: "WWDC 1997", themes: ["focus", "build"] },
   { text: "Concentrate all your thoughts upon the work at hand. The sun's rays do not burn until brought to a focus.", by: "Alexander Graham Bell", themes: ["focus"] },
   { text: "My experience is what I agree to attend to.", by: "William James", source: "The Principles of Psychology", themes: ["focus"] },
   { text: "Clarity about what matters provides clarity about what does not.", by: "Cal Newport", themes: ["focus"] },
@@ -118,7 +116,6 @@ export const ACTION_QUOTES: ActionQuote[] = [
   { text: "Never miss twice.", by: "James Clear", themes: ["discipline", "gentle"] },
   { text: "Discipline equals freedom.", by: "Jocko Willink", themes: ["discipline"] },
   { text: "Hard choices, easy life. Easy choices, hard life.", by: "Jerzy Gregorek", themes: ["discipline"] },
-  { text: "Discipline is choosing between what you want now and what you want most.", by: "Augusta F. Kantra", themes: ["discipline", "focus"] },
   { text: "We must all suffer one of two things: the pain of discipline or the pain of regret.", by: "Jim Rohn", themes: ["discipline"] },
   { text: "Don't wish it were easier, wish you were better.", by: "Jim Rohn", themes: ["discipline", "growth"] },
   { text: "If you really want to do something, you'll find a way. If you don't, you'll find an excuse.", by: "Jim Rohn", themes: ["discipline"] },
@@ -135,7 +132,6 @@ export const ACTION_QUOTES: ActionQuote[] = [
   { text: "Do not let what you cannot do interfere with what you can do.", by: "John Wooden", themes: ["discipline", "gentle"] },
   { text: "Waste no more time arguing about what a good man should be. Be one.", by: "Marcus Aurelius", source: "Meditations 10.16", themes: ["discipline"] },
   { text: "No man is free who is not master of himself.", by: "Epictetus", themes: ["discipline"] },
-  { text: "Don't explain your philosophy. Embody it.", by: "Epictetus", themes: ["discipline"] },
   { text: "Make the best use of what is in your power, and take the rest as it happens.", by: "Epictetus", themes: ["discipline", "gentle"] },
   { text: "No man was ever wise by chance.", by: "Seneca", themes: ["discipline", "growth"] },
   { text: "Perfection is not attainable, but if we chase perfection we can catch excellence.", by: "Vince Lombardi", themes: ["discipline", "growth"] },
@@ -154,7 +150,6 @@ export const ACTION_QUOTES: ActionQuote[] = [
   { text: "Fall seven times, stand up eight.", by: "Japanese proverb", themes: ["growth", "gentle"] },
   { text: "Be not afraid of growing slowly; be afraid only of standing still.", by: "Chinese proverb", themes: ["growth", "gentle"] },
   { text: "The expert in anything was once a beginner.", by: "Helen Hayes", themes: ["growth", "gentle"] },
-  { text: "I am always doing that which I cannot do, in order that I may learn how to do it.", by: "Pablo Picasso", themes: ["growth", "build"] },
   { text: "Have no fear of perfection; you'll never reach it.", by: "Salvador Dalí", themes: ["growth", "build"] },
   { text: "The perfect is the enemy of the good.", by: "Voltaire", themes: ["growth", "build"] },
   { text: "Do the best you can until you know better. Then when you know better, do better.", by: "Maya Angelou", themes: ["growth", "gentle"] },
@@ -181,18 +176,17 @@ export const ACTION_QUOTES: ActionQuote[] = [
   { text: "It's not the mountain we conquer but ourselves.", by: "Edmund Hillary", themes: ["growth", "body", "courage"] },
 
   // Courage
-  { text: "It is not the critic who counts. The credit belongs to the man who is actually in the arena.", by: "Theodore Roosevelt", source: "Citizenship in a Republic, 1910", themes: ["courage", "build"] },
+  { text: "It is not the critic who counts... The credit belongs to the man who is actually in the arena.", by: "Theodore Roosevelt", source: "Citizenship in a Republic, 1910", themes: ["courage", "build"] },
   { text: "We suffer more often in imagination than in reality.", by: "Seneca", source: "Letters to Lucilius", themes: ["courage", "gentle"] },
   { text: "It's not because things are difficult that we dare not venture. It's because we dare not venture that they are difficult.", by: "Seneca", themes: ["courage"] },
   { text: "Fortune favors the bold.", by: "Virgil", source: "Aeneid", themes: ["courage"] },
   { text: "Ships in harbor are safe, but that's not what ships are built for.", by: "John A. Shedd", source: "Salt from My Attic", themes: ["courage"] },
   { text: "Do one thing every day that scares you.", by: "Mary Schmich", themes: ["courage"] },
   { text: "Life shrinks or expands in proportion to one's courage.", by: "Anaïs Nin", themes: ["courage"] },
-  { text: "Life is either a daring adventure or nothing.", by: "Helen Keller", themes: ["courage"] },
+  { text: "Life is either a daring adventure or nothing.", by: "Helen Keller", source: "Let Us Have Faith", themes: ["courage"] },
   { text: "Character cannot be developed in ease and quiet.", by: "Helen Keller", themes: ["courage", "growth"] },
   { text: "What we fear doing most is usually what we most need to do.", by: "Tim Ferriss", themes: ["courage"] },
   { text: "A person's success in life can usually be measured by the number of uncomfortable conversations he or she is willing to have.", by: "Tim Ferriss", themes: ["courage"] },
-  { text: "The cave you fear to enter holds the treasure you seek.", by: "Joseph Campbell", themes: ["courage"] },
   { text: "Courage is grace under pressure.", by: "Ernest Hemingway", themes: ["courage"] },
   { text: "The best way out is always through.", by: "Robert Frost", source: "A Servant to Servants", themes: ["courage", "gentle"] },
   { text: "Pressure is a privilege.", by: "Billie Jean King", themes: ["courage", "body"] },
@@ -241,11 +235,11 @@ export const ACTION_QUOTES: ActionQuote[] = [
   { text: "Whatever you do, work at it with all your heart.", by: "Colossians 3:23", themes: ["faith", "discipline"] },
   { text: "For God gave us a spirit not of fear but of power and love and self-control.", by: "2 Timothy 1:7", themes: ["faith", "courage"] },
   { text: "Commit to the Lord whatever you do, and he will establish your plans.", by: "Proverbs 16:3", themes: ["faith", "start"] },
-  { text: "Be who God meant you to be and you will set the world on fire.", by: "St. Catherine of Siena", themes: ["faith", "courage"] },
+  { text: "If you are what you should be, you will set fire to all Italy.", by: "St. Catherine of Siena", source: "Letter 368", themes: ["faith", "courage"] },
   { text: "The glory of God is man fully alive.", by: "St. Irenaeus", themes: ["faith", "growth"] },
   { text: "Pray, hope, and don't worry.", by: "St. Padre Pio", themes: ["faith", "gentle"] },
   { text: "Be not afraid!", by: "St. John Paul II", themes: ["faith", "courage"] },
-  { text: "Not all of us can do great things. But we can do small things with great love.", by: "St. Teresa of Calcutta", themes: ["faith", "gentle"] },
+  { text: "Don't look for big things, just do small things with great love.", by: "St. Teresa of Calcutta", source: "Come Be My Light", themes: ["faith", "gentle"] },
 
   // Gentle (low days)
   { text: "Almost everything will work again if you unplug it for a few minutes, including you.", by: "Anne Lamott", themes: ["gentle"] },
@@ -288,10 +282,7 @@ function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
 }
 
-/** "Seneca, Letters to Lucilius" or just "Seneca". */
-export function quoteCredit(quote: ActionQuote): string {
-  return quote.source ? `${quote.by}, ${quote.source}` : quote.by;
-}
+export { quoteCredit } from "@/lib/quote-credit";
 
 /** Mini Josh's stage (src/lib/mini-me.ts) from which he reads as Drifting or worse. */
 export const DRIFTING_STAGE = 1.75;

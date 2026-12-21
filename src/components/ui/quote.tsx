@@ -3,6 +3,7 @@
 
 // Type-only import: the quote list stays out of client bundles that use this.
 import type { ActionQuote } from "@/lib/action-quotes";
+import { quoteCredit } from "@/lib/quote-credit";
 
 export type QuoteProps = {
   quote: ActionQuote;
@@ -21,7 +22,7 @@ export function Quote({ quote, align = "left", className, testId = "action-quote
         &ldquo;{quote.text}&rdquo;
       </blockquote>
       <figcaption className="mt-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-        {quote.source ? `${quote.by}, ${quote.source}` : quote.by}
+        {quoteCredit(quote)}
       </figcaption>
     </figure>
   );

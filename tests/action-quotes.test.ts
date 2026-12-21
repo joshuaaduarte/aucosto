@@ -83,6 +83,8 @@ describe("where quotes show", () => {
 
   it("credits with the source when there is one", () => {
     expect(quoteCredit({ text: "x", by: "Seneca", source: "Letters", themes: ["start"] })).toBe("Seneca, Letters");
+    expect(quoteCredit({ text: "x", by: "Seneca", themes: ["start"] })).toBe("Credited to Seneca");
+    expect(quoteCredit({ text: "x", by: "Colossians 3:23", themes: ["faith"] })).toBe("Colossians 3:23");
     expect(quoteCredit({ text: "x", by: "Proverb", themes: ["start"] })).toBe("Proverb");
   });
 });

@@ -160,8 +160,8 @@ Josh asked (2026-12-21) for action and growth quotes when he's getting
 distracted. The list is `src/lib/action-quotes.ts` (pure, tested in
 `tests/action-quotes.test.ts`): each quote has a credit, an optional source and
 themes (start, focus, discipline, growth, courage, body, build, faith, gentle).
-Famous misattributions are left out rather than hedged; add only quotes whose
-real author you can name. Shown on the pause and lock screens (a new one per
+Most credits were written from memory, not looked up, so a quote with no
+recorded source shows as "Credited to ..."; add a source only when you know it. Shown on the pause and lock screens (a new one per
 answered pause today, gentle ones on a low day), on Today's Mini Josh card
 from Drifting down (changes hourly, hidden during a focus build) and on the
 low-day card. Rendered by `Quote` from `@/components/ui`.
