@@ -3,10 +3,10 @@
 
 import "server-only";
 import { createCalendarItem, getCalendarItem, updateCalendarItem, deleteCalendarItem, lockDayPlan } from "@/lib/services/calendar";
-import { draftLengthLabel, templateLearningLine } from "@/lib/day-template";
+import { draftLengthLabel, leftOutLine, templateLearningLine } from "@/lib/day-template";
 import { draftDayFromTemplate, getDayDraft } from "@/lib/services/day-draft";
 import { addTaskFitBlocks, getTaskFitPlan } from "@/lib/services/task-fit";
-import { unplacedReasonText } from "@/lib/task-fit";
+import { partTitle, unplacedReasonText } from "@/lib/task-fit";
 import { formatMinutes } from "@/lib/learned-durations";
 import { applyLiveShift, getLiveDay } from "@/lib/services/live-day";
 import { liveLine } from "@/lib/live-day";
@@ -278,7 +278,7 @@ export async function previewDraftDayFromTemplate(
   if (draft.blocks.length === 0) {
     return err(
       learning ??
-        `Every usual block is already on ${date}. Nothing to draft.`,
+        (leftOutLine(draft.leftOut) ?? `Every usual block is already on ${date}. Nothing to draft.`),
     );
   }
   const lines = draft.blocks.map(
@@ -289,7 +289,7 @@ export async function previewDraftDayFromTemplate(
     ok: true,
     previewText: `Draft ${draft.blocks.length} usual blocks on ${date} as tentative:\n${lines.join("\n")}`,
     normalizedInput: { date, dayIso: day.date.toISOString() },
-    warnings: [],
+    warnings: draft.leftOut.length > 0 ? [leftOutLine(draft.leftOut)!] : [],
   };
 }
 
@@ -350,12 +350,13 @@ export async function previewFitTasksIntoDay(
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
     .map(
     (block) =>
-      `${localTimePart(block.startsAt)}–${localTimePart(block.endsAt)} ${block.title} (${formatMinutes(block.minutes)}, ${block.source === "estimate" ? "your estimate" : block.source === "history" ? "usual length" : "default length"})`,
+      `${localTimePart(block.startsAt)}–${localTimePart(block.endsAt)} ${partTitle(block.title, block.part)} (${formatMinutes(block.minutes)}, ${block.source === "estimate" ? "your estimate" : block.source === "safe" ? "how long it can run" : block.source === "history" ? "usual length" : "default length"})`,
   );
   const notFit = unplaced.map((task) => `${task.title}: ${task.reasonText}`);
+  const placedTasks = new Set(plan.placed.map((block) => block.taskId)).size;
   return {
     ok: true,
-    previewText: `${parsed.data.preview ? "Preview only. " : ""}Fit ${plan.placed.length} task${plan.placed.length === 1 ? "" : "s"} into ${date}:\n${lines.join("\n")}${notFit.length ? `\nDid not fit:\n${notFit.join("\n")}` : ""}`,
+    previewText: `${parsed.data.preview ? "Preview only. " : ""}Fit ${placedTasks} task${placedTasks === 1 ? "" : "s"}${plan.placed.length > placedTasks ? ` (${plan.placed.length} blocks)` : ""} into ${date}:\n${lines.join("\n")}${notFit.length ? `\nDid not fit:\n${notFit.join("\n")}` : ""}`,
     normalizedInput: {
       date,
       dayIso: day.date.toISOString(),

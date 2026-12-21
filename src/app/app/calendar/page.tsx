@@ -54,6 +54,7 @@ import type { TimelineBlockPayload } from "./_components/timeline-block";
 import { derivePlanVsActual } from "@/lib/insights";
 import { OpenTimeSection } from "./_components/open-time-section";
 import { WeekOverview } from "./_components/week-overview";
+import { dayWorkload, workloadInputs } from "@/lib/plan-load";
 import { CalendarQuickAddModal } from "./quick-add-modal";
 import { getKnownNamesForClient } from "@/lib/services/activity-names";
 import { listSuggestedTasksForNow, loadWorkTaskTest } from "@/lib/services/work-hours";
@@ -365,6 +366,19 @@ export default async function CalendarPage({
 
   // Header summary: the selected day (centre panel of the phone pager).
   const selectedSummary = mobilePanels[1]!.model.summary;
+  // How full the selected day is (hours planned vs open, the 8-block cap).
+  const selectedWorkload = dayWorkload({
+    ...workloadInputs(timelineItems, selectedDayStart),
+    day: selectedDayStart,
+    now,
+  });
+  // The same per day for the week card.
+  const weekLoad = new Map(
+    weekDays.map((day) => [
+      day.key,
+      dayWorkload({ ...workloadInputs(weekItems, day.date), day: day.date, now }),
+    ]),
+  );
 
   const firstColumn = columnStart;
   const lastColumn = lastColumnDay;
@@ -408,6 +422,7 @@ export default async function CalendarPage({
           day: "numeric",
         })}
         summary={selectedSummary}
+        workload={selectedWorkload ? { line: selectedWorkload.line, overCap: selectedWorkload.overCap } : null}
         weekPct={planVsActual7d.overallPct}
       />
 
@@ -430,7 +445,7 @@ export default async function CalendarPage({
 
       <OpenTimeSection gapSuggestions={gapSuggestions} />
 
-      <WeekOverview weekDays={weekDays} weekItems={weekItems} work={blockWork} />
+      <WeekOverview weekDays={weekDays} weekItems={weekItems} work={blockWork} load={weekLoad} />
 
       <CalendarQuickAddModal
         knownNames={knownNames}

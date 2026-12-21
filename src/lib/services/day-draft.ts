@@ -5,8 +5,8 @@
 import "server-only";
 import { requireCan } from "@/lib/auth/can";
 import {
-  draftFromTemplate,
   learnDayTemplate,
+  planDraftFromTemplate,
   type DayTemplate,
   type DraftBlock,
   type TemplateSample,
@@ -43,6 +43,8 @@ export type DayDraft = {
   template: DayTemplate;
   /** Blocks that would be added (already-planned ones are left out). */
   blocks: DraftBlock[];
+  /** Usual blocks left out because something is already there. */
+  leftOut: Array<{ title: string; usualStart: Date }>;
 };
 
 type DraftOptions = {
@@ -76,16 +78,21 @@ async function loadDraft(userId: string, day: Date, options: DraftOptions): Prom
     };
   });
   const template = learnDayTemplate(samples, day);
-  const blocks = draftFromTemplate({
+  const live = existing.filter((item) => item.status !== "cancelled");
+  const { blocks, leftOut } = planDraftFromTemplate({
     template,
     target: day,
-    existing: existing
-      .filter((item) => item.status !== "cancelled" && isPlannableBlock(item))
+    existing: live
+      .filter((item) => isPlannableBlock(item))
       .map((item) => ({ key: durationKey(item.title) })),
     stats,
     notBefore: options.notBefore,
+    // Whatever is on the day already, linked-calendar meetings included.
+    busy: live
+      .filter((item) => !item.allDay)
+      .map((item) => ({ startsAt: item.startsAt, endsAt: item.endsAt })),
   });
-  return { day: localDayKey(day), template, blocks };
+  return { day: localDayKey(day), template, blocks, leftOut };
 }
 
 function emptyDraft(day: Date): DayDraft {
@@ -93,6 +100,7 @@ function emptyDraft(day: Date): DayDraft {
     day: localDayKey(day),
     template: { dayType: "workday", daysSeen: 0, blocks: [] },
     blocks: [],
+    leftOut: [],
   };
 }
 

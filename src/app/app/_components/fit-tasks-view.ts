@@ -34,7 +34,10 @@ export function toFitTasksView(plan: TaskFitPlan): FitTasksView {
       startIso: block.startsAt.toISOString(),
       endIso: block.endsAt.toISOString(),
       timeLabel: time(block.startsAt),
-      lengthLabel: formatMinutes(block.minutes),
+      // A long task split in chunks: "1h 15m · 1 of 2" (titles get cut off).
+      lengthLabel: block.part
+        ? `${formatMinutes(block.minutes)} · ${block.part.index} of ${block.part.of}`
+        : formatMinutes(block.minutes),
     })),
     notFit: plan.unplaced.map((task) => ({
       taskId: task.taskId,

@@ -8,11 +8,14 @@
 import "server-only";
 import { requireCan } from "@/lib/auth/can";
 import { findDurationStat } from "@/lib/learned-durations";
-import { localDayKey } from "@/lib/plan-baseline";
+import { isPlannableBlock, localDayKey } from "@/lib/plan-baseline";
+import { isWorkBlock, WORK_BUFFER_MINUTES } from "@/lib/plan-load";
 import {
   checkFitWindows,
   fitMinutes,
   fitTasksIntoDay,
+  orderForFit,
+  partTitle,
   tasksToFit,
   type BusyWindow,
   type PlacedTask,
@@ -60,7 +63,7 @@ async function loadBusy(
   userId: string,
   day: Date,
   options: { now?: Date } = {},
-): Promise<{ busy: BusyWindow[]; plannedTaskIds: Set<string> }> {
+): Promise<{ busy: BusyWindow[]; plannedTaskIds: Set<string>; blocksOnDay: number }> {
   const range = dayBounds(day);
   const [items, entries, running] = await Promise.all([
     listCalendarItems(userId, range),
@@ -69,19 +72,27 @@ async function loadBusy(
   ]);
   const busy: BusyWindow[] = [];
   const plannedTaskIds = new Set<string>();
+  // Work runs over, so leave a 15-minute breather after a work block.
+  const after = (title: string | null | undefined) =>
+    title && isWorkBlock(title) ? { bufferAfterMinutes: WORK_BUFFER_MINUTES } : {};
+  let blocksOnDay = 0;
   for (const item of items) {
     if (item.status === "cancelled") continue;
     if (item.sourceTool === "do" && item.sourceRefId) plannedTaskIds.add(item.sourceRefId);
     if (item.allDay) continue;
-    busy.push({ startsAt: item.startsAt, endsAt: item.endsAt });
+    // Mirrored calendars (Google, phone) don't count toward your own cap.
+    if (isPlannableBlock(item) && item.sourceTool !== "phone") blocksOnDay += 1;
+    busy.push({ startsAt: item.startsAt, endsAt: item.endsAt, ...after(item.title) });
   }
   for (const entry of entries) {
-    if (entry.endedAt) busy.push({ startsAt: entry.startedAt, endsAt: entry.endedAt });
+    if (entry.endedAt) {
+      busy.push({ startsAt: entry.startedAt, endsAt: entry.endedAt, ...after(entry.label) });
+    }
   }
   if (running && options.now && running.startedAt < options.now) {
     busy.push({ startsAt: running.startedAt, endsAt: options.now });
   }
-  return { busy, plannedTaskIds };
+  return { busy, plannedTaskIds, blocksOnDay };
 }
 
 /**
@@ -99,7 +110,7 @@ export async function getTaskFitPlan(
   const day = dayBounds(target).from;
   const empty: TaskFitPlan = { day: localDayKey(day), candidateCount: 0, placed: [], unplaced: [], skipped: [] };
   try {
-    const [tasks, { busy, plannedTaskIds }, stats, isWorkTask] = await Promise.all([
+    const [tasks, { busy, plannedTaskIds, blocksOnDay }, stats, isWorkTask] = await Promise.all([
       listDoItems(userId, { includeDone: Boolean(options.taskIds) }),
       loadBusy(userId, day, { now }),
       getLearnedDurations(userId, now),
@@ -121,7 +132,8 @@ export async function getTaskFitPlan(
         else candidates.push(task);
       }
     } else {
-      candidates = tasksToFit(tasks, plannedTaskIds);
+      // What's due goes first; otherwise the order you keep them in.
+      candidates = orderForFit(tasksToFit(tasks, plannedTaskIds));
     }
     const result = fitTasksIntoDay({
       tasks: candidates.map((task) => ({
@@ -129,11 +141,20 @@ export async function getTaskFitPlan(
         title: task.title,
         estimatedMinutes: task.estimatedMinutes,
         workHoursOnly: workHoursOnly(task),
-        ...fitMinutes(task.estimatedMinutes, findDurationStat(stats, task.title)?.usualMinutes ?? null),
+        work: isWorkTask(task),
+        dueOn: task.dueOn ?? null,
+        ...(() => {
+          const stat = findDurationStat(stats, task.title);
+          return fitMinutes(task.estimatedMinutes, stat?.usualMinutes ?? null, {
+            safeMinutes: stat?.safeMinutes ?? null,
+            work: isWorkTask(task),
+          });
+        })(),
       })),
       busy,
       day,
       now,
+      blocksOnDay,
     });
     return {
       day: localDayKey(day),
@@ -169,16 +190,32 @@ export async function addTaskFitBlocks(
   const { busy, plannedTaskIds } = await loadBusy(userId, day);
   const problem = checkFitWindows(blocks, busy, day);
   if (problem) throw new Error(problem);
-  if (new Set(blocks.map((block) => block.taskId)).size !== blocks.length) {
-    throw new Error("A task is in the list twice.");
+  // A long task comes as several chunks; number them in time order.
+  const chunkCount = new Map<string, number>();
+  for (const block of blocks) chunkCount.set(block.taskId, (chunkCount.get(block.taskId) ?? 0) + 1);
+  if ([...chunkCount.values()].some((count) => count > 3)) {
+    throw new Error("A task is in the list too many times.");
   }
-  const tasks = [];
-  for (const block of blocks) {
-    const task = await getDoItemSummary(userId, block.taskId);
+  const byId = new Map<string, NonNullable<Awaited<ReturnType<typeof getDoItemSummary>>>>();
+  for (const taskId of chunkCount.keys()) {
+    const task = await getDoItemSummary(userId, taskId);
     if (!task || task.status === "done") throw new Error("A task in the list isn't open any more.");
     if (plannedTaskIds.has(task.id)) throw new Error(`"${task.title}" already has time that day.`);
-    tasks.push(task);
+    byId.set(taskId, task);
   }
+  const order = blocks
+    .map((block, index) => ({ block, index }))
+    .sort((a, b) => a.block.startsAt.getTime() - b.block.startsAt.getTime());
+  const partOf = new Map<number, { index: number; of: number }>();
+  const seen = new Map<string, number>();
+  for (const { block, index } of order) {
+    const of = chunkCount.get(block.taskId)!;
+    if (of < 2) continue;
+    const n = (seen.get(block.taskId) ?? 0) + 1;
+    seen.set(block.taskId, n);
+    partOf.set(index, { index: n, of });
+  }
+  const tasks = blocks.map((block) => byId.get(block.taskId)!);
 
   const batchId = `fit_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   const created: Array<{ id: string; taskId: string; title: string; startsAt: Date; endsAt: Date }> = [];
@@ -186,7 +223,7 @@ export async function addTaskFitBlocks(
   for (const [index, block] of blocks.entries()) {
     const task = tasks[index]!;
     const item = await createCalendarItem(userId, {
-      title: task.title,
+      title: partTitle(task.title, partOf.get(index)),
       startsAt: block.startsAt,
       endsAt: block.endsAt,
       kind: "block",
@@ -195,7 +232,7 @@ export async function addTaskFitBlocks(
       sourceRefId: task.id,
     });
     created.push({ id: item.id, taskId: task.id, title: item.title, startsAt: item.startsAt, endsAt: item.endsAt });
-    if (task.status !== "scheduled") {
+    if (task.status !== "scheduled" && !restore.some((entry) => entry.taskId === task.id)) {
       restore.push({ taskId: task.id, status: task.status });
       await updateDoItem(userId, task.id, { status: "scheduled" });
     }
