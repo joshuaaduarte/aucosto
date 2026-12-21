@@ -32,6 +32,7 @@ import {
   type ApartmentStatus,
   type MovePlan,
   type MoveStep,
+  type Rating,
   type YesNoAsk,
 } from "@/lib/apartments";
 import { whenLabel } from "@/lib/deadlines";
@@ -192,8 +193,9 @@ function ApartmentCard({
   names: Record<string, string>;
   onEdit: () => void;
 }) {
-  const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // The tap shows at once and never waits for the page redraw behind it.
+  const [tapped, setTapped] = useState<{ value: Rating | null } | null>(null);
   const cost = apartmentCost(apartment, plan);
   const { fails, ask } = apartmentFit(apartment, plan);
   const base = current && !apartment.current ? apartmentCost(current, plan) : null;
@@ -203,7 +205,7 @@ function ApartmentCard({
     base?.totalCents != null && base.commuteCents !== null && cost.totalCents !== null && !driveMissing
       ? cost.totalCents - base.totalCents
       : null;
-  const mine = apartment.ratings[viewerId] ?? null;
+  const mine = tapped ? tapped.value : (apartment.ratings[viewerId] ?? null);
   const others = Object.entries(apartment.ratings).filter(([id]) => id !== viewerId);
   const drive = driveUrl(apartment.address, plan.workAddress);
   const out = apartment.status === "passed" || fails.length > 0;
@@ -214,11 +216,18 @@ function ApartmentCard({
     apartment.current ? null : STATUS_LABEL[apartment.status],
   ].filter(Boolean);
 
-  const act = (work: () => ReturnType<typeof rateApartmentAction>) =>
-    start(async () => {
-      const result = await work();
-      setError(result.ok ? null : result.error);
-    });
+  const rate = async (value: Rating | null) => {
+    setTapped({ value });
+    setError(null);
+    const result = await rateApartmentAction(apartment.id, value).catch(() => ({
+      ok: false as const,
+      error: "Could not save that. Check your connection.",
+    }));
+    if (!result.ok) {
+      setTapped(null);
+      setError(result.error);
+    }
+  };
 
   return (
     <Card as="article" padding="none" tone={apartment.current ? "tint" : "plain"} data-testid="apartment-card">
@@ -299,16 +308,15 @@ function ApartmentCard({
         ) : null}
 
         {!apartment.current ? (
-          <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
+          <div className="flex flex-wrap items-center gap-2">
             {RATINGS.map((rating) => (
               <button
                 key={rating}
                 type="button"
                 className="chip"
                 aria-pressed={mine === rating}
-                disabled={pending}
                 style={mine === rating ? { background: "var(--accent-tint-strong)", color: "var(--text)" } : undefined}
-                onClick={() => act(() => rateApartmentAction(apartment.id, mine === rating ? null : rating))}
+                onClick={() => void rate(mine === rating ? null : rating)}
               >
                 {RATING_LABEL[rating]}
               </button>
