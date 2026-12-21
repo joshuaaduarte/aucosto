@@ -16,6 +16,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { bearerMatches } from "@/lib/bearer";
 import { resolveOwnerUserId } from "@/lib/owner";
+import { ensureOwnerZone } from "@/lib/owner-zone";
 import { dayKey } from "@/lib/reflect";
 import { applyHealthDay } from "@/lib/services/habits";
 
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
   const userId = await resolveOwnerUserId();
+  if (userId) await ensureOwnerZone(userId);
   if (!userId) {
     return NextResponse.json({ error: "No owner user found." }, { status: 500 });
   }

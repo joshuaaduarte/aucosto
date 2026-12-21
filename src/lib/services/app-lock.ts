@@ -2,13 +2,18 @@
 // pure, in src/lib/app-lock.ts. No table: picks and emergency unlocks are
 // events, on/off is part of phone.watch_set (services/phone.ts).
 //   phone.lock_tasks_set   refId = day key, meta { day, taskIds } (newest per day wins)
+//   phone.lock_tasks_auto  same shape: the top of the Today list, kept for the
+//                          day so closing one doesn't pull the next one in.
+//                          A pick for the same day always wins.
 //   phone.lock_emergency   meta { app, reason }
 
 import "server-only";
 import { requireCan } from "@/lib/auth/can";
 import {
+  LOCK_AUTO_FROM_HOUR,
   LOW_DAY_SLEEP_MINUTES,
   appLockState,
+  autoLockTaskIds,
   isFocusTimer,
   lockTaskIdsFromMeta,
   type AppLockState,
@@ -19,23 +24,64 @@ import {
 import { normalizeAppName, type AppUseSession } from "@/lib/app-usage";
 import { localDayKey } from "@/lib/do-dates";
 import { includesApp, type PhoneWatchSettings } from "@/lib/phone-nudges";
-import { getDoItemText, listCompletedDoItemsSince } from "@/lib/services/do";
+import { getDoItemText, listCompletedDoItemsSince, listDoItems } from "@/lib/services/do";
 import { findLatestEvent, listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
 import { getTodayWakeStatus } from "@/lib/services/rhythms";
+import { listRestDays } from "@/lib/services/streaks";
 import { getRunningEntry } from "@/lib/services/time";
 import { getWorkContextForDoItems, getWorkspaceNamesByProjectId } from "@/lib/services/work";
+import { loadWorkTaskTest } from "@/lib/services/work-hours";
 
 export const PHONE_LOCK_TASKS_SET_EVENT = "phone.lock_tasks_set";
+export const PHONE_LOCK_TASKS_AUTO_EVENT = "phone.lock_tasks_auto";
 export const PHONE_LOCK_EMERGENCY_EVENT = "phone.lock_emergency";
 
 /** The tasks picked for a day, in order. Deleted ones are gone from the list. */
 export async function getLockTasks(userId: string, dayKey: string): Promise<LockTask[]> {
   requireCan(userId, "phone", "read");
   const event = await findLatestEvent(userId, PHONE_LOCK_TASKS_SET_EVENT, dayKey);
-  const rows = await Promise.all(lockTaskIdsFromMeta(event?.meta).map((id) => getDoItemText(userId, id)));
+  return readLockTasks(userId, lockTaskIdsFromMeta(event?.meta));
+}
+
+async function readLockTasks(userId: string, ids: string[]): Promise<LockTask[]> {
+  const rows = await Promise.all(ids.map((id) => getDoItemText(userId, id)));
   return rows
     .filter((row) => row !== null)
     .map((row) => ({ id: row.id, title: row.title, done: row.status === "done", doneAt: row.completedAt }));
+}
+
+/**
+ * Today's tasks when none were picked: the top of the Today list, chosen once
+ * and kept for the day. Empty on a rest day, before 4 AM, and while Today has
+ * nothing on it.
+ */
+async function getAutoLockTasks(userId: string, now: Date): Promise<LockTask[]> {
+  if (now.getHours() < LOCK_AUTO_FROM_HOUR) return [];
+  const dayKey = localDayKey(now);
+  const [event, restDays] = await Promise.all([
+    findLatestEvent(userId, PHONE_LOCK_TASKS_AUTO_EVENT, dayKey),
+    listRestDays(userId, now),
+  ]);
+  if (restDays.has(dayKey)) return [];
+  if (event) return readLockTasks(userId, lockTaskIdsFromMeta(event.meta));
+  const [items, isWork] = await Promise.all([listDoItems(userId), loadWorkTaskTest(userId)]);
+  const taskIds = autoLockTaskIds(items, dayKey, isWork);
+  if (taskIds.length === 0) return [];
+  await recordEvent({
+    userId,
+    tool: "phone",
+    type: PHONE_LOCK_TASKS_AUTO_EVENT,
+    refId: dayKey,
+    meta: { day: dayKey, taskIds },
+  });
+  return readLockTasks(userId, taskIds);
+}
+
+/** Today's tasks: the ones picked, else the top of the Today list. */
+async function getTodayLockTasks(userId: string, now: Date): Promise<{ tasks: LockTask[]; auto: boolean }> {
+  const picked = await getLockTasks(userId, localDayKey(now));
+  if (picked.length > 0) return { tasks: picked, auto: false };
+  return { tasks: await getAutoLockTasks(userId, now), auto: true };
 }
 
 /** Pick a day's tasks (1 to 3). Throws when one isn't the person's. */
@@ -98,8 +144,8 @@ export async function loadAppLock(
   todayStart.setHours(0, 0, 0, 0);
   if (!includesApp(input.settings.lock, app)) return appLockState({ ...OFF, now, todayStart });
   try {
-    const [tasks, done, wake, focus, emergencies] = await Promise.all([
-      getLockTasks(userId, localDayKey(now)),
+    const [{ tasks, auto }, done, wake, focus, emergencies] = await Promise.all([
+      getTodayLockTasks(userId, now),
       listCompletedDoItemsSince(userId, todayStart),
       getTodayWakeStatus(userId).catch(() => null),
       runningFocus(userId),
@@ -112,6 +158,7 @@ export async function loadAppLock(
       now,
       todayStart,
       tasks,
+      auto,
       doneToday: done.map((row) => ({ id: row.id, at: row.completedAt ?? now })),
       lowDay: sleep !== null && sleep > 0 && sleep < LOW_DAY_SLEEP_MINUTES,
       focus,

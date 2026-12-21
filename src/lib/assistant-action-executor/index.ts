@@ -30,6 +30,7 @@ import {
 import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
 import { executeLogDrink, executeLogMeal, executeLogWeight, previewLogDrink, previewLogMeal, previewLogWeight } from "./health";
 import { executeSavePlace, previewSavePlace } from "./places";
+import { executeSaveTrip, previewSaveTrip } from "./trips";
 import { executeAnswerStop, previewAnswerStop } from "./stops";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
 import { executeAddProjectBlocker, executeAddProjectMilestone, executeAddProjectQuestion, executeCreateProject, executeDeleteProject, executeLinkTimeToProject, executeSetSeason, executeSetProjectLinks, executeSetProjectWork, executeSetProjectNextAction, executeUpdateProject, executeUpdateProjectPlan, previewAddProjectBlocker, previewAddProjectMilestone, previewAddProjectQuestion, previewCreateProject, previewDeleteProject, previewLinkTimeToProject, previewSetSeason, previewSetProjectLinks, previewSetProjectWork, previewSetProjectNextAction, previewUpdateProject, previewUpdateProjectPlan } from "./projects";
@@ -99,6 +100,7 @@ const PREVIEWS: Record<
   set_season: previewSetSeason,
   set_project_links: previewSetProjectLinks,
   set_project_work: previewSetProjectWork,
+  save_trip: previewSaveTrip,
   save_place: previewSavePlace,
   answer_stop: previewAnswerStop,
   // rolodex
@@ -165,6 +167,7 @@ const EXECUTES: Record<
   set_season: executeSetSeason,
   set_project_links: executeSetProjectLinks,
   set_project_work: executeSetProjectWork,
+  save_trip: executeSaveTrip,
   save_place: executeSavePlace,
   answer_stop: executeAnswerStop,
   // rolodex

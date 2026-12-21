@@ -425,7 +425,7 @@ export async function buildAssistantSnapshot(
   ]);
 
   const financeVisible = userRecord?.financeVisible ?? false;
-  // User.timezone is null (unused per CLAUDE.md). Read from env — instrumentation.ts
+  // The owner's current zone (src/lib/server-zone.ts); instrumentation.ts
   // sets process.env.TZ unconditionally from APP_TIMEZONE or "America/Los_Angeles"
   // before any request is handled. getHours()/getMinutes() below are correct because
   // of this pin.
@@ -624,6 +624,8 @@ export async function buildAssistantSnapshot(
             ? {
                 status: phoneLock.status,
                 line: lockDayLine(phoneLock),
+                /** True: nothing was picked, so these are the top of his Today list. */
+                fromTodayList: phoneLock.auto,
                 tasks: phoneLock.tasks.map((task) => ({ title: task.title, done: task.done })),
                 earnedMinutes: phoneLock.earnedMinutes,
                 minutesLeft: phoneLock.minutesLeft,

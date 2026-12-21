@@ -18,8 +18,9 @@ export type PhoneLock = { app: string; state: AppLockState; pick: LockPick | nul
 
 /**
  * The app lock for the hub: where today stands, and which day's tasks can be
- * picked now. Evenings offer tomorrow; a morning with nothing picked offers
- * today. Null when the lock is off or the phone has never sent an app signal,
+ * picked now. Evenings offer tomorrow. Before that, today can be picked in a
+ * morning with nothing chosen, or while the ones that came from the Today list
+ * still hold the lock. Null when the lock is off or the phone has never sent an app signal,
  * and on any failure: the hub must never break over it.
  */
 export async function loadPhoneLock(userId: string, now: Date): Promise<PhoneLock | null> {
@@ -35,16 +36,19 @@ export async function loadPhoneLock(userId: string, now: Date): Promise<PhoneLoc
 
 async function loadPick(userId: string, state: AppLockState, now: Date): Promise<LockPick | null> {
   const hour = now.getHours();
-  const day = hour >= LOCK_PICK_HOUR ? "tomorrow" : hour < 12 && state.tasks.length === 0 ? "today" : null;
+  const swap = state.auto && state.status === "tasks";
+  const day =
+    hour >= LOCK_PICK_HOUR ? "tomorrow" : swap || (hour < 12 && state.tasks.length === 0) ? "today" : null;
   if (!day) return null;
   const date = new Date(now);
   if (day === "tomorrow") date.setDate(date.getDate() + 1);
   const dayKey = localDayKey(date);
-  const [items, picked, isWork] = await Promise.all([
+  const [items, chosen, isWork] = await Promise.all([
     listDoItems(userId),
     getLockTasks(userId, dayKey),
     loadWorkTaskTest(userId),
   ]);
+  const picked = day === "today" && swap ? state.tasks : chosen;
   // No work tasks for a weekend, unless they are due by then.
   const weekend = date.getDay() === 0 || date.getDay() === 6;
   const fair = items.filter(

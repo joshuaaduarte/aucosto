@@ -17,7 +17,7 @@ export async function logMeetingWithPeople(
   try {
     const attendees = parseAttendees(meeting.notes);
     if (attendees.length === 0) return [];
-    const people = await listPersonMatchKeys(userId);
+    const people = (await listPersonMatchKeys(userId)).filter((person) => !person.hidden);
     if (people.length === 0) return [];
     const names: string[] = [];
     const done = new Set<string>();

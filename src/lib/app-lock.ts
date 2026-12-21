@@ -10,8 +10,9 @@
 //   15 minutes and shows up in the evening check-in.
 //
 // It is a strong gate, not a block: iOS only lets the Shortcuts automation
-// bring Aucosto forward. A day with no tasks picked falls back to the normal
-// pause, so a missed evening never locks anyone out.
+// bring Aucosto forward. A day with nothing picked uses the top of the Today
+// list instead (autoLockTaskIds). A rest day, or a day with nothing on Today,
+// falls back to the normal pause.
 //
 // Pure: no DB. Picks and emergency unlocks are events, read in
 // src/lib/services/app-lock.ts.
@@ -30,6 +31,8 @@ export const LOCK_EMERGENCY_MINUTES = 15;
 export const LOW_DAY_SLEEP_MINUTES = 6 * 60;
 /** Evening from here on: pick tomorrow's tasks. */
 export const LOCK_PICK_HOUR = 18;
+/** Nothing is chosen for you before this: past midnight is still last night. */
+export const LOCK_AUTO_FROM_HOUR = 4;
 
 export type LockTask = { id: string; title: string; done: boolean; doneAt: Date | null };
 export type LockFocus = { label: string; startedAt: Date };
@@ -56,6 +59,8 @@ export type AppLockState = {
   locked: boolean;
   /** Today's picked tasks, in the order they were picked. */
   tasks: LockTask[];
+  /** Nobody picked them: they came from the top of the Today list. */
+  auto: boolean;
   /** How many of them have to be closed (1 on a low day). */
   needed: number;
   lowDay: boolean;
@@ -111,6 +116,8 @@ export function appLockState(input: {
   now: Date;
   todayStart: Date;
   tasks: LockTask[];
+  /** The tasks came from the Today list, not a pick. */
+  auto?: boolean;
   /** Every task closed today, with when. Picked ones are matched by id. */
   doneToday: { id: string; at: Date }[];
   lowDay: boolean;
@@ -164,6 +171,7 @@ export function appLockState(input: {
     status,
     locked: status === "focus" || status === "tasks" || status === "spent",
     tasks,
+    auto: Boolean(input.auto) && tasks.length > 0,
     needed,
     lowDay,
     extraDone: extras.length,
@@ -225,6 +233,26 @@ export function lockPickCandidates<T extends LockPickCandidate>(tasks: T[], dayK
     .slice(0, limit);
 }
 
+/**
+ * The day's tasks when none were picked: due ones first, then the Today lane,
+ * oldest first. Waiting tasks can't be closed, so they are left out, and work
+ * tasks count only when due that very day: the lock runs all evening, and an
+ * old overdue one shouldn't hold it.
+ */
+export function autoLockTaskIds<T extends LockPickCandidate>(
+  tasks: T[],
+  dayKey: string,
+  isWork: (task: T) => boolean,
+): string[] {
+  const fair = tasks.filter(
+    (task) =>
+      task.status !== "waiting" &&
+      (task.effectiveLane === "today" || (task.dueOn !== null && task.dueOn <= dayKey)) &&
+      (task.dueOn === dayKey || !isWork(task)),
+  );
+  return lockPickCandidates(fair, dayKey, LOCK_MAX_TASKS).map((task) => task.id);
+}
+
 function clock(at: Date): string {
   return at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
@@ -243,9 +271,11 @@ export function lockHint(state: AppLockState): string {
   if (state.status === "focus") return "It opens again when the timer stops.";
   if (state.status === "spent") return `Close any task for ${LOCK_EXTRA_MINUTES} more.`;
   if (state.status === "earned") return `Each task you close adds ${LOCK_EXTRA_MINUTES} minutes.`;
-  return state.lowDay && state.tasks.length > 1
-    ? `Short night, so any one of these earns ${LOCK_UNLOCK_MINUTES} minutes.`
-    : `Closing ${state.needed === 1 ? "it" : "them"} earns ${LOCK_UNLOCK_MINUTES} minutes.`;
+  const deal =
+    state.lowDay && state.tasks.length > 1
+      ? `Short night, so any one of these earns ${LOCK_UNLOCK_MINUTES} minutes.`
+      : `Closing ${state.needed === 1 ? "it" : "them"} earns ${LOCK_UNLOCK_MINUTES} minutes.`;
+  return state.auto ? `From the top of your Today list. ${deal}` : deal;
 }
 
 /**
@@ -256,7 +286,7 @@ export function lockDayLine(state: AppLockState): string | null {
   if (state.status === "off") return null;
   const parts: string[] = [];
   if (state.tasks.length > 0) {
-    parts.push(`${state.tasks.filter((task) => task.done).length} of ${state.tasks.length} picked tasks closed`);
+    parts.push(`${state.tasks.filter((task) => task.done).length} of ${state.tasks.length} ${state.auto ? "Today" : "picked"} tasks closed`);
   }
   if (state.earnedMinutes > 0) parts.push(`${state.earnedMinutes}m earned`);
   if (state.emergencies.length > 0) {

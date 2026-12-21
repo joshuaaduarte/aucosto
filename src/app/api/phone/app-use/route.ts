@@ -24,6 +24,7 @@ import { bearerMatches } from "@/lib/bearer";
 import { isOwnerViewer, resolveDeviceViewer } from "@/lib/device-auth";
 import { deviceTokenFromHeader } from "@/lib/device-token";
 import { resolveOwnerUserId } from "@/lib/owner";
+import { ensureOwnerZone } from "@/lib/owner-zone";
 import { getViewerContext } from "@/lib/viewer-context";
 import { recordAppUse, replyToAppOpen, summarizeAppUse } from "@/lib/services/phone";
 
@@ -67,6 +68,7 @@ async function resolveUser(request: Request): Promise<Resolved> {
       return { error: "Unauthorized.", status: 401 };
     }
     const userId = await resolveOwnerUserId();
+    if (userId) await ensureOwnerZone(userId);
     return userId ? { userId } : { error: "No owner user found.", status: 500 };
   }
   const context = await getViewerContext();

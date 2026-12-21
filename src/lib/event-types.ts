@@ -181,6 +181,10 @@ const EVENT_LABELS: Record<string, string> = {
   "rolodex.gift_idea_added": "Added gift idea",
   "rolodex.keep_in_touch_set": "Set how often to keep in touch",
   "rolodex.circle_set": "Changed your inner circle",
+  "rolodex.hidden_set": "Hid or showed a contact",
+  "rolodex.people_merged": "Merged two contacts",
+  "rolodex.merge_undone": "Undid a merge",
+  "rolodex.cleanup_skipped": "Reviewed contact clean-up",
   "rolodex.gift_saved": "Updated a gift list",
   "rolodex.gift_budget_set": "Set a gift budget",
   "rolodex.auto_linked": "Logged contact from your day",
@@ -214,6 +218,9 @@ const EVENT_LABELS: Record<string, string> = {
   "whoop.disconnected": "disconnected Whoop",
 
   // location signals
+  "trip.saved": "saved a trip",
+  "trip.removed": "removed a trip",
+  "user.zone_changed": "changed time zone",
   "location.arrived": "arrived at a place",
   "location.left": "left a place",
   "location.place_saved": "saved a place",
@@ -283,6 +290,7 @@ const EVENT_LABELS: Record<string, string> = {
   "phone.pause_shown": "was paused before opening an app",
   "phone.pause_answered": "answered the pause before an app",
   "phone.lock_tasks_set": "picked the tasks that unlock an app",
+  "phone.lock_tasks_auto": "used the top of Today for the app lock",
   "phone.lock_emergency": "used an emergency unlock",
 
   // user
