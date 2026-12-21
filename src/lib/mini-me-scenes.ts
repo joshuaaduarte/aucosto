@@ -63,7 +63,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       arlo: { at: [1.02, 0.7], yaw: 0.877, exit: [1.02, 0.7], lift: -0.43 },
       // The bed's head is on the left wall: his side is the one nearer the
       // front of the room, Ana's is nearer the back wall. `at` is where his feet lie; asleep, his head rests in the hollow of the long night pillow.
-      bed: { at: [-0.12, 3.35], yaw: PI / 2, exit: [0.9, 3.1], lift: 2.48, hop: 0.5, uses: ["bed_double", "unlock_bed"] },
+      bed: { at: [-0.12, 3.35], yaw: PI / 2, exit: [0.9, 3.1], lift: 1.73, hop: 0.5, uses: ["bed_double", "unlock_bed"] },
       // Sitting on the foot of the bed, legs over the edge.
       bedside: { at: [-0.42, 3.3], yaw: PI / 2, exit: [0.9, 3.1], lift: 0.745, hop: 0.45, uses: ["bed_double", "unlock_bed"] },
       center: { at: [1.1, 0.3], yaw: PI / 4, exit: [1.1, 0.3], lift: 0 },
