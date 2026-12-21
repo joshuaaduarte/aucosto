@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     date,
     known: true,
-    headline: ledgerHeadline(ledger),
+    headline: ledgerHeadline(ledger, date === new Date().toLocaleDateString("en-CA") ? "today" : "the day"),
     awakeFrom: ledger.from.toISOString(),
     awakeTo: ledger.to.toISOString(),
     awakeMinutes: ledger.awakeMinutes,

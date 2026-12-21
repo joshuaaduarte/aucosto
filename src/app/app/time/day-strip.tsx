@@ -24,7 +24,7 @@ export type StripChip = { label: string; category: string | null };
 export type StripRow = {
   key: string;
   kind: "mac" | "place" | "unknown";
-  /** "On the Mac: Claude 1h 40m, Chrome 30m" / "Costco Newark" / "Unknown" */
+  /** "On the Mac: Claude, Chrome" / "Costco Newark" / "Unknown" */
   title: string;
   startIso: string;
   endIso: string;

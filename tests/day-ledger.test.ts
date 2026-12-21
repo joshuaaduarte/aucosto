@@ -59,6 +59,7 @@ describe("buildDayLedger", () => {
     expect(joined.segments).toHaveLength(1);
     expect(joined.accountedPct).toBe(100);
     expect(ledgerHeadline(joined)).toBe("All of today accounted for");
+    expect(ledgerHeadline(joined, "the day")).toBe("All of the day accounted for");
   });
 
   it("is empty before the day has begun", () => {
