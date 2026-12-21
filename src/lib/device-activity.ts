@@ -211,6 +211,18 @@ export function macBlocks(sessions: DeviceActivity["mac"], from: Date, to: Date)
     .filter((block) => block.minutes >= MAC_BLOCK_MIN_MINUTES);
 }
 
+/**
+ * "Claude, Chrome": a sitting's top apps by name. The day strip uses this
+ * because a row can be only the part of a sitting that isn't tracked yet, so
+ * the sitting's own minutes would overstate the row.
+ */
+export function macAppNames(block: Pick<MacBlock, "apps">, max = 3): string {
+  return block.apps
+    .slice(0, max)
+    .map((item) => item.app)
+    .join(", ");
+}
+
 /** "Claude 1h 40m, Chrome 30m" for a sitting's top apps. */
 export function macAppsLine(block: Pick<MacBlock, "apps">, max = 3): string {
   const words = (minutes: number) =>

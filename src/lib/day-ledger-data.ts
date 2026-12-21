@@ -6,7 +6,7 @@
 import "server-only";
 import { buildDayLedger, wakingStart, type DayLedger, type LedgerSource } from "@/lib/day-ledger";
 import { loadDayRecap } from "@/lib/day-recap";
-import { estimateSleep, macAppsLine, macBlocks, type MacBlock, type SleepEstimate } from "@/lib/device-activity";
+import { estimateSleep, macAppNames, macBlocks, type MacBlock, type SleepEstimate } from "@/lib/device-activity";
 import { getDeviceActivitySince } from "@/lib/services/device-activity";
 import { listPhoneSessionsSince } from "@/lib/services/phone";
 import { listRhythmSessionsBetween } from "@/lib/services/rhythms";
@@ -67,7 +67,7 @@ export async function loadDayLedger(userId: string, day: Date, now: Date = new D
       });
     }
     const mac = macBlocks(activity.mac, dayStart, until);
-    for (const block of mac) sources.push({ kind: "mac", label: `On the Mac: ${macAppsLine(block, 2)}`, start: block.start, end: block.end });
+    for (const block of mac) sources.push({ kind: "mac", label: `On the Mac: ${macAppNames(block, 2)}`, start: block.start, end: block.end });
     for (const stop of recap?.stops ?? []) {
       if (stop.status === "home" || stop.status === "skipped") continue;
       sources.push({ kind: "place", label: stop.as ?? stop.guess.activity?.label ?? stop.title, start: stop.arrivedAt, end: stop.endsAt ?? now });
