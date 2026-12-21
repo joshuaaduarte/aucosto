@@ -13,6 +13,8 @@ struct AucostoWidgetsBundle: WidgetBundle {
         TodayWidget()
         NextUpWidget()
         HomeWidget()
+        QuickStartWidget()
+        PhoneWidget()
         TimerLiveActivity()
         if #available(iOS 18.0, *) {
             TimerControl()

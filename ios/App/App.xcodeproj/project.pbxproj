@@ -32,6 +32,7 @@
 		68C2353E82EFF6E1C46D0991 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D056BD95ADD365DFD84B2056 /* ShareViewController.swift */; };
 		6B49FFA1CFFEA3BF4498D472 /* AucostoAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C472A5F67198C42025BB078 /* AucostoAPI.swift */; };
 		702E59603B30289A2B5F3006 /* TodayProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6919410CF2BF5DCE7A8A7FD9 /* TodayProvider.swift */; };
+		A11CE5F0A11CE5F0A11CE5F1 /* QuickStartWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE5F0A11CE5F0A11CE5F2 /* QuickStartWidget.swift */; };
 		78406A7E3171E087F2151F93 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 01975FDEF311024D7B0A2199 /* Foundation.framework */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		AD519D6FD26D1562AF235930 /* DeviceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17F4614FEC2312A4C56277D5 /* DeviceStore.swift */; };
@@ -106,6 +107,7 @@
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		A11CE5F0A11CE5F0A11CE5F2 /* QuickStartWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QuickStartWidget.swift; sourceTree = "<group>"; };
 		6919410CF2BF5DCE7A8A7FD9 /* TodayProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayProvider.swift; sourceTree = "<group>"; };
 		6A21F96AA59BA4136150A375 /* TimerActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimerActivity.swift; sourceTree = "<group>"; };
 		6BBEAC3FF3EE901F12A14C75 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -163,6 +165,7 @@
 				0C74370A0E8EB9BF83130651 /* TimerLiveActivity.swift */,
 				223015E581341245F37AE696 /* TimerWidget.swift */,
 				6919410CF2BF5DCE7A8A7FD9 /* TodayProvider.swift */,
+				A11CE5F0A11CE5F0A11CE5F2 /* QuickStartWidget.swift */,
 				2C74B127052F0FDFF98E9FC1 /* TodayWidget.swift */,
 				315136C8E7C123D317B81CD9 /* Info.plist */,
 				6D6FBE9EE72736C81885F89D /* AucostoWidgets.entitlements */,
@@ -432,6 +435,7 @@
 				0BA28BC9815B8CCB56208CBE /* TimerLiveActivity.swift in Sources */,
 				B669367D46536D353965E05A /* TimerWidget.swift in Sources */,
 				702E59603B30289A2B5F3006 /* TodayProvider.swift in Sources */,
+				A11CE5F0A11CE5F0A11CE5F1 /* QuickStartWidget.swift in Sources */,
 				D43AF57519720CF7150A8A97 /* TodayWidget.swift in Sources */,
 				6B49FFA1CFFEA3BF4498D472 /* AucostoAPI.swift in Sources */,
 				C6B9783C8EDB1461D3F95672 /* AucostoIntents.swift in Sources */,

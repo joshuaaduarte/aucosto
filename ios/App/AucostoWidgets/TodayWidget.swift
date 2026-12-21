@@ -83,7 +83,7 @@ struct TodayWidgetView: View {
 
     @ViewBuilder
     private func blocks(_ today: TodayPayload, limit: Int) -> some View {
-        let list = Array(today.blocks.filter { $0.id != today.running?.blockId }.prefix(limit))
+        let list = Array(entry.upcomingBlocks.filter { $0.id != today.running?.blockId }.prefix(limit))
         if list.isEmpty {
             Text("Nothing else planned").font(.caption).foregroundStyle(.secondary)
         } else {
@@ -106,6 +106,13 @@ struct TodayWidgetView: View {
 
     @ViewBuilder
     private func tasks(_ today: TodayPayload, limit: Int) -> some View {
+        // Picked tasks lead the list; ticking them here is what opens Instagram.
+        if let lock = today.phone?.lock, lock.status == "tasks" {
+            Label(lock.headline, systemImage: "lock.fill")
+                .font(.caption2.bold())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
         if today.tasks.isEmpty {
             Text("No Today tasks").font(.caption).foregroundStyle(.secondary)
         } else {
@@ -166,7 +173,7 @@ struct NextUpView: View {
     let entry: TodayEntry
 
     var body: some View {
-        let next = entry.today?.blocks.first(where: { $0.start > entry.date }) ?? entry.today?.nextBlock
+        let next = entry.upcomingBlocks.first(where: { $0.start > entry.date }) ?? entry.nextBlock
         if family == .accessoryInline {
             if let next {
                 Text("\(clock(next.start)) \(next.title)")

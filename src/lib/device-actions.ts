@@ -7,7 +7,7 @@
 // A cross-tool orchestrator: composes services only, never prisma.
 
 import "server-only";
-import { getRunningEntry, startEntry, stopRunning } from "@/lib/services/time";
+import { getRunningEntry, listRecentEntries, startEntry, stopRunning } from "@/lib/services/time";
 import { setEntryCalendarLink } from "@/lib/services/time-calendar";
 import { listHabits, logHabitProgress, startTimerForHabit } from "@/lib/services/habits";
 import { updateDoItem } from "@/lib/services/do";
@@ -17,7 +17,7 @@ import { confirmCalendarEvent, skipCalendarEvent } from "@/lib/event-confirmatio
 import { isVisitId } from "@/lib/location-visits";
 import { confirmVisit, skipVisit } from "@/lib/visit-confirmations";
 import { blockCategoryName, loadDeviceBlocks } from "@/lib/device-today";
-import { pickBlockToStart, tapTime, type DeviceBlock } from "@/lib/native-timer";
+import { categoryForLabel, pickBlockToStart, tapTime, type DeviceBlock } from "@/lib/native-timer";
 import { OVERRUN_SNOOZED_EVENT } from "@/lib/timer-overrun";
 import { draftDayFromTemplate } from "@/lib/services/day-draft";
 import type { ViewerContext } from "@/lib/viewer-context";
@@ -77,7 +77,13 @@ export async function runTimerAction(
   }
 
   if (input.label && !input.blockId) {
-    await startEntry(userId, { label: input.label.slice(0, 120), startedAt: at });
+    // Same name as before → same category (widget quick starts, Siri).
+    const recent = await listRecentEntries(userId, { limit: 200 }).catch(() => []);
+    await startEntry(userId, {
+      label: input.label.slice(0, 120),
+      category: categoryForLabel(input.label, recent),
+      startedAt: at,
+    });
     return { ok: true, message: `Started ${input.label}.` };
   }
 

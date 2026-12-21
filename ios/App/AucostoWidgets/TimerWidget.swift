@@ -40,7 +40,7 @@ struct TimerWidgetView: View {
     }
 
     private var running: TodayRunning? { entry.today?.running }
-    private var next: TodayBlock? { entry.today?.nextBlock }
+    private var next: TodayBlock? { entry.nextBlock }
 
     private var small: some View {
         VStack(alignment: .leading, spacing: 6) {
