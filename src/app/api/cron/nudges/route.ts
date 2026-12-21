@@ -5,9 +5,9 @@
 // Timing: the cron hours are derived from the owner's own activity histogram
 // rather than guessed — see src/lib/nudge-timing.ts, and re-derive with
 // `npx tsx --env-file=.env scripts/derive-nudge-times.ts`. Vercel crons are
-// UTC-only, so each slot has two cron lines (one per DST offset) and this
+// UTC-only, so each slot has one cron line per US offset (Pacific to Eastern) and this
 // route sends only on the run whose local hour — read off the server clock,
-// which instrumentation.ts pins to the owner's timezone — matches the target.
+// which follows the owner's phone (src/lib/server-zone.ts) — matches the target.
 // `?slot=morning|midday|afternoon|evening` forces a slot for manual end-to-end checks.
 //
 // Content lives in src/lib/nudge-resolver.ts: the evening nudge asks for
@@ -21,6 +21,7 @@
 
 import { NextResponse } from "next/server";
 import { bearerMatches } from "@/lib/bearer";
+import { ensureOwnerZone } from "@/lib/owner-zone";
 import { NUDGE_SLOTS, slotDueAt, type NudgeSlot } from "@/lib/nudge-timing";
 import { resolveNudge } from "@/lib/nudge-resolver";
 import { listSubscribedUserIds, sendPushToUser } from "@/lib/services/push";
@@ -30,6 +31,7 @@ import { homeDaysUntil, householdNudgeText } from "@/lib/home";
 import { countEntriesSince, listBills } from "@/lib/services/finance";
 import { resolveFinanceScopeUserId } from "@/lib/household";
 import { LOG_NUDGE, shouldNudgeToLog, thirtyDaysBefore } from "@/lib/finance-entries";
+import { isAway } from "@/lib/services/trips";
 import { listHomeTasks } from "@/lib/services/home";
 import { syncAllStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { runTimerChecks } from "@/lib/timer-overrun";
@@ -45,6 +47,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
+  await ensureOwnerZone();
   const now = new Date();
   // Every cron line also refreshes linked calendar feeds (hourly staleness),
   // so events stay current on days the app isn't opened.
@@ -141,13 +144,16 @@ async function sendHouseholdNudges(subscribed: Set<string>, now: Date): Promise<
     const recipients = household.memberUserIds.filter((id) => subscribed.has(id));
     if (recipients.length === 0) continue;
     try {
-      const [tasks, bills] = await Promise.all([
+      const [tasks, bills, away] = await Promise.all([
         listHomeTasks(household.dataUserId),
         listBills(household.dataUserId),
+        Promise.all(household.memberUserIds.map((id) => isAway(id, now))),
       ]);
+      // Chores wait while someone is on a trip; bills don't.
+      const choresWait = away.some(Boolean);
       const text = householdNudgeText({
         dueTaskTitles: tasks
-          .filter((task) => homeDaysUntil(task.nextDueAt, now) <= 0)
+          .filter((task) => !choresWait && homeDaysUntil(task.nextDueAt, now) <= 0)
           .map((task) => task.title),
         bills: billsDueWithin(
           bills.filter((bill) => !bill.autopay),

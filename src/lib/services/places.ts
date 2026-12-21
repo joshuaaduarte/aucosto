@@ -4,6 +4,7 @@
 // never reads them.
 
 import "server-only";
+import { memoPerRequest } from "@/lib/request-memo";
 import { randomUUID } from "node:crypto";
 import { requireCan } from "@/lib/auth/can";
 import { listEventsOfTypes, recordEvent } from "@/lib/services/events";
@@ -42,7 +43,7 @@ function metaOf(place: SavedPlaceRecord) {
   };
 }
 
-export async function listSavedPlaces(userId: string): Promise<SavedPlaceRecord[]> {
+async function listSavedPlacesUncached(userId: string): Promise<SavedPlaceRecord[]> {
   requireCan(userId, "location", "read");
   try {
     return savedPlaces(await readState(userId));
@@ -51,6 +52,8 @@ export async function listSavedPlaces(userId: string): Promise<SavedPlaceRecord[
     return [];
   }
 }
+
+export const listSavedPlaces = memoPerRequest("listSavedPlaces", listSavedPlacesUncached);
 
 /**
  * What to save. Left-out fields (undefined) keep what an existing place

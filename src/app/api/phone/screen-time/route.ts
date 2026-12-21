@@ -21,6 +21,7 @@ import { logger } from "@/lib/logger";
 import { bearerMatches } from "@/lib/bearer";
 import { resolveAssistantAuth } from "@/lib/assistant-auth";
 import { resolveOwnerUserId } from "@/lib/owner";
+import { ensureOwnerZone } from "@/lib/owner-zone";
 import { SCREEN_TIME_KEY_PREFIX, screenTimeKeyMatches } from "@/lib/screen-time-key";
 import {
   DEVICE_ACTIVITY_BATCH_MAX,
@@ -58,12 +59,15 @@ async function resolveUser(request: Request): Promise<string | null> {
   if (authorization?.includes(`${SCREEN_TIME_KEY_PREFIX}.`)) {
     const ownerId = await resolveOwnerUserId();
     const secret = process.env.AUTH_SECRET ?? "";
-    return ownerId && screenTimeKeyMatches(authorization, ownerId, secret) ? ownerId : null;
+    if (!ownerId || !screenTimeKeyMatches(authorization, ownerId, secret)) return null;
+    await ensureOwnerZone(ownerId);
+    return ownerId;
   }
   const assistant = await resolveAssistantAuth(request);
   if (assistant) return assistant.userId;
   const secret = process.env.LOCATION_WEBHOOK_SECRET?.trim();
   if (secret && bearerMatches(request.headers.get("authorization"), secret)) {
+    await ensureOwnerZone();
     return resolveOwnerUserId();
   }
   return null;

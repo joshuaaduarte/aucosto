@@ -218,6 +218,9 @@ const EVENT_LABELS: Record<string, string> = {
   "whoop.disconnected": "disconnected Whoop",
 
   // location signals
+  "trip.saved": "saved a trip",
+  "trip.removed": "removed a trip",
+  "user.zone_changed": "changed time zone",
   "location.arrived": "arrived at a place",
   "location.left": "left a place",
   "location.place_saved": "saved a place",
@@ -288,6 +291,7 @@ const EVENT_LABELS: Record<string, string> = {
   "phone.pause_shown": "was paused before opening an app",
   "phone.pause_answered": "answered the pause before an app",
   "phone.lock_tasks_set": "picked the tasks that unlock an app",
+  "phone.lock_tasks_auto": "used the top of Today for the app lock",
   "phone.lock_emergency": "used an emergency unlock",
 
   // user

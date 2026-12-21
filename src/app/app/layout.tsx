@@ -15,6 +15,8 @@ import { QuickCaptureHost } from "./_components/quick-capture";
 import { NativeHealthSync } from "./_components/native-health-sync";
 import { NativeBridge } from "./_components/native-bridge";
 import { LiveRefresh } from "./_components/live-refresh";
+import { ZoneSync } from "./_components/zone-sync";
+import { zoneOrHome } from "@/lib/server-zone";
 
 export default async function AppLayout({
   children,
@@ -106,6 +108,7 @@ export default async function AppLayout({
           {isPartner ? null : <NativeHealthSync />}
           <NativeBridge />
           <LiveRefresh />
+          {isPartner || context.isDemoMode ? null : <ZoneSync serverZone={zoneOrHome(context.timezone)} />}
         </>
       ) : null}
       {isPartner ? null : <CommandPalette />}

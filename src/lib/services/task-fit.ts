@@ -32,6 +32,7 @@ import { findLatestEvent, recordEvent } from "@/lib/services/events";
 import { getRunningEntry, listEntriesBetween } from "@/lib/services/time";
 import { listBlockWork } from "@/lib/services/time-calendar";
 import { getLearnedDurations } from "@/lib/services/time-durations";
+import { isAway } from "@/lib/services/trips";
 import { isDueBy, loadWorkTaskTest } from "@/lib/services/work-hours";
 
 export const TASKS_FITTED_EVENT = "calendar.tasks_fitted";
@@ -110,11 +111,12 @@ export async function getTaskFitPlan(
   const day = dayBounds(target).from;
   const empty: TaskFitPlan = { day: localDayKey(day), candidateCount: 0, placed: [], unplaced: [], skipped: [] };
   try {
-    const [tasks, { busy, plannedTaskIds, blocksOnDay }, stats, isWorkTask] = await Promise.all([
+    const [tasks, { busy, plannedTaskIds, blocksOnDay }, stats, isWorkTask, away] = await Promise.all([
       listDoItems(userId, { includeDone: Boolean(options.taskIds) }),
       loadBusy(userId, day, { now }),
       getLearnedDurations(userId, now),
       loadWorkTaskTest(userId),
+      isAway(userId, day),
     ]);
     // Work tasks wait for working hours unless due on the day or overdue.
     const workHoursOnly = (task: (typeof tasks)[number]) =>
@@ -133,7 +135,10 @@ export async function getTaskFitPlan(
       }
     } else {
       // What's due goes first; otherwise the order you keep them in.
-      candidates = orderForFit(tasksToFit(tasks, plannedTaskIds));
+      // On a trip, work waits unless it's due.
+      candidates = orderForFit(tasksToFit(tasks, plannedTaskIds)).filter(
+        (task) => !away || !isWorkTask(task) || isDueBy(task, day),
+      );
     }
     const result = fitTasksIntoDay({
       tasks: candidates.map((task) => ({

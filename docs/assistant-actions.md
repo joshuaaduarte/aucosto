@@ -411,7 +411,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `set_job_switch`, `save_place`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `set_job_switch`, `save_place`, `save_trip`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -1367,8 +1367,9 @@ If a mention matches 0 or 2+ existing contacts, treat it as ambiguous — do not
 ## 7-day challenges (`start_challenge`)
 
 Start one only when the owner asks ("start a bed-by-9 challenge"). Input:
-`habitName` (exact habit) **or** `showUp: true` (days showing up in the
-app), plus `target` days out of 7 (3–7, default 7). It starts today and ends
+one of `habitName` (exact habit), `accountedFor: true` (days with 80% of the
+waking day accounted for on the day strip; today counts once it's over) or
+`showUp: true` (days showing up in the app), plus `target` days out of 7 (3–7, default 7). It starts today and ends
 six days later; one runs at a time and a new one replaces the running one.
 `{ "stop": true }` ends the running challenge. Progress is read in the
 snapshot at `facts.today.game` (`wins`, `challenge`, `challengeDoneToday`,
@@ -1389,3 +1390,7 @@ A low day is a deliberately tiny day: shower, coffee, one 25-minute block, a wal
 ```
 
 Steps: `shower`, `coffee`, `block`, `walk`. Read state from `facts.today.lowDay` (`on`, `stepsDone`, `complete`). Project rows also carry `pace`, an honest line against the weekly budget ("Behind: 42m of 7h this week, about 3h by now").
+
+## Trips (`save_trip`)
+
+`{ "name": "Texas", "startOn": "2026-12-21", "endOn": "2027-01-03", "zone": "America/Chicago", "budgetDollars": 1500 }` saves a trip; the same name updates it and `remove: true` deletes it. While it is on, its days count as rest days, the usual day isn't drafted, work tasks are suggested only when due, and household chores don't push. The packing list is the Home list "Pack: <name>" (start it on the Trips page, then use `add_home_list_items`). The app's clock follows the owner's phone by itself; `zone` only sets the clock the Trips page shows plans in.

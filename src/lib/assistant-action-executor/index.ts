@@ -29,6 +29,7 @@ import {
 } from "./finance";
 import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
 import { executeSavePlace, previewSavePlace } from "./places";
+import { executeSaveTrip, previewSaveTrip } from "./trips";
 import { executeAnswerStop, previewAnswerStop } from "./stops";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
 import { executeSetJobSwitch, previewSetJobSwitch } from "./work";
@@ -100,6 +101,7 @@ const PREVIEWS: Record<
   set_project_links: previewSetProjectLinks,
   set_project_work: previewSetProjectWork,
   set_job_switch: previewSetJobSwitch,
+  save_trip: previewSaveTrip,
   save_place: previewSavePlace,
   answer_stop: previewAnswerStop,
   // rolodex
@@ -164,6 +166,7 @@ const EXECUTES: Record<
   set_project_links: executeSetProjectLinks,
   set_project_work: executeSetProjectWork,
   set_job_switch: executeSetJobSwitch,
+  save_trip: executeSaveTrip,
   save_place: executeSavePlace,
   answer_stop: executeAnswerStop,
   // rolodex

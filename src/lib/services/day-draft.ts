@@ -26,6 +26,7 @@ import { getJobSwitch } from "@/lib/services/job-switch";
 import { listBlockWork } from "@/lib/services/time-calendar";
 import { listBoardProjects } from "@/lib/services/projects";
 import { homeSlotNotes, nowProjectForTitle } from "@/lib/project-link";
+import { isAway } from "@/lib/services/trips";
 import { getLearnedDurations } from "@/lib/services/time-durations";
 
 export const DAY_DRAFTED_EVENT = "calendar.day_drafted";
@@ -123,6 +124,8 @@ export async function getDayDraft(
   requireCan(userId, "calendar", "read");
   const day = startOfLocalDay(target);
   try {
+    // Away on a trip: the usual day is a home day.
+    if (await isAway(userId, day)) return emptyDraft(day);
     return await loadDraft(userId, day, { notBefore: now });
   } catch (error) {
     console.error("[day-draft] load failed", error);
