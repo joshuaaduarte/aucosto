@@ -824,7 +824,7 @@ function DayColumn({
             style={{ gridTemplateColumns: template }}
           >
             {stacked ? (
-              <LaneLabel text="Plan outlined · actual filled" />
+              <LaneLabel text="Plan outlined · actual filled · tap to add" />
             ) : (
               <>
                 {showPlan ? <LaneLabel text="Plan" /> : null}
@@ -859,6 +859,7 @@ function DayColumn({
                   gaps={model.untracked}
                   phone={model.phone}
                   underPlan
+                  tapCreate
                 />
               </div>
               <div style={{ gridArea: "1 / 1" }} className="pointer-events-none">
@@ -892,6 +893,7 @@ function DayColumn({
               categories={categories}
               habits={model.habits}
               enableCreate={allowCreate}
+              tapCreate={overlay && !allowCreate}
             />
           ) : null}
           {showActual && !stacked ? (
@@ -910,6 +912,7 @@ function DayColumn({
               gaps={model.untracked}
               phone={model.phone}
               enableCreate={allowCreate}
+              tapCreate={overlay && !allowCreate}
             />
           ) : null}
         </div>
