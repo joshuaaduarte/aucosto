@@ -32,7 +32,7 @@ import {
 import { streakDayKey } from "@/lib/app-streak";
 import { listHabitEntriesBetween } from "@/lib/services/habits";
 import { listChallenges, listRestDays } from "@/lib/services/streaks";
-import { loadAllShowUpDays } from "@/lib/game-data";
+import { loadAccountedProgress, loadAllShowUpDays } from "@/lib/game-data";
 
 export const dynamic = "force-dynamic";
 
@@ -92,21 +92,24 @@ export default async function UsagePage() {
   const year = buildYearGrid({ activeDays: allDays, restDays: yearRest, now });
   const milestones = buildMilestones(allDays.size, allDays.has(streakDayKey(now)));
   const longestRun = longestDayRun(allDays, yearRest);
-  const pastChallenges = challenges
-    .filter((c) => !c.stopped)
-    .map((c) => {
-      const done =
-        c.kind === "habit"
-          ? new Set(
-              yearHabitEntries
-                .filter((e) => e.habitId === c.habitId)
-                .map((e) => streakDayKey(e.loggedAt)),
-            )
-          : allDays;
-      return challengeProgress(c, done, now);
-    })
-    .reverse()
-    .slice(0, 8);
+  const pastChallenges = await Promise.all(
+    challenges
+      .filter((c) => !c.stopped)
+      .reverse()
+      .slice(0, 8)
+      .map(async (c) => {
+        if (c.kind === "accounted") return loadAccountedProgress(viewerUserId, c, now);
+        const done =
+          c.kind === "habit"
+            ? new Set(
+                yearHabitEntries
+                  .filter((e) => e.habitId === c.habitId)
+                  .map((e) => streakDayKey(e.loggedAt)),
+              )
+            : allDays;
+        return challengeProgress(c, done, now);
+      }),
+  );
 
   const partnerEntry = Object.entries(memberNames).find(
     ([userId]) => userId !== context.ownerUserId,

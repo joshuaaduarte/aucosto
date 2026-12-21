@@ -7,6 +7,8 @@ import {
   buildYearGrid,
   CHALLENGE_STARTED_EVENT,
   CHALLENGE_STOPPED_EVENT,
+  accountedDayKeys,
+  challengeDaysSoFar,
   challengeLine,
   challengeProgress,
   challengesFromEvents,
@@ -206,6 +208,23 @@ describe("challenges", () => {
     const won = challengeProgress(old!, new Set([-8, -7, -6, -5, -4, -3].map(key)), NOW);
     expect(won.status).toBe("won");
     expect(challengeLine(won)).toBe("Bed by 9: done, 6 of 7 days 🏆");
+  });
+
+  it("counts accounted days at 80%, and today only once it is over", () => {
+    const pct = new Map([[key(-2), 80], [key(-1), 79], [key(0), 100]]);
+    expect(accountedDayKeys(pct, NOW)).toEqual(new Set([key(-2)]));
+    const [c] = challengesFromEvents([
+      {
+        type: CHALLENGE_STARTED_EVENT,
+        at: at(-2),
+        meta: { id: "a", kind: "accounted", title: "80% of the day accounted for", target: 7, startDay: key(-2) },
+      },
+    ]);
+    expect(c!.kind).toBe("accounted");
+    expect(challengeDaysSoFar(c!, NOW)).toEqual([key(-2), key(-1), key(0)]);
+    const progress = challengeProgress(c!, accountedDayKeys(pct, NOW), NOW, 67);
+    expect(progress).toMatchObject({ done: 1, doneToday: false, status: "running" });
+    expect(challengeLine(progress)).toMatch(/· 1 of 7 days · ends \w+ · today 67% so far$/);
   });
 
   it("validates new challenges", () => {

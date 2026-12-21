@@ -1365,8 +1365,9 @@ If a mention matches 0 or 2+ existing contacts, treat it as ambiguous — do not
 ## 7-day challenges (`start_challenge`)
 
 Start one only when the owner asks ("start a bed-by-9 challenge"). Input:
-`habitName` (exact habit) **or** `showUp: true` (days showing up in the
-app), plus `target` days out of 7 (3–7, default 7). It starts today and ends
+one of `habitName` (exact habit), `accountedFor: true` (days with 80% of the
+waking day accounted for on the day strip; today counts once it's over) or
+`showUp: true` (days showing up in the app), plus `target` days out of 7 (3–7, default 7). It starts today and ends
 six days later; one runs at a time and a new one replaces the running one.
 `{ "stop": true }` ends the running challenge. Progress is read in the
 snapshot at `facts.today.game` (`wins`, `challenge`, `challengeDoneToday`,
