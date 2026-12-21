@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimateSleep, foldDeviceBatches, macAppsLine, macBlocks, mergeSpans } from "@/lib/device-activity";
+import { estimateSleep, foldDeviceBatches, macAppNames, macAppsLine, macBlocks, mergeSpans } from "@/lib/device-activity";
 
 // Local times (the test runner pins no zone, so build everything with the local constructor).
 const t = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).getTime();
@@ -99,5 +99,6 @@ describe("foldDeviceBatches + macBlocks", () => {
     expect(blocks[0]!.end).toEqual(at(11, 5));
     expect(blocks[0]!.minutes).toBe(120);
     expect(macAppsLine(blocks[0]!)).toBe("Claude 1h 40m, Chrome 20m");
+    expect(macAppNames(blocks[0]!)).toBe("Claude, Chrome");
   });
 });

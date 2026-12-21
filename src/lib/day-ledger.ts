@@ -172,12 +172,15 @@ const words = (minutes: number) => {
 };
 
 /** "62% of today accounted for · 3h 10m unknown" */
-export function ledgerHeadline(ledger: Pick<DayLedger, "accountedPct" | "minutes" | "awakeMinutes">): string {
+export function ledgerHeadline(
+  ledger: Pick<DayLedger, "accountedPct" | "minutes" | "awakeMinutes">,
+  dayWord = "today",
+): string {
   if (ledger.awakeMinutes <= 0) return "Nothing to show yet";
   const unknown = ledger.minutes.unknown;
   return unknown > 0
-    ? `${ledger.accountedPct}% of today accounted for · ${words(unknown)} unknown`
-    : "All of today accounted for";
+    ? `${ledger.accountedPct}% of ${dayWord} accounted for · ${words(unknown)} unknown`
+    : `All of ${dayWord} accounted for`;
 }
 
 export { words as ledgerDuration };
