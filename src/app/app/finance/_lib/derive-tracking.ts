@@ -3,6 +3,7 @@
 // and the weekly check-in to-dos. Inputs are already-fetched service rows.
 // Tested in tests/finance-derive-tracking.test.ts.
 
+import { moneyFreshness } from "@/lib/finance-freshness";
 import type {
   FinanceAccount,
   FinanceAccountPlan,
@@ -251,6 +252,7 @@ export function deriveTracking(input: {
     onlyCheckIn: true,
   });
   const savings = savingsRate({ history: input.history, accounts: input.accounts, plans: input.plans, now });
+  const freshness = moneyFreshness({ accounts: input.accounts, history: input.history, now });
   const catchUp = needsCatchUp({ accounts: input.accounts, history: input.history, now });
 
   return {
@@ -262,6 +264,7 @@ export function deriveTracking(input: {
     checkInDue: checkIn.filter((r) => r.daysSinceUpdate > 30),
     savings,
     catchUp,
+    freshness,
     pacing,
     suggestedLimitCents,
     flexibleLimitCents: flexibleBudget?.monthlyLimitCents ?? null,

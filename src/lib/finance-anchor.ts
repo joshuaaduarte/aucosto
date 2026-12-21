@@ -145,6 +145,46 @@ export type RunningBalanceCheck = {
   asOf: Date;
 };
 
+/** The file's balance after its newest row; null without a balance column. */
+export function closingBalance<T extends { date: Date; runningBalanceCents?: number | null }>(rows: T[]): T | null {
+  const withBalance = rows.filter((r) => r.runningBalanceCents != null);
+  if (withBalance.length === 0) return null;
+  // Newest row: files list newest-first or oldest-first; among rows on the
+  // newest day, the running balance after the day is the first row in a
+  // newest-first file and the last in an oldest-first one.
+  const newestFirst = withBalance[0]!.date >= withBalance[withBalance.length - 1]!.date;
+  const lastDay = Math.max(...withBalance.map((r) => r.date.getTime()));
+  const sameDay = withBalance.filter((r) => r.date.getTime() === lastDay);
+  return newestFirst ? sameDay[0]! : sameDay[sameDay.length - 1]!;
+}
+
+/**
+ * The file's own closing balance when it is newer than the one you typed:
+ * offered as the account's new balance. Cash accounts only, because banks
+ * disagree on the sign of what a card owes.
+ */
+export function newerFileBalance(
+  rows: Array<{ date: Date; runningBalanceCents?: number | null }>,
+  account: { kind: string; balanceUpdatedAt: Date },
+  now: Date,
+): { balanceCents: number; asOf: Date } | null {
+  if (account.kind !== "checking" && account.kind !== "savings") return null;
+  const last = closingBalance(rows);
+  if (!last || last.date > now || dayNumber(last.date) <= dayNumber(account.balanceUpdatedAt)) return null;
+  // A pending row on top can carry no balance; then the last one isn't the end.
+  if (rows.some((r) => dayNumber(r.date) > dayNumber(last.date))) return null;
+  return { balanceCents: last.runningBalanceCents!, asOf: last.date };
+}
+
+/**
+ * When a day's closing balance was true: the start of the next day (or now,
+ * if the day isn't over), so that day's own rows count as already inside it.
+ */
+export function endOfDayAnchor(day: Date, now: Date): Date {
+  const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+  return next < now ? next : now;
+}
+
 /**
  * Compare a file's running balance (checking exports have one) with the
  * typed balance walked back to the file's last day. Null when the file has
@@ -156,15 +196,8 @@ export function checkRunningBalance(input: {
   /** Transactions already on the account (not the ones being imported). */
   history: AnchoredTx[];
 }): RunningBalanceCheck | null {
-  const withBalance = input.rows.filter((r) => r.runningBalanceCents != null);
-  if (withBalance.length === 0) return null;
-  // Newest row: files list newest-first or oldest-first; among rows on the
-  // newest day, the running balance after the day is the first row in a
-  // newest-first file and the last in an oldest-first one.
-  const newestFirst = withBalance[0]!.date >= withBalance[withBalance.length - 1]!.date;
-  const lastDay = Math.max(...withBalance.map((r) => r.date.getTime()));
-  const sameDay = withBalance.filter((r) => r.date.getTime() === lastDay);
-  const last = newestFirst ? sameDay[0]! : sameDay[sameDay.length - 1]!;
+  const last = closingBalance(input.rows);
+  if (!last) return null;
   const anchor = input.account.balanceUpdatedAt;
   if (dayNumber(last.date) > dayNumber(anchor)) return null;
   let expected = input.account.currentBalanceCents;

@@ -14,6 +14,7 @@ import {
   listTransactions,
 } from "@/lib/services/finance";
 import { FLEXIBLE_BUDGET_KEY, buildPacing } from "@/lib/finance-pacing";
+import { moneyFreshness, spendingGapLabel } from "@/lib/finance-freshness";
 import { assertFinanceVisible } from "@/lib/viewer-context";
 import { WidgetCard } from "./widget-card";
 
@@ -30,31 +31,36 @@ export async function FinanceWidget() {
   const { financeUserId: userId } = await assertFinanceVisible();
   const monthStart = startOfMonth();
 
-  const [accounts, count, thisMonth, budgets, bills] = await Promise.all([
+  const [accounts, count, thisMonth, budgets, bills, latest] = await Promise.all([
     listAccounts(userId),
     countTransactions(userId),
     listTransactions(userId, { since: monthStart, limit: 1000 }),
     listBudgets(userId),
     listBills(userId),
+    listTransactions(userId, { limit: 20 }),
   ]);
+  const now = currentTime();
+  const gap = spendingGapLabel(moneyFreshness({ accounts, history: latest, now }), now);
   const flexible = budgets.find((b) => b.category === FLEXIBLE_BUDGET_KEY);
   const pace = flexible
     ? buildPacing({
         flexibleLimitCents: flexible.monthlyLimitCents,
         transactions: thisMonth,
         bills,
-        now: currentTime(),
+        now,
       })
     : null;
   const paceLine = pace ? (
     <div className="pb-2" style={{ borderBottom: "1px solid var(--border-faint)" }}>
       <p className="text-[1.125rem] font-semibold tracking-tight tabular" style={{ color: "var(--text)" }}>
-        {pace.week.leftCents >= 0
+        {gap
+          ? gap
+          : pace.week.leftCents >= 0
           ? `${fmt(pace.week.leftCents)} left this week`
           : `${fmt(-pace.week.leftCents)} over this week`}
       </p>
       <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-        {fmt(pace.month.spentCents)} of {fmt(pace.limitCents ?? 0)} this month · tap to log spending
+        {fmt(pace.month.spentCents)} of {fmt(pace.limitCents ?? 0)} {gap ? "logged this month · tap to catch up" : "this month · tap to log spending"}
       </p>
     </div>
   ) : null;

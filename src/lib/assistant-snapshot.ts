@@ -265,6 +265,8 @@ export type AssistantSnapshot = {
     finance: {
       visible: boolean;
       summary: string | null;
+      /** Days since any account's balance was last updated; null = none. */
+      balanceAgeDays: number | null;
     };
 
     rolodex: {
@@ -673,6 +675,7 @@ export async function buildAssistantSnapshot(
 
   // ── finance ──────────────────────────────────────────────────────────────
   let financeSummary: string | null = null;
+  let financeBalanceAgeDays: number | null = null;
   if (financeVisible) {
     const accountCount = financeAccounts.length;
     if (accountCount > 0) {
@@ -684,10 +687,11 @@ export async function buildAssistantSnapshot(
       const syncDaysAgo = daysAgo(lastSync, now) ?? 0;
       const syncLabel =
         syncDaysAgo === 0
-          ? "synced today"
+          ? "balances updated today"
           : syncDaysAgo === 1
-            ? "last sync 1 day ago"
-            : `last sync ${syncDaysAgo} days ago`;
+            ? "balances last updated 1 day ago"
+            : `balances last updated ${syncDaysAgo} days ago`;
+      financeBalanceAgeDays = syncDaysAgo;
       financeSummary = `${accountCount} account${accountCount !== 1 ? "s" : ""} · ${syncLabel}`;
     }
   }
@@ -740,6 +744,7 @@ export async function buildAssistantSnapshot(
     finance: {
       visible: financeVisible,
       summary: financeSummary,
+      balanceAgeDays: financeBalanceAgeDays,
     },
 
     rolodex: {

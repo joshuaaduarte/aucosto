@@ -34,7 +34,7 @@ function ageLabel(days: number) {
   return `${days} days ago`;
 }
 
-export function WhereMoneyIs({ map }: { map: MoneyMap }) {
+export function WhereMoneyIs({ map, staleSince = null }: { map: MoneyMap; staleSince?: string | null }) {
   if (map.cash.length === 0) {
     return (
       <section className="rounded-md border p-5" style={{ borderColor: "var(--border-soft)" }}>
@@ -64,7 +64,7 @@ export function WhereMoneyIs({ map }: { map: MoneyMap }) {
       aria-labelledby="where-money-is-title"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <Eyebrow id="where-money-is-title">Where our money is</Eyebrow>
+        <Eyebrow id="where-money-is-title">{staleSince ? `Where our money was on ${staleSince}` : "Where our money is"}</Eyebrow>
         <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
           bills over the next {map.windowDays} days
         </p>
@@ -76,7 +76,7 @@ export function WhereMoneyIs({ map }: { map: MoneyMap }) {
         <Figure
           label={short ? "Short by" : "Truly free"}
           cents={Math.abs(map.freeCents)}
-          color={short ? "var(--attention)" : FREE_COLOR}
+          color={short ? "var(--attention)" : staleSince ? "var(--text-muted)" : FREE_COLOR}
           strong
         />
       </div>
