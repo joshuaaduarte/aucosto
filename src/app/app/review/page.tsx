@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
@@ -35,6 +36,8 @@ import {
 } from "@/lib/weekly-review";
 import { formatCents, formatHoursMs } from "../_components/hub-format";
 import { EmptyNote, SectionCard } from "../insights/_components/charts";
+import { WeekLedgerCard, WeekLedgerFallback } from "../insights/_components/week-ledger-card";
+import { daysEnding } from "@/lib/week-ledger";
 import { ProjectReview } from "./project-review";
 import { Card, PageHeader, StatGrid, StatTile, TaskCheck, TaskMeta, TaskRow } from "@/components/ui";
 import { ReviewForm, type ReviewCandidate } from "./review-form";
@@ -91,6 +94,11 @@ export default async function WeeklyReviewPage() {
     listCalendarItems(userId, nextWeek).catch(() => []),
     listShippedWeeks(userId, reviewsSince),
   ]);
+
+  // The reviewed week's days so far, and the week before.
+  const lastDay = new Date(Math.min(now.getTime(), week.end.getTime() - 1));
+  const ledgerDays = daysEnding(lastDay, elapsedDayCount(week));
+  const ledgerBefore = daysEnding(new Date(week.start.getTime() - 12 * 3_600_000), 7);
 
   const usedDays = new Set<string>();
   const agentActionTimes = auditTimes.map((time) => time.getTime());
@@ -222,8 +230,12 @@ export default async function WeeklyReviewPage() {
         </Card>
       ) : null}
 
+      <Suspense fallback={<WeekLedgerFallback eyebrow="Tracked, phone and Mac" />}>
+        <WeekLedgerCard userId={userId} days={ledgerDays} before={ledgerBefore} eyebrow="Tracked, phone and Mac" />
+      </Suspense>
+
       <div className="fade-in-delay-2 grid gap-6 lg:grid-cols-2">
-        <SectionCard eyebrow="Time" title="Where the hours went">
+        <SectionCard eyebrow="Time" title="What you tracked">
           <TimeBreakdown time={time} />
         </SectionCard>
         <SectionCard

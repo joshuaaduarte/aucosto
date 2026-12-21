@@ -11,6 +11,7 @@ export {
   logHabitProgress,
   markHabitDoneFromTimer,
   mergeHabits,
+  removeHabitEntryAt,
   removeLatestHabitEntryCreatedBetween,
   removeTodayHabitEntries,
   startTimerForHabit,

@@ -425,6 +425,16 @@ export async function removeLatestHabitEntryCreatedBetween(
   return count;
 }
 
+/** Remove the one entry logged at an exact moment with an exact note (a tick a time entry gave). */
+export async function removeHabitEntryAt(userId: string, habitId: string, loggedAt: Date, notes: string): Promise<number> {
+  requireCan(userId, "habit", "write");
+  const { count } = await prisma.habitEntry.deleteMany({ where: { userId, habitId, loggedAt, notes } });
+  if (count > 0) {
+    await recordEvent({ userId, tool: "habit", type: "habit.unlogged", refId: habitId, meta: { entriesRemoved: count } });
+  }
+  return count;
+}
+
 export async function removeTodayHabitEntries(
   userId: string,
   habitId: string,

@@ -11,6 +11,7 @@ import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
 import { scheduleTimerSurfaceSync } from "@/lib/services/timer-surfaces";
 import { schedulePeopleLink } from "@/lib/services/people-link-schedule";
+import { scheduleHabitCredit, scheduleHabitUncredit } from "@/lib/services/habit-time-schedule";
 import { inferEntryProjectId } from "@/lib/project-link";
 import type { DoItem, Habit, TimeEntry } from "@/generated/prisma/client";
 import { memoPerRequest } from "@/lib/request-memo";
@@ -255,6 +256,8 @@ export async function createPastEntry(
   });
   // People it names get a contact row (after the response; never blocks this).
   schedulePeopleLink(userId, { kind: "time", id: entry.id });
+  // A habit it's named after ticks itself.
+  scheduleHabitCredit(userId, entry.id);
   return entry;
 }
 
@@ -324,7 +327,10 @@ export async function startEntry(
     refId: entry.id,
     meta: { label: entry.label, category: entry.category, doItemId: entry.doItemId, habitId: entry.habitId },
   });
-  for (const id of stoppedIds) schedulePeopleLink(userId, { kind: "time", id });
+  for (const id of stoppedIds) {
+    schedulePeopleLink(userId, { kind: "time", id });
+    scheduleHabitCredit(userId, id);
+  }
   // iPhone lock screen + widgets (no-op without the app).
   scheduleTimerSurfaceSync(userId);
   return entry;
@@ -397,7 +403,10 @@ export async function updateEntry(
   });
   if (!entry.endedAt || !existing.endedAt) scheduleTimerSurfaceSync(userId);
   // Finished (now or already): link anyone it names. Sources already linked are skipped.
-  if (entry.endedAt) schedulePeopleLink(userId, { kind: "time", id: entry.id });
+  if (entry.endedAt) {
+    schedulePeopleLink(userId, { kind: "time", id: entry.id });
+    scheduleHabitCredit(userId, entry.id);
+  }
   return entry;
 }
 
@@ -444,7 +453,10 @@ export async function stopRunning(
     where: { userId, endedAt: null },
     data: { endedAt: stoppedAt },
   });
-  for (const { id } of stopping) schedulePeopleLink(userId, { kind: "time", id });
+  for (const { id } of stopping) {
+    schedulePeopleLink(userId, { kind: "time", id });
+    scheduleHabitCredit(userId, id);
+  }
   if (count > 0) {
     await recordEvent({
       userId,
@@ -498,5 +510,13 @@ export async function deleteEntry(userId: string, id: string): Promise<void> {
       refId: id,
     });
     scheduleTimerSurfaceSync(userId);
+    scheduleHabitUncredit(userId, id);
   }
+}
+
+/** Count a finished entry toward a habit (its name matched). Only fills an empty link. */
+export async function linkEntryToHabit(userId: string, id: string, habitId: string): Promise<void> {
+  requireCan(userId, "time", "write");
+  await assertOwnedLinks(prisma, userId, { habitId });
+  await prisma.timeEntry.updateMany({ where: { id, userId, habitId: null }, data: { habitId } });
 }

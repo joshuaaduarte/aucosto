@@ -41,18 +41,28 @@ function coveredThrough(activity: { phoneThrough: number | null; macThrough: num
   return activity.phoneThrough;
 }
 
-export async function loadDayLedger(userId: string, day: Date, now: Date = new Date()): Promise<DayLedgerView | null> {
+/**
+ * `devicesSince`: read device events from this earlier moment instead of the
+ * night before, so a page showing several days shares one read between them.
+ */
+export async function loadDayLedger(
+  userId: string,
+  day: Date,
+  now: Date = new Date(),
+  options: { devicesSince?: Date } = {},
+): Promise<DayLedgerView | null> {
   try {
     const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
     const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
     const isToday = now >= dayStart && now < dayEnd;
     const until = isToday ? now : dayEnd;
     const since = new Date(dayStart.getTime() - 8 * HOUR);
+    const devicesSince = options.devicesSince && options.devicesSince < since ? options.devicesSince : since;
     const [entries, recap, phone, activity, rhythms] = await Promise.all([
       listEntriesBetween(userId, { from: dayStart, to: dayEnd }),
       loadDayRecap({ userId, financeUserId: null }, day, now).catch(() => null),
-      listPhoneSessionsSince(userId, since, now),
-      getDeviceActivitySince(userId, since),
+      listPhoneSessionsSince(userId, devicesSince, now),
+      getDeviceActivitySince(userId, devicesSince),
       listRhythmSessionsBetween(userId, { from: since, to: dayEnd }),
     ]);
 
@@ -84,8 +94,20 @@ export async function loadDayLedger(userId: string, day: Date, now: Date = new D
       if (h === undefined || m === undefined || !Number.isFinite(h) || !Number.isFinite(m)) return null;
       return new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate(), h, m);
     })();
+    // A quiet phone isn't sleep while you were logging a walk or an hour of
+    // work: anything tracked from 4 AM on counts as awake. (A timer left
+    // running from last night starts earlier, so it can't undo the night.)
+    const awake = entries
+      .filter((entry) => entry.startedAt.getTime() >= dayStart.getTime() + 4 * HOUR && !/sleep|nap/i.test(`${entry.category ?? ""} ${entry.label}`))
+      .map((entry) => ({ start: entry.startedAt.getTime(), end: (entry.endedAt ?? now).getTime() }));
     const sleepEstimate =
-      loggedSleep || wake ? null : estimateSleep({ active: activity.active, coveredThrough: coveredThrough(activity), morning: dayStart });
+      loggedSleep || wake
+        ? null
+        : estimateSleep({
+            active: [...activity.active, ...awake].sort((a, b) => a.start - b.start),
+            coveredThrough: coveredThrough(activity),
+            morning: dayStart,
+          });
     // Tonight's sleep already begun (a past day, or late evening) ends the waking day.
     const bedtime = rhythms
       .filter((session) => session.type === "sleep" && session.startedAt >= new Date(dayStart.getTime() + 16 * HOUR) && session.startedAt < dayEnd)
