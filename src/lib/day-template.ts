@@ -15,6 +15,13 @@ import { localDayKey } from "@/lib/plan-baseline";
 export const TEMPLATE_MIN_DAYS = 4;
 /** How many recent matching days are looked at. */
 export const TEMPLATE_LOOKBACK_DAYS = 6;
+/**
+ * A day counts as planned only with at least this many blocks. A day with
+ * one block (a single event filed for you) isn't a plan, and counting it
+ * pushed real planned days out of the 6-day window (Dec 2026: 7 of 21 days
+ * had one block).
+ */
+export const TEMPLATE_MIN_BLOCKS_PER_DAY = 3;
 
 export type DayType = "workday" | "weekend";
 
@@ -57,7 +64,12 @@ const minutesBetween = (start: Date, end: Date) =>
   Math.round((end.getTime() - start.getTime()) / 60_000);
 
 /** Learn the usual blocks for `target`'s kind of day from earlier days. */
-export function learnDayTemplate(samples: TemplateSample[], target: Date): DayTemplate {
+export function learnDayTemplate(
+  samples: TemplateSample[],
+  target: Date,
+  options: { minBlocksPerDay?: number } = {},
+): DayTemplate {
+  const minBlocks = options.minBlocksPerDay ?? TEMPLATE_MIN_BLOCKS_PER_DAY;
   const type = dayType(target);
   const targetKey = localDayKey(target);
   const byDay = new Map<string, TemplateSample[]>();
@@ -69,7 +81,11 @@ export function learnDayTemplate(samples: TemplateSample[], target: Date): DayTe
     list.push(sample);
     byDay.set(day, list);
   }
-  const days = [...byDay.keys()].sort().reverse().slice(0, TEMPLATE_LOOKBACK_DAYS);
+  const days = [...byDay.keys()]
+    .filter((day) => byDay.get(day)!.length >= minBlocks)
+    .sort()
+    .reverse()
+    .slice(0, TEMPLATE_LOOKBACK_DAYS);
 
   // Slot = key + occurrence index within the day, so a block planned twice a
   // day (Dash morning and evening) becomes two template blocks.

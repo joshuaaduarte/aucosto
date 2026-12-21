@@ -2,6 +2,9 @@
 // Fit them in puts what's due first, leaves room after work, stops at the
 // 8-block cap and splits long tasks, and the workload line.
 import { describe, expect, it } from "vitest";
+
+// These cases are about which blocks repeat, not how full a day is.
+const ANY_DAY = { minBlocksPerDay: 1 };
 import {
   learnDayTemplate,
   leftOutLine,
@@ -29,7 +32,7 @@ describe("usual-day draft never overlaps the day", () => {
     { key: "dash", title: "Dash", startsAt: new Date(2026, month, date, 6, 30), endsAt: new Date(2026, month, date, 7, 30) },
     { key: "review", title: "Review", startsAt: new Date(2026, month, date, 9, 0), endsAt: new Date(2026, month, date, 9, 30) },
   ]);
-  const template = learnDayTemplate(samples, target);
+  const template = learnDayTemplate(samples, target, ANY_DAY);
   const on = (h: number, m: number) => new Date(2026, 11, 3, h, m);
 
   it("slides a usual block past a meeting into the next gap", () => {
@@ -202,5 +205,35 @@ describe("workload line", () => {
     expect(
       dayWorkload({ ...workloadInputs([block("a", "08:00", "09:00")], day), day, now: at("08:00", "2026-12-12") }),
     ).toBeNull();
+  });
+});
+
+describe("usual day learns from real plans only", () => {
+  it("skips days with fewer than 3 blocks, so one-block days don't crowd out real plans", () => {
+    const target = new Date(2026, 11, 21, 12, 0); // Monday
+    // Dec 8–11: full plans. Dec 15–18 (newer): one block each.
+    const full = [[11, 8], [11, 9], [11, 10], [11, 11]] as const;
+    const thin = [[11, 15], [11, 16], [11, 17], [11, 18]] as const;
+    const samples: TemplateSample[] = [
+      ...full.flatMap(([m, d]) => [
+        { key: "dash", title: "Dash", startsAt: new Date(2026, m, d, 6, 30), endsAt: new Date(2026, m, d, 7, 30) },
+        { key: "lucid", title: "Lucid", startsAt: new Date(2026, m, d, 9, 0), endsAt: new Date(2026, m, d, 12, 0) },
+        { key: "walk", title: "Walk Arlo", startsAt: new Date(2026, m, d, 17, 0), endsAt: new Date(2026, m, d, 17, 30) },
+      ]),
+      ...thin.map(([m, d]) => ({
+        key: "huddle",
+        title: "Huddle",
+        startsAt: new Date(2026, m, d, 19, 15),
+        endsAt: new Date(2026, m, d, 19, 45),
+      })),
+    ];
+    const template = learnDayTemplate(samples, target);
+    expect(template.daysSeen).toBe(4);
+    expect(template.blocks.map((b) => b.key)).toEqual(["dash", "lucid", "walk"]);
+    // Counting one-block days, the thin days fill most of the window and
+    // only the huddle survives.
+    expect(learnDayTemplate(samples, target, { minBlocksPerDay: 1 }).blocks.map((b) => b.key)).toEqual([
+      "huddle",
+    ]);
   });
 });
