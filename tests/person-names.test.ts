@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   appendAutoBody,
-  autoLinkedInteractionIds,
   exactMentionMatches,
   findNamedPeople,
   groupMentionsByName,
@@ -139,14 +138,6 @@ describe("automatic contact rows", () => {
       { refId: null, meta: { people: [{ personId: "x" }] } },
     ]);
     expect([...pairs].sort()).toEqual(["ana|time:1", "troy|time:1"]);
-  });
-
-  it("forgets a link whose contact row was lost, not one you removed", () => {
-    const events = [
-      { refId: "time:1", meta: { people: [{ personId: "ana", interactionId: "i1" }, { personId: "troy", interactionId: "i2" }] } },
-    ];
-    expect(autoLinkedInteractionIds(events)).toEqual(["i1", "i2"]);
-    expect([...linkedPairsFromEvents(events, new Set(["i2"]))]).toEqual(["ana|time:1"]);
   });
 
   it("joins names", () => {

@@ -292,29 +292,9 @@ export function sourceKey(kind: "time" | "task" | "block", id: string): string {
   return `${kind}:${id}`;
 }
 
-/** The contact rows auto-link events say they wrote. */
-export function autoLinkedInteractionIds(events: Array<{ meta: unknown }>): string[] {
-  const ids = new Set<string>();
-  for (const event of events) {
-    const people = (event.meta as { people?: unknown } | null)?.people;
-    if (!Array.isArray(people)) continue;
-    for (const entry of people) {
-      const interactionId = (entry as { interactionId?: unknown } | null)?.interactionId;
-      if (typeof interactionId === "string") ids.add(interactionId);
-    }
-  }
-  return [...ids];
-}
-
-/**
- * Person+source pairs already linked (or removed), from auto-link events.
- * With `lost`, a pair whose contact row disappeared without you removing it
- * (a day row written over, a contact re-imported) is not counted, so the
- * next pass links it again.
- */
+/** Person+source pairs already linked (or removed), from auto-link events. */
 export function linkedPairsFromEvents(
   events: Array<{ refId: string | null; meta: unknown }>,
-  lost: Set<string> = new Set(),
 ): Set<string> {
   const pairs = new Set<string>();
   for (const event of events) {
@@ -323,8 +303,6 @@ export function linkedPairsFromEvents(
     if (!Array.isArray(people)) continue;
     for (const entry of people) {
       const personId = (entry as { personId?: unknown } | null)?.personId;
-      const interactionId = (entry as { interactionId?: unknown } | null)?.interactionId;
-      if (typeof interactionId === "string" && lost.has(interactionId)) continue;
       if (typeof personId === "string") pairs.add(`${personId}|${event.refId}`);
     }
   }

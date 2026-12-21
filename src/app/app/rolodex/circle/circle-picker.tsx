@@ -30,11 +30,13 @@ export function CirclePicker({ rows, target, hasCircle }: { rows: CircleRow[]; t
   const picked = rows.filter((row) => picks.get(row.id)?.inCircle);
   // Stable lists: what you ticked stays where it was until you save.
   const top = useMemo(() => rows.filter((row) => row.inCircle || row.suggested), [rows]);
-  const others = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return rows.filter((row) => !row.inCircle && !row.suggested && row.name.toLowerCase().includes(q)).slice(0, 20);
-  }, [rows, query]);
+  // People found by search stay listed once ticked, even after the search is cleared.
+  const q = query.trim().toLowerCase();
+  const extra = rows.filter((row) => !row.inCircle && !row.suggested);
+  const others = [
+    ...extra.filter((row) => picks.get(row.id)?.inCircle),
+    ...(q ? extra.filter((row) => !picks.get(row.id)?.inCircle && row.name.toLowerCase().includes(q)).slice(0, 20) : []),
+  ];
   const changed = rows.some((row) => {
     const pick = picks.get(row.id)!;
     return pick.inCircle !== row.inCircle || (pick.inCircle && pick.cadenceDays !== row.cadenceDays);

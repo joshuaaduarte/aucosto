@@ -17,6 +17,7 @@ import { requireCan } from "@/lib/auth/can";
 import { listEventsForRefs, recordEvent } from "@/lib/services/events";
 import { dismissMention, listPersons, listUnresolvedMentions } from "@/lib/services/rolodex";
 import { loadCircle } from "@/lib/services/rolodex-circle";
+import { listLastContacts } from "@/lib/services/rolodex-reminders";
 import {
   AUTO_LINKED_EVENT,
   AUTO_LINK_REMOVED_EVENT,
@@ -25,7 +26,6 @@ import {
   autoBodyLine,
   MENTION_NAME_DISMISSED_EVENT,
   groupMentionsByName,
-  autoLinkedInteractionIds,
   linkedPairsFromEvents,
   localDayKey,
   type MentionGroup,
@@ -35,7 +35,11 @@ import {
 /** Everyone who can be named: people and pets (not orgs or groups). */
 export async function loadNameCandidates(userId: string): Promise<NameCandidate[]> {
   requireCan(userId, "rolodex", "read");
-  const [people, circle] = await Promise.all([listPersons(userId), loadCircle(userId)]);
+  const [people, circle, lastContacts] = await Promise.all([
+    listPersons(userId),
+    loadCircle(userId),
+    listLastContacts(userId),
+  ]);
   return people
     .filter((person) => person.contactKind === "person" || person.contactKind === "pet")
     .map((person) => ({
@@ -44,7 +48,9 @@ export async function loadNameCandidates(userId: string): Promise<NameCandidate[
       firstName: person.firstName,
       lastName: person.lastName,
       aliases: person.aliases,
-      hasHistory: !!person.lastInteractionAt,
+      // Any contact, not just interaction rows: someone may only have been on
+      // a time entry or in an @mention.
+      hasHistory: lastContacts.has(person.id) || !!person.lastInteractionAt,
       close: circle.has(person.id),
     }));
 }
@@ -57,47 +63,9 @@ export async function linkedPairsForSources(userId: string, sourceKeys: string[]
   // listEventsForRefs reads at most 2000 rows a call; keep batches small.
   for (let i = 0; i < sourceKeys.length; i += 200) {
     const events = await listEventsForRefs(userId, AUTO_LINKED_EVENT, sourceKeys.slice(i, i + 200));
-    const lost = await lostAutoRows(userId, events);
-    for (const pair of linkedPairsFromEvents(events, lost)) pairs.add(pair);
+    for (const pair of linkedPairsFromEvents(events)) pairs.add(pair);
   }
   return pairs;
-}
-
-/**
- * Contact rows these auto-link events wrote that are gone without you
- * removing them. Empty on failure (then nothing is linked twice).
- */
-async function lostAutoRows(
-  userId: string,
-  events: Array<{ refId: string | null; meta: unknown }>,
-): Promise<Set<string>> {
-  const ids = autoLinkedInteractionIds(events);
-  if (ids.length === 0) return new Set();
-  try {
-    const existing = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
-      `SELECT "id" FROM "RolodexInteraction" WHERE "userId" = $1 AND "id" = ANY($2::text[])`,
-      userId,
-      ids,
-    );
-    const present = new Set(existing.map((row) => row.id));
-    const missing = ids.filter((id) => !present.has(id));
-    if (missing.length === 0) return new Set();
-    const personIds = new Set<string>();
-    for (const event of events) {
-      const people = (event.meta as { people?: Array<{ personId?: string }> } | null)?.people ?? [];
-      for (const p of people) if (typeof p?.personId === "string") personIds.add(p.personId);
-    }
-    const removals = await listEventsForRefs(userId, AUTO_LINK_REMOVED_EVENT, [...personIds]);
-    const removed = new Set(
-      removals
-        .map((event) => (event.meta as { interactionId?: unknown } | null)?.interactionId)
-        .filter((id): id is string => typeof id === "string"),
-    );
-    return new Set(missing.filter((id) => !removed.has(id)));
-  } catch (error) {
-    console.error("[rolodex-autolink] lostAutoRows failed", error);
-    return new Set();
-  }
 }
 
 /** True when any interaction for this person already came from one of these records. */

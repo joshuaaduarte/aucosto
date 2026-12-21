@@ -272,7 +272,8 @@ export async function saveCircle(
     }
     if (!pick.inCircle) continue;
     const existing = keep.cadences.get(pick.personId) ?? null;
-    if (existing !== pick.cadenceDays && (pick.cadenceDays !== null || keep.setAt.has(pick.personId))) {
+    // "No reminder" is recorded too, so a learned nudge doesn't come anyway.
+    if (existing !== pick.cadenceDays || !keep.setAt.has(pick.personId)) {
       await setKeepInTouch(userId, pick.personId, pick.cadenceDays, pick.name);
       cadences += 1;
     }

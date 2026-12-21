@@ -9,6 +9,7 @@ import {
 import { UnresolvedMentionsBanner } from "./unresolved-mentions";
 import { daysUntilBirthday } from "@/lib/rolodex-reminders";
 import { splitByHistory } from "@/lib/person-names";
+import { listLastContacts } from "@/lib/services/rolodex-reminders";
 import { loadCircle } from "@/lib/services/rolodex-circle";
 import { AddButton, EmptyState, PageHeader, PersonAvatar, Segmented, SectionLabel } from "@/components/ui";
 
@@ -66,12 +67,15 @@ export default async function RolodexPage({
   const { q, type, kind } = await searchParams;
   const userId = await resolveActiveUserId();
 
-  const [persons, unresolvedMentions, pendingFollowUps, circle] = await Promise.all([
+  const [listed, unresolvedMentions, pendingFollowUps, circle, lastContacts] = await Promise.all([
     listPersons(userId, { search: q, relationshipType: type || undefined, contactKind: kind || undefined }).catch(() => []),
     listUnresolvedMentions(userId).catch(() => []),
     listAllPendingFollowUps(userId).catch(() => []),
     loadCircle(userId),
+    listLastContacts(userId),
   ]);
+  // Time entries and @mentions count as contact too, not just logged interactions.
+  const persons = listed.map((p) => ({ ...p, lastInteractionAt: lastContacts.get(p.id) ?? p.lastInteractionAt }));
 
   // Fetch the full (unfiltered) person list for:
   // 1. The unresolved-mentions "link to existing" picker
