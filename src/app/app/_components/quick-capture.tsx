@@ -55,6 +55,7 @@ import { categoryColor } from "@/lib/time-categories";
 import { NAV_GROUPS, NAV_TOOLS, visibleTools } from "./nav-model";
 import { loadQuickCapture, type QuickCaptureData } from "./quick-capture-actions";
 import { useBodyScrollLock } from "./use-body-scroll-lock";
+import { TellPanel } from "./tell-panel";
 
 const OPEN_EVENT = "aucosto:quick-capture";
 const RECENT_KEY = "aucosto.quickCapture.recent";
@@ -109,6 +110,7 @@ const EMPTY_DATA: QuickCaptureData = {
   reflectedToday: false,
   people: [],
   work: null,
+  tell: false,
 };
 
 export function QuickCaptureHost({
@@ -131,9 +133,12 @@ export function QuickCaptureHost({
   const [mode, setModeState] = useState<CaptureMode | null>(null);
   /** What the "type anything" box filled in for the form it opened. */
   const [prefill, setPrefill] = useState<CaptureGuess | null>(null);
+  /** Non-null = the "Tell Aucosto" panel, holding what was typed when it opened. */
+  const [tell, setTell] = useState<string | null>(null);
   const setMode = useCallback((next: CaptureMode | null) => {
     setModeState(next);
     setPrefill(null);
+    setTell(null);
   }, []);
   const [recent, setRecent] = useState<string[]>([]);
   const [data, setData] = useState<QuickCaptureData | null>(null);
@@ -190,12 +195,13 @@ export function QuickCaptureHost({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // Escape steps back to the chooser first, then closes.
-      if (mode && entries.length > 1) setMode(null);
+      if (tell !== null) setTell(null);
+      else if (mode && entries.length > 1) setMode(null);
       else setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, mode, entries.length, setMode]);
+  }, [open, mode, tell, entries.length, setMode]);
 
   const pick = (next: CaptureMode) => {
     setMode(next);
@@ -218,14 +224,33 @@ export function QuickCaptureHost({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={entry ? entry.label : "Add something"}
+            aria-label={tell !== null ? "Tell Aucosto" : entry ? entry.label : "Add something"}
             className="calendar-modal quick-capture"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-9 rounded-full sm:hidden" style={{ background: "var(--text-ghost)" }} aria-hidden />
 
-            {entry === null ? (
+            {tell !== null ? (
+              <>
+                <div className="mb-3 flex items-center gap-2">
+                  <button type="button" className="btn-icon -ml-1.5" onClick={() => setTell(null)} aria-label="Back to everything you can add">
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M8.5 3 4.5 7l4 4" />
+                    </svg>
+                  </button>
+                  <p className="text-[1rem] font-semibold" style={{ color: "var(--text)" }}>
+                    <span aria-hidden className="mr-1.5">
+                      ✨
+                    </span>
+                    Tell Aucosto
+                  </p>
+                </div>
+                <TellPanel initialText={tell} onDone={done} />
+              </>
+            ) : entry === null ? (
               <Chooser
+                tellEnabled={data?.tell ?? false}
+                onTell={(text) => setTell(text)}
                 entries={entries}
                 pathname={pathname}
                 recent={recent}
@@ -310,7 +335,11 @@ function Chooser({
   hourMode,
   onPick,
   onGuess,
+  tellEnabled,
+  onTell,
 }: {
+  tellEnabled: boolean;
+  onTell: (text: string) => void;
   entries: CaptureEntry[];
   pathname: string;
   recent: string[];
@@ -370,6 +399,22 @@ function Chooser({
               </span>
               <span aria-hidden style={{ color: "var(--text-faint)" }}>
                 Check and save →
+              </span>
+            </button>
+          ) : null}
+          {tellEnabled ? (
+            <button
+              type="button"
+              onClick={() => onTell(typed)}
+              className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[0.8125rem] hover:bg-bg-hover"
+              style={{ color: "var(--text-muted)" }}
+            >
+              <span aria-hidden>✨</span>
+              <span className="min-w-0 flex-1 truncate">
+                {typed.trim() ? "Tell Aucosto: Claude reads it and fills it in" : "Tell Aucosto what happened, in plain words"}
+              </span>
+              <span aria-hidden style={{ color: "var(--text-faint)" }}>
+                →
               </span>
             </button>
           ) : null}
