@@ -33,6 +33,7 @@ export type ViewerContext = {
   /** Scope for the Home tool: household when there is one. */
   homeUserId: string;
   displayName: string;
+  ownerEmail: string;
   timezone: string;
   financeVisible: boolean;
   isDemoMode: boolean;
@@ -90,6 +91,7 @@ async function getViewerContextUncached(): Promise<ViewerContext | null> {
     financeScope,
     homeUserId,
     displayName: owner.name ?? owner.email,
+    ownerEmail: owner.email,
     timezone: owner.timezone,
     financeVisible: owner.financeVisible,
     isDemoMode,
@@ -128,6 +130,7 @@ export async function getViewerContextForUser(userId: string): Promise<ViewerCon
     financeScope,
     homeUserId: householdUserId ?? owner.id,
     displayName: owner.name ?? owner.email,
+    ownerEmail: owner.email,
     timezone: owner.timezone,
     financeVisible: owner.financeVisible,
     isDemoMode: false,

@@ -1,4 +1,5 @@
 import "server-only";
+import { loadCleanupState } from "@/lib/services/rolodex-hidden";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
@@ -39,6 +40,7 @@ export interface RolodexPersonSummary {
 }
 
 export interface RolodexPersonDetail extends RolodexPersonSummary {
+  role: string | null;
   emails: ContactField[];
   phones: ContactField[];
   addresses: ContactField[];
@@ -240,6 +242,7 @@ function rowToSummary(row: PersonRow & { lastInteractionAt?: Date | null }): Rol
 function rowToDetail(row: PersonRow, interactions: RolodexInteraction[]): RolodexPersonDetail {
   return {
     ...rowToSummary(row),
+    role: row.role,
     emails: parseJsonArray<ContactField>(row.emails),
     phones: parseJsonArray<ContactField>(row.phones),
     addresses: parseJsonArray<ContactField>(row.addresses),
@@ -274,10 +277,12 @@ function rowToInteraction(row: InteractionRow): RolodexInteraction {
 
 export async function listPersons(
   userId: string,
-  opts: { search?: string; relationshipType?: string; contactKind?: string } = {},
+  opts: { search?: string; relationshipType?: string; contactKind?: string; includeHidden?: boolean } = {},
 ): Promise<RolodexPersonSummary[]> {
   requireCan(userId, "rolodex", "read");
   try {
+    // Hidden and merged-away cards stay out unless asked for (rolodex-cleanup.ts).
+    const cleanup = opts.includeHidden ? null : loadCleanupState(userId);
     const rows = await prisma.$queryRawUnsafe<(PersonRow & { lastInteractionAt: Date | null })[]>(
       `SELECT p.id, p."userId", p."displayName", p."firstName", p."lastName", p.aliases,
               p."relationshipType", p.organization, p.role, p.birthday, p."createdAt", p."updatedAt",
@@ -294,7 +299,9 @@ export async function listPersons(
       userId,
     );
 
+    const hidden = (await cleanup)?.hidden;
     let result = rows.map(rowToSummary);
+    if (hidden?.size) result = result.filter((p) => !hidden.has(p.id));
 
     if (opts.search) {
       const lower = opts.search.toLowerCase();
@@ -751,8 +758,10 @@ export async function getUpcomingBirthdays(
 
     const now = new Date();
     const results: BirthdaySummary[] = [];
+    const { hidden } = await loadCleanupState(userId);
 
     for (const row of rows) {
+      if (hidden.has(row.id)) continue;
       // The stored UTC day is the birthday; see src/lib/rolodex-reminders.ts.
       const diffDays = daysUntilBirthday(new Date(row.birthday).toISOString(), now);
       if (diffDays !== null && diffDays <= daysAhead) {
@@ -795,7 +804,8 @@ export async function getDueFollowUps(userId: string): Promise<FollowUpSummary[]
       userId,
       now.toISOString(),
     );
-    return rows.map((r) => ({
+    const { hidden } = await loadCleanupState(userId);
+    return rows.filter((r) => !hidden.has(r.personId)).map((r) => ({
       interactionId: r.id,
       personId: r.personId,
       personName: r.displayName,
@@ -1056,6 +1066,7 @@ export async function getRecentlyMentioned(
 
 export interface PersonMatchKeys {
   id: string;
+  hidden: boolean;
   displayName: string;
   firstName: string | null;
   lastName: string | null;
@@ -1065,7 +1076,11 @@ export interface PersonMatchKeys {
   birthday: string | null;
 }
 
-/** Everyone with just what's needed to recognise them (emails, phones). */
+/**
+ * Everyone with just what's needed to recognise them (emails, phones).
+ * Hidden and merged-away cards come last: a phone import still recognises
+ * them (so it doesn't add them again), but a card that shows wins.
+ */
 export async function listPersonMatchKeys(userId: string): Promise<PersonMatchKeys[]> {
   requireCan(userId, "rolodex", "read");
   try {
@@ -1085,8 +1100,11 @@ export async function listPersonMatchKeys(userId: string): Promise<PersonMatchKe
        FROM "RolodexPerson" WHERE "userId" = $1`,
       userId,
     );
-    return rows.map((row) => ({
+    const { hidden } = await loadCleanupState(userId);
+    const ordered = [...rows.filter((row) => !hidden.has(row.id)), ...rows.filter((row) => hidden.has(row.id))];
+    return ordered.map((row) => ({
       id: row.id,
+      hidden: hidden.has(row.id),
       displayName: row.displayName,
       firstName: row.firstName,
       lastName: row.lastName,
