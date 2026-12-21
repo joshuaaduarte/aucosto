@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { resolveActiveUserId } from "@/lib/viewer-context";
+import { getViewerContext, resolveActiveUserId } from "@/lib/viewer-context";
 import { PhoneContactsOffer } from "./phone-contacts-offer";
 import {
+  listPersonMatchKeys,
   listPersons,
   listUnresolvedMentions,
   listAllPendingFollowUps,
@@ -10,6 +11,8 @@ import { UnresolvedMentionsBanner } from "./unresolved-mentions";
 import { daysUntilBirthday } from "@/lib/rolodex-reminders";
 import { splitByHistory } from "@/lib/person-names";
 import { listLastContacts } from "@/lib/services/rolodex-reminders";
+import { loadCleanupState } from "@/lib/services/rolodex-hidden";
+import { suggestCleanup } from "@/lib/rolodex-cleanup";
 import { loadCircle } from "@/lib/services/rolodex-circle";
 import { AddButton, EmptyState, PageHeader, PersonAvatar, Segmented, SectionLabel } from "@/components/ui";
 
@@ -67,12 +70,15 @@ export default async function RolodexPage({
   const { q, type, kind } = await searchParams;
   const userId = await resolveActiveUserId();
 
-  const [listed, unresolvedMentions, pendingFollowUps, circle, lastContacts] = await Promise.all([
+  const [listed, unresolvedMentions, pendingFollowUps, circle, lastContacts, cleanup, viewer, details] = await Promise.all([
     listPersons(userId, { search: q, relationshipType: type || undefined, contactKind: kind || undefined }).catch(() => []),
     listUnresolvedMentions(userId).catch(() => []),
     listAllPendingFollowUps(userId).catch(() => []),
     loadCircle(userId),
     listLastContacts(userId),
+    loadCleanupState(userId),
+    getViewerContext(),
+    listPersonMatchKeys(userId).catch(() => []),
   ]);
   // Time entries and @mentions count as contact too, not just logged interactions.
   const persons = listed.map((p) => ({ ...p, lastInteractionAt: lastContacts.get(p.id) ?? p.lastInteractionAt }));
@@ -135,6 +141,19 @@ export default async function RolodexPage({
   const filtered = Boolean(q || type || kind);
   const { seen: seenAll, rest: restAll } = splitByHistory(persons);
   // With an inner circle, it leads and everyone else (contacted or not) folds.
+  // Duplicates and entries that aren't people, offered on the clean-up screen.
+  const suggested =
+    filtered || !viewer
+      ? { merges: [], hides: [] }
+      : suggestCleanup(persons, {
+          details,
+          lastContacts,
+          circle,
+          skipped: cleanup.skipped,
+          owner: { name: viewer.displayName, email: viewer.ownerEmail },
+        });
+  const toMerge = suggested.merges.length;
+  const toHide = suggested.hides.length;
   const useCircle = circle.size > 0 && !filtered;
   const yourPeople = useCircle ? seenAll.concat(restAll).filter((p) => circle.has(p.id)) : [];
   const seen = useCircle ? [] : seenAll;
@@ -244,6 +263,29 @@ export default async function RolodexPage({
             </span>
             <span className="block text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
               {persons.length} contacts, and a few who matter. Tick about 15; they come first and get keep-in-touch reminders.
+            </span>
+          </span>
+          <span aria-hidden style={{ color: "var(--text-faint)" }}>›</span>
+        </Link>
+      ) : null}
+
+      {toMerge + toHide > 0 ? (
+        <Link
+          href="/app/rolodex/cleanup"
+          className="flex items-center gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-bg-hover"
+          style={{ background: "var(--bg-tint)", border: "1px solid var(--border-faint)" }}
+        >
+          <span className="text-[1.25rem]" aria-hidden>🧹</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
+              Clean up your contacts
+            </span>
+            <span className="block text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+              {[
+                toMerge ? `${toMerge} possible duplicate${toMerge === 1 ? "" : "s"}` : "",
+                toHide ? `${toHide} to hide` : "",
+              ].filter(Boolean).join(" and ")}
+              . You check them first, and everything can be undone.
             </span>
           </span>
           <span aria-hidden style={{ color: "var(--text-faint)" }}>›</span>

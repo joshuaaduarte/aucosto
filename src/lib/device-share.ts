@@ -34,7 +34,7 @@ export async function saveShared(userId: string, input: ShareInput): Promise<Dev
   }
   const wanted = normalizeName(input.person);
   if (!wanted) return { ok: false, error: "Who is it about?" };
-  const people = await listPersonMatchKeys(userId);
+  const people = (await listPersonMatchKeys(userId)).filter((person) => !person.hidden);
   const exact = people.filter(
     (person) =>
       normalizeName(person.displayName) === wanted ||

@@ -29,6 +29,12 @@ import {
   setOccasionBudget,
   updateGift,
 } from "@/lib/services/rolodex-gifts";
+import {
+  mergePeople,
+  setPersonHidden,
+  skipCleanupSuggestions,
+  undoMerge,
+} from "@/lib/services/rolodex-merge";
 import { suggestPurchase } from "@/lib/services/finance";
 import { KEEP_IN_TOUCH_MAX_DAYS } from "@/lib/rolodex-reminders";
 import { parsePriceCents } from "@/lib/rolodex-gifts";
@@ -99,6 +105,85 @@ export async function saveCircleAction(
     return { ok: true, added: result.added, removed: result.removed };
   } catch (error) {
     return { ok: false, error: message(error, "Could not save your people.") };
+  }
+}
+
+// ── Clean-up ──────────────────────────────────────────────────────────────
+
+const personIdSchema = z.string().min(1).max(100);
+const cleanupSchema = z.object({
+  merges: z.array(z.object({ keepId: personIdSchema, fromId: personIdSchema })).max(100),
+  hides: z.array(personIdSchema).max(200),
+  skipped: z.array(z.string().min(1).max(250)).max(300),
+});
+
+function revalidateCleanup() {
+  revalidatePeople();
+  revalidatePath("/app/rolodex/cleanup");
+  revalidatePath("/app/rolodex/[id]", "page");
+}
+
+/**
+ * Apply what was ticked on the clean-up screen. One bad row doesn't stop the
+ * rest; `problems` says which ones were left alone and why.
+ */
+export async function applyCleanupAction(
+  input: z.input<typeof cleanupSchema>,
+): Promise<Result<{ merged: number; hidden: number; problems: string[] }>> {
+  const parsed = cleanupSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Could not read those picks." };
+  try {
+    const userId = await resolveActiveUserId();
+    let merged = 0;
+    let hidden = 0;
+    const problems: string[] = [];
+    for (const { keepId, fromId } of parsed.data.merges) {
+      try {
+        await mergePeople(userId, keepId, fromId);
+        merged += 1;
+      } catch (error) {
+        console.error("[rolodex] merge failed", error);
+        problems.push(message(error, "One merge could not be done."));
+      }
+    }
+    for (const personId of parsed.data.hides) {
+      try {
+        await setPersonHidden(userId, personId, true);
+        hidden += 1;
+      } catch (error) {
+        console.error("[rolodex] hide failed", error);
+        problems.push(message(error, "One contact could not be hidden."));
+      }
+    }
+    await skipCleanupSuggestions(userId, parsed.data.skipped);
+    revalidateCleanup();
+    return { ok: true, merged, hidden, problems };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not clean up.") };
+  }
+}
+
+export async function setPersonHiddenAction(personId: string, hidden: boolean): Promise<Result> {
+  const parsed = z.object({ personId: personIdSchema, hidden: z.boolean() }).safeParse({ personId, hidden });
+  if (!parsed.success) return { ok: false, error: "Unknown person." };
+  try {
+    await setPersonHidden(await resolveActiveUserId(), parsed.data.personId, parsed.data.hidden);
+    revalidateCleanup();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not save that.") };
+  }
+}
+
+export async function undoMergeAction(mergeId: string): Promise<Result> {
+  const parsed = personIdSchema.safeParse(mergeId);
+  if (!parsed.success) return { ok: false, error: "Unknown merge." };
+  try {
+    await undoMerge(await resolveActiveUserId(), parsed.data);
+    revalidateCleanup();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: message(error, "Could not undo that.") };
   }
 }
 
