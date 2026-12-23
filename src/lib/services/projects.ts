@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { requireCan } from "@/lib/auth/can";
+import { memoPerRequest } from "@/lib/request-memo";
 import { normalizeDoStatus } from "@/lib/do";
 import {
   countDoTasksByProject,
@@ -1048,7 +1049,7 @@ async function loadLinkedDoCounts(userId: string): Promise<Map<string, { open: n
   }
 }
 
-export async function listBoardProjects(userId: string): Promise<BoardProjectCard[]> {
+async function listBoardProjectsUncached(userId: string): Promise<BoardProjectCard[]> {
   requireCan(userId, "projects", "read");
   const now = new Date();
   try {
@@ -1083,6 +1084,8 @@ export async function listBoardProjects(userId: string): Promise<BoardProjectCar
     return [];
   }
 }
+
+export const listBoardProjects = memoPerRequest("listBoardProjects", listBoardProjectsUncached);
 
 export async function listAreas(userId: string): Promise<AreaRecord[]> {
   requireCan(userId, "projects", "read");
@@ -1609,7 +1612,7 @@ export async function listEntryProjectTags(
 }
 
 /** Lightweight {id,name,color} list for the time tracker's project picker. */
-export async function listProjectPickerOptions(userId: string): Promise<ProjectPickerOption[]> {
+async function listProjectPickerOptionsUncached(userId: string): Promise<ProjectPickerOption[]> {
   requireCan(userId, "projects", "read");
   try {
     return await prisma.$queryRaw<ProjectPickerOption[]>(Prisma.sql`
@@ -1626,6 +1629,8 @@ export async function listProjectPickerOptions(userId: string): Promise<ProjectP
     return [];
   }
 }
+
+export const listProjectPickerOptions = memoPerRequest("listProjectPickerOptions", listProjectPickerOptionsUncached);
 
 // ── Seasons (event log only; see src/lib/project-season.ts) ────────────────
 

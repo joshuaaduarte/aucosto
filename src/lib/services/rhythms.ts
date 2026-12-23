@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
+import { memoPerRequest } from "@/lib/request-memo";
 import { recordEvent } from "@/lib/services/events";
 import { startOfToday } from "@/lib/time";
 import {
@@ -404,7 +405,7 @@ export type WakeStatus = {
  * Display priority: an explicit morning check-in wake time wins; the sleep
  * session's `endedAt` is the auto-tracked fallback.
  */
-export async function getTodayWakeStatus(userId: string): Promise<WakeStatus> {
+async function getTodayWakeStatusUncached(userId: string): Promise<WakeStatus> {
   requireCan(userId, "rhythm", "read");
   const [morning, sleep] = await Promise.all([
     getTodayMorning(userId),
@@ -429,6 +430,8 @@ export async function getTodayWakeStatus(userId: string): Promise<WakeStatus> {
     sleepMinutes: morning?.sleepMinutes ?? sleep?.durationMinutes ?? null,
   };
 }
+
+export const getTodayWakeStatus = memoPerRequest("getTodayWakeStatus", getTodayWakeStatusUncached);
 
 /** Today's morning (wakeup) session, or null before the day's first check-in. */
 export async function getTodayMorning(

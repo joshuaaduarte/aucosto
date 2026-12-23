@@ -16,6 +16,7 @@ import { requireCan } from "@/lib/auth/can";
 import { Prisma, type Event } from "@/generated/prisma/client";
 import type { Tool } from "@/lib/auth/can";
 import { currentActorUserId, currentActorVia } from "@/lib/actor";
+import { type EventAsk, planEventReads, rowsForAsk } from "@/lib/event-batch";
 import { toolForEventType, toolsForEventTypes } from "@/lib/event-tool";
 import { createPastDaysCache } from "@/lib/past-days-cache";
 import { forgetRequestReads, memoPerRequest } from "@/lib/request-memo";
@@ -80,7 +81,96 @@ export async function countEventsSince(
   return prisma.event.count({ where: { userId, ...ofType(type), at: { gte: since } } });
 }
 
-/** Most recent event of one type (optionally for one refId), or null. */
+type WaitingAsk = { ask: EventAsk; resolve: (rows: Event[]) => void; reject: (error: unknown) => void };
+const waitingAsks = new Map<string, WaitingAsk[]>();
+
+/**
+ * Tools whose devices log all day. Their reads can walk many rows, so each of
+ * these tools gets its own trip instead of holding up everything else.
+ */
+const BUSY_TOOLS = new Set(["phone", "location", "health"]);
+
+/**
+ * Events of one type since a moment, newest first. Asks made at the same
+ * moment for the same person go to the database together: a page's dozens of
+ * small event reads become one trip.
+ */
+function readEventsTogether(userId: string, ask: EventAsk): Promise<Event[]> {
+  return new Promise((resolve, reject) => {
+    const waiting = waitingAsks.get(userId);
+    if (waiting) {
+      waiting.push({ ask, resolve, reject });
+      return;
+    }
+    waitingAsks.set(userId, [{ ask, resolve, reject }]);
+    setImmediate(() => {
+      const asks = waitingAsks.get(userId) ?? [];
+      waitingAsks.delete(userId);
+      answerAsks(userId, asks);
+    });
+  });
+}
+
+function answerAsks(userId: string, waiting: WaitingAsk[]): void {
+  const { reads, answeredBy } = planEventReads(waiting.map((entry) => entry.ask));
+  const trips = new Map<string, EventAsk[]>();
+  for (const read of reads) {
+    const tool = toolForEventType(read.type);
+    const trip = tool === null ? `alone:${read.type}` : BUSY_TOOLS.has(tool) ? tool : "rest";
+    trips.set(trip, [...(trips.get(trip) ?? []), read]);
+  }
+  const answers = new Map<EventAsk, Promise<Event[]>>();
+  for (const [trip, asks] of trips) {
+    if (asks.length === 1 || trip.startsWith("alone:")) {
+      for (const ask of asks) answers.set(ask, readEventsAlone(userId, ask));
+      continue;
+    }
+    const groups = readEventGroups(userId, asks);
+    asks.forEach((ask, index) => {
+      // One bad read shouldn't blank every card on the page: ask again alone.
+      answers.set(ask, groups.then((found) => found[index]!, () => readEventsAlone(userId, ask)));
+    });
+  }
+  waiting.forEach(({ ask, resolve, reject }, index) => {
+    answers.get(reads[answeredBy[index]!]!)!.then((rows) => resolve(rowsForAsk(rows, ask)), reject);
+  });
+}
+
+function readEventsAlone(userId: string, ask: EventAsk): Promise<Event[]> {
+  return prisma.event.findMany({
+    where: { userId, ...ofType(ask.type), at: { gte: ask.since } },
+    orderBy: { at: "desc" },
+    take: ask.limit,
+  });
+}
+
+/** Several asks in one query; the answer lists each ask's rows in the asks' order. */
+async function readEventGroups(userId: string, asks: EventAsk[]): Promise<Event[][]> {
+  const tools = asks.map((ask) => toolForEventType(ask.type)!);
+  const types = asks.map((ask) => ask.type);
+  const sinces = asks.map((ask) => ask.since.toISOString());
+  const limits = asks.map((ask) => ask.limit);
+  const rows = await prisma.$queryRaw<Array<Event & { ask: number }>>`
+    SELECT asks."n"::int AS "ask", found.*
+    FROM unnest(${tools}::text[], ${types}::text[], ${sinces}::text[], ${limits}::int[])
+      WITH ORDINALITY AS asks("tool", "type", "since", "limit", "n")
+    CROSS JOIN LATERAL (
+      SELECT "id", "userId", "tool", "type", "refId", "meta", "at"
+      FROM "Event"
+      WHERE "userId" = ${userId}
+        AND "tool" = asks."tool"
+        AND "type" = asks."type"
+        AND "at" >= (asks."since"::timestamptz AT TIME ZONE 'UTC')
+      ORDER BY "at" DESC
+      LIMIT asks."limit"
+    ) found
+    ORDER BY asks."n", found."at" DESC
+  `;
+  const groups: Event[][] = asks.map(() => []);
+  for (const { ask, ...event } of rows) groups[ask - 1]!.push(event);
+  return groups;
+}
+
 /** Events of one type since a moment, newest first. */
 async function listEventsOfTypeSinceUncached(
   userId: string,
@@ -89,23 +179,21 @@ async function listEventsOfTypeSinceUncached(
   options: { limit?: number } = {},
 ): Promise<Event[]> {
   requireCan(userId, "events", "read");
-  return prisma.event.findMany({
-    where: { userId, ...ofType(type), at: { gte: since } },
-    orderBy: { at: "desc" },
-    take: options.limit ?? 200,
-  });
+  return readEventsTogether(userId, { type, since, limit: options.limit ?? 200 });
 }
 
 export const listEventsOfTypeSince = memoPerRequest("listEventsOfTypeSince", listEventsOfTypeSinceUncached);
 
+/** Most recent event of one type (optionally for one refId), or null. */
 async function findLatestEventUncached(
   userId: string,
   type: string,
   refId?: string,
 ): Promise<Event | null> {
   requireCan(userId, "events", "read");
+  if (!refId) return (await readEventsTogether(userId, { type, since: new Date(0), limit: 1 }))[0] ?? null;
   return prisma.event.findFirst({
-    where: { userId, ...ofType(type), ...(refId ? { refId } : {}) },
+    where: { userId, ...ofType(type), refId },
     orderBy: { at: "desc" },
   });
 }
@@ -263,17 +351,24 @@ export type UsageEventRow = {
 /**
  * Every event in a window for one or more data owners (the viewer plus the
  * household's shared data user), oldest first. Columns are kept minimal:
- * eight weeks of activity is a few thousand small rows.
+ * eight weeks of activity is a few thousand small rows. `leaveOutDevices`
+ * skips what the phone and watch log by themselves (most rows by far), for
+ * callers that only count what someone did in the app.
  */
 async function listUsageEventsUncached(
   userIds: string[],
   from: Date,
   to: Date,
+  options: { leaveOutDevices?: boolean } = {},
 ): Promise<UsageEventRow[]> {
   for (const userId of userIds) requireCan(userId, "events", "read");
   if (userIds.length === 0) return [];
   return prisma.event.findMany({
-    where: { userId: { in: userIds }, at: { gte: from, lt: to } },
+    where: {
+      userId: { in: userIds },
+      at: { gte: from, lt: to },
+      ...(options.leaveOutDevices ? { tool: { notIn: [...BUSY_TOOLS] } } : {}),
+    },
     select: { userId: true, type: true, at: true, meta: true, refId: true },
     orderBy: { at: "asc" },
     take: 20000,

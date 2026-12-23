@@ -14,6 +14,7 @@ import { KeyboardInsetProbe } from "./_components/keyboard-inset-probe";
 import { QuickCaptureHost } from "./_components/quick-capture";
 import { NativeHealthSync } from "./_components/native-health-sync";
 import { NativeBridge } from "./_components/native-bridge";
+import { PageStage } from "./_components/page-stage";
 import { LiveRefresh } from "./_components/live-refresh";
 import { ZoneSync } from "./_components/zone-sync";
 import { zoneOrHome } from "@/lib/server-zone";
@@ -86,7 +87,7 @@ export default async function AppLayout({
             paddingBottom: "calc(var(--bottom-inset) + 3.5rem)",
           }}
         >
-          {children}
+          <PageStage>{children}</PageStage>
         </main>
       </div>
 

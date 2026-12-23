@@ -24,7 +24,7 @@ import {
 import { normalizeAppName, type AppUseSession } from "@/lib/app-usage";
 import { localDayKey } from "@/lib/do-dates";
 import { includesApp, type PhoneWatchSettings } from "@/lib/phone-nudges";
-import { getDoItemText, listCompletedDoItemsSince, listDoItems } from "@/lib/services/do";
+import { getDoItemText, listCompletedDoItemsSince, listDoItemTexts, listDoItems } from "@/lib/services/do";
 import { findLatestEvent, listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
 import { getTodayWakeStatus } from "@/lib/services/rhythms";
 import { listRestDays } from "@/lib/services/streaks";
@@ -44,10 +44,8 @@ export async function getLockTasks(userId: string, dayKey: string): Promise<Lock
 }
 
 async function readLockTasks(userId: string, ids: string[]): Promise<LockTask[]> {
-  const rows = await Promise.all(ids.map((id) => getDoItemText(userId, id)));
-  return rows
-    .filter((row) => row !== null)
-    .map((row) => ({ id: row.id, title: row.title, done: row.status === "done", doneAt: row.completedAt }));
+  const rows = await listDoItemTexts(userId, ids);
+  return rows.map((row) => ({ id: row.id, title: row.title, done: row.status === "done", doneAt: row.completedAt }));
 }
 
 /**

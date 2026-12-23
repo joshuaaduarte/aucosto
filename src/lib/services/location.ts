@@ -7,6 +7,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
+import { memoPerRequest } from "@/lib/request-memo";
 import { recordEvent } from "@/lib/services/events";
 import {
   deriveCurrentPlace,
@@ -46,7 +47,7 @@ export async function recordLocationEvent(
 }
 
 /** Where the user is right now, or null (unknown / on the move). */
-export async function getCurrentPlace(
+async function getCurrentPlaceUncached(
   userId: string,
 ): Promise<CurrentPlace | null> {
   requireCan(userId, "location", "read");
@@ -70,6 +71,8 @@ export async function getCurrentPlace(
     return null;
   }
 }
+
+export const getCurrentPlace = memoPerRequest("getCurrentPlace", getCurrentPlaceUncached);
 
 /** Arrive/leave signals in a window, oldest first (no coordinates). Never throws. */
 export async function listLocationSignalsBetween(
