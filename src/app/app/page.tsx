@@ -128,8 +128,10 @@ import { moveNudge } from "@/lib/apartments";
 import { loadApartments } from "@/lib/services/apartments";
 import { deadlinesHeadline, deadlinesView } from "@/lib/deadlines";
 import { homeZone, sameClock, zoneName } from "@/lib/server-zone";
+import { listProjectTalks } from "@/lib/services/project-talks";
+import { talkCount, talksToAsk, type ProjectTalks } from "@/lib/project-talks";
 import { listTrips } from "@/lib/services/trips";
-import { TRIP_SOON_DAYS, daysBetween, leadTrip, tripRange, tripWhen } from "@/lib/trips";
+import { TRIP_SOON_DAYS, daysBetween, leadTrip, tripOn, tripRange, tripWhen } from "@/lib/trips";
 import { deriveDailyDigest } from "./_lib/daily-digest";
 import { deriveHubPrompts } from "./_lib/hub-prompts";
 import { buildTodayTimeline, pickNowCards } from "./_lib/hub-now";
@@ -282,6 +284,7 @@ export default async function HubPage() {
     staleNotices,
     moveRow,
     trips,
+    projectTalks,
   ] = await Promise.all([
     forViewer((id) => getRunningEntry(id), null),
     forViewer((id) => listCompletedSince(id, startOfWeek()), []),
@@ -406,6 +409,7 @@ export default async function HubPage() {
           .catch(() => null)
       : Promise.resolve(null),
     forOwner((id) => listTrips(id), []),
+    forOwner((id) => listProjectTalks(id, now), new Map<string, ProjectTalks>()),
   ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
@@ -920,6 +924,18 @@ export default async function HubPage() {
       detail: `${lineCount === 1 ? "1 thing" : `${lineCount} things`} in your project tools`,
       needsAnswer: projectNeeds.some((project) => project.lines.some((line) => line.urgent)) || undefined,
       body: <ProjectNeedsList projects={projectNeeds} />,
+    });
+  }
+  // Outside conversations a project still wants this week (src/lib/project-talks.ts).
+  const awayToday = tripOn(trips, todayKey) !== null;
+  const talkAsk = awayToday ? null : talksToAsk(boardProjects, projectTalks, now);
+  if (talkAsk) {
+    forYou.push({
+      key: "project-talks",
+      icon: "💬",
+      title: `Talk to someone about ${talkAsk.project.name}`,
+      detail: talkCount(talkAsk.talks),
+      href: `/app/projects/${talkAsk.project.id}`,
     });
   }
   // Deadlines: each project's finish date counted down (src/lib/deadlines.ts).

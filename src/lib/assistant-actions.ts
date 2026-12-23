@@ -352,6 +352,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Link a project to its outside tools so Aucosto shows one-tap buttons and what waits on you: github (owner/repo or URL), linear (linear.app team or project URL), vercel (team/project or URL), slack (channel URL), notion (page URL). Fields left out stay as they are; \"\" clears one.",
   },
+  log_project_talk: {
+    action: "log_project_talk",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Log an outside conversation (customer, investor, anyone not on the team) for a project: projectName or projectId, who, learned (what they said, optional). perWeek (0 to 10) sets how many the project wants a week, only when the person says so; 0 stops counting. Only log what the person said happened.",
+  },
   set_project_work: {
     action: "set_project_work",
     risk: "low",

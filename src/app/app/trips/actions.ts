@@ -10,7 +10,7 @@ import { isNamedZone } from "@/lib/server-zone";
 import { packingListName, tripDatesProblem } from "@/lib/trips";
 import { requireViewerContext } from "@/lib/viewer-context";
 
-export type TripState = { ok: true } | { ok: false; error: string } | undefined;
+export type TripState = { ok: true } | { ok: false; error: string };
 
 const Input = z.object({
   id: z.string().max(80).optional(),
@@ -25,7 +25,7 @@ function revalidateTrips() {
   for (const path of ["/app", "/app/trips", "/app/home", "/app/habits", "/app/plan"]) revalidatePath(path);
 }
 
-export async function saveTripAction(_prev: TripState, form: FormData): Promise<TripState> {
+export async function saveTripAction(form: FormData): Promise<TripState> {
   const parsed = Input.safeParse({
     id: form.get("id") || undefined,
     name: form.get("name") ?? "",

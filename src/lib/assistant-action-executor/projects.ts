@@ -6,10 +6,11 @@ import { seasonStatus, validateSeason } from "@/lib/project-season";
 import { boardStatusMeta, isNowStatus, normalizeBoardStatus, nowSlotError } from "@/lib/projects";
 import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject, setSeason } from "@/lib/services/projects";
 import { updateProjectPlan, addProjectQuestion, addProjectBlocker, getProjectPlan } from "@/lib/services/project-planning";
-import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetProjectLinksInput, SetProjectWorkInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
+import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetProjectLinksInput, LogProjectTalkInput, SetProjectWorkInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
 import { err, err2, errAmbiguous, fmtMinutes, resolveProjectRef, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 import { getProjectLinks, setProjectLinks } from "@/lib/services/project-tools";
+import { logTalk, setTalkGoal } from "@/lib/services/project-talks";
 import { setProjectWork } from "@/lib/services/work-hours";
 import { TOOL_KINDS, TOOL_LABELS, normalizeLinks, type ProjectLinksMeta } from "@/lib/project-tools";
 
@@ -561,6 +562,47 @@ export async function executeSetProjectLinks(userId: string, n: Record<string, u
     recordId: projectId,
     recordType: "ProjectLinks",
     summary: `${String(n.projectName ?? "Project")} linked to ${linked.join(", ") || "no tools"}`,
+  };
+}
+
+export async function previewLogProjectTalk(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = LogProjectTalkInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { projectName, projectId, who, learned, perWeek } = parsed.data;
+  const ref = await resolveProjectRef(userId, { projectName, projectId });
+  if (!ref.ok) return errAmbiguous(ref.error, ref.candidates);
+  const parts = [
+    who ? `log a conversation with ${who}` : null,
+    perWeek !== undefined ? (perWeek ? `aim for ${perWeek} a week` : "stop counting conversations") : null,
+  ].filter(Boolean);
+  return {
+    ok: true,
+    previewText: `${ref.project.name}: ${parts.join(", ")}`,
+    normalizedInput: {
+      projectId: ref.project.id,
+      projectName: ref.project.name,
+      who: who ?? null,
+      learned: learned ?? null,
+      perWeek: perWeek ?? null,
+    },
+    warnings: [],
+  };
+}
+
+export async function executeLogProjectTalk(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  const projectId = String(n.projectId);
+  if (typeof n.perWeek === "number") await setTalkGoal(userId, projectId, n.perWeek);
+  const talkId =
+    typeof n.who === "string"
+      ? await logTalk(userId, projectId, { who: n.who, learned: typeof n.learned === "string" ? n.learned : null })
+      : null;
+  return {
+    ok: true,
+    recordId: talkId ?? projectId,
+    recordType: "ProjectTalk",
+    summary: talkId
+      ? `Logged a conversation with ${String(n.who)} for ${String(n.projectName ?? "the project")}`
+      : `${String(n.projectName ?? "Project")}: ${Number(n.perWeek)} conversations a week`,
   };
 }
 
