@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { agentUndoKind } from "@/lib/assistant-undo";
 import { parseListItemsInput } from "@/lib/home";
+import { removeHealthLog } from "@/lib/meal-log";
 import { getHouseholdMembership } from "@/lib/household";
 import { withViewer } from "@/lib/server-action";
 import { getAudit, markAuditUndone, restoreAuditExecuted } from "@/lib/services/assistant-audit";
@@ -60,6 +61,8 @@ export async function undoAgentActionAction(
         await undoDayDraft(userId, recordId);
       } else if (kind === "day_shift") {
         await undoLiveShift(userId, recordId);
+      } else if (kind === "health_log") {
+        await removeHealthLog(userId, recordId);
       } else {
         const membership = await getHouseholdMembership(userId);
         const homeUserId = membership && !membership.removed ? membership.dataUserId : userId;
@@ -72,7 +75,7 @@ export async function undoAgentActionAction(
       throw error;
     }
 
-    for (const path of ["/app", "/app/do", "/app/calendar", "/app/time", "/app/habits", "/app/home"]) {
+    for (const path of ["/app", "/app/do", "/app/calendar", "/app/time", "/app/habits", "/app/home", "/app/health"]) {
       revalidatePath(path);
     }
     return { ok: true as const };

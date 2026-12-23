@@ -45,6 +45,9 @@ import { TaskDateChips, useTaskDateParse } from "../do/task-date-preview";
 import { startEntry } from "../time/actions";
 import { createCalendarBlockAction } from "../calendar/actions";
 import { logHabitDone } from "../habits/actions";
+import { removeHealthLogAction } from "../health/actions";
+import { LogWeightForm } from "../health/_components/log-weight-form";
+import { MealForm } from "../health/_components/meal-form";
 import { saveReflectionAction } from "../reflect/actions";
 import { addInteractionAction } from "../rolodex/actions";
 import { metSomeoneAction } from "../rolodex/people-actions";
@@ -107,6 +110,7 @@ const EMPTY_DATA: QuickCaptureData = {
   chores: [],
   timers: [],
   habits: [],
+  meals: [],
   reflectedToday: false,
   people: [],
   work: null,
@@ -306,6 +310,28 @@ export function QuickCaptureHost({
                 {entry.mode === "timer" ? <TimerPanel timers={data?.timers ?? []} onDone={done} /> : null}
                 {entry.mode === "event" ? <EventPanel onDone={done} /> : null}
                 {entry.mode === "habit" ? data ? <HabitPanel habits={data.habits} onDone={done} /> : <PanelLoading /> : null}
+                {entry.mode === "meal" ? (
+                  data ? (
+                    <MealForm
+                      usual={data.meals}
+                      drinks
+                      onLogged={(log) =>
+                        done({
+                          id: Date.now(),
+                          message: log.message,
+                          onUndo: async () => {
+                            await removeHealthLogAction(log.id);
+                          },
+                        })
+                      }
+                    />
+                  ) : (
+                    <PanelLoading />
+                  )
+                ) : null}
+                {entry.mode === "weight" ? (
+                  <LogWeightForm onSaved={() => done({ id: Date.now(), message: "Logged your weight" })} />
+                ) : null}
                 {entry.mode === "reflect" ? (
                   data ? <ReflectPanel reflectedToday={data.reflectedToday} onDone={done} /> : <PanelLoading />
                 ) : null}

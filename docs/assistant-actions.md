@@ -411,7 +411,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `set_job_switch`, `save_place`, `save_trip`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `set_job_switch`, `save_place`, `save_trip`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `log_meal`, `log_drink`, `log_weight`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -910,6 +910,9 @@ with a project attached, so every time path links one:
 - `set_project_work` (`projectName`/`projectId`, `work` true/false; low risk)
 - `set_job_switch` (`to`, `lastDay`, `startDay` as YYYY-MM-DD, optional `from`, or `clear: true`; low risk; only from what the person said) dates a change of jobs. Nothing moves until `startDay`; from then the Work page, the employer cue for work tasks and "Work" on a block mean the new job. The latest wins; `clear` works only before `startDay`.
 - `save_place` (`name`; for a new place `address` (looked up server-side) or `latitude`+`longitude`; optional `notes` (hours, mass times, schedules), `watch` (iPhone watches it, 18 max, default false for new), `radius` 100–400, `startsLabel`; same name updates, and an update never moves the pin unless you pass latitude+longitude (a changed address is stored as text only); low risk)
+- `log_meal` (`text`; optional `date` + `time`, default now, up to 14 days back; `meal` breakfast / lunch / dinner / snack; `protein`, `vegOrFruit`, `ateOut`, read from the words when left out; `id` + `time` changes a meal already logged; never calories; undoable from Today; low risk)
+- `log_drink` (`drink` water / coffee, optional `date` + `time`; one per glass or cup; undoable; low risk)
+- `log_weight` (`pounds`, for today; low risk)
 - `answer_stop` (`id` from `GET /api/assistant/stops`, `answer` confirm / skip / undo, optional `name`; only from what the person said; confirm with name Home marks the stop home and logs nothing; undo takes back a wrong answer and deletes its time entry; low risk)
   marks a project as work or not, saved as a `project.work_set` event (newest
   wins; set it back to undo). Work tasks are only suggested in working hours
@@ -995,9 +998,11 @@ One local day of Apple Health as the iPhone app sent it (defaults to today;
 also `facts.today.health` in the snapshot and the `assistant_get_health` MCP
 tool): `{ date, lastSyncAt, sleep: { bedAt, wakeAt, inBedMinutes,
 asleepMinutes, stages: { deep, rem, core } | null, source:
-"apple_health"|"logged" } | null, steps, exerciseMinutes, activeCalories,
+"apple_health"|"logged"|"phone_estimate" } | null, steps, exerciseMinutes, activeCalories,
 restingCalories, distanceMeters, flights, restingHeartRate, respiratoryRate,
-hrvMs, weightKg, sessions: [{ id, kind: "workout"|"mindful", label, startsAt,
+hrvMs, weightKg, foodCalories, waterMl, meals: [{ id, at, meal, text, protein,
+vegOrFruit, ateOut, source: "logged"|"time" }], drinks: { water, coffee,
+lastCoffeeAt }, sessions: [{ id, kind: "workout"|"mindful", label, startsAt,
 endsAt, minutes, energyKcal, distanceMeters, status:
 "logged"|"skipped"|"offered" }] }`. The calorie, distance, heart and weight
 fields stay null until the person taps "Allow in Apple Health" on the Health
@@ -1007,6 +1012,11 @@ sleep that ended on that day; the app logs it by itself from Health, so **read
 this before asking when the person woke or calling `log_sleep` /
 `log_wake_time`**. The phone only sends when the app is opened: a null next to
 an old (or null) `lastSyncAt` means "not synced yet", never "did not happen".
+`phone_estimate` sleep is read from the phone going quiet because nobody
+reported the night: if the person tells you their real times, still log them.
+A meal with `source: "time"` is an eating time entry counted as a meal; add what
+it was with `log_meal` and that `id`. `foodCalories` / `waterMl` stay null unless
+another food app writes to Apple Health.
 Steps and exercise minutes are kept from the first sync after this endpoint
 shipped; earlier days read null.
 

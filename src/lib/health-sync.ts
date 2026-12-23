@@ -35,6 +35,9 @@ export const EXTRA_DAY_MEASURES = [
   "respiratoryRate",
   "hrvMs",
   "weightKg",
+  // Only from a food app that writes to Apple Health, asked for on its own.
+  "foodCalories",
+  "waterMl",
 ] as const;
 export type ExtraDayMeasure = (typeof EXTRA_DAY_MEASURES)[number];
 
@@ -330,6 +333,9 @@ export type HealthTotalsMeta = { days: HealthTotalsDay[]; nights: HealthNightTot
 /** Don't write a totals event more often than this, unless something new shows up. */
 export const TOTALS_MIN_GAP_MS = 60 * 60 * 1000;
 
+/** Measures where 0 can be true: a day at home really can hold no flights. */
+const ZERO_IS_REAL = new Set<ExtraDayMeasure>(["distanceMeters", "flights"]);
+
 /** Rounding per measure: heart numbers keep a decimal, weight two. */
 function roundMeasure(measure: ExtraDayMeasure, value: number): number {
   if (measure === "weightKg") return Math.round(value * 100) / 100;
@@ -356,9 +362,9 @@ export function healthTotals(input: AppHealthSync): HealthTotalsMeta {
   }
   for (const measure of EXTRA_DAY_MEASURES) {
     for (const total of input[measure] ?? []) {
-      // A zero heart rate or weight is a missing reading, not a value.
+      // A zero heart rate, weight or calorie count is a missing reading, not a value.
       if (!Number.isFinite(total.value) || total.value < 0) continue;
-      if (total.value === 0 && !["activeCalories", "distanceMeters", "flights"].includes(measure)) continue;
+      if (total.value === 0 && !ZERO_IS_REAL.has(measure)) continue;
       day(total.date)[measure] = roundMeasure(measure, total.value);
     }
   }
@@ -393,7 +399,8 @@ export function readHealthTotalsMeta(meta: unknown): HealthTotalsMeta {
     };
     for (const measure of EXTRA_DAY_MEASURES) {
       const value = numberOrNull(day[measure]);
-      if (value !== null) read[measure] = value;
+      // Older events kept zeros the phone sent before the day's first reading.
+      if (value !== null && (value !== 0 || ZERO_IS_REAL.has(measure))) read[measure] = value;
     }
     days.push(read);
   }

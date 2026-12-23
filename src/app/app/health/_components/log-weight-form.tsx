@@ -1,11 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { logWeightAction, type LogWeightState } from "../actions";
 
 /** One line: a weight in pounds and Save. Writes a `health.weight_logged` event. */
-export function LogWeightForm() {
+export function LogWeightForm({ onSaved }: { onSaved?: () => void } = {}) {
   const [state, formAction, pending] = useActionState<LogWeightState, FormData>(logWeightAction, {});
+  const savedAt = state.ok ? state.at : undefined;
+  useEffect(() => {
+    if (savedAt) onSaved?.();
+    // Only a new save should close the sheet, not a new callback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedAt]);
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2" data-testid="log-weight">
       <label className="sr-only" htmlFor="health-weight">

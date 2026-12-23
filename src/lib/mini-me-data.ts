@@ -6,7 +6,8 @@
 import "server-only";
 import { appUseTotals } from "@/lib/app-usage";
 import { loadHealthGlance } from "@/lib/health-history";
-import { HEALTH_BLOCK_LOGGED_EVENT, HEALTH_MEAL_LOGGED_EVENT } from "@/lib/health-confirmations";
+import { HEALTH_BLOCK_LOGGED_EVENT } from "@/lib/health-confirmations";
+import { HEALTH_MEAL_LOGGED_EVENT, loadFoodLog } from "@/lib/meal-log";
 import { streakDayKey } from "@/lib/app-streak";
 import {
   deriveMiniMe,
@@ -94,7 +95,7 @@ async function loadAll(ctx: MiniMeContext, now: Date): Promise<Loaded> {
       safe("tasks", () => listCompletedDoItemsSince(userId, todayStart), []),
       safe("health", () => loadHealthGlance(userId, now), null),
       safe("workouts", () => listEventsOfTypeSince(userId, HEALTH_BLOCK_LOGGED_EVENT, todayStart, { limit: 10 }), []),
-      safe("meals", () => listEventsOfTypeSince(userId, HEALTH_MEAL_LOGGED_EVENT, todayStart, { limit: 20 }), []),
+      safe("meals", () => loadFoodLog(userId, todayStart, now).then((food) => food.meals), []),
       safe("last meal", () => findLatestEvent(userId, HEALTH_MEAL_LOGGED_EVENT), null),
       safe("habits", () => listHabits(userId), [] as HabitSummary[]),
       ctx.financeVisible && ctx.financeUserId
@@ -174,7 +175,8 @@ async function loadAll(ctx: MiniMeContext, now: Date): Promise<Loaded> {
     workoutToday,
     meals: {
       today: mealsToday.length,
-      lastAt: lastMeal?.at ?? null,
+      // Today's newest meal by when it was eaten; before any, the last log.
+      lastAt: mealsToday[mealsToday.length - 1]?.at ?? lastMeal?.at ?? null,
       everLogged: lastMeal !== null,
     },
     teeth: teethHabit ? { habitId: teethHabit.id, doneToday: teethHabit.completedToday } : null,

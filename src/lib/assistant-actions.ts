@@ -245,6 +245,28 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description: "Log a finished night of sleep: bedDate + bedTime, wakeDate + wakeTime (local)",
   },
+  log_meal: {
+    action: "log_meal",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Log a meal the person said they ate: text (what it was, a few words), date + time (local, default now), optional meal (breakfast|lunch|dinner|snack), protein, vegOrFruit, ateOut (true/false; left out = read from the words). Never calories. id changes a meal already logged (ids in GET /api/assistant/health). An eating time entry already counts as a meal, so to add what it was pass its meal id instead of logging twice",
+  },
+  log_drink: {
+    action: "log_drink",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Log one glass of water or one coffee the person said they had: drink (water|coffee), date + time (local, default now)",
+  },
+  log_weight: {
+    action: "log_weight",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Log today's weight as the person gave it: pounds",
+  },
   suggest_purchase: {
     action: "suggest_purchase",
     risk: "low",

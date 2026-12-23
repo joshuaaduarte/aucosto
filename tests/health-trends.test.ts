@@ -11,6 +11,7 @@ import {
 import {
   averageClock,
   clockGap,
+  dataSources,
   dayKeysEnding,
   formatClock,
   formatDuration,
@@ -263,5 +264,70 @@ describe("sessions", () => {
     ]);
     expect(weeks[1]?.groups).toEqual({ walk: 1, strength: 1, mobility: 1, cardio: 0, other: 0 });
     expect(weekStartKey(local(2026, 12, 20, 9))).toBe("2026-12-14");
+  });
+});
+
+describe("nights nobody reported", () => {
+  const estimate = { start: new Date(2026, 11, 20, 23), end: new Date(2026, 11, 21, 5), asleepMinutes: 350 };
+  it("fills a morning from the phone going quiet", () => {
+    expect(mergeNights({ healthNights: [], sleepSessions: [], estimates: [estimate] })).toMatchObject([
+      { date: "2026-12-21", asleepMinutes: 350, source: "estimate" },
+    ]);
+  });
+  it("gives way to a logged night", () => {
+    const nights = mergeNights({
+      healthNights: [],
+      sleepSessions: [{ startedAt: new Date(2026, 11, 20, 22), endedAt: new Date(2026, 11, 21, 5) }],
+      estimates: [estimate],
+    });
+    expect(nights.map((night) => night.source)).toEqual(["logged"]);
+  });
+});
+
+describe("one workout from two apps", () => {
+  const workout = (id: string, startMinute: number, minutes: number, extra = {}) => ({
+    id,
+    label: "Run",
+    startsAt: new Date(2026, 11, 21, 7, startMinute),
+    endsAt: new Date(2026, 11, 21, 7, startMinute + minutes),
+    minutes,
+    logged: false,
+    ...extra,
+  });
+  it("keeps one, with what either app knew", () => {
+    const sessions = mergeSessions({
+      workouts: [workout("strava", 0, 30, { distanceMeters: 5000 }), workout("oura", 2, 27, { energyKcal: 300 })],
+      entries: [],
+    });
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ id: "strava", distanceMeters: 5000, energyKcal: 300 });
+  });
+  it("keeps back-to-back workouts apart", () => {
+    expect(mergeSessions({ workouts: [workout("a", 0, 20), workout("b", 20, 20)], entries: [] })).toHaveLength(2);
+  });
+});
+
+describe("dataSources", () => {
+  it("says when each measure last arrived; an estimate isn't sleep arriving", () => {
+    const rows = dataSources({
+      days: new Map([["2026-12-21", { date: "2026-12-21", steps: 2929, exerciseMinutes: null }]]),
+      nights: mergeNights({
+        healthNights: [],
+        sleepSessions: [],
+        estimates: [{ start: new Date(2026, 11, 20, 23), end: new Date(2026, 11, 21, 5), asleepMinutes: 350 }],
+      }),
+      workoutDates: ["2026-12-10"],
+      weights: [{ date: "2026-12-16", kg: 95 }],
+      todayKey: "2026-12-21",
+    });
+    const by = Object.fromEntries(rows.map((row) => [row.key, [row.lastDate, row.fresh]]));
+    expect(by).toEqual({
+      steps: ["2026-12-21", true],
+      activeCalories: [null, false],
+      sleep: [null, false],
+      workouts: ["2026-12-10", false],
+      weight: ["2026-12-16", true],
+      restingHeartRate: [null, false],
+    });
   });
 });

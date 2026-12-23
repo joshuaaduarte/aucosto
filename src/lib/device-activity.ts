@@ -161,6 +161,14 @@ export function estimateSleep(input: { active: Span[]; coveredThrough: number | 
   return { start: new Date(best.start), end: new Date(best.end), asleepMinutes, wakeUps: best.wakeUps };
 }
 
+/** Longer than this is a phone left alone for a morning, not a night worth showing as sleep. */
+const SLEEP_BELIEVABLE_MINUTES = 12 * 60;
+
+/** The estimate when it can pass for a night's sleep in Health's numbers, else null. */
+export function believableNight(estimate: SleepEstimate | null): SleepEstimate | null {
+  return estimate && estimate.asleepMinutes <= SLEEP_BELIEVABLE_MINUTES ? estimate : null;
+}
+
 // ── On the Mac ──────────────────────────────────────────────────────────────
 
 /** Mac use this close together is one sitting. */
