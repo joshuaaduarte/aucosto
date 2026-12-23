@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   RANGE_OPTIONS,
@@ -30,7 +31,9 @@ import {
   SimpleColumns,
   StackedColumns,
 } from "./_components/charts";
+import { WeekLedgerCard, WeekLedgerFallback } from "./_components/week-ledger-card";
 import { WellbeingChart } from "./_components/wellbeing-chart";
+import { daysEnding } from "@/lib/week-ledger";
 import { Card, PageHeader, Segmented, SectionLabel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -145,6 +148,16 @@ export default async function InsightsPage({
         }
       />
 
+      {/* The whole week, phone and Mac time included. Always the last 7 days, whatever the range. */}
+      <Suspense fallback={<WeekLedgerFallback eyebrow="Last 7 days" />}>
+        <WeekLedgerCard
+          userId={userId}
+          days={daysEnding(now, 7)}
+          before={daysEnding(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7), 7)}
+          eyebrow="Last 7 days"
+        />
+      </Suspense>
+
       {/* Patterns first — the findings are the payoff. */}
       {patterns.length > 0 ? (
         <section className="fade-in-delay-1">
@@ -184,7 +197,7 @@ export default async function InsightsPage({
       <div className="fade-in-delay-2 grid gap-4">
         <SectionCard
           eyebrow="Time allocation"
-          title="Where your time actually goes"
+          title="What you tracked, by week"
           aside={
             allocation.topCategory ? (
               <p className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>

@@ -72,6 +72,7 @@ import { after } from "next/server";
 import { syncStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { ConfirmEventsCard } from "./_components/confirm-events-card";
 import { EveningCheckIn } from "./_components/evening-check-in";
+import { YesterdayMood } from "./_components/yesterday-mood";
 import { loadPhoneLock } from "./_components/phone-lock-data";
 import { LockTaskPicker } from "./_components/lock-task-picker";
 import { LOCK_UNLOCK_MINUTES, lockDayLine } from "@/lib/app-lock";
@@ -843,10 +844,10 @@ export default async function HubPage() {
   if (userId && !reflectedYesterday) {
     forYou.push({
       key: "reflect-yesterday",
-      icon: "📝",
-      title: `Reflect on ${yesterdayLabel}`,
-      detail: beforeNoon ? "A minute before the day gets going" : "Yesterday is still open",
-      href: `/app/reflect?date=${yesterdayKey}`,
+      icon: "🙂",
+      title: `How was ${yesterdayLabel}?`,
+      detail: beforeNoon ? "Pick a face before the day gets going" : "Pick a face",
+      body: <YesterdayMood dateKey={yesterdayKey} />,
     });
   }
   if (reviewState?.kind === "nudge") {

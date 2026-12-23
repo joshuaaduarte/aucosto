@@ -55,27 +55,38 @@ async function readShared(userId: string, since: Date, to: Date, now: Date): Pro
 }
 
 /**
- * The share accounted for on each of these local days (YYYY-MM-DD, oldest
- * first). Days nothing is known about are left out. The week's phone, device
- * and sleep rows are read once, not once per day.
+ * The strips of several days, in the order given. The span's phone, device and
+ * sleep rows are read once, not once per day.
+ */
+export async function loadDayLedgers(
+  userId: string,
+  days: Date[],
+  now: Date = new Date(),
+): Promise<Array<DayLedgerView | null>> {
+  if (days.length === 0) return [];
+  const times = days.map((day) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime());
+  const last = new Date(Math.max(...times));
+  const shared = readShared(
+    userId,
+    new Date(Math.min(...times) - 8 * HOUR),
+    new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1),
+    now,
+  );
+  return Promise.all(days.map((day) => loadDayLedger(userId, day, now, shared)));
+}
+
+/**
+ * The share accounted for on each of these local days (YYYY-MM-DD). Days
+ * nothing is known about are left out.
  */
 export async function loadAccountedPct(userId: string, dayKeys: string[], now: Date = new Date()): Promise<Map<string, number>> {
   const days = dayKeys.map((key) => {
     const [y, m, d] = key.split("-").map(Number) as [number, number, number];
-    return { key, date: new Date(y, m - 1, d) };
+    return new Date(y, m - 1, d);
   });
-  const first = days[0];
-  const last = days[days.length - 1];
-  if (!first || !last) return new Map();
-  const shared = readShared(
-    userId,
-    new Date(first.date.getTime() - 8 * HOUR),
-    new Date(last.date.getFullYear(), last.date.getMonth(), last.date.getDate() + 1),
-    now,
-  );
-  const views = await Promise.all(days.map(({ date }) => loadDayLedger(userId, date, now, shared)));
+  const views = await loadDayLedgers(userId, days, now);
   return new Map(
-    days.flatMap(({ key }, i) => {
+    dayKeys.flatMap((key, i) => {
       const ledger = views[i]?.ledger;
       return ledger && ledger.awakeMinutes > 0 ? [[key, ledger.accountedPct] as const] : [];
     }),
@@ -133,8 +144,20 @@ export async function loadDayLedger(
       if (h === undefined || m === undefined || !Number.isFinite(h) || !Number.isFinite(m)) return null;
       return new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate(), h, m);
     })();
+    // A quiet phone isn't sleep while you were logging a walk or an hour of
+    // work: anything tracked from 4 AM on counts as awake. (A timer left
+    // running from last night starts earlier, so it can't undo the night.)
+    const awake = entries
+      .filter((entry) => entry.startedAt.getTime() >= dayStart.getTime() + 4 * HOUR && !/sleep|nap/i.test(`${entry.category ?? ""} ${entry.label}`))
+      .map((entry) => ({ start: entry.startedAt.getTime(), end: (entry.endedAt ?? now).getTime() }));
     const sleepEstimate =
-      loggedSleep || wake ? null : estimateSleep({ active: activity.active, coveredThrough: coveredThrough(activity), morning: dayStart });
+      loggedSleep || wake
+        ? null
+        : estimateSleep({
+            active: [...activity.active, ...awake].sort((a, b) => a.start - b.start),
+            coveredThrough: coveredThrough(activity),
+            morning: dayStart,
+          });
     // Tonight's sleep already begun (a past day, or late evening) ends the waking day.
     const bedtime = rhythms
       .filter((session) => session.type === "sleep" && session.startedAt >= new Date(dayStart.getTime() + 16 * HOUR) && session.startedAt < dayEnd)

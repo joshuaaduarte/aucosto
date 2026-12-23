@@ -108,7 +108,9 @@ The daily command center, composed from every other tool.
   30d rates (already 0–100, do NOT multiply by 100 again), `recentDays`
   window, progress that **includes linked TimeEntries for minutes habits**
   (timer minutes auto-credit). Mutations include `logHabitProgress`,
-  `removeTodayHabitEntries` (undo), `startTimerForHabit`.
+  `removeTodayHabitEntries` (undo), `startTimerForHabit`. A finished time
+  entry whose name is a habit ticks it by itself (`src/lib/habit-match.ts`,
+  `src/lib/habit-from-time.ts`); deleting the entry takes the tick back.
 - **Page:** `page.tsx` ("N of M today" header, pending grouped by day part,
   done-today chips — tappable via `DoneHabitChip`, not-due + archived
   collapsed, template picker as the empty state), `habit-card.tsx` (compact
@@ -315,6 +317,7 @@ unsorted entries one card at a time (`src/lib/finance-sort.ts`). View model: `_l
   `buildReflectionSnapshot` composes tracked minutes, entry notes, tasks
   completed, and habit progress from the other services.
 - **UI:** `page.tsx` (context card + mood-dot strip),
+  Today's "How was Friday?" row (`_components/yesterday-mood.tsx`, five faces),
   `reflection-form.tsx` (emoji 1–5 scales, pre-filled when today exists),
   `history/page.tsx` (mood-edged expandable rows).
 - **Pure lib:** `src/lib/reflect.ts` (MOOD_SCALE, dayKey, snapshot types).

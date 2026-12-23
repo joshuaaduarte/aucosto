@@ -1,7 +1,7 @@
 "use client";
 
 // The pause's choices. With a waiting task: "Do 5 min instead" starts a timer
-// on it and goes to Today. Always: "Not now" (go to Today) and, once the wait
+// on it and goes to Today. Always: "Don't open Instagram" (go to Today) and, once the wait
 // is over, "Open anyway", which records a 15-minute pass so the automation
 // doesn't bounce back here, then hands over to the app.
 
@@ -122,39 +122,27 @@ export function PauseChoice({
             }}
           />
         </div>
-        {task ? null : (
-          <button
-            type="button"
-            className="btn-ink w-full justify-center py-3 text-[1rem]"
-            onClick={skip}
-            disabled={pending}
-            data-testid="pause-skip"
-          >
-            Don&apos;t open {app}
-          </button>
-        )}
-        <div className="flex gap-2">
-          {task ? (
-            <button
-              type="button"
-              className="btn-ghost flex-1 justify-center text-[0.875rem]"
-              onClick={skip}
-              disabled={pending}
-              data-testid="pause-skip"
-            >
-              Not now
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="btn-ghost flex-1 justify-center text-[0.875rem]"
-            onClick={open}
-            disabled={waiting || pending}
-            data-testid="pause-open"
-          >
-            {waiting ? `Open ${app} in ${left}s` : `Open ${app}`}
-          </button>
-        </div>
+        {/* Closing it is the choice that works (one sec's field study, PNAS
+            2023), so it always gets a full-width button that says what it does. */}
+        <button
+          type="button"
+          className={`${task ? "btn-ghost" : "btn-ink"} w-full justify-center py-3 text-[1rem]`}
+          onClick={skip}
+          disabled={pending}
+          data-testid="pause-skip"
+        >
+          Don&apos;t open {app}
+        </button>
+        <button
+          type="button"
+          className="mx-auto block px-4 py-2.5 text-[0.8125rem] underline-offset-2 hover:underline disabled:opacity-60"
+          style={{ color: "var(--text-muted)" }}
+          onClick={open}
+          disabled={waiting || pending}
+          data-testid="pause-open"
+        >
+          {waiting ? `Open ${app} in ${left}s` : `Open ${app}`}
+        </button>
       </div>
       {note ? (
         <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
