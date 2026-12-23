@@ -124,6 +124,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Start a 7-day challenge today, only when the owner asked for one: habitName (exact habit), accountedFor: true (days with 80% of waking time accounted for on the day strip) or showUp: true (show up in the app), and target days of 7 (3-7, default 7). One runs at a time; a new one replaces the running one. stop: true ends the running challenge. Progress shows on Today and in the snapshot (facts.game)",
   },
+  set_goals: {
+    action: "set_goals",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Set the owner's life goals and their weekly hours, only with numbers the owner gave or agreed to. goals: [{ name, hours, words, newName }]: a name that exists is updated (left-out fields stay), a new name is added and needs hours; replace: true drops goals not in the list. words are what makes tracked time count (label, category or project name). startsWeek (YYYY-MM-DD, moved to that week's Monday; default this week) is the first week judged by these hours. 6 goals max. Read progress at GET /api/assistant/goals",
+  },
   set_low_day: {
     action: "set_low_day",
     risk: "low",

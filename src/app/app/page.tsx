@@ -88,6 +88,9 @@ import { QuietDayCard } from "./_components/quiet-day-card";
 import { getQuietDay } from "@/lib/services/quiet-day";
 import { StaleDataCard } from "./_components/stale-data-card";
 import { WeeklyReviewCard } from "./_components/weekly-review-card";
+import { neediestGoal } from "@/lib/life-budget";
+import { formatMinutes as goalHours } from "@/lib/learned-durations";
+import { loadBudgetWeek } from "@/lib/life-budget-data";
 import { listSavedReviews, listShippedWeeks } from "@/lib/services/review";
 import { hubReviewState, priorityOutcomes, shipOutcome } from "@/lib/weekly-review";
 import { loadStaleNotices } from "./_components/stale-data-data";
@@ -269,6 +272,7 @@ export default async function HubPage() {
     miniMe,
     savedReviews,
     shippedWeeks,
+    goalBudget,
     appStreak,
     game,
     peopleReminders,
@@ -369,6 +373,8 @@ export default async function HubPage() {
     forOwner((id) => loadMiniMe({ userId: id, financeUserId: financeUserId ?? id, financeVisible }, now), null),
     forOwner((id) => listSavedReviews(id, reviewSince), []),
     forOwner((id) => listShippedWeeks(id, reviewSince), new Set<string>()),
+    // This week's hours against each goal (src/lib/life-budget.ts). Never throws.
+    forOwner((id) => loadBudgetWeek(id, now, now, { light: true }), null),
     context && owner ? loadAppStreak(context, now) : Promise.resolve(null),
     context && owner ? loadGame(context, now) : Promise.resolve(null),
     // Birthdays this week, follow-ups due, people it's been too long with.
@@ -890,6 +896,17 @@ export default async function HubPage() {
         .join(" · "),
       needsAnswer: reviewShip ? !reviewShip.shipped : undefined,
       body: <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} ship={reviewShip} />,
+    });
+  }
+  // Goals: this week's hours, led by the goal furthest from its own.
+  if (goalBudget?.week?.judged && goalBudget.week.restDays < 7) {
+    const goal = neediestGoal(goalBudget.week);
+    forYou.push({
+      key: "goals",
+      icon: "🎯",
+      title: goal ? `${goal.name}: ${goal.minutes > 0 ? goalHours(goal.minutes) : "0h"} of ${goalHours(goal.budgetMinutes)}` : "Every goal got its hours",
+      detail: goal ? goal.line : "this week",
+      href: "/app/goals",
     });
   }
   // Project tools: reviews, Linear issues, failed deploys (src/lib/project-tools.ts).
