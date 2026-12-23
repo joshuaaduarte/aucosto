@@ -1,188 +1,259 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
-import { formatUSDFromCents } from "@/lib/money";
-import { uploadCsv, uploadStatementPdf, type UploadState } from "./actions";
+// One drop for every bank file: several at once, CSV or PDF. Each file gets
+// an account (guessed from its name, remembered for next month), they go in
+// one after the other, and a checking file newer than the balance you typed
+// offers its own closing balance with one tap.
 
-const initialState: UploadState = undefined;
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { MAX_FILE_BYTES, fileKey, guessFileAccount } from "@/lib/finance-file-account";
+import { formatUSDFromCents } from "@/lib/money";
+import { importMoneyFile, setBalanceFromFile, type UploadState } from "./actions";
 
 export type ImportAccountOption = { id: string; name: string };
 
-function UploadStatus({ state }: { state: UploadState }) {
-  if (!state || !("ok" in state)) return null;
+type Row = {
+  key: string;
+  file: File;
+  accountId: string;
+  state: "ready" | "importing" | "done" | "failed";
+  result: UploadState;
+  balance: "offer" | "saving" | "saved" | "failed";
+};
 
-  if (!state.ok) {
-    return (
-      <p className="mt-3 font-serif text-sm italic text-oxblood">{state.error}</p>
-    );
+const REMEMBER_KEY = "aucosto.money.file-accounts";
+
+function readRemembered(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(REMEMBER_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
   }
-
-  const sourceLabel =
-    state.source === "statement"
-      ? `${state.bankLabel ?? "Statement"} import`
-      : "CSV import";
-
-  return (
-    <p className="mt-3 font-serif text-sm italic text-verdigris">
-      {sourceLabel}:{" "}
-      <span className="not-italic font-mono tabular text-ink-soft">
-        {state.imported > 0 ? `${state.imported} new entries` : "no new entries"}
-      </span>
-      {state.matched ? (
-        <>
-          {" · "}
-          <span className="not-italic font-mono tabular text-ink-soft">{state.matched}</span>{" "}
-          matched what you&rsquo;d already logged
-          {state.adjusted ? ` (${state.adjusted} with the bank’s amount, like a tip)` : ""}
-        </>
-      ) : null}
-      {state.deduped > 0 ? (
-        <>
-          {" · "}
-          <span className="not-italic font-mono tabular text-ink-fade">
-            {state.deduped}
-          </span>{" "}
-          duplicates ignored
-        </>
-      ) : null}
-      {state.flipped ? (
-        <>
-          {" · "}purchases on this card were listed as positive, so they were turned into spending
-        </>
-      ) : null}
-      {state.balanceCheck ? (
-        state.balanceCheck.diffCents === 0 ? (
-          <>{" · "}adds up: the file&rsquo;s balance on {state.balanceCheck.day} matches yours</>
-        ) : (
-          <>
-            {" · "}
-            <span className="not-italic font-semibold">
-              doesn&rsquo;t add up by {formatUSDFromCents(Math.abs(state.balanceCheck.diffCents))} on{" "}
-              {state.balanceCheck.day}
-            </span>
-            : a month may be missing between this file and your balance, or a row is off
-          </>
-        )
-      ) : null}
-      {state.skipped > 0 ? (
-        <>
-          {" · "}
-          <span className="not-italic font-mono tabular text-ink-fade">
-            {state.skipped}
-          </span>{" "}
-          skipped
-        </>
-      ) : null}
-      .
-    </p>
-  );
 }
 
-function UploadCard({
-  title,
-  caption,
-  accept,
-  buttonLabel,
-  pendingLabel,
-  formRef,
-  formAction,
-  pending,
-  state,
-  accounts,
-}: {
-  accounts: ImportAccountOption[];
-  title: string;
-  caption: string;
-  accept: string;
-  buttonLabel: string;
-  pendingLabel: string;
-  formRef: React.RefObject<HTMLFormElement | null>;
-  formAction: (formData: FormData) => void;
-  pending: boolean;
-  state: UploadState;
-}) {
-  return (
-    <form ref={formRef} action={formAction} className="rule-t border-ink/40 pt-4">
-      <div className="flex flex-col gap-4">
-        <div className="max-w-xl">
-          <p className="font-mono text-[0.6875rem] uppercase tracking-[0.22em] text-ink-fade">
-            {title}
-          </p>
-          <p className="mt-2 font-serif text-sm italic leading-relaxed text-ink-fade">
-            {caption}
-          </p>
-        </div>
-        {accounts.length > 0 ? (
-          <label className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-            Which account is this file from?
-            <select name="accountId" defaultValue="" className="field mt-1 block w-full sm:w-auto">
-              <option value="">Not sure / several accounts</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center">
-          <input
-            type="file"
-            name="file"
-            accept={accept}
-            required
-            className="block min-h-11 w-full border border-dashed border-rule bg-paper-deep/40 px-3 py-3 font-serif text-sm text-ink-soft file:mr-4 file:border file:border-ink file:bg-ink file:px-3 file:py-2 file:text-sm file:font-medium file:text-paper hover:file:bg-oxblood hover:file:border-oxblood"
-          />
-          <button type="submit" disabled={pending} className="btn-ink shrink-0">
-            {pending ? pendingLabel : buttonLabel}
-          </button>
-        </div>
-      </div>
-      <UploadStatus state={state} />
-    </form>
-  );
+function remember(fileName: string, accountId: string) {
+  const key = fileKey(fileName);
+  if (!key) return;
+  try {
+    localStorage.setItem(REMEMBER_KEY, JSON.stringify({ ...readRemembered(), [key]: accountId }));
+  } catch {
+    // Private mode: the guess just isn't remembered.
+  }
+}
+
+function summary(result: UploadState): string {
+  if (!result) return "";
+  if (!result.ok) return result.error;
+  const parts = [result.imported > 0 ? `${result.imported} new ${result.imported === 1 ? "entry" : "entries"}` : "No new entries"];
+  if (result.matched) {
+    parts.push(
+      `${result.matched} matched what you'd already logged${result.adjusted ? ` (${result.adjusted} with the bank's amount, like a tip)` : ""}`,
+    );
+  }
+  if (result.deduped > 0) parts.push(`${result.deduped} already in`);
+  if (result.skipped > 0) parts.push(`${result.skipped} skipped`);
+  if (result.flipped) parts.push("purchases were listed as positive, so they were turned into spending");
+  if (result.balanceCheck) {
+    parts.push(
+      result.balanceCheck.diffCents === 0
+        ? `adds up: the file's balance on ${result.balanceCheck.day} matches yours`
+        : `doesn't add up by ${formatUSDFromCents(Math.abs(result.balanceCheck.diffCents))} on ${result.balanceCheck.day}: a month may be missing, or a row is off`,
+    );
+  }
+  return `${parts.join(" · ")}.`;
 }
 
 export function UploadForm({ accounts = [] }: { accounts?: ImportAccountOption[] }) {
-  const [csvState, csvAction, csvPending] = useActionState(uploadCsv, initialState);
-  const [pdfState, pdfAction, pdfPending] = useActionState(uploadStatementPdf, initialState);
-  const csvFormRef = useRef<HTMLFormElement>(null);
-  const pdfFormRef = useRef<HTMLFormElement>(null);
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const waiting = rows.filter((r) => r.state === "ready");
+  const unpicked = accounts.length > 0 ? waiting.filter((r) => !r.accountId).length : 0;
 
-  useEffect(() => {
-    if (csvState?.ok) csvFormRef.current?.reset();
-  }, [csvState]);
+  const patch = (key: string, next: Partial<Row>) =>
+    setRows((current) => current.map((r) => (r.key === key ? { ...r, ...next } : r)));
 
-  useEffect(() => {
-    if (pdfState?.ok) pdfFormRef.current?.reset();
-  }, [pdfState]);
+  const add = (files: FileList | null) => {
+    if (!files?.length) return;
+    const remembered = readRemembered();
+    const next = Array.from(files).map((file, i): Row => {
+      const error = !/\.(csv|pdf)$/i.test(file.name)
+        ? "This needs to be a CSV or PDF from your bank."
+        : file.size > MAX_FILE_BYTES
+          ? "This file is over 4 MB. Download a shorter date range."
+          : null;
+      return {
+        key: `${Date.now()}-${i}-${file.name}`,
+        file,
+        accountId: guessFileAccount(file.name, accounts, remembered) ?? "",
+        state: error ? "failed" : "ready",
+        result: error ? { ok: false, error } : undefined,
+        balance: "offer",
+      };
+    });
+    setRows((current) => [...current, ...next]);
+  };
+
+  const run = async () => {
+    setBusy(true);
+    // One at a time: a payment out of checking and into a card must not race.
+    for (const row of waiting) {
+      patch(row.key, { state: "importing" });
+      const form = new FormData();
+      form.set("file", row.file);
+      if (row.accountId) form.set("accountId", row.accountId);
+      const result = await importMoneyFile(form).catch(
+        (): UploadState => ({ ok: false, error: "The file didn't go through. Check your connection and try again." }),
+      );
+      if (result?.ok && row.accountId) remember(row.file.name, row.accountId);
+      patch(row.key, { state: result?.ok ? "done" : "failed", result });
+    }
+    setBusy(false);
+    router.refresh();
+  };
+
+  const takeBalance = async (row: Row, balance: { cents: number; dayKey: string }) => {
+    patch(row.key, { balance: "saving" });
+    const result = await setBalanceFromFile({
+      accountId: row.accountId,
+      balanceCents: balance.cents,
+      dayKey: balance.dayKey,
+    }).catch(() => ({ ok: false as const }));
+    patch(row.key, { balance: result.ok ? "saved" : "failed" });
+    if (result.ok) router.refresh();
+  };
 
   return (
-    <div className="grid gap-10 xl:grid-cols-2 xl:gap-14">
-      <UploadCard
-        title="Import a CSV"
-        caption="Bring in a bank or card CSV to refresh entries, recurring signals, and spending pace."
-        accept=".csv,text/csv"
-        buttonLabel="Post entries"
-        pendingLabel="Posting…"
-        formRef={csvFormRef}
-        formAction={csvAction}
-        accounts={accounts}
-        pending={csvPending}
-        state={csvState}
+    <div className="space-y-3">
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          add(e.dataTransfer.files);
+        }}
+        className="block w-full rounded-md px-4 py-6 text-center transition-colors"
+        style={{
+          border: `1px dashed ${over ? "var(--accent)" : "var(--border)"}`,
+          background: over ? "var(--accent-tint)" : "var(--bg-tint)",
+        }}
+      >
+        <span className="block text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
+          Add bank files
+        </span>
+        <span className="mt-1 block text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          CSV downloads or PDF statements, as many as you like. Anything already in is skipped.
+        </span>
+      </button>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept=".csv,.pdf,text/csv,application/pdf"
+        aria-label="Bank files"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          add(e.target.files);
+          e.target.value = "";
+        }}
       />
-      <UploadCard
-        title="Import a Statement"
-        caption="PDF statements parsed via bank-specific layouts. Current detectors target Chase, Discover, Citi, Wells Fargo, and Apple Card."
-        accept=".pdf,application/pdf"
-        buttonLabel="Read statement"
-        pendingLabel="Reading…"
-        formRef={pdfFormRef}
-        formAction={pdfAction}
-        accounts={accounts}
-        pending={pdfPending}
-        state={pdfState}
-      />
+
+      {rows.length > 0 ? (
+        <ul className="divide-y rounded-md border" style={{ borderColor: "var(--border-soft)" }}>
+          {rows.map((row) => {
+            const fileBalance = row.result?.ok ? row.result.fileBalance : null;
+            const accountName = accounts.find((a) => a.id === row.accountId)?.name;
+            return (
+              <li key={row.key} className="space-y-1.5 px-3 py-2.5" style={{ borderColor: "var(--border-faint)" }}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="min-w-0 flex-1 basis-40 truncate text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+                    {row.file.name}
+                  </p>
+                  {row.state === "ready" && accounts.length > 0 ? (
+                    <select
+                      aria-label={`Account for ${row.file.name}`}
+                      value={row.accountId}
+                      disabled={busy}
+                      onChange={(e) => patch(row.key, { accountId: e.target.value })}
+                      className="field"
+                    >
+                      <option value="">Which account?</option>
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : accountName ? (
+                    <span className="text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+                      {accountName}
+                    </span>
+                  ) : null}
+                  {!busy && row.state !== "done" ? (
+                    <button type="button" className="btn-ghost" onClick={() => setRows((c) => c.filter((r) => r.key !== row.key))}>
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
+                {row.state === "importing" ? (
+                  <p className="text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+                    Reading…
+                  </p>
+                ) : row.result ? (
+                  <p
+                    className="text-[0.8125rem]"
+                    role={row.result.ok ? "status" : "alert"}
+                    style={{ color: row.result.ok ? "var(--text-muted)" : "var(--accent-strong)" }}
+                  >
+                    {summary(row.result)}
+                  </p>
+                ) : null}
+                {fileBalance && accountName ? (
+                  row.balance === "saved" ? (
+                    <p className="text-[0.8125rem]" style={{ color: "var(--positive)" }}>
+                      {accountName} is now {formatUSDFromCents(fileBalance.cents)}.
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-ink"
+                      disabled={row.balance === "saving"}
+                      onClick={() => takeBalance(row, fileBalance)}
+                    >
+                      {row.balance === "failed"
+                        ? "Could not save. Try again"
+                        : `Set ${accountName} to ${formatUSDFromCents(fileBalance.cents)} (${fileBalance.day})`}
+                    </button>
+                  )
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+
+      {waiting.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-ink" disabled={busy} onClick={run}>
+            {busy ? "Importing…" : `Import ${waiting.length} ${waiting.length === 1 ? "file" : "files"}`}
+          </button>
+          {unpicked > 0 ? (
+            <p className="text-[0.75rem]" style={{ color: "var(--attention)" }}>
+              Pick an account for {unpicked === 1 ? "the file" : `${unpicked} files`} without one, or its entries won&rsquo;t move a balance.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

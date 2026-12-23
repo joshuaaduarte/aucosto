@@ -385,7 +385,7 @@ export default async function HubPage() {
             userId: id,
             financeUserId: financeUserId ?? id,
             financeVisible,
-            accountCount: accountList.length,
+            accounts: accountList,
             healthLinkedHabitCount: habitList.filter((habit) => habit.healthMetric).length,
             now,
           }),

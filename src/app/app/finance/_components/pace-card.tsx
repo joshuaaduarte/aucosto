@@ -4,6 +4,7 @@
 
 import { formatUSDFromCents } from "@/lib/money";
 import type { Pacing, PaceStatus } from "@/lib/finance-pacing";
+import { spendingGapLabel, type MoneyFreshness } from "@/lib/finance-freshness";
 import { FlexibleLimitForm } from "./tracking-forms";
 import { SectionLabel } from "@/components/ui";
 
@@ -31,11 +32,17 @@ export function paceHeadline(pacing: Pacing): string {
 export function PaceCard({
   pacing,
   suggestedLimitCents,
+  freshness,
+  now,
 }: {
   pacing: Pacing;
   suggestedLimitCents: number | null;
+  freshness: MoneyFreshness;
+  now: Date;
 }) {
-  const color = STATUS_COLOR[pacing.status];
+  // No entries for days isn't the same as no spending: don't call it "left".
+  const gap = spendingGapLabel(freshness, now);
+  const color = gap ? "var(--attention)" : STATUS_COLOR[pacing.status];
   const { month, week } = pacing;
 
   if (!pacing.limitCents) {
@@ -77,12 +84,18 @@ export function PaceCard({
             className="text-[1.5rem] font-semibold tracking-tight tabular sm:text-[1.75rem]"
             style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
           >
-            {paceHeadline(pacing)}
+            {gap ?? paceHeadline(pacing)}
           </p>
           <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-            {fmt(week.spentCents)} of {fmt(week.allowanceCents)} spent since {dayLabel(week.start)}
-            {" · "}
-            {week.daysLeft === 1 ? "last day" : `${week.daysLeft} days left`} this week
+            {gap ? (
+              <>What&rsquo;s left this week is unknown until the missing spending is in.</>
+            ) : (
+              <>
+                {fmt(week.spentCents)} of {fmt(week.allowanceCents)} spent since {dayLabel(week.start)}
+                {" · "}
+                {week.daysLeft === 1 ? "last day" : `${week.daysLeft} days left`} this week
+              </>
+            )}
           </p>
         </div>
       </div>
@@ -90,11 +103,11 @@ export function PaceCard({
       <div className="mt-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-[0.875rem]" style={{ color: "var(--text)" }}>
-            This month: <span className="tabular font-semibold">{fmt(month.spentCents)}</span> of{" "}
+            {gap ? "Logged this month" : "This month"}: <span className="tabular font-semibold">{fmt(month.spentCents)}</span> of{" "}
             <span className="tabular">{fmt(pacing.limitCents)}</span>
           </p>
           <p className="text-[0.8125rem] font-medium" style={{ color }}>
-            {aheadText}
+            {gap ? "incomplete" : aheadText}
           </p>
         </div>
         <PaceChart pacing={pacing} color={color} />
