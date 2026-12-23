@@ -12,6 +12,8 @@
 // localStorage; iOS never tells an app whether reading was allowed.
 
 export const HEALTH_EXTENDED_KEY = "aucosto.healthSync.extended";
+/** Calories eaten and water from another food app: its own switch, asked for on the Food card. */
+export const HEALTH_FOOD_KEY = "aucosto.healthSync.food";
 export const HEALTH_LAST_SYNC_KEY = "aucosto.healthSync.lastAt";
 export const HEALTH_DISABLED_KEY = "aucosto.healthSync.disabled";
 
@@ -26,6 +28,7 @@ const EXTENDED_TYPES = [
   "heartRateVariability",
   "weight",
 ] as const;
+const FOOD_TYPES = ["dietaryEnergyConsumed", "dietaryWater"] as const;
 
 type NativeWindow = Window & { Capacitor?: { isNativePlatform?: () => boolean } };
 
@@ -36,6 +39,14 @@ export function isNativeApp(): boolean {
 export function extendedHealthOn(): boolean {
   try {
     return localStorage.getItem(HEALTH_EXTENDED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function foodHealthOn(): boolean {
+  try {
+    return localStorage.getItem(HEALTH_FOOD_KEY) === "1";
   } catch {
     return false;
   }
@@ -65,8 +76,9 @@ export async function readAndSendAppleHealth(options: {
   const availability = await Health.isAvailable();
   if (!availability.available) return { changed: false, disabled: true };
 
+  const food = foodHealthOn();
   await Health.requestAuthorization({
-    read: options.extended ? [...BASE_TYPES, ...EXTENDED_TYPES] : [...BASE_TYPES],
+    read: [...BASE_TYPES, ...(options.extended ? EXTENDED_TYPES : []), ...(food ? FOOD_TYPES : [])],
   });
 
   const now = new Date();
@@ -135,6 +147,15 @@ export async function readAndSendAppleHealth(options: {
       hrvMs: toTotals(hrv).filter((total) => total.value > 0),
       weightKg: [...weights.entries()].map(([date, value]) => ({ date, value })),
     };
+  }
+
+  if (food) {
+    const [eaten, water] = await Promise.all([daily("dietaryEnergyConsumed", "sum"), daily("dietaryWater", "sum")]);
+    extras.foodCalories = toTotals(eaten).filter((total) => total.value > 0);
+    // HealthKit gives liters.
+    extras.waterMl = toTotals(water)
+      .filter((total) => total.value > 0)
+      .map((total) => ({ ...total, value: total.value * 1000 }));
   }
 
   const body = {

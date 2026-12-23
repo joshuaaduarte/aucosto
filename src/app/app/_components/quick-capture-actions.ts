@@ -11,6 +11,8 @@ import { spendCategoryChoices } from "@/lib/finance-categories";
 import { isMoveEntry } from "@/lib/finance-moves";
 import { homeDaysUntil, homeDueLabel } from "@/lib/home";
 import { choresToOffer, habitsToOffer, rankCategories, recentTimerLabels } from "@/lib/quick-capture";
+import { loadFoodLog } from "@/lib/meal-log";
+import { USUAL_MEAL_DAYS, usualMeals, type UsualMeal } from "@/lib/meals";
 import { dayKey, isRatedReflection } from "@/lib/reflect";
 import { listHabits } from "@/lib/services/habits";
 import { getReflection } from "@/lib/services/reflect";
@@ -35,6 +37,8 @@ export type QuickCaptureData = {
   timers: Array<{ label: string; category: string | null }>;
   /** Habits due today and not yet done. */
   habits: Array<{ id: string; title: string; targetLabel: string }>;
+  /** Meals you've logged before, for one tap. */
+  meals: UsualMeal[];
   reflectedToday: boolean;
   people: Array<{ id: string; name: string; lastAt: string | null }>;
   /** Null until Work is set up (a workspace with at least one area or project). */
@@ -61,7 +65,7 @@ async function loadWork(userId: string): Promise<QuickCaptureData["work"]> {
 export async function loadQuickCapture(): Promise<QuickCaptureData> {
   const context = await getViewerContext();
   if (!context) {
-    return { finance: null, lists: [], chores: [], timers: [], habits: [], reflectedToday: false, people: [], work: null, tell: false };
+    return { finance: null, lists: [], chores: [], timers: [], habits: [], meals: [], reflectedToday: false, people: [], work: null, tell: false };
   }
   const isPartner = context.role === "partner";
 
@@ -69,7 +73,7 @@ export async function loadQuickCapture(): Promise<QuickCaptureData> {
   const owner = !isPartner;
   const now = new Date();
   const userId = context.effectiveUserId;
-  const [finance, lists, chores, timers, habits, reflectedToday, people, work] = await Promise.all([
+  const [finance, lists, chores, timers, habits, meals, reflectedToday, people, work] = await Promise.all([
     context.financeVisible
       ? Promise.all([
           listAccounts(context.financeUserId),
@@ -129,6 +133,9 @@ export async function loadQuickCapture(): Promise<QuickCaptureData> {
           .catch(() => [])
       : Promise.resolve([]),
     owner
+      ? loadFoodLog(userId, new Date(now.getTime() - USUAL_MEAL_DAYS * 86_400_000), now).then((food) => usualMeals(food.meals, now))
+      : Promise.resolve([]),
+    owner
       ? getReflection(userId, dayKey(now))
           .then((row) => isRatedReflection(row))
           .catch(() => false)
@@ -141,5 +148,5 @@ export async function loadQuickCapture(): Promise<QuickCaptureData> {
     owner ? loadWork(userId).catch(() => null) : Promise.resolve(null),
   ]);
 
-  return { finance, lists, chores, timers, habits, reflectedToday, people, work, tell: owner && tellAucostoEnabled() };
+  return { finance, lists, chores, timers, habits, meals, reflectedToday, people, work, tell: owner && tellAucostoEnabled() };
 }

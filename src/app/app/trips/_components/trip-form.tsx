@@ -1,20 +1,39 @@
 "use client";
 
-import { startTransition, useActionState, useState, useTransition } from "react";
+import { useState } from "react";
 import { TRIP_ZONES, type Trip } from "@/lib/trips";
+import { useSettledRefresh } from "../../_components/use-settled-refresh";
 import { removeTripAction, saveTripAction, startPackingAction, type TripState } from "../actions";
 
 const label = "block space-y-1 text-[0.75rem]";
 const muted = { color: "var(--text-muted)" };
 
+/** Plain pending state: transitions around a save can sit unfinished until the next tap. */
+function useSave(setError: (error: string | null) => void) {
+  const refresh = useSettledRefresh();
+  const [pending, setPending] = useState(false);
+  async function run(save: () => Promise<TripState>, done?: () => void) {
+    setPending(true);
+    try {
+      const result = await save();
+      setError(result.ok ? null : result.error);
+      if (result.ok) {
+        done?.();
+        refresh();
+      }
+    } catch {
+      setError("Could not save that.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return { pending, run };
+}
+
 export function TripForm({ trip, open = false }: { trip?: Trip; open?: boolean }) {
   const [shown, setShown] = useState(open);
-  const [state, action, pending] = useActionState(async (prev: TripState, form: FormData) => {
-    const result = await saveTripAction(prev, form);
-    if (result?.ok) setShown(false);
-    return result;
-  }, undefined);
-  const [removing, startRemove] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const { pending, run } = useSave(setError);
 
   if (!shown) {
     return (
@@ -33,7 +52,7 @@ export function TripForm({ trip, open = false }: { trip?: Trip; open?: boolean }
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
-        startTransition(() => action(form));
+        void run(() => saveTripAction(form), () => setShown(false));
       }}
       className="space-y-3 rounded-lg border p-4" style={{ borderColor: "var(--border-soft)" }}>
       {trip ? <input type="hidden" name="id" value={trip.id} /> : null}
@@ -72,9 +91,9 @@ export function TripForm({ trip, open = false }: { trip?: Trip; open?: boolean }
           />
         </label>
       </div>
-      {state && !state.ok ? (
+      {error ? (
         <p className="text-[0.75rem]" style={{ color: "var(--attention)" }}>
-          {state.error}
+          {error}
         </p>
       ) : null}
       <div className="flex items-center gap-2">
@@ -90,10 +109,10 @@ export function TripForm({ trip, open = false }: { trip?: Trip; open?: boolean }
           <button
             type="button"
             className="btn-ghost ml-auto"
-            disabled={removing}
+            disabled={pending}
             onClick={() => {
               if (confirm(`Remove the ${trip.name} trip? Its packing list stays on Home.`)) {
-                startRemove(async () => void (await removeTripAction(trip.id)));
+                void run(() => removeTripAction(trip.id));
               }
             }}
           >
@@ -106,10 +125,18 @@ export function TripForm({ trip, open = false }: { trip?: Trip; open?: boolean }
 }
 
 export function StartPacking({ tripId }: { tripId: string }) {
-  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const { pending, run } = useSave(setError);
   return (
-    <button type="button" className="btn-ink" disabled={pending} onClick={() => start(async () => void (await startPackingAction(tripId)))}>
-      Start the packing list
-    </button>
+    <div className="space-y-2">
+      <button type="button" className="btn-ink" disabled={pending} onClick={() => void run(() => startPackingAction(tripId))}>
+        Start the packing list
+      </button>
+      {error ? (
+        <p className="text-[0.75rem]" style={{ color: "var(--attention)" }}>
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }

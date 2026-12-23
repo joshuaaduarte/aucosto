@@ -307,16 +307,17 @@ describe("computeSignals — stalledProjects", () => {
 // ── computeSignals — financeNeedsAttention ─────────────────────────────────
 
 describe("computeSignals — financeNeedsAttention", () => {
-  it("is always false (deferred)", () => {
-    const facts = makeFacts({ finance: { visible: false } });
+  it("is false while finance is hidden", () => {
+    const facts = makeFacts({ finance: { visible: false, balanceAgeDays: 48 } });
     const s = computeSignals(facts, 10 * 60);
     expect(s.financeNeedsAttention).toBe(false);
   });
 
-  it("is false even when finance is visible (TODO deferred)", () => {
-    const facts = makeFacts({ finance: { visible: true } });
-    const s = computeSignals(facts, 10 * 60);
-    expect(s.financeNeedsAttention).toBe(false);
+  it("is true once balances are two weeks old", () => {
+    const facts = makeFacts({ finance: { visible: true, balanceAgeDays: 13 } });
+    expect(computeSignals(facts, 10 * 60).financeNeedsAttention).toBe(false);
+    facts.finance.balanceAgeDays = 14;
+    expect(computeSignals(facts, 10 * 60).financeNeedsAttention).toBe(true);
   });
 });
 

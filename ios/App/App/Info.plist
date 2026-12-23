@@ -39,6 +39,8 @@
 	<true/>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Aucosto shows the events from your phone's calendars on your day, and keeps your Aucosto plan in a calendar called "Aucosto". It never changes your other calendars.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Aucosto turns what you add to a Reminders list called "Aucosto" into tasks, so you can add them with Siri. It never reads your other lists.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Aucosto reads names, birthdays and companies once, when you ask, to fill in your people list. Nothing is changed in Contacts.</string>
 	<key>UIBackgroundModes</key>

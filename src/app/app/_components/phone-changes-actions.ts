@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { undoStop } from "@/lib/day-recap";
 import { isStopId } from "@/lib/day-stops";
+import { MAC_LOG_PREFIX, undoMacAutoLog } from "@/lib/mac-memory-data";
 import { resumePhoneChange, undoPhoneChange } from "@/lib/motion-confirmations";
 import { withViewer } from "@/lib/server-action";
 
@@ -29,6 +30,7 @@ export async function undoPhoneChangeAction(
   return withViewer(async (userId) => {
     // A stop that logged itself: its entry goes and the stop asks again on Your day.
     if (isStopId(parsed.data)) await undoStop(userId, parsed.data);
+    else if (parsed.data.startsWith(MAC_LOG_PREFIX)) await undoMacAutoLog(userId, parsed.data);
     else await undoPhoneChange(userId, parsed.data);
     for (const path of ["/app", "/app/time", "/app/calendar", "/app/day"]) revalidatePath(path);
     return { ok: true as const };

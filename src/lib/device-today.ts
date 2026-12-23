@@ -21,6 +21,7 @@ import { listHomeLists, listHomeTasks } from "@/lib/services/home";
 import { listBills, listBudgets, listTransactions } from "@/lib/services/finance";
 import { FLEXIBLE_BUDGET_KEY, buildPacing } from "@/lib/finance-pacing";
 import { homeDaysUntil, homeDueLabel } from "@/lib/home";
+import { moneyFreshness } from "@/lib/finance-freshness";
 import { startOfMonth } from "@/lib/money";
 import { categoryColor, normalizeCategory } from "@/lib/time-categories";
 import {
@@ -278,11 +279,15 @@ async function loadOwnerLists(userId: string) {
 
 async function loadMoney(financeUserId: string, now: Date): Promise<DeviceToday["money"]> {
   try {
-    const [transactions, budgets, bills] = await Promise.all([
+    const [transactions, budgets, bills, latest] = await Promise.all([
       listTransactions(financeUserId, { since: startOfMonth(now), limit: 1000 }),
       listBudgets(financeUserId),
       listBills(financeUserId),
+      listTransactions(financeUserId, { limit: 20 }),
     ]);
+    // With days of entries missing, "left this week" would be made up; the
+    // widget then shows what is logged this month instead.
+    const { spendingUnknown } = moneyFreshness({ accounts: [], history: latest, now });
     const flexible = budgets.find((budget) => budget.category === FLEXIBLE_BUDGET_KEY);
     const pace = buildPacing({
       flexibleLimitCents: flexible?.monthlyLimitCents ?? null,
@@ -291,7 +296,7 @@ async function loadMoney(financeUserId: string, now: Date): Promise<DeviceToday[
       now,
     });
     return {
-      weekLeftCents: flexible ? pace.week.leftCents : null,
+      weekLeftCents: flexible && !spendingUnknown ? pace.week.leftCents : null,
       monthSpentCents: pace.month.spentCents,
       monthLimitCents: pace.limitCents ?? null,
     };

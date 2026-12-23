@@ -63,6 +63,18 @@ export const NAV_TOOLS: NavTool[] = [
     ),
   },
   {
+    href: "/app/goals",
+    label: "Goals",
+    group: "day",
+    paths: (
+      <>
+        <circle cx="7.5" cy="7.5" r="5.5" />
+        <circle cx="7.5" cy="7.5" r="2.5" />
+        <path d="M7.5 7.5h.01" />
+      </>
+    ),
+  },
+  {
     href: "/app/calendar",
     label: "Calendar",
     group: "day",

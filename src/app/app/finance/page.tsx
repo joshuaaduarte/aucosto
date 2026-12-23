@@ -71,6 +71,7 @@ import { UploadForm } from "./upload-form";
 import { ClearButton } from "./clear-button";
 import { deriveFinanceDashboard } from "./_lib/derive";
 import { deriveTracking, type TrackingView } from "./_lib/derive-tracking";
+import { shortDay, spendingGapLabel } from "@/lib/finance-freshness";
 import { WhereMoneyIs } from "./_components/where-money-is";
 import { EnoughCard } from "./_components/enough-card";
 import { getEnough as financeGetEnough } from "@/lib/services/finance";
@@ -342,9 +343,9 @@ export default async function FinancePage({
                 }))}
               />
             </Collapsible>
-            <Collapsible title="Import a bank file (CSV or PDF)">
+            <Collapsible title="Import bank files (CSV or PDF)">
               <p className="mb-3 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-                Import one account&rsquo;s file at a time and pick the account. Anything you already
+                Add one file per account. Anything you already
                 logged is matched and confirmed, not added twice; the rest comes in as new entries. To
                 also lock a month against the statement&rsquo;s balance, use &ldquo;Check a
                 statement&rdquo; on the account.
@@ -380,7 +381,7 @@ export default async function FinancePage({
               shared={Boolean(planning.sharedWith)}
               toSortCount={tracking.toSortCount}
               pendingCount={tracking.pendingCount}
-              paceLine={paceHeadline(tracking.pacing)}
+              paceLine={spendingGapLabel(tracking.freshness, now) ?? paceHeadline(tracking.pacing)}
               statementsDue={tracking.statementsDue}
               staleBalances={tracking.staleBalances}
               billsDue={planning.bills.filter((b) => b.daysUntil <= 7)}
@@ -569,19 +570,36 @@ function OverviewTab({
   });
   return (
     <div className="space-y-8">
-      {tracking.catchUp ? (
-        <Link
-          href="/app/finance/catch-up"
-          className="block rounded-md px-4 py-3 text-[0.875rem] transition-colors"
-          style={{ background: "var(--accent-tint)", color: "var(--text)" }}
+      {tracking.freshness.staleAsOf || tracking.catchUp ? (
+        <section
+          aria-label="Money is out of date"
+          className="rounded-md px-4 py-3"
+          style={{ background: "var(--attention-tint)", borderLeft: "3px solid var(--attention)" }}
         >
-          <span className="font-semibold">It&rsquo;s been a while.</span> Skip the months you missed: type in
-          today&rsquo;s balances and start fresh. About 5 minutes →
-        </Link>
+          <p className="text-[1rem] font-semibold" style={{ color: "var(--text)" }}>
+            {tracking.freshness.staleAsOf
+              ? `These numbers are from ${shortDay(tracking.freshness.staleAsOf, now)}, ${tracking.freshness.staleDays} days ago`
+              : "Some balances are over a month old"}
+          </p>
+          <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+            Add your bank files and the missing weeks fill in, or type in today&rsquo;s balances and start fresh.
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <Link href="/app/finance/catch-up" className="btn-ink">
+              Add bank files
+            </Link>
+            <Link href="/app/finance/catch-up#balances" className="btn-ghost">
+              Type balances
+            </Link>
+          </div>
+        </section>
       ) : null}
-      <PaceCard pacing={tracking.pacing} suggestedLimitCents={tracking.suggestedLimitCents} />
+      <PaceCard pacing={tracking.pacing} suggestedLimitCents={tracking.suggestedLimitCents} freshness={tracking.freshness} now={now} />
       <NeedsYou items={items} />
-      <WhereMoneyIs map={tracking.moneyMap} />
+      <WhereMoneyIs
+        map={tracking.moneyMap}
+        staleSince={tracking.freshness.staleAsOf ? shortDay(tracking.freshness.staleAsOf, now) : null}
+      />
       <RecentEntries entries={tracking.entries} />
       <StatGrid columns={2} aria-label="Money at a glance">
         <StatTile

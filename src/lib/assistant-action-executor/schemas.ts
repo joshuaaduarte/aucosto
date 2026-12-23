@@ -217,6 +217,29 @@ export const LogSleepInput = z.object({
   wakeTime: z.string({ error: "wakeTime is required (HH:MM)" }).regex(HHMM, "wakeTime must be HH:MM from 00:00 to 23:59"),
 });
 
+const logDate = z.string().regex(YMD, "date must be YYYY-MM-DD").optional();
+const logTime = z.string().regex(HHMM, "time must be HH:MM from 00:00 to 23:59").optional();
+
+export const LogMealInput = z
+  .object({
+    id: z.string().regex(/^(meal|event|entry):[\w-]{1,80}$/, "id must be a meal id from GET /api/assistant/health").optional(),
+    text: z.string().trim().max(120).optional(),
+    date: logDate,
+    time: logTime,
+    meal: z.enum(["breakfast", "lunch", "dinner", "snack"]).optional(),
+    protein: z.boolean().optional(),
+    vegOrFruit: z.boolean().optional(),
+    ateOut: z.boolean().optional(),
+  })
+  .refine((v) => !v.date || v.time, { message: "Pass time with date" })
+  .refine((v) => !v.id || v.time, { message: "Changing a meal needs its time (HH:MM)" });
+
+export const LogDrinkInput = z
+  .object({ drink: z.enum(["water", "coffee"]), date: logDate, time: logTime })
+  .refine((v) => !v.date || v.time, { message: "Pass time with date" });
+
+export const LogWeightInput = z.object({ pounds: z.number().min(50).max(800) });
+
 export const ArchiveHabitInput = z
   .object({
     habitName: z.string().min(1, "habitName cannot be empty").max(200).optional(),
@@ -380,6 +403,22 @@ export const StartChallengeInput = z
     message: "give one of habitName, accountedFor: true or showUp: true, or stop: true",
   });
 
+export const SetGoalsInput = z.object({
+  goals: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        hours: z.number().min(0).max(80).optional(),
+        words: z.array(z.string().trim().min(2).max(40)).max(24).optional(),
+        newName: z.string().trim().min(1).max(60).optional(),
+      }),
+    )
+    .min(1)
+    .max(6),
+  startsWeek: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  replace: z.boolean().optional(),
+});
+
 export const SetLowDayInput = z
   .object({
     on: z.boolean().optional(),
@@ -511,6 +550,15 @@ export const SetJobSwitchInput = z.object({
   startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDay must be YYYY-MM-DD").optional(),
   clear: z.boolean().optional(),
 });
+export const LogProjectTalkInput = z
+  .object({
+    projectName: z.string().min(1).max(200).optional(),
+    projectId: z.string().min(1).max(64).optional(),
+    who: z.string().trim().min(1).max(80).optional(),
+    learned: z.string().max(300).optional(),
+    perWeek: z.number().int().min(0).max(10).optional(),
+  })
+  .refine((input) => input.who !== undefined || input.perWeek !== undefined, { message: "Give who, perWeek, or both." });
 
 export const SetProjectWorkInput = z.object({
   projectName: z.string().min(1).max(200).optional(),
@@ -621,8 +669,12 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   shift_rest_of_day: ShiftRestOfDayInput,
   join_activity_names: JoinActivityNamesInput,
   start_challenge: StartChallengeInput,
+  set_goals: SetGoalsInput,
   set_low_day: SetLowDayInput,
   log_sleep: LogSleepInput,
+  log_meal: LogMealInput,
+  log_drink: LogDrinkInput,
+  log_weight: LogWeightInput,
   suggest_purchase: SuggestPurchaseInput,
   suggest_purchases: SuggestPurchasesInput,
   create_habit: CreateHabitInput,
@@ -640,6 +692,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   link_time_to_project: LinkTimeToProjectInput,
   set_season: SetSeasonInput,
   set_project_links: SetProjectLinksInput,
+  log_project_talk: LogProjectTalkInput,
   set_project_work: SetProjectWorkInput,
   set_job_switch: SetJobSwitchInput,
   save_trip: SaveTripInput,

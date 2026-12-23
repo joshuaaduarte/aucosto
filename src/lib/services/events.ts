@@ -176,9 +176,17 @@ async function listEventsOfTypeSinceUncached(
   userId: string,
   type: string,
   since: Date,
-  options: { limit?: number } = {},
+  options: { limit?: number; refId?: string } = {},
 ): Promise<Event[]> {
   requireCan(userId, "events", "read");
+  // Reads kept to one ref can't share the page's joint trip.
+  if (options.refId) {
+    return prisma.event.findMany({
+      where: { userId, ...ofType(type), at: { gte: since }, refId: options.refId },
+      orderBy: { at: "desc" },
+      take: options.limit ?? 200,
+    });
+  }
   return readEventsTogether(userId, { type, since, limit: options.limit ?? 200 });
 }
 

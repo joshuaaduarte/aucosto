@@ -16,6 +16,7 @@ import { setFinanceScope } from "../settings/household-actions";
 import * as financeService from "@/lib/services/finance";
 import { z } from "zod";
 import { currentActorUserId } from "@/lib/actor";
+import { endOfDayAnchor } from "@/lib/finance-anchor";
 import { parseAmountInput } from "@/lib/finance-entries";
 import { FLEXIBLE_BUDGET_KEY } from "@/lib/finance-pacing";
 import { formatUSDFromCents } from "@/lib/money";
@@ -38,6 +39,8 @@ export type UploadState =
       flipped?: boolean;
       /** The file's running balance vs your typed balance, walked back. */
       balanceCheck?: { diffCents: number; day: string } | null;
+      /** The file's closing balance, newer than yours: offer it. */
+      fileBalance?: { cents: number; day: string; dayKey: string } | null;
     }
   | { ok: false; error: string }
   | undefined;
@@ -76,13 +79,51 @@ function checkView(check: financeService.ImportResult["balanceCheck"]) {
   };
 }
 
+function fileBalanceView(balance: financeService.ImportResult["fileBalance"]) {
+  if (!balance) return null;
+  return {
+    cents: balance.balanceCents,
+    day: balance.asOf.toLocaleDateString([], { month: "short", day: "numeric" }),
+    dayKey: balance.asOf.toLocaleDateString("en-CA"),
+  };
+}
+
 function importAccountId(formData: FormData): string | null {
   const value = formData.get("accountId");
   return typeof value === "string" && value ? value : null;
 }
 
-export async function uploadCsv(
-  _prev: UploadState,
+/** One bank file, CSV or PDF, told apart by its name and type. */
+export async function importMoneyFile(formData: FormData): Promise<UploadState> {
+  const file = formData.get("file");
+  const isPdf = file instanceof File && (file.type === "application/pdf" || /\.pdf$/i.test(file.name));
+  return isPdf ? uploadStatementPdf(formData) : uploadCsv(formData);
+}
+
+const fileBalanceSchema = z.object({
+  accountId: z.string().min(1),
+  balanceCents: z.number().int(),
+  dayKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+/** Take an imported file's closing balance as the account's balance. */
+export async function setBalanceFromFile(input: {
+  accountId: string;
+  balanceCents: number;
+  dayKey: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  return withFinanceUser(async (userId) => {
+    const parsed = fileBalanceSchema.parse(input);
+    await financeService.catchUpBalances(userId, {
+      balances: [{ accountId: parsed.accountId, balanceCents: parsed.balanceCents }],
+      asOf: endOfDayAnchor(parseDateOnly(parsed.dayKey), new Date()),
+    });
+    revalidateFinance();
+    return { ok: true as const };
+  }, "Could not save the balance.");
+}
+
+async function uploadCsv(
   formData: FormData,
 ): Promise<UploadState> {
   return withFinanceUser<UploadState>(async (userId) => {
@@ -105,7 +146,7 @@ export async function uploadCsv(
       };
     }
 
-    const { imported, deduped, matched, adjusted, flipped, balanceCheck } = await financeService.importTransactions(
+    const { imported, deduped, matched, adjusted, flipped, balanceCheck, fileBalance } = await financeService.importTransactions(
       userId,
       rows,
       { financeAccountId: importAccountId(formData) },
@@ -121,12 +162,12 @@ export async function uploadCsv(
       adjusted,
       flipped,
       balanceCheck: checkView(balanceCheck),
+      fileBalance: fileBalanceView(fileBalance),
     };
   }, "Could not import CSV.");
 }
 
-export async function uploadStatementPdf(
-  _prev: UploadState,
+async function uploadStatementPdf(
   formData: FormData,
 ): Promise<UploadState> {
   return withFinanceUser<UploadState>(async (userId) => {
@@ -156,6 +197,7 @@ export async function uploadStatementPdf(
       bankLabel: result.bankLabel,
       flipped: result.flipped,
       balanceCheck: checkView(result.balanceCheck),
+      fileBalance: fileBalanceView(result.fileBalance),
     };
   }, "Could not import statement PDF.");
 }

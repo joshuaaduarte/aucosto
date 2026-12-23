@@ -19,6 +19,11 @@ const EVENT_LABELS: Record<string, string> = {
   "time.resumed": "set a stopped timer running again",
   "time.category_created": "added a time category",
   "time.category_updated": "updated a time category",
+  "time.mac_rule_set": "set Mac time to log itself",
+  "time.mac_rule_stopped": "stopped Mac time logging itself",
+  "time.mac_auto_day": "checked a day's Mac time against your answers",
+  "time.mac_auto_logged": "logged Mac time from your answer",
+  "time.mac_auto_undone": "took back Mac time that logged itself",
   "time.quiet_day_filled": "filled in a quiet day from the usual day",
   "time.quiet_day_undone": "took back a filled-in quiet day",
   "time.quiet_day_dismissed": "skipped filling in a quiet day",
@@ -131,6 +136,7 @@ const EVENT_LABELS: Record<string, string> = {
   "do.deleted": "deleted a do item",
   "do.bulk_deleted": "deleted a project's linked tasks",
   "do.timer_started": "started a timer from a do item",
+  "do.reminder_copied": "added a task from iPhone Reminders",
   "do.dates_set": "set a task's date",
   "do.repeat_spawned": "filed the next copy of a repeating task",
   "do.repeat_withdrawn": "took back a repeating task's next copy",
@@ -168,6 +174,9 @@ const EVENT_LABELS: Record<string, string> = {
   "project.season_set": "set the project season",
   "project.links_set": "linked a project's tools",
   "project.work_set": "marked a project as work or not",
+  "project.talk_goal_set": "set how many outside conversations a project wants",
+  "project.talk_logged": "logged an outside conversation",
+  "project.talk_removed": "took back a logged conversation",
   "project.timer_started": "started a timer for a project",
 
   // rhythms
@@ -200,6 +209,8 @@ const EVENT_LABELS: Record<string, string> = {
   "insight.captured": "captured an insight",
 
   // weekly review
+  "goals.set": "set the weekly hours for goals",
+  "goals.counted_as": "said which goal an activity counts toward",
   "review.saved": "did the weekly review",
   "review.shipped": "shared the week's one thing",
 
@@ -255,6 +266,8 @@ const EVENT_LABELS: Record<string, string> = {
   "health.block_skipped": "skipped an Apple Health session",
   "health.weight_logged": "logged weight",
   "health.meal_logged": "logged a meal",
+  "health.drink_logged": "logged a drink",
+  "health.log_removed": "removed a meal or drink",
   "mini.item_bought": "bought something for Mini Josh with parts",
   "mini.fit_worn": "picked what Mini Josh wears",
   "mini.layout_set": "rearranged Mini Josh's room",

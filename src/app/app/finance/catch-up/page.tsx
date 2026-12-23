@@ -2,12 +2,14 @@
 //   /app/finance/catch-up             catch up after a gap (every account)
 //   /app/finance/catch-up?only=invest monthly check-in (savings, 401k, brokerage)
 
-import { PageHeader } from "@/components/ui";
+import { PageHeader, SectionLabel } from "@/components/ui";
 import { redirect } from "next/navigation";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { listAccountPlans, listAccounts, listTransactions } from "@/lib/services/finance";
 import { checkInRows, countPendingBefore } from "@/lib/finance-routine";
 import { isLiabilityAccountKind } from "@/lib/finance-moves";
+import { moneyFreshness, shortDay } from "@/lib/finance-freshness";
+import { UploadForm } from "../upload-form";
 import { BalanceCheckIn } from "../_components/balance-check-in";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +34,7 @@ export default async function CatchUpPage({
     listTransactions(userId, { limit: 2000 }),
   ]);
   const now = new Date();
+  const freshness = moneyFreshness({ accounts, history, now });
   const rows = checkInRows({
     accounts,
     plans: plans.plans,
@@ -76,10 +79,24 @@ export default async function CatchUpPage({
         subtitle={
           mode === "monthly"
             ? "Open each app, type in today's total. About 5 minutes, once a month."
-            : "No need to enter the months you missed. Type in what each account says today and start fresh from here."
+            : "Add your bank files to fill the gap, or skip it: type in what each account says today and start fresh."
         }
       />
-      <BalanceCheckIn rows={rows} mode={mode} confirmBefore={confirmBefore} />
+      {mode === "catch_up" && accounts.length > 0 ? (
+        <section className="space-y-2">
+          <SectionLabel>Fill in what you missed</SectionLabel>
+          <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+            On your bank&rsquo;s site, download activity since{" "}
+            {freshness.lastEntryAt ? shortDay(freshness.lastEntryAt, now) : "you started"} for each account and add
+            the files here.
+          </p>
+          <UploadForm accounts={accounts.map((a) => ({ id: a.id, name: a.name }))} />
+        </section>
+      ) : null}
+      <div id="balances" className="scroll-mt-20 space-y-2">
+        {mode === "catch_up" ? <SectionLabel>Or type today&rsquo;s balances</SectionLabel> : null}
+        <BalanceCheckIn rows={rows} mode={mode} confirmBefore={confirmBefore} />
+      </div>
     </div>
   );
 }

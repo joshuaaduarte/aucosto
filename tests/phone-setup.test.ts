@@ -11,6 +11,7 @@ const fresh: PhoneSetupStatus = {
   push: "notDetermined",
   calendar: "notDetermined",
   calendarsOn: false,
+  reminders: "notDetermined",
   contacts: "notDetermined",
   contactsDone: false,
   motion: "notDetermined",
@@ -21,6 +22,7 @@ const allOn: PhoneSetupStatus = {
   push: "granted",
   calendar: "fullAccess",
   calendarsOn: true,
+  reminders: "fullAccess",
   contacts: "authorized",
   contactsDone: true,
   motion: "authorized",
@@ -30,7 +32,7 @@ const allOn: PhoneSetupStatus = {
 describe("phoneSetupRows", () => {
   it("asks for everything on a fresh install, in order", () => {
     const rows = phoneSetupRows(fresh);
-    expect(rows.map((row) => row.item)).toEqual(["notifications", "calendars", "places", "motion", "contacts"]);
+    expect(rows.map((row) => row.item)).toEqual(["notifications", "calendars", "reminders", "places", "motion", "contacts"]);
     expect(rows.every((row) => row.state === "ask")).toBe(true);
   });
 
@@ -40,7 +42,7 @@ describe("phoneSetupRows", () => {
 
   it("drops rows put off with Not now", () => {
     const rows = phoneSetupRows(fresh, ["places", "contacts"]);
-    expect(rows.map((row) => row.item)).toEqual(["notifications", "calendars", "motion"]);
+    expect(rows.map((row) => row.item)).toEqual(["notifications", "calendars", "reminders", "motion"]);
   });
 
   it("shows denied rows with where to turn them on", () => {
@@ -65,6 +67,7 @@ describe("phoneSetupRows", () => {
       push: null,
       calendar: null,
       calendarsOn: false,
+      reminders: null,
       contacts: null,
       contactsDone: false,
       motion: null,

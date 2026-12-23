@@ -95,6 +95,8 @@ export type CaptureMode =
   | "event"
   | "timer"
   | "habit"
+  | "meal"
+  | "weight"
   | "reflect"
   | "person"
   | "met"
@@ -117,6 +119,8 @@ export const CAPTURE_ENTRIES: CaptureEntry[] = [
   { mode: "event", label: "Event", emoji: "📅", tool: "/app/calendar" },
   { mode: "timer", label: "Timer", emoji: "⏱️", tool: "/app/time" },
   { mode: "habit", label: "Habit done", emoji: "🔁", tool: "/app/habits" },
+  { mode: "meal", label: "Meal", emoji: "🍳", tool: "/app/health" },
+  { mode: "weight", label: "Weight", emoji: "⚖️", tool: "/app/health" },
   { mode: "reflect", label: "How was today", emoji: "🌙", tool: "/app/reflect" },
   { mode: "person", label: "Note about someone", emoji: "👤", tool: "/app/rolodex" },
   { mode: "met", label: "Met someone", emoji: "🤝", tool: "/app/rolodex" },
@@ -137,6 +141,7 @@ const PAGE_MODE: Array<[prefix: string, mode: CaptureMode]> = [
   ["/app/time", "timer"],
   ["/app/calendar", "event"],
   ["/app/habits", "habit"],
+  ["/app/health", "meal"],
   ["/app/reflect", "reflect"],
   ["/app/rolodex", "person"],
   ["/app/work", "work-note"],
@@ -144,11 +149,12 @@ const PAGE_MODE: Array<[prefix: string, mode: CaptureMode]> = [
 
 /**
  * The entry that fits the hour: today's reflection in the evening (until it's
- * done), habits in the morning. Undefined the rest of the day.
+ * done), habits in the morning, a meal around lunch and dinner. Undefined the rest of the day.
  */
 export function hourCaptureMode(hour: number, reflectedToday: boolean): CaptureMode | undefined {
   if (hour >= 18 && !reflectedToday) return "reflect";
   if (hour >= 5 && hour < 11) return "habit";
+  if ((hour >= 11 && hour < 14) || hour === 17) return "meal";
   return undefined;
 }
 

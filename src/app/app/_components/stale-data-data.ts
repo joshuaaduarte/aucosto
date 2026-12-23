@@ -1,7 +1,9 @@
 import "server-only";
 import { deriveStaleData, type StaleNotice } from "@/lib/data-freshness";
 import { listCalendarFeeds } from "@/lib/services/calendar-feeds";
-import { findLatestEvent, listEventsByTool } from "@/lib/services/events";
+import { listTransactions } from "@/lib/services/finance";
+import { moneyFreshness } from "@/lib/finance-freshness";
+import { findLatestEvent } from "@/lib/services/events";
 
 /**
  * Notices for outside data that stopped arriving (calendar links, Apple
@@ -11,7 +13,7 @@ export async function loadStaleNotices(input: {
   userId: string;
   financeUserId: string;
   financeVisible: boolean;
-  accountCount: number;
+  accounts: Array<{ kind: string; balanceUpdatedAt: Date }>;
   /** Habits tied to an Apple Health measure (already loaded by the hub). */
   healthLinkedHabitCount: number;
   now: Date;
@@ -22,8 +24,10 @@ export async function loadStaleNotices(input: {
       input.healthLinkedHabitCount > 0
         ? findLatestEvent(input.userId, "habit.health_synced").catch(() => null)
         : Promise.resolve(null),
-      input.financeVisible && input.accountCount > 0
-        ? listEventsByTool(input.financeUserId, ["finance"], { limit: 1 }).catch(() => [])
+      input.financeVisible && input.accounts.length > 0
+        ? // Entries themselves, not Money's event log: sorting or an agent's
+          // suggestion is activity, but it doesn't make the numbers current.
+          listTransactions(input.financeUserId, { limit: 20 }).catch(() => null)
         : Promise.resolve([]),
     ]);
     return deriveStaleData({
@@ -35,8 +39,8 @@ export async function loadStaleNotices(input: {
       },
       money: {
         visible: input.financeVisible,
-        accountCount: input.accountCount,
-        lastEntryAt: lastMoney[0]?.at ?? null,
+        accountCount: lastMoney ? input.accounts.length : 0,
+        lastEntryAt: moneyFreshness({ accounts: input.accounts, history: lastMoney ?? [], now: input.now }).lastEntryAt,
       },
     });
   } catch (error) {

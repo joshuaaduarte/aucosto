@@ -1,3 +1,4 @@
+import { NUMBERS_STALE_DAYS } from "@/lib/finance-freshness";
 // Pure signal and briefing computation for the assistant snapshot.
 // No DB access, no server-only — fully testable.
 
@@ -63,6 +64,7 @@ export type SignalFacts = {
   };
   finance: {
     visible: boolean;
+    balanceAgeDays?: number | null;
   };
 };
 
@@ -188,8 +190,8 @@ export function computeSignals(facts: SignalFacts, nowMinutes: number): Signals 
     .filter((p) => p.missingNextAction === true && p.openTaskCount > 0)
     .map((p) => p.name);
 
-  // TODO: check last import date when finance data is available
-  const financeNeedsAttention = false;
+  const financeNeedsAttention =
+    facts.finance.visible && (facts.finance.balanceAgeDays ?? 0) >= NUMBERS_STALE_DAYS;
 
   const unfinishedPriority = todayLaneTasks.length > 0;
 

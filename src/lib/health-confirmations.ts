@@ -23,7 +23,11 @@ import {
   type HealthBlock,
   type HealthBlockKind,
 } from "@/lib/health-sync";
+import { believableNight, estimateSleep } from "@/lib/device-activity";
+import { loadFoodLog } from "@/lib/meal-log";
+import type { MealKind } from "@/lib/meals";
 import { dayKey } from "@/lib/reflect";
+import { getDeviceActivitySince } from "@/lib/services/device-activity";
 import { findLatestEvent, listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
 import { applyHealthDay } from "@/lib/services/habits";
 import { listSleepSessions, logRhythmSession } from "@/lib/services/rhythms";
@@ -56,13 +60,6 @@ export async function logWeight(userId: string, kg: number, at: Date = new Date(
     type: HEALTH_WEIGHT_LOGGED_EVENT,
     meta: { kg: Math.round(kg * 100) / 100, at: at.toISOString() },
   });
-}
-
-/** "I just ate": one event per meal; Mini Josh reads them (src/lib/mini-me.ts). */
-export const HEALTH_MEAL_LOGGED_EVENT = "health.meal_logged";
-
-export async function logMeal(userId: string, at: Date = new Date()): Promise<void> {
-  await recordEvent({ userId, tool: "health", type: HEALTH_MEAL_LOGGED_EVENT, meta: { at: at.toISOString() } });
 }
 
 const FROM_HEALTH_NOTE = "From Apple Health";
@@ -214,7 +211,8 @@ export type HealthDayRead = {
     asleepMinutes: number | null;
     /** Deep / REM / core minutes when the source labels stages (Oura does). */
     stages: { deep: number; rem: number; core: number } | null;
-    source: "apple_health" | "logged";
+    /** phone_estimate = nobody reported the night; read from the phone going quiet. */
+    source: "apple_health" | "logged" | "phone_estimate";
   } | null;
   steps: number | null;
   exerciseMinutes: number | null;
@@ -231,6 +229,22 @@ export type HealthDayRead = {
   hrvMs: number | null;
   /** Newest weight that day (a hand log on the Health page wins), kilograms. */
   weightKg: number | null;
+  /** Eaten calories and water, only when a food app writes them to Apple Health. */
+  foodCalories: number | null;
+  waterMl: number | null;
+  /** Meals that day: logged ones, plus eating time entries (source "time"). Tags are null when unknown. */
+  meals: Array<{
+    id: string;
+    at: string;
+    meal: MealKind;
+    text: string | null;
+    protein: boolean | null;
+    vegOrFruit: boolean | null;
+    ateOut: boolean | null;
+    source: "logged" | "time";
+  }>;
+  /** Glasses and cups tapped that day. */
+  drinks: { water: number; coffee: number; lastCoffeeAt: string | null };
   /** Workouts and mindful sessions that ended on this day. */
   sessions: Array<{
     id: string;
@@ -253,7 +267,7 @@ export async function loadHealthDay(userId: string, date: string): Promise<Healt
   dayEnd.setDate(dayEnd.getDate() + 1);
   const lookback = new Date(dayStart.getTime() - LOOKBACK_MS);
 
-  const [totalsEvents, latestTotals, latestBlocks, sleeps, blocks, logged, skipped, weightLogs] =
+  const [totalsEvents, latestTotals, latestBlocks, sleeps, blocks, logged, skipped, weightLogs, food, activity] =
     await Promise.all([
       listEventsOfTypeSince(userId, HEALTH_TOTALS_EVENT, dayStart, { limit: 1500 }),
       findLatestEvent(userId, HEALTH_TOTALS_EVENT),
@@ -263,6 +277,8 @@ export async function loadHealthDay(userId: string, date: string): Promise<Healt
       listEventsOfTypeSince(userId, HEALTH_BLOCK_LOGGED_EVENT, lookback),
       listEventsOfTypeSince(userId, HEALTH_BLOCK_SKIPPED_EVENT, lookback),
       listEventsOfTypeSince(userId, HEALTH_WEIGHT_LOGGED_EVENT, dayStart, { limit: 400 }),
+      loadFoodLog(userId, dayStart, dayEnd),
+      getDeviceActivitySince(userId, new Date(dayStart.getTime() - 8 * 3_600_000)),
     ]);
   const totals = totalsEvents.map((event) => ({ at: event.at, meta: readHealthTotalsMeta(event.meta) }));
 
@@ -271,6 +287,14 @@ export async function loadHealthDay(userId: string, date: string): Promise<Healt
     .sort((a, b) => (b.durationMinutes ?? 0) - (a.durationMinutes ?? 0))[0];
   const asleepMinutes = night?.endedAt ? asleepMinutesFor(totals, night.endedAt) : null;
   const stages = night?.endedAt ? stagesFor(totals, night.endedAt) : null;
+
+  const estimate = night
+    ? null
+    : believableNight(
+        estimateSleep({ active: activity.active, coveredThrough: activity.phoneThrough, morning: dayStart }),
+      );
+  const drinks = food.drinks.filter((drink) => drink.at < dayEnd);
+  const coffees = drinks.filter((drink) => drink.kind === "coffee");
 
   const loggedIds = new Set(logged.map((event) => event.refId));
   const skippedIds = new Set(skipped.map((event) => event.refId));
@@ -292,7 +316,16 @@ export async function loadHealthDay(userId: string, date: string): Promise<Healt
             stages,
             source: asleepMinutes === null ? "logged" : "apple_health",
           }
-        : null,
+        : estimate
+          ? {
+              bedAt: estimate.start.toISOString(),
+              wakeAt: estimate.end.toISOString(),
+              inBedMinutes: Math.round((estimate.end.getTime() - estimate.start.getTime()) / 60000),
+              asleepMinutes: estimate.asleepMinutes,
+              stages: null,
+              source: "phone_estimate",
+            }
+          : null,
     steps: day?.steps ?? null,
     exerciseMinutes: day?.exerciseMinutes ?? null,
     activeCalories: day?.activeCalories ?? null,
@@ -306,6 +339,25 @@ export async function loadHealthDay(userId: string, date: string): Promise<Healt
       readWeightLogs(weightLogs).find((log) => log.at >= dayStart && log.at < dayEnd)?.kg ??
       day?.weightKg ??
       null,
+    foodCalories: day?.foodCalories ?? null,
+    waterMl: day?.waterMl ?? null,
+    meals: food.meals
+      .filter((meal) => meal.at < dayEnd)
+      .map((meal) => ({
+        id: meal.id,
+        at: meal.at.toISOString(),
+        meal: meal.kind,
+        text: meal.text,
+        protein: meal.protein,
+        vegOrFruit: meal.plants,
+        ateOut: meal.out,
+        source: meal.source,
+      })),
+    drinks: {
+      water: drinks.filter((drink) => drink.kind === "water").length,
+      coffee: coffees.length,
+      lastCoffeeAt: coffees[coffees.length - 1]?.at.toISOString() ?? null,
+    },
     sessions: blocks
       .filter((block) => block.endsAt >= dayStart && block.endsAt < dayEnd)
       .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())

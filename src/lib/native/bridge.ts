@@ -13,6 +13,8 @@ export type BridgeStatus = {
   liveActivities: boolean;
   calendar: "fullAccess" | "writeOnly" | "denied" | "notDetermined";
   contacts: "authorized" | "limited" | "denied" | "notDetermined";
+  /** Missing on builds before the Reminders list. */
+  reminders?: "fullAccess" | "denied" | "notDetermined";
   pendingTaps: number;
   appGroup: boolean;
 };
@@ -39,6 +41,9 @@ export interface AucostoBridgePlugin {
   listCalendars(): Promise<{ calendars: PhoneCalendarInfo[] }>;
   readEvents(options: { from: string; to: string; calendarIds?: string[] }): Promise<{ events: unknown[] }>;
   writePlan(options: Plan): Promise<{ written: number; skipped?: string }>;
+  requestRemindersAccess(): Promise<{ granted: boolean; list: boolean; status: NonNullable<BridgeStatus["reminders"]> }>;
+  readReminders(): Promise<{ reminders: unknown[] }>;
+  completeReminders(options: { ids: string[] }): Promise<{ completed: number }>;
   requestContactsAccess(): Promise<{ granted: boolean; status: BridgeStatus["contacts"] }>;
   readContacts(): Promise<{ contacts: unknown[] }>;
   motionStatus(): Promise<{ status: MotionStatus }>;
@@ -167,6 +172,30 @@ export async function syncPhoneCalendars(force = false): Promise<CalendarSyncOut
     written = (await bridge.writePlan(result.plan)).written;
   }
   return { read: result.synced, written };
+}
+
+// ── The "Aucosto" Reminders list ────────────────────────────────────────────
+
+/**
+ * What's in the phone's "Aucosto" Reminders list becomes tasks; reminders
+ * Aucosto is done with are ticked off. Resolves to how many tasks changed, or
+ * null when it's off or the app build can't do it.
+ */
+export async function syncReminders(): Promise<number | null> {
+  const bridge = getBridge();
+  if (!bridge || (await bridge.status()).reminders !== "fullAccess") return null;
+  const { reminders } = await bridge.readReminders();
+  if (reminders.length === 0) return 0;
+  const response = await fetch("/api/device/reminders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ reminders }),
+  });
+  if (!response.ok) throw new Error(`Reminders sync failed (${response.status})`);
+  const result = (await response.json()) as { created: number; finished: number; complete: string[] };
+  if (result.complete.length > 0) await bridge.completeReminders({ ids: result.complete });
+  return result.created + result.finished;
 }
 
 // ── Drives and walks (Core Motion history) ──────────────────────────────────

@@ -4,7 +4,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { logMeal } from "@/lib/health-confirmations";
+import { logMeal } from "@/lib/meal-log";
 import { isTeethHabitTitle, TEETH_HABIT_TITLE } from "@/lib/mini-me";
 import { loadMiniFocus } from "@/lib/mini-me-data";
 import { FIT_OF_ITEM, isShopItemKey } from "@/lib/mini-me-focus";
@@ -33,6 +33,7 @@ export async function miniMeFixAction(action: string): Promise<MiniMeActionResul
       case "log_meal":
         await logMeal(userId);
         refresh();
+        revalidatePath("/app/health");
         return { ok: true as const, note: "Meal logged." };
       case "add_teeth_habit":
       case "brushed": {

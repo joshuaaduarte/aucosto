@@ -210,6 +210,7 @@ endpoint prefixes `device:`, `apns:`, `la-start:` and `la:` (Web Push rows are
 | `POST /api/device/action` | tick task / habit / Home item, notification answers (snooze, confirm, draft tomorrow) |
 | `POST /api/device/register` | APNs, Live Activity push-to-start and per-activity tokens |
 | `POST/DELETE /api/device/calendar` | phone calendars in (pseudo feed `phone`, read-only like an iCal feed), Aucosto's blocks out to an "Aucosto" calendar |
+| `POST /api/device/reminders` | the phone's "Aucosto" Reminders list (Siri) into the Do List; answers with the reminders to tick off (rules `src/lib/phone-reminders.ts`). Dated or alerting ones stay on the phone so iOS still alerts; finishing one in either app finishes both. Runs when the app opens |
 | `POST /api/device/contacts` | contacts → Rolodex (`dryRun` first; fills gaps, never overwrites) |
 | `POST /api/device/share` | Share sheet → task, note on today, or a line on a person |
 | `GET/DELETE /api/device/devices` | linked phones; sign one out |

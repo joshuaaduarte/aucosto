@@ -16,7 +16,7 @@ import {
 } from "@/lib/statement-import";
 import type { FinanceTransaction } from "@/generated/prisma/client";
 import type { ParsedRow } from "@/lib/csv";
-import { checkRunningBalance, type RunningBalanceCheck } from "@/lib/finance-anchor";
+import { checkRunningBalance, newerFileBalance, type RunningBalanceCheck } from "@/lib/finance-anchor";
 import { ENTRY_CLEARED, ENTRY_PENDING, ENTRY_RECONCILED, readEntryMeta } from "@/lib/finance-entries";
 import { currentActorUserId } from "@/lib/actor";
 import { applyShopRule, findShopRule, ruleFromConfirmation } from "@/lib/finance-shop-rules";
@@ -87,6 +87,8 @@ export type ImportResult = {
   flipped: boolean;
   /** Null when the file has no running balance or no account was picked. */
   balanceCheck: RunningBalanceCheck | null;
+  /** The file's closing balance when it's newer than the typed one. */
+  fileBalance: { balanceCents: number; asOf: Date } | null;
 };
 
 export async function importTransactions(
@@ -96,7 +98,7 @@ export async function importTransactions(
 ): Promise<ImportResult> {
   requireCan(userId, "finance", "write");
   if (inputRows.length === 0) {
-    return { imported: 0, deduped: 0, matched: 0, adjusted: 0, flipped: false, balanceCheck: null };
+    return { imported: 0, deduped: 0, matched: 0, adjusted: 0, flipped: false, balanceCheck: null, fileBalance: null };
   }
 
   const account = options.financeAccountId
@@ -121,6 +123,8 @@ export async function importTransactions(
         })
       : null;
 
+  const fileBalance = account ? newerFileBalance(rows, account, new Date()) : null;
+
   const sortedDates = rows.map((row) => row.date.getTime()).sort((a, b) => a - b);
   const firstDay = new Date(sortedDates[0]! - (MATCH_DAYS + 2) * DAY_MS);
   const lastDay = new Date(sortedDates[sortedDates.length - 1]! + (MATCH_DAYS + 2) * DAY_MS);
@@ -139,7 +143,7 @@ export async function importTransactions(
   const rowsToImport = unseen.filter((r) => !confirmedExts.has(csvRowExternalId(r)));
   const deduped = exactDupes + (unseen.length - rowsToImport.length);
   if (rowsToImport.length === 0) {
-    return { imported: 0, deduped, matched: 0, adjusted: 0, flipped, balanceCheck };
+    return { imported: 0, deduped, matched: 0, adjusted: 0, flipped, balanceCheck, fileBalance };
   }
 
   // Hand-logged entries still waiting for the bank, in this account (or with
@@ -250,7 +254,7 @@ export async function importTransactions(
     });
   }
 
-  return { imported, deduped: totalDeduped, matched, adjusted, flipped, balanceCheck };
+  return { imported, deduped: totalDeduped, matched, adjusted, flipped, balanceCheck, fileBalance };
 }
 
 export async function importStatement(

@@ -124,6 +124,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Start a 7-day challenge today, only when the owner asked for one: habitName (exact habit), accountedFor: true (days with 80% of waking time accounted for on the day strip) or showUp: true (show up in the app), and target days of 7 (3-7, default 7). One runs at a time; a new one replaces the running one. stop: true ends the running challenge. Progress shows on Today and in the snapshot (facts.game)",
   },
+  set_goals: {
+    action: "set_goals",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Set the owner's life goals and their weekly hours, only with numbers the owner gave or agreed to. goals: [{ name, hours, words, newName }]: a name that exists is updated (left-out fields stay), a new name is added and needs hours; replace: true drops goals not in the list. words are what makes tracked time count (label, category or project name). startsWeek (YYYY-MM-DD, moved to that week's Monday; default this week) is the first week judged by these hours. 6 goals max. Read progress at GET /api/assistant/goals",
+  },
   set_low_day: {
     action: "set_low_day",
     risk: "low",
@@ -245,6 +253,28 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description: "Log a finished night of sleep: bedDate + bedTime, wakeDate + wakeTime (local)",
   },
+  log_meal: {
+    action: "log_meal",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Log a meal the person said they ate: text (what it was, a few words), date + time (local, default now), optional meal (breakfast|lunch|dinner|snack), protein, vegOrFruit, ateOut (true/false; left out = read from the words). Never calories. id changes a meal already logged (ids in GET /api/assistant/health). An eating time entry already counts as a meal, so to add what it was pass its meal id instead of logging twice",
+  },
+  log_drink: {
+    action: "log_drink",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Log one glass of water or one coffee the person said they had: drink (water|coffee), date + time (local, default now)",
+  },
+  log_weight: {
+    action: "log_weight",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description: "Log today's weight as the person gave it: pounds",
+  },
   suggest_purchase: {
     action: "suggest_purchase",
     risk: "low",
@@ -321,6 +351,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     supported: true,
     description:
       "Link a project to its outside tools so Aucosto shows one-tap buttons and what waits on you: github (owner/repo or URL), linear (linear.app team or project URL), vercel (team/project or URL), slack (channel URL), notion (page URL). Fields left out stay as they are; \"\" clears one.",
+  },
+  log_project_talk: {
+    action: "log_project_talk",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Log an outside conversation (customer, investor, anyone not on the team) for a project: projectName or projectId, who, learned (what they said, optional). perWeek (0 to 10) sets how many the project wants a week, only when the person says so; 0 stops counting. Only log what the person said happened.",
   },
   set_project_work: {
     action: "set_project_work",

@@ -88,6 +88,9 @@ import { QuietDayCard } from "./_components/quiet-day-card";
 import { getQuietDay } from "@/lib/services/quiet-day";
 import { StaleDataCard } from "./_components/stale-data-card";
 import { WeeklyReviewCard } from "./_components/weekly-review-card";
+import { neediestGoal } from "@/lib/life-budget";
+import { formatMinutes as goalHours } from "@/lib/learned-durations";
+import { loadBudgetWeek } from "@/lib/life-budget-data";
 import { listSavedReviews, listShippedWeeks } from "@/lib/services/review";
 import { hubReviewState, priorityOutcomes, shipOutcome } from "@/lib/weekly-review";
 import { loadStaleNotices } from "./_components/stale-data-data";
@@ -96,7 +99,9 @@ import { PhoneChangesCard } from "./_components/phone-changes-card";
 import { PlaceSuggestionsNudge } from "./_components/place-suggestions-nudge";
 import { loadDayAsks } from "./_components/day-asks-data";
 import { autoLogSureStops } from "@/lib/day-recap";
+import { autoLogMacTime } from "@/lib/mac-memory-data";
 import { loadSleepEstimate } from "@/lib/day-ledger-data";
+import { believableNight } from "@/lib/device-activity";
 import { DayTimeline } from "./day/_components/day-timeline";
 import { StopsSwitch } from "./day/_components/stops-switch";
 import { PhoneSetupCard } from "./_components/phone-setup-card";
@@ -123,8 +128,10 @@ import { moveNudge } from "@/lib/apartments";
 import { loadApartments } from "@/lib/services/apartments";
 import { deadlinesHeadline, deadlinesView } from "@/lib/deadlines";
 import { homeZone, sameClock, zoneName } from "@/lib/server-zone";
+import { listProjectTalks } from "@/lib/services/project-talks";
+import { talkCount, talksToAsk, type ProjectTalks } from "@/lib/project-talks";
 import { listTrips } from "@/lib/services/trips";
-import { TRIP_SOON_DAYS, daysBetween, leadTrip, tripRange, tripWhen } from "@/lib/trips";
+import { TRIP_SOON_DAYS, daysBetween, leadTrip, tripOn, tripRange, tripWhen } from "@/lib/trips";
 import { deriveDailyDigest } from "./_lib/daily-digest";
 import { deriveHubPrompts } from "./_lib/hub-prompts";
 import { buildTodayTimeline, pickNowCards } from "./_lib/hub-now";
@@ -172,7 +179,10 @@ export default async function HubPage() {
   // Yesterday's stops nobody answered log themselves before the rows that
   // list them are read. One marker read when there is nothing to do.
   const stopsFilled = forOwner(
-    (id) => autoLogSureStops({ userId: id, financeUserId: financeVisible ? (financeUserId ?? id) : null }, now),
+    (id) =>
+      autoLogSureStops({ userId: id, financeUserId: financeVisible ? (financeUserId ?? id) : null }, now)
+        // After the stops: a place you were at must not read as Mac time.
+        .then(async (count) => count + (await autoLogMacTime(id, now))),
     0,
   );
   const accountsRead = forFinance((id) => listAccounts(id), []);
@@ -264,6 +274,7 @@ export default async function HubPage() {
     miniMe,
     savedReviews,
     shippedWeeks,
+    goalBudget,
     appStreak,
     game,
     peopleReminders,
@@ -273,6 +284,7 @@ export default async function HubPage() {
     staleNotices,
     moveRow,
     trips,
+    projectTalks,
   ] = await Promise.all([
     forViewer((id) => getRunningEntry(id), null),
     forViewer((id) => listCompletedSince(id, startOfWeek()), []),
@@ -364,6 +376,8 @@ export default async function HubPage() {
     forOwner((id) => loadMiniMe({ userId: id, financeUserId: financeUserId ?? id, financeVisible }, now), null),
     forOwner((id) => listSavedReviews(id, reviewSince), []),
     forOwner((id) => listShippedWeeks(id, reviewSince), new Set<string>()),
+    // This week's hours against each goal (src/lib/life-budget.ts). Never throws.
+    forOwner((id) => loadBudgetWeek(id, now, now, { light: true }), null),
     context && owner ? loadAppStreak(context, now) : Promise.resolve(null),
     context && owner ? loadGame(context, now) : Promise.resolve(null),
     // Birthdays this week, follow-ups due, people it's been too long with.
@@ -381,7 +395,7 @@ export default async function HubPage() {
             userId: id,
             financeUserId: financeUserId ?? id,
             financeVisible,
-            accountCount: accountList.length,
+            accounts: accountList,
             healthLinkedHabitCount: habitList.filter((habit) => habit.healthMetric).length,
             now,
           }),
@@ -395,6 +409,7 @@ export default async function HubPage() {
           .catch(() => null)
       : Promise.resolve(null),
     forOwner((id) => listTrips(id), []),
+    forOwner((id) => listProjectTalks(id, now), new Map<string, ProjectTalks>()),
   ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
@@ -887,6 +902,17 @@ export default async function HubPage() {
       body: <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} ship={reviewShip} />,
     });
   }
+  // Goals: this week's hours, led by the goal furthest from its own.
+  if (goalBudget?.week?.judged && goalBudget.week.restDays < 7) {
+    const goal = neediestGoal(goalBudget.week);
+    forYou.push({
+      key: "goals",
+      icon: "🎯",
+      title: goal ? `${goal.name}: ${goal.minutes > 0 ? goalHours(goal.minutes) : "0h"} of ${goalHours(goal.budgetMinutes)}` : "Every goal got its hours",
+      detail: goal ? goal.line : "this week",
+      href: "/app/goals",
+    });
+  }
   // Project tools: reviews, Linear issues, failed deploys (src/lib/project-tools.ts).
   const needsTitle = needsHeadline(projectNeeds);
   if (needsTitle) {
@@ -898,6 +924,18 @@ export default async function HubPage() {
       detail: `${lineCount === 1 ? "1 thing" : `${lineCount} things`} in your project tools`,
       needsAnswer: projectNeeds.some((project) => project.lines.some((line) => line.urgent)) || undefined,
       body: <ProjectNeedsList projects={projectNeeds} />,
+    });
+  }
+  // Outside conversations a project still wants this week (src/lib/project-talks.ts).
+  const awayToday = tripOn(trips, todayKey) !== null;
+  const talkAsk = awayToday ? null : talksToAsk(boardProjects, projectTalks, now);
+  if (talkAsk) {
+    forYou.push({
+      key: "project-talks",
+      icon: "💬",
+      title: `Talk to someone about ${talkAsk.project.name}`,
+      detail: talkCount(talkAsk.talks),
+      href: `/app/projects/${talkAsk.project.id}`,
     });
   }
   // Deadlines: each project's finish date counted down (src/lib/deadlines.ts).
@@ -1008,7 +1046,17 @@ export default async function HubPage() {
         lines={digest.lines}
         streak={appStreak}
         phone={phoneToday ? { headline: phoneToday.headline, summary: phoneToday.summary } : null}
-        health={healthGlance}
+        health={
+          // No night from Health or a log: show the phone's estimate, marked as one.
+          deviceSleep && believableNight(deviceSleep) && healthGlance?.sleepMinutes == null
+            ? {
+                stepsToday: healthGlance?.stepsToday ?? null,
+                mealsToday: healthGlance?.mealsToday ?? 0,
+                sleepMinutes: deviceSleep.asleepMinutes,
+                sleepEstimated: true,
+              }
+            : healthGlance
+        }
         caption={
           game ? (
             <GameLines

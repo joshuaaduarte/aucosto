@@ -8,7 +8,8 @@
 // energyKcal?, distanceMeters? }], mindful: [{ start, end }], and day totals
 // [{ date: "YYYY-MM-DD", value }] for steps, exerciseMinutes and (once allowed
 // on the Health page) activeCalories, restingCalories, distanceMeters,
-// flights, restingHeartRate, respiratoryRate, hrvMs, weightKg }. Rules:
+// flights, restingHeartRate, respiratoryRate, hrvMs, weightKg, foodCalories,
+// waterMl }. Rules:
 // src/lib/health-sync.ts; writes: src/lib/health-confirmations.ts.
 
 import { NextResponse } from "next/server";
