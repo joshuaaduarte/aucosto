@@ -14,6 +14,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
+import { RoomPicture } from "./room-picture";
+import { dressSurfaces } from "./room-surfaces";
 import type { Activity, ActivityKey, AnaActivity, FitKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
 import {
   DECOR_ITEMS,
@@ -125,6 +127,25 @@ const FITS: Record<FitKey, Record<string, string>> = {
   flannel: { jacket: "#5D8A5B", cord: "#3E5E3E", hoodie: "#F2EBDD" },
   varsity: { jacket: "#B23A3A", cord: "#F2E6C9", hoodie: "#F2E6C9" },
   suit: { jacket: "#2E3B55", cord: "#1F2840", hoodie: "#FFFFFF", jeans: "#2E3B55", cuff: "#2E3B55", shoe: "#3A2A22", sole: "#2B1D16" },
+};
+
+/** The light at each time of day: sky and floor bounce, the soft key, and the window light. */
+type Lighting = {
+  above: string;
+  below: string;
+  fill: number;
+  key: string;
+  keyPower: number;
+  beam: string;
+  beamPower: number;
+  beamFrom: [number, number, number];
+  beamAt: [number, number, number];
+};
+const LIGHTS: Record<RoomLight["time"], Lighting> = {
+  dawn: { above: "#F3DDE6", below: "#B98F78", fill: 0.8, key: "#FFD9C4", keyPower: 0.95, beam: "#FFB27A", beamPower: 2.3, beamFrom: [11, 5.2, 3.5], beamAt: [-4.6, 2.9, 0.4] },
+  day: { above: "#F4F6FF", below: "#C39A74", fill: 0.85, key: "#FFF1DC", keyPower: 1.25, beam: "#FFE9BF", beamPower: 2.4, beamFrom: [9, 9, 4.5], beamAt: [-3.6, 1.0, 0.6] },
+  golden: { above: "#F0D6C4", below: "#A9785A", fill: 0.7, key: "#FFD0A0", keyPower: 0.95, beam: "#FF9A4A", beamPower: 3.2, beamFrom: [11, 4.2, 5.5], beamAt: [-4.6, 3.0, -0.6] },
+  night: { above: "#8C97D0", below: "#4A3F4C", fill: 0.68, key: "#A9B4E6", keyPower: 0.5, beam: "#8FA9FF", beamPower: 0.9, beamFrom: [10, 7, 3], beamAt: [-4.4, 2.4, 0.4] },
 };
 
 /** Ana's spots on her side of the bed (x, z), and how high she sits or lies. */
@@ -401,13 +422,13 @@ export async function buildLiveRoom(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0 - light.dim * 0.25;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
-  scene.environmentIntensity = (light.night ? 0.35 : 0.6) * (1 - light.dim * 0.45);
+  scene.environmentIntensity = (light.night ? 0.22 : 0.34) * (1 - light.dim * 0.35);
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
@@ -468,6 +489,17 @@ export async function buildLiveRoom(
     const colour = material?.name ? fit[material.name] : undefined;
     if (colour) material.color.set(colour);
   });
+  // Heavy lids are his own skin; the darker paint they came with read as square patches.
+  josh.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (mesh.isMesh && node.name.startsWith("lid")) {
+      const material = (mesh.material as THREE.MeshStandardMaterial).clone();
+      material.color.setRGB(0.72, 0.37, 0.21);
+      mesh.material = material;
+      mesh.castShadow = mesh.receiveShadow = false;
+    }
+  });
+  for (const root of [room, josh, ...(ana ? [ana] : [])]) dressSurfaces(root);
   const joint = (name: string) => named.get(name) ?? new THREE.Object3D();
   const armL = joint("arm_l_pivot");
   const armR = joint("arm_r_pivot");
@@ -546,23 +578,77 @@ export async function buildLiveRoom(
   const streetHome = street ? street.children.map((c) => c.position.x) : [];
   const streetScale = street ? street.children.map((c) => c.scale.x) : [];
 
-  // Light: warm sun by day, cool moonlight at night, both dimmer as he tires.
-  const warm = new THREE.Color(light.night ? "#9FA8D8" : "#FFE7C2");
-  const hemi = new THREE.HemisphereLight(
-    light.night ? "#8C93C4" : "#FFF4E2",
-    light.night ? "#3E3A4C" : "#C9A27A",
-    (light.night ? 0.55 : 1.0) * (1 - light.dim * 0.4),
+  // Light: a soft key that shapes everything, plus sunlight (moonlight at
+  // night) falling in through a window you don't see, both following the hour
+  // and dimmer as he tires.
+  const mood = LIGHTS[light.time];
+  scene.add(new THREE.HemisphereLight(mood.above, mood.below, mood.fill * (1 - light.dim * 0.3)));
+  const indoors = inRoom || opts.scene === "office";
+  const shadowed = (colour: string, power: number, from: THREE.Vector3, size: number, near: number) => {
+    const lamp = new THREE.DirectionalLight(colour, power);
+    lamp.position.copy(from).setLength(20);
+    lamp.castShadow = true;
+    lamp.shadow.mapSize.set(size, size);
+    Object.assign(lamp.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near, far: 34 });
+    lamp.shadow.bias = -0.0006;
+    lamp.shadow.normalBias = 0.03;
+    lamp.shadow.radius = 5;
+    scene.add(lamp);
+    return lamp;
+  };
+  // Its shadow map starts just above the room, so the window frame below never darkens it.
+  shadowed(mood.key, mood.keyPower * (indoors ? 1 : 1.5) * (1 - light.dim * 0.35), new THREE.Vector3(5, 13, 9), 2048, indoors ? 11.5 : 1);
+  // A little light from where you stand, so his face reads whichever way he turns.
+  const near = new THREE.DirectionalLight(light.night ? "#C9CCEE" : "#FFF3E6", light.night ? 0.5 : 0.55);
+  scene.add(near);
+  if (indoors) {
+    const from = new THREE.Vector3(...mood.beamFrom);
+    shadowed(mood.beam, mood.beamPower * (1 - light.dim * 0.75), from, 2048, 1);
+    // The unseen window: a frame that only casts its shadow.
+    const frame = new THREE.Group();
+    const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const bar = (bw: number, bh: number, x: number, y: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.05), unseen);
+      m.position.set(x, y, 0);
+      m.castShadow = true;
+      m.raycast = () => {};
+      frame.add(m);
+    };
+    const [ww, wh] = [4.4, 5.0]; // the opening
+    bar(20, 10, 0, wh / 2 + 5);
+    bar(20, 10, 0, -wh / 2 - 5);
+    bar(10, wh, -ww / 2 - 5, 0);
+    bar(10, wh, ww / 2 + 5, 0);
+    bar(0.24, wh, 0, 0);
+    bar(ww, 0.2, 0, 0.5);
+    const aim = new THREE.Vector3(...mood.beamAt);
+    frame.position.copy(aim).add(from.clone().setLength(12));
+    frame.lookAt(aim);
+    scene.add(frame);
+  }
+  // The whole place rests on the page: a soft shadow under its base.
+  const shadowCanvas = document.createElement("canvas");
+  shadowCanvas.width = shadowCanvas.height = 128;
+  const ink = shadowCanvas.getContext("2d");
+  if (ink) {
+    const spread = ink.createRadialGradient(64, 64, 26, 64, 64, 64);
+    const dark = light.night ? "8, 8, 26" : "70, 48, 34";
+    spread.addColorStop(0, `rgba(${dark}, 0.5)`);
+    spread.addColorStop(0.55, `rgba(${dark}, 0.2)`);
+    spread.addColorStop(1, `rgba(${dark}, 0)`);
+    ink.fillStyle = spread;
+    ink.fillRect(0, 0, 128, 128);
+  }
+  const underTexture = new THREE.CanvasTexture(shadowCanvas);
+  underTexture.colorSpace = THREE.SRGBColorSpace;
+  const under = new THREE.Mesh(
+    new THREE.PlaneGeometry(17.5, 17.5),
+    new THREE.MeshBasicMaterial({ map: underTexture, transparent: true, depthWrite: false }),
   );
-  scene.add(hemi);
-  const sun = new THREE.DirectionalLight(warm, (light.night ? 0.9 : 2.3) * (1 - light.dim * 0.45));
-  sun.position.set(9, 14, 8);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 });
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 4;
-  scene.add(sun);
+  under.rotation.x = -Math.PI / 2;
+  under.position.set(0.5, -0.95, 0.5);
+  under.renderOrder = -1;
+  scene.add(under);
   let lampLight: THREE.PointLight | null = null;
   // Window light falling in.
   const windowLight = new THREE.PointLight(light.night ? "#7F8CD0" : "#CFE9FF", light.night ? 2 : 6, 9, 1.6);
@@ -617,7 +703,7 @@ export async function buildLiveRoom(
   let dist = 0;
   const lookGoal = new THREE.Vector3();
   const himGoal = new THREE.Vector3();
-  const fullDistance = () => 27 * Math.max(1, 1.36 / Math.max(0.6, w / h));
+  const fullDistance = () => 28.5 * Math.max(1, 1.36 / Math.max(0.6, w / h));
   const closeDistance = () => 16 * Math.max(1, 1.1 / Math.max(0.6, w / h));
   const goalDistance = () => {
     const z = view ? (views[view]?.zoom ?? 0) : zoom;
@@ -644,6 +730,7 @@ export async function buildLiveRoom(
     camera.aspect = w / h;
     camera.lookAt(look);
     camera.updateProjectionMatrix();
+    near.position.copy(camera.position).sub(look);
   };
   /** Ease the camera toward its goal; k = 1 snaps. */
   const follow = (k: number) => {
@@ -653,6 +740,8 @@ export async function buildLiveRoom(
     place();
   };
   dist = goalDistance();
+
+  const picture = new RoomPicture(renderer, { exposure: 1 - light.dim * 0.12, shade: 1, glow: 0.35, vibrance: 0.96 - light.dim * 0.22 });
 
   const raycaster = new THREE.Raycaster();
   const tapAt = new THREE.Vector2();
@@ -1086,13 +1175,26 @@ export async function buildLiveRoom(
       return { message: `Tap a ring to move the ${item.label.toLowerCase()}.` };
     },
     snapshot: () => {
-      renderer.render(scene, camera);
-      return canvas.toDataURL("image/jpeg", 0.92);
+      picture.render(scene, camera);
+      // The canvas is see-through; a JPEG isn't, so put the sky behind it.
+      const photo = document.createElement("canvas");
+      photo.width = canvas.width;
+      photo.height = canvas.height;
+      const ink = photo.getContext("2d");
+      if (!ink) return canvas.toDataURL("image/jpeg", 0.92);
+      const sky = ink.createLinearGradient(0, 0, 0, photo.height);
+      sky.addColorStop(0, light.backdrop[0]);
+      sky.addColorStop(1, light.backdrop[1]);
+      ink.fillStyle = sky;
+      ink.fillRect(0, 0, photo.width, photo.height);
+      ink.drawImage(canvas, 0, 0);
+      return photo.toDataURL("image/jpeg", 0.92);
     },
     resize: (nw, nh) => {
       w = nw;
       h = nh;
       renderer.setSize(nw, nh, false);
+      picture.resize();
       place();
     },
     frame: (ms) => {
@@ -1101,7 +1203,7 @@ export async function buildLiveRoom(
       const dt = camMs < 0 || !opts.motion ? 1 : Math.min(0.1, (ms - camMs) / 1000);
       camMs = ms;
       follow(dt >= 1 ? 1 : 1 - Math.exp(-dt * 2.2));
-      renderer.render(scene, camera);
+      picture.render(scene, camera);
     },
     dispose: () => {
       scene.traverse((node) => {
@@ -1113,6 +1215,8 @@ export async function buildLiveRoom(
         }
       });
       for (const thing of [ringShape, ringTouch, ringLook, ringHere, ringClear]) thing.dispose();
+      picture.dispose();
+      underTexture.dispose();
       envTex.dispose();
       pmrem.dispose();
       renderer.dispose();

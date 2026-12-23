@@ -165,10 +165,21 @@ export const SWITCHABLE_PIECES = [
 
 export type RoomLight = {
   night: boolean;
+  /** Which light falls in: early and late sun are warm and low. */
+  time: "dawn" | "day" | "golden" | "night";
   /** 0 = warm and bright, 1 = dim blue with the phone the brightest thing. */
   dim: number;
   sky: string;
+  /** What's behind his world, top to bottom: the sky's colours at this hour. */
+  backdrop: [string, string];
   phoneGlow: number;
+};
+
+const BACKDROPS: Record<RoomLight["time"], [string, string]> = {
+  dawn: ["#F6CDBF", "#FBEBDC"],
+  day: ["#CFE4EE", "#F6EDDD"],
+  golden: ["#F2B48A", "#FBE3C6"],
+  night: ["#171C3A", "#3D3A63"],
 };
 
 const mix = (h1: string, h2: string, t: number) => {
@@ -185,5 +196,10 @@ export function roomLight(stage: number, hour: number, building = false): RoomLi
   const dim = building ? 0 : Math.max(0, Math.min(1, (clampStage(stage) - 1) / 3));
   const day = mix("#BDE6FF", "#C9CCD8", dim);
   const dark = mix("#2A3360", "#151831", dim);
-  return { night, dim, sky: night ? dark : day, phoneGlow: building ? 0 : Math.max(0, Math.min(1, clampStage(stage) - 1.5)) };
+  // The sun's own colour tints the window early and late; a tired day greys it out.
+  const time = night ? "night" : hour < 8 ? "dawn" : hour >= 16 ? "golden" : "day";
+  const sky = time === "night" ? dark : time === "day" ? day : mix(time === "dawn" ? "#FFD3C2" : "#FFBE8A", "#C9CCD8", dim);
+  const flat = night ? "#23243A" : "#D3D3DB";
+  const backdrop: [string, string] = [mix(BACKDROPS[time][0], flat, dim * 0.7), mix(BACKDROPS[time][1], flat, dim * 0.7)];
+  return { night, time, dim, sky, backdrop, phoneGlow: building ? 0 : Math.max(0, Math.min(1, clampStage(stage) - 1.5)) };
 }
