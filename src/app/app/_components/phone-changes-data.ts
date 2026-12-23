@@ -1,5 +1,7 @@
 import "server-only";
 import { loadPhoneChanges } from "@/lib/motion-confirmations";
+import { MAC_LOG_PREFIX } from "@/lib/mac-memory-data";
+import { listMacAutoLogs } from "@/lib/services/mac-memory";
 import { listAutoLoggedStops } from "@/lib/services/stops";
 
 export type PhoneChangeRow = {
@@ -34,7 +36,17 @@ function minutesLabel(minutes: number) {
  * Cosmetic: never throws.
  */
 export async function loadPhoneChangeRows(userId: string, since: Date, now: Date): Promise<PhoneChangeRow[]> {
-  const [changes, stops] = await Promise.all([loadPhoneChanges(userId, since), listAutoLoggedStops(userId, since)]);
+  const [changes, stops, macLogs] = await Promise.all([
+    loadPhoneChanges(userId, since),
+    listAutoLoggedStops(userId, since),
+    listMacAutoLogs(userId, since),
+  ]);
+  // Mac time an "always" answer logged once its day was over.
+  const macRows: PhoneChangeRow[] = macLogs.map((log) => ({
+    id: `${MAC_LOG_PREFIX}${log.entryId}`,
+    text: `Logged ${log.label}, ${time(log.start)}–${time(log.end)}`,
+    meta: `${minutesLabel(Math.round((log.end.getTime() - log.start.getTime()) / 60000))}${dayNote(log.start, now)} · your answer for ${log.scope} · est.`,
+  }));
   // Stops nobody answered by the end of their day, logged the next morning.
   const stopRows: PhoneChangeRow[] = stops.map((stop) => ({
     id: stop.id,
@@ -84,5 +96,5 @@ export async function loadPhoneChangeRows(userId: string, since: Date, now: Date
       meta: `${minutesLabel(minutes)}${dayNote(change.at, now)} · est.${change.linked ? " · linked to your plan" : ""}`,
     };
   });
-  return [...changeRows, ...stopRows];
+  return [...changeRows, ...stopRows, ...macRows];
 }

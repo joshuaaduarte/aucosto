@@ -96,6 +96,7 @@ import { PhoneChangesCard } from "./_components/phone-changes-card";
 import { PlaceSuggestionsNudge } from "./_components/place-suggestions-nudge";
 import { loadDayAsks } from "./_components/day-asks-data";
 import { autoLogSureStops } from "@/lib/day-recap";
+import { autoLogMacTime } from "@/lib/mac-memory-data";
 import { loadSleepEstimate } from "@/lib/day-ledger-data";
 import { DayTimeline } from "./day/_components/day-timeline";
 import { StopsSwitch } from "./day/_components/stops-switch";
@@ -172,7 +173,10 @@ export default async function HubPage() {
   // Yesterday's stops nobody answered log themselves before the rows that
   // list them are read. One marker read when there is nothing to do.
   const stopsFilled = forOwner(
-    (id) => autoLogSureStops({ userId: id, financeUserId: financeVisible ? (financeUserId ?? id) : null }, now),
+    (id) =>
+      autoLogSureStops({ userId: id, financeUserId: financeVisible ? (financeUserId ?? id) : null }, now)
+        // After the stops: a place you were at must not read as Mac time.
+        .then(async (count) => count + (await autoLogMacTime(id, now))),
     0,
   );
   const accountsRead = forFinance((id) => listAccounts(id), []);

@@ -8,6 +8,7 @@
 // - redraws widgets and the lock-screen timer from the latest data;
 // - syncs phone calendars both ways when that's turned on (Settings → This
 //   iPhone), at most every 15 minutes;
+// - turns what was added to the "Aucosto" Reminders list (Siri) into tasks;
 // - reads the phone's motion history (drives, walks) for "Did these
 //   happen?", at most every 20 minutes (asks for Motion & Fitness once).
 // Renders nothing; in a browser it does nothing (the bridge is loaded lazily).
@@ -65,7 +66,7 @@ export function NativeBridge() {
         // signed-in web view, so a failed link, calendar sync or widget
         // refresh must not keep the Motion & Fitness sheet from showing.
         // An older app build without the motion methods rejects here.
-        const { getBridge, syncPhoneCalendars, syncPhoneMotion } = await import("@/lib/native/bridge");
+        const { getBridge, syncPhoneCalendars, syncPhoneMotion, syncReminders } = await import("@/lib/native/bridge");
         const newTrips = await syncPhoneMotion().catch((error) => {
           console.warn("[native] motion", error);
           return null;
@@ -77,6 +78,11 @@ export function NativeBridge() {
         ready.current = true;
         lastRefresh.current = Date.now();
         await bridge.refresh();
+        const tasks = await syncReminders().catch((error) => {
+          console.warn("[native] reminders", error);
+          return null;
+        });
+        if (tasks) router.refresh();
         const outcome = await syncPhoneCalendars();
         const read = outcome?.read;
         if (read && read.created + read.updated + read.removed > 0) router.refresh();

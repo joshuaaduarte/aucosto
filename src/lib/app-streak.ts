@@ -37,6 +37,8 @@ const AUTOMATIC_TYPES = new Set([
   "finance.webhook_transactions_processed",
   "do.tidied",
   "rolodex.auto_linked",
+  "time.mac_auto_day",
+  "time.mac_auto_logged",
   "location.stop_seen",
   "phone.lock_tasks_auto",
 ]);
