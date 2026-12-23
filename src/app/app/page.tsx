@@ -119,6 +119,8 @@ import { DeadlinesList } from "./_components/deadlines-list";
 import { ProjectNeedsList } from "./_components/project-needs-list";
 import { listProjectNeeds } from "@/lib/services/project-tools";
 import { needsHeadline } from "@/lib/project-tools";
+import { moveNudge } from "@/lib/apartments";
+import { loadApartments } from "@/lib/services/apartments";
 import { deadlinesHeadline, deadlinesView } from "@/lib/deadlines";
 import { homeZone, sameClock, zoneName } from "@/lib/server-zone";
 import { listTrips } from "@/lib/services/trips";
@@ -266,6 +268,7 @@ export default async function HubPage() {
     workTaskTest,
     phoneToday,
     staleNotices,
+    moveRow,
     trips,
   ] = await Promise.all([
     forViewer((id) => getRunningEntry(id), null),
@@ -382,6 +385,12 @@ export default async function HubPage() {
         [],
       ),
     ),
+    // The move: a tour today or tomorrow, or a lease date this week.
+    context && owner
+      ? loadApartments(context.homeUserId)
+          .then(({ apartments, plan }) => moveNudge(apartments, plan, now))
+          .catch(() => null)
+      : Promise.resolve(null),
     forOwner((id) => listTrips(id), []),
   ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
@@ -900,6 +909,9 @@ export default async function HubPage() {
       detail: more > 0 ? `Deadlines · ${more} more` : "Deadlines",
       body: <DeadlinesList view={deadlines} />,
     });
+  }
+  if (moveRow) {
+    forYou.push({ key: "move", icon: "🏢", ...moveRow, href: "/app/home/apartments" });
   }
   if (projectSeasonStatus?.wrapDue) {
     forYou.push({
