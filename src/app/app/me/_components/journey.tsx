@@ -10,7 +10,7 @@ const dayLabel = (at: Date) => at.toLocaleDateString("en-US", { month: "short", 
 function stepLine(step: StepView): string {
   switch (step.state) {
     case "open":
-      return step.openedAt ? `Opened ${dayLabel(step.openedAt)}${step.receipt ? ` · ${step.receipt}` : ""}` : "In his room";
+      return step.openedAt ? `Opened ${dayLabel(step.openedAt)}${step.receipt ? ` · ${step.receipt}` : ""}` : "At his place";
     case "ready":
       return "Ready to open";
     case "making":

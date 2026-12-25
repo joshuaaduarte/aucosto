@@ -9,6 +9,8 @@
 //     two when it was one of the day's three.
 //  3. A good week (a clean block on 5 of its days) leaves a surprise.
 //  4. Parts buy looks only: things for the room, clothes.
+//  5. Four rooms have things of their own, opened by good days there: moving,
+//     meals, sleep, brushing (src/lib/mini-me-rooms.ts).
 //
 // Everything earned waits as a present until it's opened, and opening it
 // writes one "mini.reward_opened" event with what it took. Opened things are
@@ -22,6 +24,7 @@
 // src/lib/services/mini-me.ts.
 
 import { BLOCK_MINUTES, type OldStationKey, type Purchase, type ShopItemKey } from "@/lib/mini-me-focus";
+import { ROOM_ITEMS, ROOM_LADDERS, roomViews, type CareKey, type RoomView } from "@/lib/mini-me-rooms";
 
 /** The day his room was emptied: everything counts from here. */
 export const FRESH_START_DAY = "2026-12-25";
@@ -31,7 +34,7 @@ export const BUILD_SET_EVENT = "mini.build_set";
 export const START_SET_EVENT = "mini.start_set";
 export const WEEK_BANKED_EVENT = "mini.week_banked";
 
-/** About four focused hours a day is what a person has; more adds nothing here. */
+/** A chosen cap ("blocks-a-day" in src/lib/research.ts): a long day never beats a night's sleep. */
 export const MAX_BLOCKS_A_DAY = 10;
 export const MAX_BUILD_STEPS_A_DAY = 8;
 /** Steps done while nothing is being built that carry into the next build. */
@@ -84,7 +87,7 @@ export const STEPS: Step[] = [
   { key: "printer", icon: "🖨️", name: "The 3D printer", hours: 15, chapter: 2, blurb: "He can print now: a rocket, a tiny Arlo, a vase.", ready: true },
   { key: "bed", icon: "🛏️", name: "A made-up bed", hours: 22, blurb: "A headboard, a throw and two cushions.", ready: true },
   { key: "woodshop", icon: "🪚", name: "The woodshop corner", hours: 35, chapter: 3, blurb: "The boxes go. A real bench, a wall of tools, a vise.", ready: true },
-  { key: "pictures", icon: "🖼️", name: "Pictures over the bed", hours: 50, blurb: "Three frames where the morning sun lands.", ready: true },
+  { key: "pictures", icon: "🖼️", name: "Pictures up the stairs", hours: 50, blurb: "Three frames on the way up to work.", ready: true },
   { key: "garden", icon: "🌿", name: "The window garden", hours: 70, chapter: 4, blurb: "Planters that grow with your streaks.", ready: false },
   { key: "moving", icon: "🚚", name: "Moving day", hours: 120, chapter: 5, blurb: "A bigger place with room to spare.", ready: false },
   { key: "leather", icon: "👜", name: "The leather bench", hours: 180, chapter: 6, blurb: "Cutting, stitching, a wallet that lasts.", ready: false },
@@ -151,7 +154,11 @@ export type DayTally = {
   tasks: number;
   picked: number;
   habits: number;
+  /** Good days for the rooms: which of these happened (src/lib/mini-me-rooms.ts). */
+  care?: CareKey[];
 };
+
+const CARE_KEYS: CareKey[] = ROOM_LADDERS.map((l) => l.care);
 
 const dateOf = (day: string) => new Date(`${day}T12:00:00`);
 const keyOf = (at: Date) =>
@@ -179,11 +186,13 @@ export function tallyDays(input: {
   habits: Date[];
   /** The three picked for each day. */
   picks: Map<string, readonly string[]>;
+  /** Days (YYYY-MM-DD) you moved, ate, slept well and brushed. */
+  care?: Partial<Record<CareKey, Iterable<string>>>;
   from: string;
 }): DayTally[] {
   const days = new Map<string, DayTally>();
-  const at = (when: Date) => {
-    const day = keyOf(when);
+  const at = (when: Date | string) => {
+    const day = typeof when === "string" ? when : keyOf(when);
     if (day < input.from) return null;
     const row = days.get(day) ?? { day, blocks: 0, tasks: 0, picked: 0, habits: 0 };
     days.set(day, row);
@@ -202,6 +211,12 @@ export function tallyDays(input: {
   for (const habit of input.habits) {
     const row = at(habit);
     if (row) row.habits += 1;
+  }
+  for (const key of CARE_KEYS) {
+    for (const day of new Set(input.care?.[key] ?? [])) {
+      const row = at(day);
+      if (row) row.care = [...(row.care ?? []), key];
+    }
   }
   return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
 }
@@ -237,7 +252,14 @@ export function bankedWeeks(events: Array<{ refId: string | null; meta: unknown 
       event.refId,
       days
         .filter((d): d is Record<string, unknown> => typeof d === "object" && d !== null && typeof (d as DayTally).day === "string")
-        .map((d) => ({ day: d.day as string, blocks: num(d.blocks), tasks: num(d.tasks), picked: num(d.picked), habits: num(d.habits) })),
+        .map((d) => ({
+          day: d.day as string,
+          blocks: num(d.blocks),
+          tasks: num(d.tasks),
+          picked: num(d.picked),
+          habits: num(d.habits),
+          ...(Array.isArray(d.care) ? { care: CARE_KEYS.filter((key) => (d.care as unknown[]).includes(key)) } : {}),
+        })),
     );
   }
   const out: BankedWeek[] = [];
@@ -265,10 +287,10 @@ export function weeksToBank(banked: BankedWeek[], live: DayTally[], today: strin
 
 // ------------------------------------------------------------------ everything together
 
-export type RewardKind = "step" | "gift" | "build";
+export type RewardKind = "step" | "gift" | "build" | "room";
 
 export type OpenedReward = {
-  /** Step key, build key, or "gift-<monday>". */
+  /** Step key, build key, room item key, or "gift-<monday>". */
   key: string;
   kind: RewardKind;
   at: Date;
@@ -284,7 +306,7 @@ export function openedFromEvents(events: Array<{ refId: string | null; meta: unk
   for (const event of [...events].sort((a, b) => a.at.getTime() - b.at.getTime())) {
     const meta = (event.meta ?? {}) as { kind?: unknown; item?: unknown; receipt?: unknown };
     if (!event.refId || seen.has(event.refId)) continue;
-    if (meta.kind !== "step" && meta.kind !== "gift" && meta.kind !== "build") continue;
+    if (meta.kind !== "step" && meta.kind !== "gift" && meta.kind !== "build" && meta.kind !== "room") continue;
     seen.add(event.refId);
     const item = meta.item === "parts" || GIFTS.some((g) => g.key === meta.item) ? (meta.item as GiftKey) : null;
     out.push({ key: event.refId, kind: meta.kind, at: event.at, item, receipt: typeof meta.receipt === "string" ? meta.receipt : null });
@@ -353,6 +375,8 @@ export type EarningView = {
   stepsTotal: number;
   nextBuildBase: number;
   week: { days: number; need: number; until: string; earned: boolean };
+  /** The rooms that grow from their own good days. */
+  rooms: RoomView[];
   parts: number;
   owned: ShopItemKey[];
   /** Everything in his room: step, build and gift keys. */
@@ -481,6 +505,17 @@ export function deriveEarning(input: {
   const weekDays = byWeek.get(thisWeek) ?? 0;
   const need = goodWeekNeed(restIn(thisWeek));
 
+  // Rooms that grow from their own good days.
+  const careDays = Object.fromEntries(CARE_KEYS.map((key) => [key, days.filter((d) => d.care?.includes(key)).length])) as Record<CareKey, number>;
+  const rooms = roomViews(careDays, new Set(openedBy.keys()));
+  for (const room of rooms) {
+    const { unit } = ROOM_LADDERS.find((l) => l.room === room.room)!;
+    for (const item of room.items) {
+      if (item.state !== "ready") continue;
+      ready.push({ key: item.key, kind: "room", icon: item.icon, title: item.name, item: null, receipt: `${item.days} ${unit.many}` });
+    }
+  }
+
   // Parts, and what's his.
   const sinceStart = input.purchases.filter((p) => p.at >= startOfDayKey(start));
   const before = input.purchases.filter((p) => p.at < startOfDayKey(start));
@@ -520,8 +555,9 @@ export function deriveEarning(input: {
     .map((o) => {
       const step = STEPS.find((s) => s.key === o.key);
       const made = BUILDS.find((b) => b.key === o.key);
+      const own = ROOM_ITEMS.find((i) => i.key === o.key);
       const gift = o.kind === "gift" ? [...GIFTS, PARTS_GIFT].find((g) => g.key === o.item) : null;
-      const thing = step ?? (made ? { icon: made.icon, name: made.short } : gift);
+      const thing = step ?? own ?? (made ? { icon: made.icon, name: made.short } : gift);
       return thing ? { key: o.key, icon: thing.icon, name: thing.name, at: o.at, receipt: o.receipt } : null;
     })
     .filter((row) => row !== null)
@@ -544,6 +580,7 @@ export function deriveEarning(input: {
     builds,
     stepsTotal,
     nextBuildBase,
+    rooms,
     week: { days: weekDays, need, until: addDays(thisWeek, 6), earned: weekDays >= need },
     parts,
     owned,
@@ -562,6 +599,10 @@ export function revealOf(reward: Pick<ReadyReward, "key" | "kind" | "item">): { 
   if (reward.kind === "build") {
     const build = BUILDS.find((b) => b.key === reward.key);
     if (build) return { icon: build.icon, name: build.short, blurb: `He finished ${build.name}. You built it, a task at a time.`, thing: build.key };
+  }
+  if (reward.kind === "room") {
+    const own = ROOM_ITEMS.find((i) => i.key === reward.key);
+    if (own) return { icon: own.icon, name: own.name, blurb: own.blurb, thing: own.key };
   }
   const gift = [...GIFTS, PARTS_GIFT].find((g) => g.key === reward.item) ?? PARTS_GIFT;
   return { icon: gift.icon, name: gift.name, blurb: gift.blurb, thing: gift.key };

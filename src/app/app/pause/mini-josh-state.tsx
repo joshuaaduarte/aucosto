@@ -25,7 +25,8 @@ export function MiniJoshFaceFallback() {
 export async function MiniJoshFace({ load, focus = false }: { load: MiniLoad; focus?: boolean }) {
   const view = await load;
   if (!view) return <MiniJoshFaceFallback />;
-  const mood = moodKey(view.stage, focus);
+  // Opening the app means he's on his own for now.
+  const mood = !focus && view.stage < 2 ? "drifting" : moodKey(view.stage, focus);
   return (
     <div className="relative h-full w-full" style={{ background: MOOD_BACKDROP[mood] }} data-testid="pause-mini-josh">
       {/* Zoomed to his face: it sits around 38% down the tall picture. */}
@@ -42,7 +43,15 @@ export async function MiniJoshFace({ load, focus = false }: { load: MiniLoad; fo
   );
 }
 
-/** "Mini Josh is good. 12m more and he's drifting." */
+/** What he's carrying on with while you're here: "Mini Josh is working at his desk without you." */
+function withoutYou(view: NonNullable<Awaited<MiniLoad>>): string {
+  const { now } = view.routine;
+  if (now.key === "sleeping") return "Mini Josh is asleep.";
+  if (now.key === "waving") return `Mini Josh is ${view.stageName.toLowerCase()}.`;
+  return `Mini Josh: ${now.label.charAt(0).toLowerCase()}${now.label.slice(1)} without you.`;
+}
+
+/** "Mini Josh: working at his desk without you. 12m more and he's drifting." */
 export async function MiniJoshLine({ load }: { load: MiniLoad }) {
   const view = await load;
   if (!view) return null;
@@ -54,7 +63,7 @@ export async function MiniJoshLine({ load }: { load: MiniLoad }) {
       : "";
   return (
     <span data-testid="pause-mini-next">
-      Mini Josh is {view.stageName.toLowerCase()}. {then}
+      {withoutYou(view)} {then}
     </span>
   );
 }

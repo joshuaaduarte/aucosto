@@ -33,6 +33,8 @@ import { DATE_CHORE_CADENCE_DAYS } from "@/lib/home";
 import { SURE_GROUP_DAYS } from "@/lib/insights/patterns";
 import { DURATION_MINIMUMS } from "@/lib/learned-durations";
 import { LOW_DAY_SHORT_SLEEP_MINUTES } from "@/lib/low-day";
+import { GOOD_WEEK_DAYS, MAX_BLOCKS_A_DAY } from "@/lib/mini-me-earning";
+import { ROOM_LADDERS } from "@/lib/mini-me-rooms";
 import { BLOCK_MINUTES } from "@/lib/mini-me-focus";
 import { PLAN_BLOCK_CAP, WORK_BUFFER_MINUTES } from "@/lib/plan-load";
 import { CIRCLE_TARGET } from "@/lib/rolodex-circle";
@@ -497,6 +499,33 @@ const LIST = [
     found: "In 138 randomized studies, checking progress helped people reach their goals.",
     limits: "The hours are the ones you chose. No study says how many a goal needs.",
     sources: [S.harkin],
+  },
+  {
+    id: "blocks-a-day",
+    area: "Phone and focus",
+    rule: `Mini Josh counts at most ${MAX_BLOCKS_A_DAY} clean blocks a day.`,
+    basis: "thumb",
+    found: `We have no study behind ${MAX_BLOCKS_A_DAY}. The cap is there so a long day never beats a good night's sleep.`,
+    limits: "It only limits what he earns, not what you do.",
+    sources: [],
+  },
+  {
+    id: "good-week",
+    area: "Phone and focus",
+    rule: `A clean block on ${GOOD_WEEK_DAYS} days makes a good week for Mini Josh.`,
+    basis: "thumb",
+    found: `We have no study behind ${GOOD_WEEK_DAYS}. It leaves two days off in every week.`,
+    limits: "Rest days lower the number.",
+    sources: [],
+  },
+  {
+    id: "room-days",
+    area: "Habits",
+    rule: `Mini Josh's rooms open something after ${ROOM_LADDERS[0]!.items.map((item) => item.days).join(", ").replace(/, (\d+)$/, " and $1")} good days.`,
+    basis: "thumb",
+    found: "We have no study behind these steps. They start close together so the first one comes within a week.",
+    limits: "The days add up. They don't have to be in a row.",
+    sources: [],
   },
 ] as const satisfies readonly Advice[];
 

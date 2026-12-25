@@ -14,7 +14,6 @@ import {
   clutterHidden,
   decorChoices,
   decorHome,
-  decorSpots,
   isObstacle,
   laneGap,
   layoutFromEvents,
@@ -48,7 +47,7 @@ describe("scene list", () => {
       }
     }
     for (const item of DECOR_ITEMS) {
-      for (const name of [item.name, ...(item.twins ?? [])]) expect(FOOTPRINTS.room[name], name).toBeDefined();
+      for (const name of [item.name, ...(item.twins ?? [])]) expect(FOOTPRINTS[item.scene][name], name).toBeDefined();
     }
   });
 });
@@ -89,12 +88,12 @@ describe("walking lanes", () => {
   // using. Boxes are bigger than round things, so these are floors, not his
   // true clearance (the 3D clip test measures that). Never lower them: move
   // the furniture or the lane instead.
-  const FLOOR: Partial<Record<SceneKey, number>> = { room: 0.45, office: 0.25 };
+  const FLOOR: Partial<Record<SceneKey, number>> = { office: 0.25 };
 
   for (const scene of scenes) {
     it(`${scene}: lanes keep clear of furniture`, () => {
       for (const lane of sceneLanes(scene)) {
-        const uses = new Set(SCENES[scene].stations[lane.station]?.uses ?? []);
+        const uses = new Set((lane.station === "door" ? null : SCENES[scene].stations[lane.station])?.uses ?? []);
         for (const [name, box] of Object.entries(FOOTPRINTS[scene])) {
           if (uses.has(name) || !isObstacle(name, box) || /^(slip_|mess_)/.test(name)) continue;
           expect(laneGap(lane.from, lane.to, box), `${scene}: ${lane.station} lane vs ${name}`).toBeGreaterThanOrEqual(FLOOR[scene] ?? 0);
@@ -153,9 +152,11 @@ describe("rearranging", () => {
   });
 
   it("moves the day's clutter out from under furniture", () => {
-    const corner = decorSpots().find((s) => s.id === "front_corner")!;
-    expect(clutterHidden({})).toEqual([]);
-    expect(clutterHidden({ unlock_lamp: corner.at }).every((name) => name.startsWith("mess_") || name.startsWith("slip_"))).toBe(true);
+    expect(clutterHidden({}, "living")).toEqual([]);
+    const pizza = FOOTPRINTS.living["mess_2/pizza"]!;
+    const hidden = clutterHidden({ big_plant: [(pizza[0] + pizza[3]) / 2, (pizza[2] + pizza[5]) / 2] }, "living");
+    expect(hidden).toContain("mess_2/pizza");
+    expect(hidden.every((name) => name.startsWith("mess_") || name.startsWith("slip_"))).toBe(true);
   });
 
   it("reads the newest saved arrangement and drops one that no longer holds", () => {

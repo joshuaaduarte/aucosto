@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { HOME_ROOMS } from "@/lib/mini-me-routine";
+import { ROOM_ITEMS, roomOf } from "@/lib/mini-me-rooms";
 import { describe, expect, it } from "vitest";
 import {
   BUILDS,
@@ -41,6 +44,13 @@ const old: Purchase[] = [
   { item: "printer", cost: 40, at: new Date(2026, 11, 20) },
   { item: "beanie", cost: 35, at: new Date(2026, 11, 21) },
 ];
+
+/** Every named piece in a room's model (a GLB opens with its list of nodes as JSON). */
+function artNames(room: string): string[] {
+  const file = readFileSync(`public/mini-me/${room}.glb`);
+  const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString("utf8")) as { nodes: Array<{ name?: string }> };
+  return json.nodes.map((node) => node.name ?? "");
+}
 
 describe("fresh start", () => {
   it("starts bare: old purchases are packed away, nothing is owed for them", () => {
@@ -243,6 +253,7 @@ describe("opening", () => {
 
   it("everything he can open puts something in the room that the art has", () => {
     const things = [
+      ...ROOM_ITEMS.map((i) => ({ key: i.key, kind: "room" as const, item: null })),
       ...STEPS.filter((s) => s.ready).map((s) => ({ key: s.key, kind: "step" as const, item: null })),
       ...BUILDS.map((b) => ({ key: b.key, kind: "build" as const, item: null })),
       ...(["arlo_cushion", "shoes", "poster"] as const).map((item) => ({ key: "gift-x", kind: "gift" as const, item })),
@@ -250,10 +261,14 @@ describe("opening", () => {
     for (const thing of things) {
       const pieces = piecesOf(revealOf(thing).thing);
       expect(pieces.length, thing.key).toBeGreaterThan(0);
-      for (const piece of pieces) expect(SWITCHABLE_PIECES as readonly string[]).toContain(piece);
+      for (const piece of pieces) {
+        expect(SWITCHABLE_PIECES as readonly string[]).toContain(piece);
+        // It stands in the room the present waits in.
+        expect(artNames(roomOf(revealOf(thing).thing)), piece).toContain(piece);
+      }
     }
     for (const name of ["start_boxes", "gift_box", "rug", "big_plant", "nightstand", "book_shelf", "arlo_blanket", "arlo_cushion", "wall_art", "bench"]) {
-      expect(FOOTPRINTS.room[name], name).toBeDefined();
+      expect(HOME_ROOMS.some((room) => FOOTPRINTS[room][name]), name).toBe(true);
     }
   });
 

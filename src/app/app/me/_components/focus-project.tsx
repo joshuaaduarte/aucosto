@@ -85,12 +85,12 @@ export function FocusProject({ focus, blocksToday, showStart = true }: { focus: 
         </p>
       ) : focus.tooLate ? (
         <p className="text-[0.875rem]" style={line} data-testid="focus-late">
-          It&apos;s past 9:30 PM, so this one doesn&apos;t count toward his room. Sleep does.
+          It&apos;s past 9:30 PM, so this one doesn&apos;t count toward his place. Sleep does.
         </p>
       ) : (
         <div className="space-y-2">
           <p className="text-[0.875rem]" style={line}>
-            Start a timer and stay off your watched apps. Every clean {BLOCK_MINUTES} minutes counts toward his room.
+            Start a timer and stay off your watched apps. Every clean {BLOCK_MINUTES} minutes counts toward his place.
           </p>
           {showStart ? (
             <button type="button" className="btn-ghost text-[0.8125rem]" disabled={pending} onClick={start} data-testid="focus-start">

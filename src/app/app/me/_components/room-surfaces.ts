@@ -27,6 +27,10 @@ const SURFACES: Record<string, Kind> = {
   leaf: "leaf", leaf_d: "leaf", wilt: "leaf",
   skin: "skin", skin_d: "skin", ana_skin: "skin", ana_skin_d: "skin",
   hair: "hair", ana_hair: "hair",
+  // The apartment.
+  wallw: "plaster", wallw2: "plaster", lvp: "wood", lvp2: "wood", oak: "wood", oak2: "wood", cab: "wood", cab_d: "wood",
+  bcarpet: "wool", stair_carpet: "wool", bd_rug: "rug", bd_rug2: "rug", kt_runner: "weave", canvas: "weave", sofa_pillow: "weave",
+  towel: "wool", towel2: "wool",
 };
 
 const NOISE = /* glsl */ `

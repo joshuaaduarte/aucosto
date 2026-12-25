@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 
-const SCENES = ["room", "office", "car", "park"];
+const SCENES = ["living", "loft", "kitchen", "bedroom", "bath", "office", "car", "park"];
 const round = (n) => Math.round(n * 100) / 100;
 const out = {};
 for (const scene of SCENES) {

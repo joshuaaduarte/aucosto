@@ -1,6 +1,7 @@
 "use client";
 
-// Mini Josh's page: his room in 3D with him in it. Shows his picture at
+// Mini Josh's page: a room of his apartment in 3D, with him in it when he's
+// there (which room is on screen is up to mini-room.tsx). Shows his picture at
 // once, then swaps in the live room when the models load (three.js loads
 // here only). In the room he walks between his stations; a caption says
 // what he's doing. You can touch it: pinch (or the + and - buttons, or
@@ -13,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { LiveRoomHandle, ViewKey } from "./room-live-scene";
 import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
-import type { Activity, AnaActivity, FitKey, SceneKey } from "@/lib/mini-me-routine";
+import { STATION_SCENE, isHomeRoom, type Activity, type AnaActivity, type FitKey, type SceneKey } from "@/lib/mini-me-routine";
 import type { BuildKey, BuildPlace } from "@/lib/mini-me-earning";
 import type { Layout } from "@/lib/mini-me-scenes";
 import { saveMiniLayoutAction } from "../actions";
@@ -26,11 +27,25 @@ type Props = {
   picture: string;
   label: string;
   cycle: Activity[];
+  /** The place on screen. */
   scene: SceneKey;
+  /** He's in it (false = you're looking round a room he isn't in). */
+  here: boolean;
+  /** Which step of the cycle he's on, and where he walked in from, if he just did. */
+  index: number;
+  from: SceneKey | null;
+  /** Something you called him over for. */
+  call: Activity | null;
+  /** He's doing it without you: 1 = keeps looking round for you, 2 = an app is open. */
+  alone: 0 | 1 | 2;
+  /** He walked out toward step `index`. */
+  onLeave: (index: number) => void;
+  /** A tap on something in a room he isn't in: he comes over for it. */
+  onCall: (activity: Activity) => void;
   outfit: FitKey;
-  /** Ana in the room (reading or asleep); null away from it. */
+  /** Ana in the bedroom (reading or asleep). */
   ana: AnaActivity | null;
-  /** Where the movable pieces of his room stand (saved; pieces not named are at home). */
+  /** Where the movable pieces stand (saved; pieces not named are at home). */
   layout: Layout;
   /** The piece he's half way through building, standing where he builds it. */
   wip?: { build: BuildKey; place: BuildPlace; pct: number } | null;
@@ -47,17 +62,30 @@ const FRAME_MS = 1000 / 30;
 const ZOOM_TOP = 1.35;
 /** Which camera chip is lit: following him, the whole place, a set view, or none after a free zoom. */
 type Aim = "him" | "all" | ViewKey | null;
-const VIEW_LABEL: Record<ViewKey, string> = { desk: "Desk", bed: "Bed", workshop: "Workshop", top: "From above" };
+const VIEW_LABEL: Record<ViewKey, string> = {
+  desk: "Desk",
+  bed: "Bed",
+  workshop: "Workshop",
+  sofa: "Sofa",
+  stairs: "Stairs",
+  stove: "Stove",
+  table: "Table",
+  closet: "Closet",
+  mirror: "Mirror",
+  top: "From above",
+};
 
 const pill = "rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm";
 const pillStyle = (on: boolean) => ({ background: on ? "#3b3428" : "rgba(255,255,255,0.88)", color: on ? "#ffffff" : "#3b3428" });
 
-export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, outfit, ana, layout, wip = null, arriving, onPresent }: Props) {
+export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, here, index, from, call, alone, onLeave, onCall, outfit, ana, layout, wip = null, arriving, onPresent }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
+  /** The live room has shown at least once: between rooms it fades instead of going back to the picture. */
+  const [seen, setSeen] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [doing, setDoing] = useState<string | null>(cycle[0]?.label ?? null);
+  const [doing, setDoing] = useState<string | null>(cycle[index]?.label ?? null);
   const [pick, setPick] = useState<Aim>("him");
   const [views, setViews] = useState<ViewKey[]>([]);
   const [peek, setPeek] = useState(false);
@@ -73,11 +101,11 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   const cam = useRef<{ pick: Aim; zoom: number }>({ pick: "him", zoom: 1 });
   const redraw = useRef<() => void>(() => {});
   const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, outfit, ana, peek, wip });
-  const present = useRef(onPresent);
+  const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, here, index, from, call, alone, outfit, ana, peek, wip });
+  const told = useRef({ onPresent, onLeave, onCall });
   useEffect(() => {
-    present.current = onPresent;
-  }, [onPresent]);
+    told.current = { onPresent, onLeave, onCall };
+  }, [onPresent, onLeave, onCall]);
 
   const speak = useCallback((text: string) => {
     if (!text) return;
@@ -107,10 +135,10 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     let disposed = false;
     let cleanup = () => {};
     const opts = JSON.parse(key) as RoomProps & { peek: boolean };
-    const asleep = opts.cycle[0]?.key === "sleeping";
+    const asleep = opts.cycle[opts.index]?.key === "sleeping";
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     import("./room-live-scene")
-      .then(async ({ buildLiveRoom }) => {
+      .then(async ({ buildLiveRoom, warmRoom }) => {
         const rect = el.getBoundingClientRect();
         const hour = (new Date().getHours() + (opts.peek ? 12 : 0)) % 24;
         // Only pieces this room really has now; the list is used once.
@@ -125,6 +153,14 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           light,
           motion: !reduce,
           cycle: opts.cycle,
+          startIndex: opts.index,
+          here: opts.here,
+          arriveFrom: opts.from,
+          call: opts.call,
+          alone: opts.alone,
+          onLeave: (next) => {
+            if (!disposed) told.current.onLeave(next);
+          },
           ana: opts.ana,
           layout: arranged.current,
           wip: opts.wip,
@@ -139,6 +175,9 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           return;
         }
         handle.current = room;
+        // The next room he'll walk into.
+        const ahead = opts.cycle[(opts.index + 1) % opts.cycle.length];
+        if (!reduce && ahead) warmRoom(STATION_SCENE[ahead.station]);
         if (news.length > 0 && arriving) arriving.current = [];
         setSky(light.backdrop);
         setViews(room.views);
@@ -148,8 +187,10 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           decorOn.current = false;
           setDecorating(false);
         }
-        // Back to where the camera was (a set view only if this place has it).
-        const was = cam.current;
+        // Back to where the camera was (a set view only if this place has it); a room without him is shown whole.
+        const was = !opts.here && cam.current.pick === "him" ? { pick: "all" as Aim, zoom: 0 } : cam.current;
+        const lit = was.pick === "him" || was.pick === "all" || was.pick === null || room.views.includes(was.pick) ? was.pick : null;
+        setPick(lit);
         if (was.pick && was.pick !== "him" && was.pick !== "all" && room.views.includes(was.pick)) room.setView(was.pick, true);
         else room.setZoom(was.pick === "all" ? 0 : was.pick === "him" ? 1 : was.zoom, true);
         let yaw = 0;
@@ -174,6 +215,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
         if (reduce) room.frame(0);
         else raf = requestAnimationFrame(loop);
         setReady(true);
+        setSeen(true);
 
         // Fingers on the room: one drags it round, two pinch to zoom, a quick touch is a tap.
         const touches = new Map<number, { x: number; y: number }>();
@@ -248,7 +290,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
             redraw.current();
             return;
           }
-          if (now - lastTap < 320) {
+          if (opts.here && now - lastTap < 320) {
             // A double tap finds him again.
             room.setZoom(1, reduce);
             cam.current = { pick: "him", zoom: 1 };
@@ -259,7 +301,8 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           }
           lastTap = now;
           const hit = room.tap(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1), now);
-          if (hit?.present) present.current?.();
+          if (hit?.call) told.current.onCall(hit.call);
+          if (hit?.present) told.current.onPresent?.();
           else if (hit?.peek) setPeek((p) => !p);
           else if (hit) speak(hit.message);
         };
@@ -309,6 +352,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
       });
     return () => {
       disposed = true;
+      setReady(false);
       cleanup();
     };
   }, [key, speak, arriving]);
@@ -349,8 +393,8 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
 
   const live = ready && !failed;
   const stop = (e: React.PointerEvent) => e.stopPropagation();
-  const wide = scene === "room" || scene === "office" ? "Whole room" : "Zoom out";
-  const chips: Array<[Aim, string]> = [["him", "Him"], ["all", wide], ...views.map((v): [Aim, string] => [v, VIEW_LABEL[v]])];
+  const wide = isHomeRoom(scene) || scene === "office" ? "Whole room" : "Zoom out";
+  const chips: Array<[Aim, string]> = [...(here ? ([["him", "Him"]] as Array<[Aim, string]>) : []), ["all", wide], ...views.map((v): [Aim, string] => [v, VIEW_LABEL[v]])];
 
   return (
     <div
@@ -365,12 +409,12 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     >
       <div
         className="absolute inset-0 transition-opacity duration-500"
-        style={{ opacity: ready && !failed ? 1 : 0, background: sky ? `linear-gradient(${sky[0]}, ${sky[1]})` : undefined }}
+        style={{ opacity: (ready || seen) && !failed ? 1 : 0, background: sky ? `linear-gradient(${sky[0]}, ${sky[1]})` : undefined }}
         aria-hidden="true"
       />
       <canvas
         ref={canvas}
-        className="absolute inset-0 h-full w-full transition-opacity duration-500"
+        className={`absolute inset-0 h-full w-full transition-opacity ${ready ? "duration-500" : "duration-0"}`}
         style={{ opacity: ready ? 1 : 0 }}
         aria-hidden="true"
       />
@@ -380,9 +424,9 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
         alt=""
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-[4%] mx-auto h-[88%] w-auto object-contain transition-opacity duration-500"
-        style={{ opacity: ready && !failed ? 0 : 1 }}
+        style={{ opacity: (ready || seen) && !failed ? 0 : 1 }}
       />
-      {live ? (
+      {seen && !failed ? (
         <div
           className="absolute inset-x-2.5 top-2.5 flex gap-1.5 overflow-x-auto [scrollbar-width:none]"
           onPointerDown={stop}
@@ -452,7 +496,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           {say}
         </p>
       ) : null}
-      {live && cycle.length > 0 ? (
+      {live && here && cycle.length > 0 ? (
         <p
           className={`${pill} pointer-events-none absolute bottom-2.5 left-2.5 max-w-[52%]`}
           style={pillStyle(false)}
@@ -466,4 +510,4 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   );
 }
 
-type RoomProps = Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle" | "scene" | "outfit" | "ana" | "wip">;
+type RoomProps = Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle" | "scene" | "here" | "index" | "from" | "call" | "alone" | "outfit" | "ana" | "wip">;

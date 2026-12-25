@@ -1,6 +1,7 @@
-// Mini Josh's own page, top to bottom: his room in 3D with him living in it
-// (models made in Blender, public/mini-me/; the camera starts close on him)
-// and, when he has earned something, a present to open; what he's working
+// Mini Josh's own page, top to bottom: his apartment in 3D with him living in
+// it (five rooms made in Blender, public/mini-me/; the camera starts close on
+// him), a bar to join him when he's on your plan without you, and, when he has
+// earned something, a present to open; what he's working
 // toward (next step, the build under way, this week's surprise); three tiles;
 // a "Right now" card (what he's doing and why, one fact + one fix, the focus
 // block); then one switch between Today (what helps and hurts him), Builds,
@@ -19,7 +20,9 @@ import type { Vital, VitalStatus } from "@/lib/mini-me";
 import { bankMiniWeeks, loadMiniMe } from "@/lib/mini-me-data";
 import { hoursLabel, MAX_BLOCKS_A_DAY } from "@/lib/mini-me-earning";
 import { MOOD_BACKDROP, moodPicture, roomPieces } from "@/lib/mini-me-look";
+import { PLACE_WORDS } from "@/lib/mini-me-rooms";
 import { ANA_LABEL } from "@/lib/mini-me-routine";
+import { STEPS_TARGET } from "@/lib/health-guide";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LowDaySwitch } from "../_components/low-day-card";
 import { getMiniLayout } from "@/lib/services/mini-me";
@@ -33,6 +36,7 @@ import { MiniTabs } from "./_components/mini-tabs";
 import { Why } from "@/components/ui/why";
 import type { AdviceId } from "@/lib/research";
 import { NextUp } from "./_components/next-up";
+import { Rooms } from "./_components/rooms";
 
 export const dynamic = "force-dynamic";
 
@@ -128,33 +132,32 @@ export default async function MiniMePage() {
     owned: earning.owned,
     has: earning.has,
     hoodie: view.hoodie,
-    present: earning.ready.length > 0,
   });
   const { build } = earning;
   const loop = [...new Set(routine.cycle.filter((a) => a.key !== "waving").map((a) => a.label))];
 
   return (
     <div className="space-y-6" data-testid="mini-me-page">
-      <PageHeader title="Mini Josh" eyebrow={focus.building ? "Focused" : view.stageName} />
+      <PageHeader title="Mini Josh" eyebrow={routine.alone?.level === 2 ? "Missing you" : focus.building ? "Focused" : view.stageName} />
 
       <MiniRoom
         ready={earning.ready}
-        frameStyle={{ borderColor: "var(--border-soft)", background: MOOD_BACKDROP[view.mood] }}
-        mood={view.mood}
+        frameStyle={{ borderColor: "var(--border-soft)", background: MOOD_BACKDROP[view.face] }}
+        mood={view.face}
         stage={view.stage}
         building={focus.building}
         pieces={pieces}
-        picture={moodPicture(view.mood, focus.owned)}
-        label={`Mini Josh in his room: ${routine.now.label}`}
-        cycle={routine.cycle}
-        scene={routine.scene}
-        outfit={routine.outfit}
-        ana={routine.ana}
+        picture={moodPicture(view.face, focus.owned)}
+        label={`Mini Josh ${PLACE_WORDS[routine.scene]}: ${routine.now.label}`}
+        routine={routine}
+        anaHome={view.anaHome}
         layout={layout}
         wip={build && build.done > 0 && !build.finished ? { build: build.key, place: build.place, pct: build.pct } : null}
       />
 
       <NextUp earning={earning} />
+
+      <Rooms rooms={earning.rooms} hours={earning.hours} next={earning.next} />
 
       <StatGrid columns={3} aria-label="How he's doing" data-testid="mini-me-stats">
         <StatTile label="Mood" value={focus.building ? "Focused" : view.stageName} data-testid="mini-stat-mood" />
@@ -242,13 +245,16 @@ export default async function MiniMePage() {
         </summary>
         <div className="mt-2 space-y-2">
           <p>
-            Phone time on your watched apps sets his mood: Bright under 30 minutes, then Good, Drifting, Zoned out, and Running on empty past 3 hours. After 9 PM counts double. Every 2 minutes of tracked time takes 1 back, and each task you finish takes 5. He gets tired, never gross, and his room dims with him.
+            Phone time on your watched apps sets his mood: Bright under 30 minutes, then Good, Drifting, Zoned out, and Running on empty past 3 hours. After 9 PM counts double. Every 2 minutes of tracked time takes 1 back, and each task you finish takes 5. He gets tired, never gross, and his place dims with him.
           </p>
           <p>
-            Everything else leaves its own sign in his room: coffee cups on the sill after short sleep, dusty shoes when you haven&apos;t moved, a takeout box when nothing&apos;s been eaten for 6 hours, drooping plants when a focus habit is missed twice in a row, bills on the wall when money waits in Needs you. Teeth not brushed pulls his mood down a notch.
+            Everything else leaves its own sign at home: coffee cups on the sill after short sleep, dusty shoes when you haven&apos;t moved, a takeout box when nothing&apos;s been eaten for 6 hours, drooping plants when a focus habit is missed twice in a row, bills on the wall when money waits in Needs you. Teeth not brushed pulls his mood down a notch.
           </p>
           <p>
-            He follows your day. A running timer puts him at the matching spot (work at his desk, anything with &ldquo;print&rdquo; at the 3D printer, &ldquo;wood&rdquo; or &ldquo;DIY&rdquo; at the woodshop, reading in the bean bag, a workout stretching). A watched app open on your phone has him scrolling on his bed. After 9:30 PM he&apos;s asleep. The rest is free time: he walks between the things he has, and the more phone time today, the more scrolling breaks he takes.
+            He does what your day says, in the room it belongs to: a running timer first, then the block on your calendar, then his own free time. Work, printing and woodworking happen up in the loft, cooking and meals in the kitchen, reading and rest in the living room, teeth and showers in the bathroom. After 9:30 PM he&apos;s in bed. He never sits on his phone. If you open a watched app he carries on without you, and he minds. Join him starts the timer for the block he&apos;s on.
+          </p>
+          <p>
+            Every room has something to work for. Focus hours open the big things, wherever they stand, and fill the loft. The other four grow from their own good days: the living room from days you move (10 minutes of walking or exercise, a workout, or {STEPS_TARGET.toLocaleString("en-US")} steps), the kitchen from days with a meal logged, the bedroom from nights of 7 hours, the bathroom from days you brush. A missed day takes nothing away.
           </p>
           <p>
             He goes where you are, too. Work at the office (your work place, or a work timer on a weekday between 8 and 5:30 that isn&apos;t Dash) puts him at an office desk, whiteboard and meetings. A commute or drive timer, or just leaving a place, puts him in his car. A run or a walk takes him to the park, with Arlo on a dog walk. PJs come on at 8:30 PM, workout clothes for a workout, and otherwise he wears what you picked in his closet.
@@ -260,6 +266,9 @@ export default async function MiniMePage() {
             Tasks build things, one at a time, from the Builds tab. A clean block on five days of a week leaves a surprise, and each rest day takes one off that. Parts from all of it buy room things and clothes, never the big steps. Nothing you open is ever taken back.
           </p>
           <p>Food and teeth only count once you&apos;ve set them up. A low day pauses food and money. Sleep resets most of it overnight.</p>
+          <Why id="room-days" />
+          <Why id="blocks-a-day" />
+          <Why id="good-week" />
           <StartSwitch mode={earning.mode} />
         </div>
       </Card>

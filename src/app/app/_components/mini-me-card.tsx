@@ -10,6 +10,7 @@ import { hoursLabel } from "@/lib/mini-me-earning";
 import type { ActionQuote } from "@/lib/action-quotes";
 import { Quote } from "@/components/ui";
 import { MiniMeFixButton } from "../me/_components/mini-me-fix-button";
+import { MiniMeJoinButton } from "../me/_components/mini-me-join-button";
 
 /** One line on what he's working toward: a present waiting, or how far the next step is. */
 function MiniMeNext({ earning }: { earning: MiniMeFull["earning"] }) {
@@ -37,7 +38,7 @@ function MiniMeNext({ earning }: { earning: MiniMeFull["earning"] }) {
 
 // `quote`: shown once phone time has him drifting (quoteWhenDrifting).
 export function MiniMeCard({ view, quote = null }: { view: MiniMeFull; quote?: ActionQuote | null }) {
-  const moodLine = view.focus.building ? "Focused" : view.stageName;
+  const moodLine = view.routine.alone?.level === 2 ? "Missing you" : view.focus.building ? "Focused" : view.stageName;
   return (
     <section
       className="flex items-stretch gap-3 overflow-hidden rounded-xl border p-2.5 sm:gap-4 sm:p-3"
@@ -47,11 +48,11 @@ export function MiniMeCard({ view, quote = null }: { view: MiniMeFull; quote?: A
       <Link
         href="/app/me"
         className="relative block w-[7rem] shrink-0 overflow-hidden rounded-lg sm:w-[8.5rem]"
-        style={{ background: MOOD_BACKDROP[view.mood], aspectRatio: "302 / 330" }}
+        style={{ background: MOOD_BACKDROP[view.face], aspectRatio: "302 / 330" }}
         aria-label="Open Mini Josh"
       >
         <Image
-          src={moodPicture(view.mood, view.focus.owned)}
+          src={moodPicture(view.face, view.focus.owned)}
           alt={`Mini Josh: ${moodLine}`}
           fill
           sizes="(min-width: 640px) 8.5rem, 7rem"
@@ -72,9 +73,13 @@ export function MiniMeCard({ view, quote = null }: { view: MiniMeFull; quote?: A
         </Link>
         <MiniMeNext earning={view.earning} />
         <p className="text-[0.8125rem] leading-snug" style={{ color: "var(--text-muted)" }} data-testid="mini-me-fact">
-          {view.fact.replace(/ more below\.$/, " more on his page.")}
+          {view.routine.alone?.line ?? view.fact.replace(/ more below\.$/, " more on his page.")}
         </p>
-        {view.fix ? (
+        {view.routine.join && view.routine.alone ? (
+          <div>
+            <MiniMeJoinButton join={view.routine.join} />
+          </div>
+        ) : view.fix ? (
           <div>
             <MiniMeFixButton fix={view.fix} variant="ghost" testId="mini-me-card-fix" />
           </div>
