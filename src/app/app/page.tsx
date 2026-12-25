@@ -8,6 +8,8 @@ import { listAccounts, listTransactions } from "@/lib/services/finance";
 import { listHabits, listSuggestedHabits } from "@/lib/services/habits";
 import { getSeason, listBoardProjects, listProjects } from "@/lib/services/projects";
 import { seasonStatus } from "@/lib/project-season";
+import { pickPush, pushHeadline } from "@/lib/project-steps";
+import { loadNextSteps } from "@/lib/project-steps-data";
 import {
   getActiveRhythm,
   getTodayWakeStatus,
@@ -52,7 +54,7 @@ import {
 import { HubHeader } from "./_components/hub-header";
 import { RhythmHubCard } from "./_components/rhythm-hub-card";
 import { SleepStatusCard } from "./_components/sleep-status-card";
-import { ProjectsProgressSection } from "./_components/projects-progress-section";
+import { ProjectPushRow, ProjectsProgressSection } from "./_components/projects-progress-section";
 import { QuickActionsSection } from "./_components/quick-actions-section";
 import { InsightOfTheDayCard } from "./_components/insight-of-the-day";
 import { ReflectSection } from "./_components/reflect-section";
@@ -88,7 +90,7 @@ import { QuietDayCard } from "./_components/quiet-day-card";
 import { getQuietDay } from "@/lib/services/quiet-day";
 import { StaleDataCard } from "./_components/stale-data-card";
 import { WeeklyReviewCard } from "./_components/weekly-review-card";
-import { neediestGoal } from "@/lib/life-budget";
+import { neediestGoal, weekStart } from "@/lib/life-budget";
 import { formatMinutes as goalHours } from "@/lib/learned-durations";
 import { loadBudgetWeek } from "@/lib/life-budget-data";
 import { listSavedReviews, listShippedWeeks } from "@/lib/services/review";
@@ -286,6 +288,7 @@ export default async function HubPage() {
     moveRow,
     trips,
     projectTalks,
+    projectSteps,
   ] = await Promise.all([
     forViewer((id) => getRunningEntry(id), null),
     forViewer((id) => listCompletedSince(id, startOfWeek()), []),
@@ -372,7 +375,7 @@ export default async function HubPage() {
     // Low-day mode: today's state, the rest menu, and whether today is a
     // rest day (no low-day offer then). Never throws.
     forOwner((id) => getLowDay(id, todayKey, now), null),
-    forOwner((id) => listRestDays(id, startOfToday()).catch(() => new Set<string>()), new Set<string>()),
+    forOwner((id) => listRestDays(id, weekStart(now)).catch(() => new Set<string>()), new Set<string>()),
     // Mini Josh: how the day is going, as a little character.
     forOwner((id) => loadMiniMe({ userId: id, financeUserId: financeUserId ?? id, financeVisible }, now), null),
     forOwner((id) => listSavedReviews(id, reviewSince), []),
@@ -411,6 +414,8 @@ export default async function HubPage() {
       : Promise.resolve(null),
     forOwner((id) => listTrips(id), []),
     forOwner((id) => listProjectTalks(id, now), new Map<string, ProjectTalks>()),
+    // The next step of each project in Now, ready to tick, start or book. Never throws.
+    forOwner((id) => loadNextSteps(id, now), []),
   ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
@@ -903,6 +908,26 @@ export default async function HubPage() {
       body: <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} ship={reviewShip} />,
     });
   }
+  // Projects in Now: one asks at a time (rules + sources: src/lib/project-steps.ts).
+  // Quiet on days off and low days, and once one of them is moving; then the
+  // list sits under More.
+  const projectsQuiet = restDaysToday.has(todayKey) || lowDayIsOn;
+  const projectLead = projectsQuiet ? null : pickPush(projectSteps, now);
+  if (projectLead) {
+    forYou.push({
+      key: "project-steps",
+      icon: "🧭",
+      ...pushHeadline(projectLead.project, now, projectSteps.length - 1),
+      body: (
+        <ProjectPushRow
+          lead={projectLead}
+          others={projectSteps.filter((row) => row !== projectLead)}
+          now={now}
+          restDays={restDaysToday}
+        />
+      ),
+    });
+  }
   // Goals: this week's hours, led by the goal furthest from its own.
   if (goalBudget?.week?.judged && goalBudget.week.restDays < 7) {
     const goal = neediestGoal(goalBudget.week);
@@ -1179,7 +1204,9 @@ export default async function HubPage() {
 
         {userId && !nowCards.includes("sleep") && sleepCardState !== "none" ? sleepCard : null}
 
-        <ProjectsProgressSection projects={boardProjects} nowMs={now.getTime()} restDays={restDaysToday} />
+        {projectLead ? null : (
+          <ProjectsProgressSection rows={projectSteps} now={now} restDays={restDaysToday} quiet={projectsQuiet} />
+        )}
 
         <QuickActionsSection
           runningEntry={runningEntry}

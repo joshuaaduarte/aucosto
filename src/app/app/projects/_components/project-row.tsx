@@ -38,11 +38,19 @@ export function ProjectRow({
   const restRef = useRef(0); // resting offset: 0, +ACTION_W, or -ACTION_W
   const offsetRef = useRef(0); // last applied offset during the drag
 
+  // The coloured actions stay hidden until a swipe, so their edges never show
+  // around a row at rest.
+  const reveal = (on: boolean) => {
+    const box = fgRef.current?.parentElement;
+    if (box) box.dataset.swiped = String(on);
+  };
+
   const setX = (x: number, animate: boolean) => {
     const el = fgRef.current;
     if (!el) return;
     el.style.transition = animate ? SNAP : "none";
     el.style.transform = `translateX(${x}px)`;
+    if (x !== 0) reveal(true);
     offsetRef.current = x;
   };
 
@@ -85,6 +93,7 @@ export function ProjectRow({
       const next = Math.max(-FULL, Math.min(FULL, restRef.current + dx));
       const el = fgRef.current;
       if (el) el.style.transform = `translateX(${next}px)`;
+      reveal(true);
       offsetRef.current = next;
     }
   };
@@ -123,14 +132,14 @@ export function ProjectRow({
   };
 
   return (
-    <div className="relative overflow-hidden rounded-xl" style={{ opacity: muted ? 0.5 : 1 }}>
+    <div className="group/row relative overflow-hidden rounded-xl" style={{ opacity: muted ? 0.5 : 1 }}>
       {/* Revealed actions, behind the foreground */}
       <button
         type="button"
         aria-label={`Start timer for ${view.name}`}
         onClick={startTimer}
         disabled={pending}
-        className="absolute inset-y-px left-px flex items-center justify-center text-[1.05rem] text-white"
+        className="absolute inset-y-px left-px flex items-center opacity-0 group-data-[swiped=true]/row:opacity-100 justify-center text-[1.05rem] text-white"
         style={{ width: ACTION_W, background: "#22c55e" }}
       >
         ▶
@@ -139,7 +148,7 @@ export function ProjectRow({
         type="button"
         aria-label={`More actions for ${view.name}`}
         onClick={more}
-        className="absolute inset-y-px right-px flex items-center justify-center text-[1.25rem] leading-none text-white"
+        className="absolute inset-y-px right-px flex items-center opacity-0 group-data-[swiped=true]/row:opacity-100 justify-center text-[1.25rem] leading-none text-white"
         style={{ width: ACTION_W, background: "#ef4444" }}
       >
         ⋯
@@ -148,6 +157,9 @@ export function ProjectRow({
       {/* Foreground row — translates on swipe, covers the actions at rest */}
       <div
         ref={fgRef}
+        onTransitionEnd={() => {
+          if (offsetRef.current === 0) reveal(false);
+        }}
         role="link"
         tabIndex={0}
         onKeyDown={(event) => {
@@ -192,9 +204,11 @@ export function ProjectRow({
             aria-hidden
           />
         ) : null}
-        <span className="tabular shrink-0 text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
-          {view.weekMinutes > 0 ? view.weekMinutesLabel : "—"}
-        </span>
+        {view.weekMinutes > 0 ? (
+          <span className="tabular shrink-0 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+            {view.weekMinutesLabel} this week
+          </span>
+        ) : null}
       </div>
     </div>
   );

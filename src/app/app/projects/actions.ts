@@ -5,14 +5,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import type { ProjectTaskSource } from "@/lib/projects";
-import { updateDoItem } from "@/lib/services/do";
+import { createDoItem, updateDoItem } from "@/lib/services/do";
 import {
   archiveBoardProject,
   completeProjectTask,
-  completeTopOpenTask,
   createArea,
   createBoardProject,
-  createProjectTask,
   reorderProjectTasks,
   startTimerForProject,
   tagTimeEntry,
@@ -187,7 +185,10 @@ export async function createTaskAction(
   const clean = title.trim();
   if (!clean) return;
   const userId = await resolveActiveUserId();
-  await createProjectTask(userId, projectId, clean, { isToday });
+  // On the Do List, linked to the project: Today, Calendar and the fit
+  // suggestions only read tasks from there.
+  await createDoItem(userId, { title: clean, projectId, lane: isToday ? "today" : "next" });
+  revalidatePath("/app/do");
   revalidateProjects(projectId);
 }
 
@@ -250,12 +251,6 @@ export async function setTaskTodayAction(
 export async function completeTaskAction(projectId: string, taskId: string): Promise<void> {
   const userId = await resolveActiveUserId();
   await completeProjectTask(userId, taskId);
-  revalidateProjects(projectId);
-}
-
-export async function completeNextActionAction(projectId: string): Promise<void> {
-  const userId = await resolveActiveUserId();
-  await completeTopOpenTask(userId, projectId);
   revalidateProjects(projectId);
 }
 
