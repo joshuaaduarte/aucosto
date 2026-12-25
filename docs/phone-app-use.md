@@ -81,15 +81,28 @@ Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.
 - **The pause** (the one sec approach): the reply's `pause: true` makes the
   intent bring Aucosto forward over the app (iOS 26+ `supportedModes` with
   `.foreground(.dynamic)` + `continueInForeground(alwaysConfirm: false)`) and
-  open `/app/pause?app=…`: one fact (today's minutes in that app), one task
-  that's been waiting (`pickPutOffTask`: overdue, due today, oldest Today,
-  longest-untouched Next) with **Do 5 min instead** (starts a timer on it),
-  **Not now**, and **Open anyway** after a wait of 5 s plus 5 s per open
-  today, up to 30 (`pauseWaitSeconds`). No guilt copy on purpose. Answers are
-  `phone.pause_answered { app, choice }`; "open" grants a 15-minute pass so
-  the automation doesn't bounce back. Each pause the server asks for is a
-  `phone.pause_shown` event. Signals older than 2 min (offline replays) get
-  neither.
+  open `/app/pause?app=…`, a full screen with no menus (`pause/pause-frame.tsx`):
+  Mini Josh's face in a ring that fills with the wait, today's minutes in that
+  app, how the last pick went, and one task that's been waiting
+  (`pickPutOffTask`) with **Do 5 min** (starts a timer on it). **Don't open**
+  is the big button and ends on a short closing screen. After a wait of 5 s
+  plus 5 s per open today, up to 30 (`pauseWaitSeconds`), opening means picking
+  **5, 10 or 15 minutes**: that is the pass, the "Your 5 minutes are up"
+  notification fires when it's over (sent with the next `opened` reply, no
+  phone change), and the next pause says "picked 5 min, stayed 22m". Rules in
+  `src/lib/pause-screen.ts`. From 9 PM to 4:30 AM the button is **Go to bed
+  instead** and no task is offered; a day off offers one only when it is due
+  that day. No guilt copy on purpose. Answers are
+  `phone.pause_answered { app, choice, minutes? }`; a chosen video keeps the
+  old 15-minute pass. Leaving the screen starts the wait over. Each pause the
+  server asks for is a `phone.pause_shown` event. Signals older than 2 min
+  (offline replays) get neither.
+- **The phone's day starts at 4 AM** (`phoneDayStart` in `src/lib/app-usage.ts`,
+  Josh 2026-12-25): scrolling past midnight belongs to the night before, so a
+  morning starts at zero. Used by every "today" figure for phone time (pause,
+  lock, Today, Time, the 7-day bars, alerts, widgets, the snapshot) and by Mini
+  Josh's mood, whose tracked time and tasks follow the same day. The day strip
+  and the calendar still draw sessions at their real times.
 - **The headline** on Today (top of the page), in the evening check-in and in
   the snapshot (`facts.today.phone.headline`, `topApp`, `opens`, `pauses`):
   the app with the most minutes, times opened (sessions started), and how that
@@ -122,7 +135,7 @@ sessions by `getAppLock` in `services/phone.ts`. Instagram only for now
   three, due ones first. Waiting and habit tasks are left out, and work tasks
   count only when due that very day. They are chosen once, at the first read
   after 4 AM, and kept for the day (`phone.lock_tasks_auto`), so closing one
-  doesn't pull the next one in. A pick always wins, and until 6 PM Today's
+  doesn't pull the next one in. Until 4 AM the evening's lock carries on. A pick always wins, and until 6 PM Today's
   lock row can swap them once. A rest day, or nothing on Today, means the
   normal pause. A failed read also falls back to the pause.
 - While minutes are earned or an emergency unlock runs, the app opens without

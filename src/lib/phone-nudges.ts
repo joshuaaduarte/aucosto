@@ -34,7 +34,8 @@ export function isChosenWatchApp(app: string): boolean {
     without a `known` list was chosen against these, so newer defaults are
     added to it rather than counted as switched off. */
 const FIRST_DEFAULT_APPS = ["Instagram", "TikTok", "YouTube"];
-/** "Open anyway" lets the app open without a pause for this long. */
+/** Opening anyway lets the app open without a pause for this long, unless
+    fewer minutes were picked (src/lib/pause-screen.ts). */
 export const PAUSE_PASS_MINUTES = 15;
 /** Minutes into a session when the interrupt fires; closing cancels the rest. */
 export const NUDGE_AFTER_MINUTES = [10, 25, 45] as const;
@@ -258,6 +259,8 @@ export function appOpenReply(input: {
   now: Date;
   /** Newest "Open anyway" for this app, if any. */
   lastPassAt: Date | null;
+  /** Minutes picked with it; null for a pass without a pick (a chosen video). */
+  passMinutes?: number | null;
   /** Minutes on this app today before this session. */
   appMinutesToday: number;
   /** Where the app lock stands, for a lockable app (src/lib/app-lock.ts). */
@@ -267,8 +270,12 @@ export function appOpenReply(input: {
 }): AppOpenReply {
   const { app, settings, at, now } = input;
   if (now.getTime() - at.getTime() > LIVE_SIGNAL_MS) return { pause: false, nudges: [] };
-  const passActive =
-    input.lastPassAt !== null && now.getTime() - input.lastPassAt.getTime() < PAUSE_PASS_MINUTES * 60_000;
+  const picked = input.passMinutes ?? null;
+  const passLeftMs =
+    input.lastPassAt === null
+      ? 0
+      : input.lastPassAt.getTime() + (picked ?? PAUSE_PASS_MINUTES) * 60_000 - now.getTime();
+  const passActive = passLeftMs > 0;
   const lock = input.lock ?? null;
   // Locked wins over an "Open anyway" pass; earned minutes and an emergency
   // unlock open the app without the pause, until they run out.
@@ -280,8 +287,13 @@ export function appOpenReply(input: {
         ? Math.ceil((lock.emergencyUntil.getTime() - now.getTime()) / 60_000)
         : null;
   const pause = lock?.locked ? true : openFor !== null ? false : includesApp(settings.pause, app) && !passActive;
+  // Minutes were picked at the pause: say when they are up, and nothing before.
+  const pickLeft =
+    openFor === null && !pause && passActive && picked !== null && includesApp(settings.nudge, app)
+      ? Math.max(1, Math.round(passLeftMs / 60_000))
+      : null;
   const nudges: PhoneNudge[] = includesApp(settings.nudge, app)
-    ? NUDGE_AFTER_MINUTES.filter((after) => openFor === null || after < openFor).map((after, index) => {
+    ? NUDGE_AFTER_MINUTES.filter((after) => (openFor === null || after < openFor) && (pickLeft === null || after > pickLeft)).map((after, index) => {
         const fireAt = new Date(at.getTime() + after * 60_000);
         const planned = input.plannedAt?.(fireAt) ?? null;
         const today = fmtMinutes(input.appMinutesToday + after);
@@ -294,6 +306,15 @@ export function appOpenReply(input: {
         };
       })
     : [];
+  if (pickLeft !== null) {
+    nudges.push({
+      id: `app-nudge-${NUDGE_AFTER_MINUTES.length}`,
+      afterMinutes: pickLeft,
+      title: `Your ${picked} minutes are up`,
+      body: `${fmtMinutes(input.appMinutesToday + pickLeft)} on ${app} today.`,
+      url: `/app/pause?app=${encodeURIComponent(app)}`,
+    });
+  }
   if (openFor !== null) {
     nudges.push({
       id: `app-nudge-${NUDGE_AFTER_MINUTES.length}`,

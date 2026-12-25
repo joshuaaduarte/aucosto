@@ -10,7 +10,6 @@
 import "server-only";
 import { requireCan } from "@/lib/auth/can";
 import {
-  LOCK_AUTO_FROM_HOUR,
   LOW_DAY_SLEEP_MINUTES,
   appLockState,
   autoLockTaskIds,
@@ -21,7 +20,7 @@ import {
   type LockFocus,
   type LockTask,
 } from "@/lib/app-lock";
-import { normalizeAppName, type AppUseSession } from "@/lib/app-usage";
+import { PHONE_DAY_START_HOUR, normalizeAppName, phoneDayStart, type AppUseSession } from "@/lib/app-usage";
 import { localDayKey } from "@/lib/do-dates";
 import { includesApp, type PhoneWatchSettings } from "@/lib/phone-nudges";
 import { getDoItemText, listCompletedDoItemsSince, listDoItemTexts, listDoItems } from "@/lib/services/do";
@@ -50,18 +49,18 @@ async function readLockTasks(userId: string, ids: string[]): Promise<LockTask[]>
 
 /**
  * Today's tasks when none were picked: the top of the Today list, chosen once
- * and kept for the day. Empty on a rest day, before 4 AM, and while Today has
- * nothing on it.
+ * and kept until 4 AM. Empty on a rest day and while Today has nothing on it.
  */
 async function getAutoLockTasks(userId: string, now: Date): Promise<LockTask[]> {
-  if (now.getHours() < LOCK_AUTO_FROM_HOUR) return [];
-  const dayKey = localDayKey(now);
+  const dayKey = localDayKey(phoneDayStart(now));
   const [event, restDays] = await Promise.all([
     findLatestEvent(userId, PHONE_LOCK_TASKS_AUTO_EVENT, dayKey),
     listRestDays(userId, now),
   ]);
   if (restDays.has(dayKey)) return [];
   if (event) return readLockTasks(userId, lockTaskIdsFromMeta(event.meta));
+  // Past midnight is still last night: keep its tasks, never choose new ones.
+  if (now.getHours() < PHONE_DAY_START_HOUR) return [];
   const [items, isWork] = await Promise.all([listDoItems(userId), loadWorkTaskTest(userId)]);
   const taskIds = autoLockTaskIds(items, dayKey, isWork);
   if (taskIds.length === 0) return [];
@@ -77,7 +76,7 @@ async function getAutoLockTasks(userId: string, now: Date): Promise<LockTask[]> 
 
 /** Today's tasks: the ones picked, else the top of the Today list. */
 async function getTodayLockTasks(userId: string, now: Date): Promise<{ tasks: LockTask[]; auto: boolean }> {
-  const picked = await getLockTasks(userId, localDayKey(now));
+  const picked = await getLockTasks(userId, localDayKey(phoneDayStart(now)));
   if (picked.length > 0) return { tasks: picked, auto: false };
   return { tasks: await getAutoLockTasks(userId, now), auto: true };
 }
@@ -138,8 +137,7 @@ export async function loadAppLock(
 ): Promise<AppLockState> {
   requireCan(userId, "phone", "read");
   const { app, now } = input;
-  const todayStart = new Date(now);
-  todayStart.setHours(0, 0, 0, 0);
+  const todayStart = phoneDayStart(now);
   if (!includesApp(input.settings.lock, app)) return appLockState({ ...OFF, now, todayStart });
   try {
     const [{ tasks, auto }, done, wake, focus, emergencies] = await Promise.all([

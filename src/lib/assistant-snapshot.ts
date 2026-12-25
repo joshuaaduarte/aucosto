@@ -571,7 +571,7 @@ export async function buildAssistantSnapshot(
   // ── today.phone ──────────────────────────────────────────────────────────
   const phoneEntries = runningEntry ? [...todayCompletedEntries, runningEntry] : todayCompletedEntries;
   const phoneSummary = await section("phone.today", null, () =>
-    getPhoneDaySummary(userId, phoneEntries, todayStart, tomorrowStart, now),
+    getPhoneDaySummary(userId, phoneEntries, now),
   );
   const phoneNudges = await section("phone.nudges", null, () => getPhoneNudgeView(userId, now));
   const phoneLock = await section("phone.lock", null, () => getAppLock(userId, now));
