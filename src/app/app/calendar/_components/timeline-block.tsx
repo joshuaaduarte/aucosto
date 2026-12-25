@@ -27,11 +27,10 @@ import {
   completeCalendarItemAction,
   createCalendarBlockAction,
   dragCalendarItemAction,
-  deleteCalendarItemAction,
   updateCalendarBlockAction,
 } from "../actions";
 import { NOT_SAVED, showToast } from "../../_components/app-toast";
-import { announcePlanned } from "./block-toasts";
+import { announcePlanned, deleteBlockWithUndo } from "./block-toasts";
 import { CategoryPicker, type PickableCategory } from "./category-picker";
 import type { TimelineBlock } from "../_lib/timeline";
 import { SectionLabel } from "@/components/ui";
@@ -518,6 +517,20 @@ export function CalendarBlockModal({
     });
   };
 
+  const remove = (series: boolean) => {
+    if (!item) return;
+    startTransition(async () => {
+      try {
+        await deleteBlockWithUndo(item, series);
+      } catch {
+        showToast({ message: NOT_SAVED });
+        return;
+      }
+      router.refresh();
+      onClose();
+    });
+  };
+
   const fieldKey = item?.id ?? "new";
   const headingId = `timeline-item-title-${fieldKey}`;
   const isRecurring = Boolean(item?.recurrenceRule || item?.recurrenceParentId);
@@ -781,7 +794,7 @@ export function CalendarBlockModal({
                         setDeleteArmed(true);
                         return;
                       }
-                      run(deleteCalendarItemAction, `Deleted ${item.title}`);
+                      remove(false);
                     }}
                     className="btn-ghost"
                     style={
@@ -800,19 +813,12 @@ export function CalendarBlockModal({
                       type="button"
                       disabled={pending}
                       onClick={() => {
-                        // Every repeat goes, and there's no way back.
+                        // Every repeat goes at once, so ask first.
                         if (!seriesArmed) {
                           setSeriesArmed(true);
                           return;
                         }
-                        const formData = new FormData();
-                        formData.set("id", item.id);
-                        formData.set("scope", "series");
-                        startTransition(async () => {
-                          await deleteCalendarItemAction(formData);
-                          router.refresh();
-                          onClose();
-                        });
+                        remove(true);
                       }}
                       className="btn-ghost"
                       style={

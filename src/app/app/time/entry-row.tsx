@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { NOT_SAVED, showToast } from "../_components/app-toast";
-import { deleteEntry } from "./actions";
+import { deleteEntry, restoreEntry } from "./actions";
 
 // Note indicator: small icon on rows that carry a session note; tap to
 // read it inline under the row.
@@ -58,8 +58,11 @@ export function EntryDeleteButton({ id, label }: { id: string; label?: string })
         onClick={() =>
           startTransition(async () => {
             try {
-              await deleteEntry(id);
-              showToast({ message: "Deleted that entry" });
+              const deleted = await deleteEntry(id);
+              showToast({
+                message: deleted ? `Deleted ${deleted.row.label}` : "Deleted that entry",
+                onUndo: deleted ? () => restoreEntry(deleted) : undefined,
+              });
             } catch {
               showToast({ message: NOT_SAVED });
             }

@@ -25,6 +25,7 @@ import { useRouter } from "next/navigation";
 import {
   completeDoItemAction,
   deleteDoItemAction,
+  restoreDoItemAction,
   reopenDoItemAction,
   undoCompleteDoItemAction,
   setDoItemDatesAction,
@@ -57,8 +58,11 @@ function DeleteTaskButton({ id }: { id: string }) {
             const formData = new FormData();
             formData.set("id", id);
             try {
-              await deleteDoItemAction(formData);
-              showToast({ message: "Deleted that task" });
+              const deleted = await deleteDoItemAction(formData);
+              showToast({
+                message: deleted ? `Deleted ${deleted.row.title}` : "Deleted that task",
+                onUndo: deleted ? () => restoreDoItemAction(deleted) : undefined,
+              });
             } catch {
               showToast({ message: NOT_SAVED });
             }

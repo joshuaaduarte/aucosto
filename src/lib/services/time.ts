@@ -11,7 +11,8 @@ import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
 import { scheduleTimerSurfaceSync } from "@/lib/services/timer-surfaces";
 import { schedulePeopleLink } from "@/lib/services/people-link-schedule";
-import { scheduleHabitCredit, scheduleHabitUncredit } from "@/lib/services/habit-time-schedule";
+import type { DeletedEntry } from "@/lib/deleted-rows";
+import { scheduleHabitCredit, scheduleHabitRecredit, scheduleHabitUncredit } from "@/lib/services/habit-time-schedule";
 import { inferEntryProjectId } from "@/lib/project-link";
 import type { DoItem, Habit, TimeEntry } from "@/generated/prisma/client";
 import { memoPerRequest } from "@/lib/request-memo";
@@ -497,8 +498,10 @@ export async function resumeEntry(userId: string, id: string): Promise<TimeEntry
   return entry;
 }
 
-export async function deleteEntry(userId: string, id: string): Promise<void> {
+/** Deletes the entry and returns a copy of it, so Undo can bring it back (restoreEntry). */
+export async function deleteEntry(userId: string, id: string): Promise<DeletedEntry | null> {
   requireCan(userId, "time", "write");
+  const row = await prisma.timeEntry.findFirst({ where: { id, userId } });
   const { count } = await prisma.timeEntry.deleteMany({
     where: { id, userId },
   });
@@ -512,6 +515,50 @@ export async function deleteEntry(userId: string, id: string): Promise<void> {
     scheduleTimerSurfaceSync(userId);
     scheduleHabitUncredit(userId, id);
   }
+  if (count === 0 || !row) return null;
+  const { userId: _owner, ...rest } = row;
+  return { row: rest };
+}
+
+/**
+ * Undo a delete: the same entry, under the same id, with its links and the
+ * habit tick it gave. A deleted running timer only comes back while nothing
+ * else is running, so there is never more than one.
+ */
+export async function restoreEntry(userId: string, deleted: DeletedEntry): Promise<void> {
+  requireCan(userId, "time", "write");
+  const { row } = deleted;
+  const restored = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"time:" + userId}))`;
+    // A second tap finds it already back.
+    if (await tx.timeEntry.findFirst({ where: { id: row.id, userId }, select: { id: true } })) return false;
+    if (!row.endedAt) {
+      const running = await tx.timeEntry.findFirst({ where: { userId, endedAt: null }, select: { id: true } });
+      if (running) throw new Error("Another timer is running. Stop it first.");
+    }
+    const owned = { select: { id: true } } as const;
+    const task = row.doItemId ? await tx.doItem.findFirst({ where: { id: row.doItemId, userId }, ...owned }) : null;
+    const habit = row.habitId ? await tx.habit.findFirst({ where: { id: row.habitId, userId }, ...owned }) : null;
+    const project = row.projectId ? await tx.project.findFirst({ where: { id: row.projectId, userId }, ...owned }) : null;
+    const block = row.calendarEventId
+      ? await tx.calendarItem.findFirst({ where: { id: row.calendarEventId, userId }, ...owned })
+      : null;
+    await tx.timeEntry.create({
+      data: {
+        ...row,
+        userId,
+        doItemId: task?.id ?? null,
+        habitId: habit?.id ?? null,
+        projectId: project?.id ?? null,
+        calendarEventId: block?.id ?? null,
+      },
+    });
+    return true;
+  });
+  if (!restored) return;
+  await recordEvent({ userId, tool: "time", type: "time.restored", refId: row.id, meta: { label: row.label } });
+  scheduleTimerSurfaceSync(userId);
+  scheduleHabitRecredit(userId, row.id);
 }
 
 /** Count a finished entry toward a habit (its name matched). Only fills an empty link. */

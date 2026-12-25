@@ -1,12 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { deletedBlockSchema, type DeletedBlock } from "@/lib/deleted-rows";
 import { redirect } from "next/navigation";
 import * as timeService from "@/lib/services/time";
 import { setEntryCalendarLink } from "@/lib/services/time-calendar";
 import {
   createCalendarItem,
   deleteCalendarItem,
+  restoreCalendarItem,
   updateCalendarItem,
 } from "@/lib/services/calendar";
 import { processMentions } from "@/lib/mention-processor";
@@ -255,11 +257,22 @@ export async function logHabitBlockDoneAction(formData: FormData) {
 
 export async function deleteCalendarItemAction(formData: FormData) {
   const userId = await resolveActiveUserId();
-  let id = String(formData.get("id") ?? "");
-  if (formData.get("scope") === "series") {
-    id = id.split("::")[0] ?? id;
-  }
-  await deleteCalendarItem(userId, id);
+  const id = String(formData.get("id") ?? "");
+  // The series is the row its days repeat from. When that is already gone,
+  // what's left to delete is this one day.
+  const series = formData.get("scope") === "series";
+  const seriesId = parseOptionalString(formData.get("seriesId")) ?? id.split("::")[0]!;
+  const deleted =
+    (series ? await deleteCalendarItem(userId, seriesId) : null) ??
+    (series && seriesId === id ? null : await deleteCalendarItem(userId, id));
+  revalidateCalendar();
+  return deleted;
+}
+
+/** Undo on "Deleted …": the block (or that day of a repeating one) comes back. */
+export async function restoreCalendarItemAction(deleted: DeletedBlock) {
+  const userId = await resolveActiveUserId();
+  await restoreCalendarItem(userId, deletedBlockSchema.parse(deleted));
   revalidateCalendar();
 }
 

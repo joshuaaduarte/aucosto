@@ -7,6 +7,7 @@ import {
   updateFinanceBalance,
   type PlanningState,
 } from "../actions";
+import { quietActionClass, quietActionStyle } from "./ui";
 
 function Status({ state }: { state: PlanningState }) {
   if (!state) return null;
@@ -121,11 +122,24 @@ export function UpdateBalanceForm({
   );
 }
 
-export function UpdateBalanceButton(props: { accountId: string; currentCents: number; owed: boolean }) {
+export function UpdateBalanceButton({
+  quiet = false,
+  ...props
+}: {
+  accountId: string;
+  currentCents: number;
+  owed: boolean;
+  quiet?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   if (open) return <UpdateBalanceForm {...props} onDone={() => setOpen(false)} />;
   return (
-    <button type="button" className="btn-ghost" onClick={() => setOpen(true)}>
+    <button
+      type="button"
+      className={quiet ? quietActionClass : "btn-ghost"}
+      style={quiet ? quietActionStyle : undefined}
+      onClick={() => setOpen(true)}
+    >
       Update balance
     </button>
   );

@@ -65,3 +65,23 @@ export async function uncreditHabitsFromEntry(userId: string, entryId: string): 
   }
   return removed;
 }
+
+/** A deleted entry came back (Undo): put back the ticks uncreditHabitsFromEntry took. */
+export async function recreditHabitsFromEntry(userId: string, entryId: string): Promise<number> {
+  const events = await listEventsForRefs(userId, HABIT_TIME_MATCHED_EVENT, [entryId]);
+  const habits = events.length ? await listHabits(userId) : [];
+  let added = 0;
+  for (const event of events) {
+    const meta = (event.meta ?? {}) as { habitId?: unknown; loggedAt?: unknown };
+    if (typeof meta.habitId !== "string" || typeof meta.loggedAt !== "string") continue;
+    const habit = habits.find((item) => item.id === meta.habitId);
+    if (!habit) continue;
+    const loggedAt = new Date(meta.loggedAt);
+    // Ticked by hand in between: one tick is enough.
+    const already = await listHabitEntriesBetween(userId, habitWindow(habit.cadence, loggedAt));
+    if (already.some((item) => item.habitId === habit.id)) continue;
+    await logHabitProgress(userId, habit.id, { quantity: 1, notes: HABIT_FROM_TIME_NOTE, loggedAt });
+    added += 1;
+  }
+  return added;
+}

@@ -218,7 +218,14 @@ export default async function FinancePage({
     <div className="space-y-8 pb-6">
       <PageHeader
         title="Money"
-        subtitle={planning.sharedWith ? `Shared with ${planning.sharedWith}` : "Just you"}
+        // The Household / Just me switch below says who sees this, when it's there.
+        subtitle={
+          context.householdUserId && !context.isDemoMode
+            ? undefined
+            : planning.sharedWith
+              ? `Shared with ${planning.sharedWith}`
+              : "Just you"
+        }
         actions={<LogButton autoOpen={params.add === "1"} className="hidden lg:inline-flex" />}
       />
       {context.householdUserId && !context.isDemoMode ? (

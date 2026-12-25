@@ -19,6 +19,7 @@ export {
 export {
   createDoItem,
   deleteDoItem,
+  restoreDoItem,
   deleteDoItemsByProject,
   moveDoItemLanes,
   reflectOnDoItemSession,
