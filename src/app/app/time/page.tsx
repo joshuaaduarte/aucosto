@@ -927,7 +927,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
                 projectField={
                   projectTag ? null : <TagProjectField entryId={entry.id} options={projectOptions} />
                 }
-                deleteButton={<EntryDeleteButton id={entry.id} />}
+                deleteButton={<EntryDeleteButton id={entry.id} label="Delete" />}
               />
               <span className="contents [@media(pointer:coarse)]:hidden">
                 <EntryDeleteButton id={entry.id} />

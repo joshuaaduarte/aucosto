@@ -510,8 +510,17 @@ body > * {
   box-shadow: var(--shadow-pop);
   padding: 1rem;
   /* Keep sheet actions above the iPhone home indicator. */
-  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  --modal-foot: calc(1rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--modal-foot);
   animation: modalSlideUp 0.24s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+/* The pinned Cancel / Save row reaches the sheet's bottom edge, so fields
+   don't show through in the padding under it. */
+.calendar-modal .sticky.bottom-0 {
+  bottom: calc(-1 * var(--modal-foot));
+  margin-bottom: calc(-1 * var(--modal-foot));
+  padding-bottom: var(--modal-foot);
 }
 
 @keyframes modalSlideUp {
@@ -531,6 +540,7 @@ body > * {
     max-height: min(88vh, 50rem);
     border: 1px solid var(--border-soft);
     border-radius: 1rem;
+    --modal-foot: 1.25rem;
     padding: 1.25rem;
     animation: none;
   }

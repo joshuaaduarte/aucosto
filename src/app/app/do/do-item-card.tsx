@@ -136,6 +136,11 @@ function DateChips({ item, todayKey }: { item: DoItemSummary; todayKey: string }
   );
 }
 
+/** "Back tomorrow", "Back on Mon". */
+function backOn(day: string) {
+  return /^(today|tomorrow)$/i.test(day) ? `Back ${day.toLowerCase()}` : `Back on ${day}`;
+}
+
 /** One-tap snooze choices and "Clear date". */
 function SnoozeRow({ item, todayKey }: { item: DoItemSummary; todayKey: string }) {
   const router = useRouter();
@@ -173,7 +178,7 @@ function SnoozeRow({ item, todayKey }: { item: DoItemSummary; todayKey: string }
           type="button"
           disabled={busy}
           className="btn-ghost h-8 px-2.5 text-[0.75rem]"
-          onClick={() => run({ startOn: choice.startOn }, `Back on ${dayLabel(choice.startOn, todayKey)}.`)}
+          onClick={() => run({ startOn: choice.startOn }, backOn(dayLabel(choice.startOn, todayKey)))}
         >
           {choice.label}
         </button>

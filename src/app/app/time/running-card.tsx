@@ -143,6 +143,8 @@ export function RunningCard({
                 letterSpacing: "-0.03em",
                 fontFeatureSettings: '"tnum" 1',
               }}
+              // The clock moves on between the server's render and the browser's.
+              suppressHydrationWarning
             >
               {formatDuration(now - startedAt)}
             </p>
@@ -188,6 +190,7 @@ export function RunningCard({
               <p
                 className="mt-2 text-[0.75rem]"
                 style={{ color: "var(--text-faint)" }}
+                suppressHydrationWarning
               >
                 {isMinuteHabit
                   ? `Tracked if you stop now: ${formatMinutes(elapsedMinutes)} · target ${habit.targetLabel}`

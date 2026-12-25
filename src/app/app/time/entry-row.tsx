@@ -39,8 +39,9 @@ export function EntryNoteIndicator({ note }: { note: string }) {
 // Delete with a two-step confirm: first tap arms it ("Sure?"), second tap
 // within 3s deletes. Hover-revealed on pointer devices; always visible on
 // touch screens, where there is no hover to reveal it.
+// `label` shows the word (in the entry form) instead of the small ×.
 
-export function EntryDeleteButton({ id }: { id: string }) {
+export function EntryDeleteButton({ id, label }: { id: string; label?: string }) {
   const [pending, startTransition] = useTransition();
   const [armed, setArmed] = useState(false);
 
@@ -54,7 +55,7 @@ export function EntryDeleteButton({ id }: { id: string }) {
     return (
       <button
         type="button"
-        onClick={() => 
+        onClick={() =>
           startTransition(async () => {
             try {
               await deleteEntry(id);
@@ -74,6 +75,14 @@ export function EntryDeleteButton({ id }: { id: string }) {
         }}
       >
         {pending ? "..." : "Sure?"}
+      </button>
+    );
+  }
+
+  if (label) {
+    return (
+      <button type="button" onClick={() => setArmed(true)} aria-label="Delete entry" className="btn-ghost">
+        {label}
       </button>
     );
   }
