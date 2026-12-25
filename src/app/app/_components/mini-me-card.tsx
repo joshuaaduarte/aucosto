@@ -6,9 +6,34 @@ import Image from "next/image";
 import Link from "next/link";
 import { MOOD_BACKDROP, moodPicture } from "@/lib/mini-me-look";
 import type { MiniMeFull } from "@/lib/mini-me-data";
+import { hoursLabel } from "@/lib/mini-me-earning";
 import type { ActionQuote } from "@/lib/action-quotes";
 import { Quote } from "@/components/ui";
 import { MiniMeFixButton } from "../me/_components/mini-me-fix-button";
+
+/** One line on what he's working toward: a present waiting, or how far the next step is. */
+function MiniMeNext({ earning }: { earning: MiniMeFull["earning"] }) {
+  const present = earning.ready[0];
+  if (present) {
+    return (
+      <Link href="/app/me" className="text-[0.8125rem] font-semibold hover:underline" style={{ color: "var(--accent-strong)" }} data-testid="mini-me-present">
+        🎁 {present.title} is ready to open
+      </Link>
+    );
+  }
+  const next = earning.next;
+  if (!next) return null;
+  return (
+    <Link href="/app/me" className="block space-y-1" data-testid="mini-me-next">
+      <span className="block text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
+        {next.icon} {next.name} in {hoursLabel(next.hoursLeft)} of focus
+      </span>
+      <span className="block h-1.5 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
+        <span className="block h-full rounded-full" style={{ width: `${Math.max(3, next.pct)}%`, background: "var(--accent)" }} />
+      </span>
+    </Link>
+  );
+}
 
 // `quote`: shown once phone time has him drifting (quoteWhenDrifting).
 export function MiniMeCard({ view, quote = null }: { view: MiniMeFull; quote?: ActionQuote | null }) {
@@ -42,10 +67,10 @@ export function MiniMeCard({ view, quote = null }: { view: MiniMeFull; quote?: A
             Mini Josh ›
           </span>
           <span className="block text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-            {view.routine.now.label} · {moodLine} · Level {view.level.level}
-            {view.focus.parts > 0 ? ` · ⚙️ ${view.focus.parts}` : ""}
+            {view.routine.now.label} · {moodLine}
           </span>
         </Link>
+        <MiniMeNext earning={view.earning} />
         <p className="text-[0.8125rem] leading-snug" style={{ color: "var(--text-muted)" }} data-testid="mini-me-fact">
           {view.fact.replace(/ more below\.$/, " more on his page.")}
         </p>

@@ -1,64 +1,104 @@
 "use client";
 
-// "Build his room" on Mini Josh's page: the parts he has (from focus timers
-// and from tasks and habits done), the stations parts build (a 3D printer,
-// a woodshop) with what each has made and what's next, then room things and
-// outfits. Rules: src/lib/mini-me-focus.ts; buying: ../actions.ts.
+// Two tabs on Mini Josh's page. Builds: what he makes from finished tasks,
+// one at a time, by where he makes it. Shop: looks he can buy with parts
+// (room things, clothes) and what he wears. Rules: src/lib/mini-me-earning.ts
+// and mini-me-focus.ts; saving: ../actions.ts.
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { SectionLabel } from "@/components/ui";
-import {
-  FIT_OF_ITEM,
-  PARTS_PER_HABIT,
-  PARTS_PER_TASK,
-  STATION_MAKES,
-  type FocusView,
-  type StationWork,
-  type WornFit,
-} from "@/lib/mini-me-focus";
-import { buyMiniItemAction, wearMiniFitAction } from "../actions";
+import { PARTS, PLACE_LABEL, type BuildPlace, type EarningView } from "@/lib/mini-me-earning";
+import { FIT_OF_ITEM, type FocusView, type WornFit } from "@/lib/mini-me-focus";
+import { buyMiniItemAction, pickMiniBuildAction, setMiniStartAction, wearMiniFitAction, type MiniMeActionResult } from "../actions";
 
 type ShopEntry = FocusView["shop"][number];
 
-export function BuildRoom({
-  focus,
-  workshop,
-  fit,
-  part,
-}: {
-  focus: FocusView;
-  workshop: StationWork[];
-  fit: WornFit;
-  /** Which tab: stations and room things, or the closet. */
-  part: "build" | "closet";
-}) {
+/** Run one of his actions, say what came of it and refresh the page. */
+function useMiniAction() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<string | null>(null);
-
-  const buy = (key: ShopEntry["key"]) => {
+  const run = (fn: () => Promise<MiniMeActionResult>) => {
     setNote(null);
     startTransition(async () => {
-      const result = await buyMiniItemAction(key);
-      setNote(result.ok ? (result.note ?? null) : (result.error ?? null));
+      const result = await fn();
+      setNote(result.ok ? result.note : result.error);
       if (result.ok) router.refresh();
     });
   };
+  return { pending, note, run };
+}
 
-  const wear = (name: string) => {
-    setNote(null);
-    startTransition(async () => {
-      const result = await wearMiniFitAction(name);
-      setNote(result.ok ? (result.note ?? null) : (result.error ?? null));
-      if (result.ok) router.refresh();
-    });
-  };
-
-  const stations = focus.shop.filter((item) => item.kind === "station");
-  const things = focus.shop.filter(
-    (item) => item.kind === "room" || item.kind === "outfit",
+function Note({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }} role="status">
+      {text}
+    </p>
   );
+}
+
+const rowStyle = { borderColor: "var(--border-soft)" };
+
+export function Builds({ earning }: { earning: EarningView }) {
+  const { pending, note, run } = useMiniAction();
+  const places: BuildPlace[] = ["flatpack", "printer", "woodshop"];
+  return (
+    <section className="space-y-5" data-testid="mini-builds">
+      <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+        Finished tasks build these, one at a time. A task is one step, two when it&apos;s one of your three for the day.
+      </p>
+      {places.map((place) => (
+        <div key={place} className="space-y-2">
+          <SectionLabel as="h2">{PLACE_LABEL[place]}</SectionLabel>
+          <ul className="space-y-2">
+            {earning.builds
+              .filter((b) => b.place === place)
+              .map((b) => {
+                const on = earning.build?.key === b.key ? earning.build : null;
+                return (
+                  <li
+                    key={b.key}
+                    className="flex items-center gap-3 rounded-lg border px-3 py-2.5"
+                    style={{ ...rowStyle, opacity: b.state === "locked" ? 0.55 : 1 }}
+                    data-testid={`build-${b.key}`}
+                    data-state={on ? "on" : b.state}
+                  >
+                    <span className="text-[1.25rem]" aria-hidden>
+                      {b.icon}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+                        {b.short}
+                      </span>
+                      <span className="block text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                        {b.state === "built" ? "Built" : on ? `${on.done} of ${b.steps} steps` : b.lockedBy ? `${b.steps} steps · ${b.lockedBy}` : `${b.steps} steps`}
+                      </span>
+                    </span>
+                    {on ? (
+                      <span className="text-[0.75rem] font-semibold" style={{ color: "#2f6b3a" }}>
+                        {on.finished ? "Ready to open" : "Building now"}
+                      </span>
+                    ) : b.state === "open" && !earning.build ? (
+                      <button type="button" className="btn-ghost text-[0.8125rem]" disabled={pending} onClick={() => run(() => pickMiniBuildAction(b.key))} data-testid={`pick-${b.key}`}>
+                        Build this
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+          </ul>
+        </div>
+      ))}
+      <Note text={note} />
+    </section>
+  );
+}
+
+export function Shop({ focus, fit }: { focus: FocusView; fit: WornFit }) {
+  const { pending, note, run } = useMiniAction();
+  const things = focus.shop.filter((item) => item.kind !== "fit");
   const fits = focus.shop.filter((item) => item.kind === "fit");
 
   const buyButton = (item: ShopEntry) => (
@@ -66,301 +106,86 @@ export function BuildRoom({
       type="button"
       className="btn-ghost self-start text-[0.75rem]"
       disabled={pending || !item.affordable}
-      onClick={() => buy(item.key)}
+      onClick={() => run(() => buyMiniItemAction(item.key))}
       data-testid={`buy-${item.key}`}
-      title={
-        item.affordable
-          ? undefined
-          : `Needs ${item.cost - focus.parts} more parts`
-      }
     >
-      {item.kind === "station" ? "Build" : "Buy"} · ⚙️ {item.cost}
+      {item.affordable ? "Buy" : `${item.cost - focus.parts} more`} · ⚙️ {item.cost}
     </button>
+  );
+  const wearButton = (name: string) =>
+    fit === name ? (
+      <span className="text-[0.75rem] font-medium" style={{ color: "#2f6b3a" }}>
+        Wearing
+      </span>
+    ) : (
+      <button type="button" className="btn-ghost self-start text-[0.75rem]" disabled={pending} onClick={() => run(() => wearMiniFitAction(name))} data-testid={`wear-${name}`}>
+        Wear
+      </button>
+    );
+  const tile = (key: string, icon: string, name: string, blurb: string, foot: React.ReactNode) => (
+    <li key={key} className="flex flex-col gap-1.5 rounded-lg border px-3 py-3" style={rowStyle} data-testid={`shop-${key}`}>
+      <span className="text-[1.25rem]" aria-hidden>
+        {icon}
+      </span>
+      <span className="text-[0.875rem] font-medium leading-tight" style={{ color: "var(--text)" }}>
+        {name}
+      </span>
+      <span className="flex-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+        {blurb}
+      </span>
+      {foot}
+    </li>
   );
 
   return (
-    <section
-      className="space-y-5"
-      data-testid={part === "closet" ? "closet" : "build-room"}
-    >
-      <div className="flex items-baseline justify-between gap-3">
-        <SectionLabel as="h2">
-          {part === "closet" ? "His closet" : "Build his room"}
-        </SectionLabel>
-        <span
-          className="text-[1rem] font-semibold"
-          style={{ color: "var(--text)" }}
-          data-testid="focus-parts"
-        >
-          ⚙️ {focus.parts} {focus.parts === 1 ? "part" : "parts"}
-        </span>
-      </div>
-      {part === "build" ? (
-        <>
-          <p
-            className="text-[0.8125rem]"
-            style={{ color: "var(--text-muted)" }}
-          >
-            Parts come from getting things done: {PARTS_PER_TASK} for each task
-            you finish, {PARTS_PER_HABIT} for each habit, and 5 for every 25
-            focused minutes.
-            {focus.partsEarned > 0
-              ? ` Last 30 days: ${focus.partsFromDone} from tasks and habits, ${focus.partsFromFocus} from focus.`
-              : ""}
-          </p>
-
-          <ul className="space-y-2">
-            {stations.map((item) => {
-              const work = workshop.find((w) => w.station === item.key);
-              const list =
-                STATION_MAKES[item.key as "printer" | "woodshop"] ?? [];
-              return (
-                <li
-                  key={item.key}
-                  className="rounded-lg border px-3 py-3"
-                  style={{
-                    borderColor: "var(--border-soft)",
-                    background: item.owned ? "transparent" : "var(--bg-hover)",
-                  }}
-                  data-testid={`station-${item.key}`}
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="text-[1.5rem] leading-none" aria-hidden>
-                      {item.icon}
-                    </span>
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span
-                          className="text-[1rem] font-semibold"
-                          style={{ color: "var(--text)" }}
-                        >
-                          {item.name}
-                        </span>
-                        {item.owned ? (
-                          <span
-                            className="text-[0.75rem] font-medium"
-                            style={{ color: "#2f6b3a" }}
-                          >
-                            Built
-                          </span>
-                        ) : (
-                          buyButton(item)
-                        )}
-                      </div>
-                      <p
-                        className="text-[0.75rem]"
-                        style={{ color: "var(--text-faint)" }}
-                      >
-                        {item.blurb}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {list.map((thing) => {
-                          const made =
-                            work?.made.some((m) => m.key === thing.key) ??
-                            false;
-                          return (
-                            <span
-                              key={thing.key}
-                              className="rounded-full border px-2 py-0.5 text-[0.6875rem]"
-                              style={{
-                                borderColor: "var(--border-soft)",
-                                color: made
-                                  ? "var(--text)"
-                                  : "var(--text-faint)",
-                                opacity: made ? 1 : 0.7,
-                              }}
-                              data-testid={`made-${thing.key}`}
-                            >
-                              {made ? thing.icon : "○"}{" "}
-                              {thing.name.replace(/^an? /, "")}
-                            </span>
-                          );
-                        })}
-                      </div>
-                      {work?.built ? (
-                        <p
-                          className="text-[0.75rem]"
-                          style={{ color: "var(--text-muted)" }}
-                        >
-                          {work.making
-                            ? `Making ${work.making.name}: ${work.making.left} more ${work.making.left === 1 ? "task or habit" : "tasks or habits"} done.`
-                            : "Everything here is made. It's on his shelf."}
-                        </p>
-                      ) : (
-                        <p
-                          className="text-[0.75rem]"
-                          style={{ color: "var(--text-faint)" }}
-                        >
-                          Once it&apos;s built, every task or habit you finish
-                          counts toward the next thing he makes.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="space-y-2">
-            <h3
-              className="text-[0.8125rem] font-semibold"
-              style={{ color: "var(--text)" }}
-            >
-              Room things and accessories
-            </h3>
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {things.map((item) => (
-                <li
-                  key={item.key}
-                  className="flex flex-col gap-1.5 rounded-lg border px-3 py-2.5"
-                  style={{ borderColor: "var(--border-soft)" }}
-                  data-testid={`shop-${item.key}`}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="text-[1.25rem]" aria-hidden>
-                      {item.icon}
-                    </span>
-                    <span
-                      className="text-[0.8125rem] font-medium"
-                      style={{ color: "var(--text)" }}
-                    >
-                      {item.name}
-                    </span>
-                  </span>
-                  <span
-                    className="text-[0.6875rem] leading-snug"
-                    style={{ color: "var(--text-faint)" }}
-                  >
-                    {item.blurb}
-                  </span>
-                  {item.owned ? (
-                    <span
-                      className="text-[0.75rem] font-medium"
-                      style={{ color: "#2f6b3a" }}
-                    >
-                      {item.kind === "outfit"
-                        ? "He's wearing it"
-                        : "In his room"}
-                    </span>
-                  ) : (
-                    buyButton(item)
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </>
-      ) : (
-        <div className="space-y-2">
-          <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-            He changes on his own: PJs from 8:30 PM, workout clothes for a run
-            or a stretch. The rest of the time he wears what you pick here.
-          </p>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <li
-              className="flex flex-col gap-1.5 rounded-lg border px-3 py-2.5"
-              style={{ borderColor: "var(--border-soft)" }}
-              data-testid="fit-everyday"
-            >
-              <span className="flex items-center gap-2">
-                <span className="text-[1.25rem]" aria-hidden>
-                  🧥
-                </span>
-                <span
-                  className="text-[0.8125rem] font-medium"
-                  style={{ color: "var(--text)" }}
-                >
-                  Usual jacket
-                </span>
-              </span>
-              <span
-                className="text-[0.6875rem] leading-snug"
-                style={{ color: "var(--text-faint)" }}
-              >
-                Tan corduroy over a grey hoodie.
-              </span>
-              {fit === "everyday" ? (
-                <span
-                  className="text-[0.75rem] font-medium"
-                  style={{ color: "#2f6b3a" }}
-                >
-                  Wearing it
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="btn-ghost self-start text-[0.75rem]"
-                  disabled={pending}
-                  onClick={() => wear("everyday")}
-                >
-                  Wear
-                </button>
-              )}
-            </li>
-            {fits.map((item) => {
-              const name = FIT_OF_ITEM[item.key] ?? "everyday";
-              return (
-                <li
-                  key={item.key}
-                  className="flex flex-col gap-1.5 rounded-lg border px-3 py-2.5"
-                  style={{ borderColor: "var(--border-soft)" }}
-                  data-testid={`shop-${item.key}`}
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="text-[1.25rem]" aria-hidden>
-                      {item.icon}
-                    </span>
-                    <span
-                      className="text-[0.8125rem] font-medium"
-                      style={{ color: "var(--text)" }}
-                    >
-                      {item.name}
-                    </span>
-                  </span>
-                  <span
-                    className="text-[0.6875rem] leading-snug"
-                    style={{ color: "var(--text-faint)" }}
-                  >
-                    {item.blurb}
-                  </span>
-                  {!item.owned ? (
-                    buyButton(item)
-                  ) : fit === name ? (
-                    <span
-                      className="text-[0.75rem] font-medium"
-                      style={{ color: "#2f6b3a" }}
-                    >
-                      Wearing it
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-ghost self-start text-[0.75rem]"
-                      disabled={pending}
-                      onClick={() => wear(name)}
-                      data-testid={`wear-${name}`}
-                    >
-                      Wear
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+    <section className="space-y-5" data-testid="mini-shop">
+      <div className="space-y-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <SectionLabel as="h2">For his room</SectionLabel>
+          <span className="text-[1rem] font-semibold" style={{ color: "var(--text)" }} data-testid="focus-parts">
+            ⚙️ {focus.parts} {focus.parts === 1 ? "part" : "parts"}
+          </span>
         </div>
-      )}
-
-      {note ? (
-        <p
-          className="text-[0.8125rem]"
-          style={{ color: "var(--text-muted)" }}
-          role="status"
-          data-testid="build-note"
-        >
-          {note}
+        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          Parts only buy looks. {PARTS.block} for each clean block and {PARTS.firstBlock} more for the first of the day, {PARTS.task} for a task, {PARTS.picked} for one of your three, {PARTS.habit} for a habit.
         </p>
-      ) : null}
+      </div>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {things.map((item) =>
+          tile(item.key, item.icon, item.name, item.blurb, item.owned ? <span className="text-[0.75rem] font-medium" style={{ color: "#2f6b3a" }}>His</span> : buyButton(item)),
+        )}
+      </ul>
+      <SectionLabel as="h2">His closet</SectionLabel>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {tile("everyday", "🧥", "His usual jacket", "Goes with everything.", wearButton("everyday"))}
+        {fits.map((item) => tile(item.key, item.icon, item.name, item.blurb, item.owned ? wearButton(FIT_OF_ITEM[item.key] ?? "everyday") : buyButton(item)))}
+      </ul>
+      <Note text={note} />
     </section>
+  );
+}
+
+/** Undo for the fresh start, and the way back to it. */
+export function StartSwitch({ mode }: { mode: EarningView["mode"] }) {
+  const { pending, note, run } = useMiniAction();
+  const before = mode === "before";
+  return (
+    <div className="space-y-1.5">
+      <p>
+        {before
+          ? "His room from before the fresh start is showing, along with everything earned since."
+          : "His room was emptied on December 25 so you can earn it. What he had is packed away, not deleted, and what you earn now stays either way."}
+      </p>
+      <button
+        type="button"
+        className="btn-ghost text-[0.8125rem]"
+        disabled={pending}
+        onClick={() => run(() => setMiniStartAction(before ? "fresh" : "before"))}
+        data-testid="mini-start-switch"
+      >
+        {before ? "Start fresh again" : "Undo the fresh start"}
+      </button>
+      <Note text={note} />
+    </div>
   );
 }

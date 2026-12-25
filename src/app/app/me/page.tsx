@@ -1,33 +1,38 @@
 // Mini Josh's own page, top to bottom: his room in 3D with him living in it
-// (models made in Blender, public/mini-me/; the camera starts close on him),
-// three tiles (mood, parts, level), a "Right now" card (what he's doing and
-// why, one fact + one fix, the focus project), then one switch between
-// Today (what helps and hurts him), Build (parts, stations, room things),
-// Closet and Unlocks, and "How it works".
+// (models made in Blender, public/mini-me/; the camera starts close on him)
+// and, when he has earned something, a present to open; what he's working
+// toward (next step, the build under way, this week's surprise); three tiles;
+// a "Right now" card (what he's doing and why, one fact + one fix, the focus
+// block); then one switch between Today (what helps and hurts him), Builds,
+// Shop and Journey, and "How it works".
 // Owner only (a household partner is sent home; path rules block it too).
 //
-// Rules: src/lib/mini-me.ts. Loader: src/lib/mini-me-data.ts. Tone: one fact
-// and one way back for each part of the day, never a lecture. Levels only go
-// up; he never dies.
+// Rules: src/lib/mini-me.ts (mood), src/lib/mini-me-earning.ts (what he
+// earns). Loader: src/lib/mini-me-data.ts. Tone: one fact and one way back
+// for each part of the day, never a lecture. Nothing opened is ever lost.
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import type { Vital, VitalStatus } from "@/lib/mini-me";
-import { loadMiniMe } from "@/lib/mini-me-data";
+import { bankMiniWeeks, loadMiniMe } from "@/lib/mini-me-data";
+import { hoursLabel, MAX_BLOCKS_A_DAY } from "@/lib/mini-me-earning";
 import { MOOD_BACKDROP, moodPicture, roomPieces } from "@/lib/mini-me-look";
 import { ANA_LABEL } from "@/lib/mini-me-routine";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LowDaySwitch } from "../_components/low-day-card";
 import { getMiniLayout } from "@/lib/services/mini-me";
-import { BuildRoom } from "./_components/build-room";
+import { Builds, Shop, StartSwitch } from "./_components/build-room";
 import { FocusProject } from "./_components/focus-project";
-import { MiniJoshLive } from "./_components/mini-josh-live";
+import { Journey } from "./_components/journey";
 import { MiniMeFixButton } from "./_components/mini-me-fix-button";
 import { Card, PageHeader, SectionLabel, StatGrid, StatTile } from "@/components/ui";
+import { MiniRoom } from "./_components/mini-room";
 import { MiniTabs } from "./_components/mini-tabs";
 import { Why } from "@/components/ui/why";
 import type { AdviceId } from "@/lib/research";
+import { NextUp } from "./_components/next-up";
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +99,9 @@ export default async function MiniMePage() {
   const context = await requireViewerContext();
   if (context.role !== "owner") redirect(PARTNER_HOME_PATH);
 
+  const ownerId = context.effectiveUserId;
+  after(() => bankMiniWeeks(ownerId).catch((error) => console.error("[mini-me] saving weeks failed", error)));
+
   const [view, layout] = await Promise.all([
     loadMiniMe({
       userId: context.effectiveUserId,
@@ -112,58 +120,51 @@ export default async function MiniMePage() {
     );
   }
 
-  const { level, focus, routine, workshop } = view;
+  const { focus, routine, earning } = view;
   const pieces = roomPieces({
     stage: view.stage,
     slips: view.slips,
-    unlocks: view.unlocks,
     building: focus.building,
-    owned: focus.owned,
-    made: workshop.flatMap((w) => w.made.map((m) => m.key)),
+    owned: earning.owned,
+    has: earning.has,
+    hoodie: view.hoodie,
+    present: earning.ready.length > 0,
   });
+  const { build } = earning;
   const loop = [...new Set(routine.cycle.filter((a) => a.key !== "waving").map((a) => a.label))];
-  const pct = level.span > 0 ? Math.round((level.into / level.span) * 100) : 100;
 
   return (
     <div className="space-y-6" data-testid="mini-me-page">
-      <PageHeader title="Mini Josh" eyebrow={`Level ${level.level} · ${focus.building ? "Focused" : view.stageName}`} />
+      <PageHeader title="Mini Josh" eyebrow={focus.building ? "Focused" : view.stageName} />
 
-      <div
-        className="relative aspect-[1/1] w-full overflow-hidden rounded-2xl border sm:aspect-[16/10]"
-        style={{ borderColor: "var(--border-soft)", background: MOOD_BACKDROP[view.mood] }}
-        data-testid="mini-me-room"
-      >
-        <MiniJoshLive
-          mood={view.mood}
-          stage={view.stage}
-          building={focus.building}
-          pieces={pieces}
-          picture={moodPicture(view.mood, focus.owned)}
-          label={`Mini Josh in his room: ${routine.now.label}`}
-          cycle={routine.cycle}
-          scene={routine.scene}
-          outfit={routine.outfit}
-          ana={routine.ana}
-          layout={layout}
-        />
-      </div>
+      <MiniRoom
+        ready={earning.ready}
+        frameStyle={{ borderColor: "var(--border-soft)", background: MOOD_BACKDROP[view.mood] }}
+        mood={view.mood}
+        stage={view.stage}
+        building={focus.building}
+        pieces={pieces}
+        picture={moodPicture(view.mood, focus.owned)}
+        label={`Mini Josh in his room: ${routine.now.label}`}
+        cycle={routine.cycle}
+        scene={routine.scene}
+        outfit={routine.outfit}
+        ana={routine.ana}
+        layout={layout}
+        wip={build && build.done > 0 && !build.finished ? { build: build.key, place: build.place, pct: build.pct } : null}
+      />
+
+      <NextUp earning={earning} />
 
       <StatGrid columns={3} aria-label="How he's doing" data-testid="mini-me-stats">
         <StatTile label="Mood" value={focus.building ? "Focused" : view.stageName} data-testid="mini-stat-mood" />
-        <StatTile label="Parts" value={`⚙️ ${focus.parts}`} hint="Spend in Build" data-testid="mini-stat-parts" />
         <StatTile
-          label="Level"
-          value={level.level}
-          hint={
-            <span className="block">
-              <span className="mb-1 mt-1 block h-1.5 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
-                <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: "var(--accent)" }} />
-              </span>
-              {level.toNext} to level {level.level + 1}
-            </span>
-          }
-          data-testid="mini-stat-level"
+          label="Focus"
+          value={hoursLabel(earning.hours)}
+          hint={`${Math.min(earning.blocksToday, MAX_BLOCKS_A_DAY)} ${earning.blocksToday === 1 ? "block" : "blocks"} today`}
+          data-testid="mini-stat-focus"
         />
+        <StatTile label="Parts" value={`⚙️ ${focus.parts}`} hint="Spend in Shop" data-testid="mini-stat-parts" />
       </StatGrid>
 
       <Card as="section" className="space-y-3" data-testid="mini-me-now">
@@ -194,6 +195,7 @@ export default async function MiniMePage() {
         </div>
         <FocusProject
           focus={focus}
+          blocksToday={earning.blocksToday}
           showStart={!(view.fix?.kind === "action" && view.fix.action === "start_focus")}
         />
       </Card>
@@ -228,58 +230,9 @@ export default async function MiniMePage() {
               </div>
             ),
           },
-          {
-            value: "build",
-            label: "Build",
-            content: <BuildRoom part="build" focus={focus} workshop={workshop} fit={view.fit} />,
-          },
-          {
-            value: "closet",
-            label: "Closet",
-            content: <BuildRoom part="closet" focus={focus} workshop={workshop} fit={view.fit} />,
-          },
-          {
-            value: "unlocks",
-            label: "Unlocks",
-            content: (
-              <section className="space-y-3" data-testid="mini-unlocks">
-                <div className="flex items-baseline justify-between gap-3">
-                  <SectionLabel as="h2">His room grows with you</SectionLabel>
-                  <span className="text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
-                    Level {level.level} · {level.toNext} to go
-                  </span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
-                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--accent)" }} />
-                </div>
-                <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-                  Points come from things done: a timer finished, a habit, a task, a meal logged, money caught up. Levels never go down.
-                </p>
-                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {view.unlockList.map((u) => (
-                    <li
-                      key={u.key}
-                      className="flex items-center gap-2 rounded-lg border px-3 py-2"
-                      style={{ borderColor: "var(--border-soft)", opacity: u.unlocked ? 1 : 0.55 }}
-                      data-testid={`unlock-${u.key}`}
-                    >
-                      <span className="text-[1.25rem]" aria-hidden>
-                        {u.unlocked ? u.icon : "🔒"}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
-                          {u.name}
-                        </span>
-                        <span className="block text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
-                          {u.unlocked ? "In his room" : u.when}
-                        </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ),
-          },
+          { value: "builds", label: "Builds", content: <Builds earning={earning} /> },
+          { value: "shop", label: "Shop", content: <Shop focus={focus} fit={view.fit} /> },
+          { value: "journey", label: "Journey", content: <Journey earning={earning} /> },
         ]}
       />
 
@@ -301,9 +254,13 @@ export default async function MiniMePage() {
             He goes where you are, too. Work at the office (your work place, or a work timer on a weekday between 8 and 5:30 that isn&apos;t Dash) puts him at an office desk, whiteboard and meetings. A commute or drive timer, or just leaving a place, puts him in his car. A run or a walk takes him to the park, with Arlo on a dog walk. PJs come on at 8:30 PM, workout clothes for a workout, and otherwise he wears what you picked in his closet.
           </p>
           <p>
-            Every task you finish earns 2 parts and every habit 1. A focus timer earns 5 parts for each 25 minutes off your watched apps (1 per 5 minutes if it ends sooner); open a watched app mid-timer and he drops the drone he was building. Parts build stations and buy room things and outfits. Once a station is built, tasks and habits you finish count toward what he makes there, and it goes on the shelf over his bed.
+            He started with a folding table and moving boxes, and focus opens the rest. 25 minutes on a running timer without opening a watched app is one clean block. Blocks add up for good and are never spent. If you open a watched app, only that block is lost. Up to {`${MAX_BLOCKS_A_DAY} blocks`} a day count, your day job included. Time typed in afterwards doesn&apos;t, and neither does anything between 9:30 PM and 4:30 AM.
+          </p>
+          <p>
+            Tasks build things, one at a time, from the Builds tab. A clean block on five days of a week leaves a surprise, and each rest day takes one off that. Parts from all of it buy room things and clothes, never the big steps. Nothing you open is ever taken back.
           </p>
           <p>Food and teeth only count once you&apos;ve set them up. A low day pauses food and money. Sleep resets most of it overnight.</p>
+          <StartSwitch mode={earning.mode} />
         </div>
       </Card>
     </div>

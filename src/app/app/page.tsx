@@ -38,7 +38,7 @@ import { RestToday } from "./_components/streak-line";
 import { GlanceRow } from "./_components/glance-row";
 import { MiniMeCard } from "./_components/mini-me-card";
 import { quoteForLowDay, quoteWhenDrifting } from "@/lib/action-quotes";
-import { loadMiniMe } from "@/lib/mini-me-data";
+import { bankMiniWeeks, loadMiniMe } from "@/lib/mini-me-data";
 import { loadHealthGlance } from "@/lib/health-history";
 import { ForYouList, type ForYouItem } from "./_components/for-you-list";
 import { tidyHeadline } from "@/lib/do-tidy";
@@ -155,6 +155,8 @@ export default async function HubPage() {
   if (userId && context?.role !== "partner") {
     const feedUserId = userId;
     after(() => syncStaleCalendarFeeds(feedUserId));
+    // Mini Josh's finished weeks become saved totals.
+    after(() => bankMiniWeeks(feedUserId).catch((error) => console.error("[mini-me] saving weeks failed", error)));
   }
 
   // Every read below is independent, so they all start at once: one round

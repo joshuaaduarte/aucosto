@@ -33,7 +33,7 @@ import { DATE_CHORE_CADENCE_DAYS } from "@/lib/home";
 import { SURE_GROUP_DAYS } from "@/lib/insights/patterns";
 import { DURATION_MINIMUMS } from "@/lib/learned-durations";
 import { LOW_DAY_SHORT_SLEEP_MINUTES } from "@/lib/low-day";
-import { DRONE_MINUTES } from "@/lib/mini-me-focus";
+import { BLOCK_MINUTES } from "@/lib/mini-me-focus";
 import { PLAN_BLOCK_CAP, WORK_BUFFER_MINUTES } from "@/lib/plan-load";
 import { CIRCLE_TARGET } from "@/lib/rolodex-circle";
 import { FIT_CHUNK_MINUTES, WORK_OVERRUN } from "@/lib/task-fit";
@@ -256,11 +256,11 @@ const LIST = [
   {
     id: "focus-length",
     area: "Phone and focus",
-    rule: `Focus sessions of ${DRONE_MINUTES} minutes.`,
+    rule: `Focus sessions of ${BLOCK_MINUTES} minutes.`,
     basis: "mixed",
     found:
       "Students on a fixed 24-minutes-on, 6-off rhythm got the same work done in less time and felt less tired than those who took breaks when they liked. A later study found no difference.",
-    limits: `${DRONE_MINUTES} is a convention, not a best length. If you're going well, keep going.`,
+    limits: `${BLOCK_MINUTES} is a convention, not a best length. If you're going well, keep going.`,
     sources: [S.biwer, S.breaks2025],
   },
   // ── Planning ─────────────────────────────────────────────────────────────

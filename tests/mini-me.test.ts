@@ -5,10 +5,8 @@ import {
   partnerPhoneLine,
   expectedSteps,
   isTeethHabitTitle,
-  levelFor,
   missedTwiceInARow,
   nextPhoneMood,
-  pointsFromRows,
   rotScore,
   stageFromScore,
   type MiniMeInput,
@@ -29,7 +27,6 @@ function input(over: Partial<MiniMeInput> = {}): MiniMeInput {
     habitsMissedTwice: [],
     moneyWaiting: 0,
     lowDay: false,
-    points: 0,
     ...over,
   };
 }
@@ -132,26 +129,9 @@ describe("deriveMiniMe", () => {
     expect(view.vitals.find((v) => v.key === "move")?.status).toBe("ok");
   });
 
-  it("unlocks follow the level, and the hoodie the Skydio start day", () => {
-    expect(deriveMiniMe(input({ points: 0 })).unlocks).toEqual({
-      lamp: false, arlo: false, bed: false, shoes: false, poster: false, hoodie: false,
-    });
-    const later = deriveMiniMe(input({ points: 2100, now: new Date(2027, 0, 12, 9, 0) }));
-    expect(later.level.level).toBe(7);
-    expect(later.unlocks).toEqual({ lamp: true, arlo: true, bed: true, shoes: true, poster: true, hoodie: true });
-  });
-});
-
-describe("levels and points", () => {
-  it("levels grow and never need negative points", () => {
-    expect(levelFor(0)).toMatchObject({ level: 1, into: 0, span: 100, toNext: 100 });
-    expect(levelFor(99).level).toBe(1);
-    expect(levelFor(100).level).toBe(2);
-    expect(levelFor(650)).toMatchObject({ level: 4, into: 50, span: 400 });
-  });
-
-  it("counts only things done, ten points each", () => {
-    expect(pointsFromRows([{ type: "habit.logged" }, { type: "do.completed" }, { type: "do.created" }])).toBe(20);
+  it("the hoodie comes on the first day at Skydio", () => {
+    expect(deriveMiniMe(input()).hoodie).toBe(false);
+    expect(deriveMiniMe(input({ now: new Date(2027, 0, 12, 9, 0) })).hoodie).toBe(true);
   });
 });
 
@@ -178,7 +158,7 @@ describe("helpers", () => {
 });
 
 describe("look", () => {
-  const unlocks = { lamp: false, arlo: true, bed: true, shoes: false, poster: false, hoodie: false };
+  const has = ["bed", "chart", "book_shelf"];
   const slips = { tired: 0, teeth: 0, hungry: 0, stiff: 0, money: 0, habitsMissed: 0 };
 
   it("moods follow the stage, and building a drone wins", () => {
@@ -197,16 +177,16 @@ describe("look", () => {
     expect(moodPicture("focus", ["telescope", "headphones"])).toBe("/mini-me/josh-focus-phones.webp");
   });
 
-  it("the room shows each slip, unlock and purchase, and nothing gross", () => {
-    const calm = roomPieces({ stage: 0, slips, unlocks, building: false, owned: [] });
+  it("the room shows each slip, step and purchase, and nothing gross", () => {
+    const calm = roomPieces({ stage: 0, slips, building: false, owned: [], has });
     expect(calm).toEqual(expect.arrayContaining(["unlock_bed", "unlock_arlo_happy", "poster_chart", "plant_ok_1", "plant_ok_2", "hair"]));
     expect(calm).not.toContain("mess_1");
     const rough = roomPieces({
       stage: 3.4,
       slips: { ...slips, tired: 1, hungry: 1, money: 1, stiff: 1, habitsMissed: 2 },
-      unlocks,
       building: true,
       owned: ["beanie", "telescope"],
+      has,
     });
     expect(rough).toEqual(
       expect.arrayContaining([

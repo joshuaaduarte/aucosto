@@ -1,5 +1,5 @@
 // How Mini Josh and his room look. Pure: from the day's rules (stage 0 to 4,
-// slips, unlocks) and the focus project to a mood picture and the set of
+// slips, what he has earned) and the focus project to a mood picture and the set of
 // room pieces that show. The art itself is made in Blender
 // (public/mini-me/: one picture per mood and outfit for Today, one 3D model
 // per mood plus the room for his page). Rules for the stage and slips:
@@ -23,15 +23,6 @@ export type MiniMeSlips = {
 };
 
 export const NO_SLIPS: MiniMeSlips = { tired: 0, teeth: 0, hungry: 0, stiff: 0, money: 0, habitsMissed: 0 };
-
-export type MiniMeUnlocks = {
-  lamp: boolean;
-  arlo: boolean;
-  bed: boolean;
-  shoes: boolean;
-  poster: boolean;
-  hoodie: boolean;
-};
 
 /** The five moods, gentlest first. He gets tired, never gross. */
 export const MOOD_NAMES = ["Bright", "Good", "Drifting", "Zoned out", "Running on empty"] as const;
@@ -79,41 +70,63 @@ export const MOOD_BACKDROP: Record<MoodKey, string> = {
 export type RoomInput = {
   stage: number;
   slips: MiniMeSlips;
-  unlocks: MiniMeUnlocks;
   building: boolean;
   owned: readonly ShopItemKey[];
-  /** Things his printer and woodshop have made (made_rocket, ...). */
-  made?: readonly string[];
+  /** What he has earned: step, build and gift keys (src/lib/mini-me-earning.ts). */
+  has: readonly string[];
+  /** The Skydio hoodie on its hook, from the first day there. */
+  hoodie?: boolean;
+  /** Something earned is waiting to be opened. */
+  present?: boolean;
 };
+
+/** Things he makes at the printer or the bench that stand on the shelf over the bed. */
+const ON_MAKER_SHELF = ["made_rocket", "made_arlo", "made_vase", "made_birdhouse", "made_box"];
 
 /**
  * Names of the room and character pieces to show. Every switchable piece in
  * the models is named; anything not listed here is hidden. Pieces outside
- * this list (walls, rug, bench) always show.
+ * SWITCHABLE_PIECES (walls, floor, the bed) always show. He starts with a
+ * folding table, a stool, moving boxes and a blanket for Arlo; each of those
+ * goes when what replaces it is earned.
  */
 export function roomPieces(input: RoomInput): string[] {
-  const { slips, unlocks, owned } = input;
+  const { slips, owned } = input;
+  const has = new Set(input.has);
   const stage = clampStage(input.stage);
   const on: string[] = [];
-  if (unlocks.bed) on.push("unlock_bed");
-  if (unlocks.lamp) on.push("unlock_lamp");
-  if (unlocks.hoodie) on.push("unlock_hoodie");
-  on.push(unlocks.poster ? "unlock_poster" : "poster_chart");
-  // Shoes by the door: dusty when he hasn't moved, even before they unlock.
+  on.push(...(has.has("desk") ? ["desk_proper", "chair_proper"] : ["desk_start", "chair_start"]));
+  if (has.has("woodshop")) on.push("bench", "station_woodshop");
+  else on.push(has.has("bench") ? "bench" : "start_boxes");
+  if (has.has("lamp")) on.push("unlock_lamp");
+  if (has.has("curtains")) on.push("curtains");
+  if (has.has("rug")) on.push("rug");
+  if (has.has("plant")) on.push("big_plant");
+  if (has.has("bed")) on.push("unlock_bed", "bed_headboard");
+  if (has.has("pictures")) on.push("wall_art");
+  if (has.has("printer")) on.push("station_printer");
+  if (has.has("nightstand")) on.push("nightstand");
+  if (input.hoodie) on.push("unlock_hoodie");
+  if (has.has("poster")) on.push("unlock_poster");
+  else if (has.has("chart")) on.push("poster_chart");
+  // Shoes by the door: dusty when he hasn't moved, even before he has a good pair.
   if (slips.stiff > 0) on.push("shoes_dusty");
-  else if (unlocks.shoes) on.push("unlock_shoes");
-  if (unlocks.arlo) on.push(stage < 2.5 ? "unlock_arlo_happy" : "unlock_arlo_low");
-  for (const k of [1, 2]) on.push(slips.habitsMissed >= k ? `plant_wilt_${k}` : `plant_ok_${k}`);
+  else if (has.has("shoes")) on.push("unlock_shoes");
+  on.push(stage < 2.5 ? "unlock_arlo_happy" : "unlock_arlo_low", has.has("arlo_cushion") ? "arlo_cushion" : "arlo_blanket");
+  if (has.has("book_shelf")) {
+    on.push("book_shelf");
+    for (const k of [1, 2]) on.push(slips.habitsMissed >= k ? `plant_wilt_${k}` : `plant_ok_${k}`);
+  }
   if (slips.tired > 0) on.push("slip_tired");
   if (slips.hungry > 0) on.push("slip_hungry");
   if (slips.money > 0) on.push("slip_money");
   if (stage >= 2) on.push("mess_1");
   if (stage >= 3) on.push("mess_2");
   if (input.building) on.push("focus_drone");
-  if (owned.includes("printer")) on.push("station_printer");
-  if (owned.includes("woodshop")) on.push("station_woodshop");
-  const made = input.made ?? [];
+  if (input.present) on.push("gift_box");
+  const made = ON_MAKER_SHELF.filter((key) => has.has(key));
   if (made.length > 0) on.push("maker_shelf", ...made);
+  if (has.has("made_stool")) on.push("made_stool");
   if (owned.includes("drone_shelf")) on.push("shop_drone_shelf");
   if (owned.includes("fairy_lights")) on.push("shop_fairy_lights");
   if (owned.includes("bean_bag")) on.push("shop_bean_bag");
@@ -124,8 +137,31 @@ export function roomPieces(input: RoomInput): string[] {
   return on;
 }
 
+/** The pieces something earned puts in the room (for the reveal). */
+export function piecesOf(thing: string): string[] {
+  const all = roomPieces({ stage: 0, slips: NO_SLIPS, building: false, owned: [], has: [thing] });
+  const bare = new Set(roomPieces({ stage: 0, slips: NO_SLIPS, building: false, owned: [], has: [] }));
+  return all.filter((piece) => !bare.has(piece));
+}
+
 /** Every piece roomPieces can switch; the scene hides the ones not shown. */
 export const SWITCHABLE_PIECES = [
+  "desk_start",
+  "desk_proper",
+  "chair_start",
+  "chair_proper",
+  "start_boxes",
+  "bench",
+  "curtains",
+  "rug",
+  "big_plant",
+  "bed_headboard",
+  "wall_art",
+  "nightstand",
+  "book_shelf",
+  "arlo_blanket",
+  "arlo_cushion",
+  "gift_box",
   "unlock_bed",
   "unlock_lamp",
   "unlock_hoodie",
