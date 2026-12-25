@@ -33,8 +33,16 @@ describe("staleMoves", () => {
     expect(staleMoves([task({ updatedAt: daysAgo(10) })], now)).toEqual([]);
   });
 
-  it("leaves Today, Someday and busy tasks alone", () => {
-    expect(staleMoves([task({ lane: "today" })], now)).toEqual([]);
+  it("moves a task left in Today for a week back to Next, a Now project's too", () => {
+    const back = [{ id: "t1", from: "today", to: "next" }];
+    expect(staleMoves([task({ lane: "today", updatedAt: daysAgo(7) })], now)).toEqual(back);
+    expect(staleMoves([task({ lane: "today", projectId: "p" })], now, { nowProjectIds: new Set(["p"]) })).toEqual(back);
+    expect(staleMoves([task({ lane: "today", updatedAt: daysAgo(6) })], now)).toEqual([]);
+    expect(staleMoves([task({ lane: "today", dueOn: "2026-12-01" })], now)).toEqual([]);
+    expect(tidyHeadline([{ to: "next" }, { to: "later" }, { to: "someday" }])).toBe("1 old task moved to Next, 1 to Later and 1 to Someday.");
+  });
+
+  it("leaves Someday and busy tasks alone", () => {
     expect(staleMoves([task({ lane: "someday", updatedAt: daysAgo(400) })], now)).toEqual([]);
     for (const status of ["scheduled", "in_progress", "waiting", "done"]) {
       expect(staleMoves([task({ status })], now)).toEqual([]);

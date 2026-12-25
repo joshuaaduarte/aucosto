@@ -3,6 +3,7 @@
 // tests/project-steps.test.ts. Data: project-steps-data.ts. Writes:
 // services/project-steps.ts.
 
+import { localDayKey } from "./plan-baseline";
 import { budgetPace, type NextStep, type StepOption } from "./projects";
 
 /** A next step should fit in one sitting. */
@@ -61,7 +62,8 @@ export function progressLine(
 ): string | null {
   const quiet = quietLine(project.lastWorkedAt, now);
   const pace = budgetPace({ weekMinutes: project.weekMinutes, budgetMinutes: project.timeBudgetMinutes, now, restDays });
-  if (!quiet) return pace?.line ?? null;
+  // Nothing counts how long it's been on a day off.
+  if (!quiet || restDays?.has(localDayKey(now))) return pace?.line ?? null;
   // Already saying it's quiet: the hours need no second "Behind".
   const hours = pace?.line.replace(/^Behind: /, "").replace(/, about .* by now$/, "");
   return [quiet, hours].filter(Boolean).join(" · ");

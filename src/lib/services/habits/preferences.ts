@@ -7,7 +7,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireCan } from "@/lib/auth/can";
 import { recordEvent } from "@/lib/services/events";
-import { healthQuantity, isHealthMetric, type HealthDay, type HealthMetric } from "@/lib/health-habits";
+import { healthQuantity, impliedHealthMetric, isHealthMetric, type HealthDay, type HealthMetric } from "@/lib/health-habits";
 import { memoPerRequest } from "@/lib/request-memo";
 
 export type HabitFocus = "focus" | "later";
@@ -112,7 +112,8 @@ function dayBounds(dateKey: string) {
 }
 
 /**
- * Apply one day of Apple Health numbers to every linked habit. Idempotent:
+ * Apply one day of Apple Health numbers to every linked habit, and to those
+ * plainly named after a measure (`impliedHealthMetric`). Idempotent:
  * the Shortcut sends running daily totals several times a day, so each run
  * replaces that day's earlier "Apple Health" entry instead of adding to it.
  * Returns what changed, for the Shortcut's response.
@@ -125,10 +126,8 @@ export async function applyHealthDay(
 ): Promise<Array<{ habit: string; quantity: number }>> {
   requireCan(userId, "habit", "write");
   const prefs = await listHabitPreferences(userId);
-  const linked = [...prefs.values()].filter((pref) => pref.healthMetric);
-  if (linked.length === 0) return [];
   const habits = await prisma.habit.findMany({
-    where: { userId, archivedAt: null, id: { in: linked.map((pref) => pref.habitId) } },
+    where: { userId, archivedAt: null },
     select: { id: true, title: true, goalUnit: true },
   });
   const { start, end } = dayBounds(dateKey);
@@ -136,7 +135,9 @@ export async function applyHealthDay(
   const applied: Array<{ habit: string; quantity: number }> = [];
 
   for (const habit of habits) {
-    const metric = prefs.get(habit.id)?.healthMetric;
+    // No settings saved yet: a habit named after a measure fills itself.
+    const pref = prefs.get(habit.id);
+    const metric = pref ? pref.healthMetric : impliedHealthMetric(habit.title);
     if (!metric) continue;
     const quantity = healthQuantity(metric, day, habit);
     if (quantity === null) continue;

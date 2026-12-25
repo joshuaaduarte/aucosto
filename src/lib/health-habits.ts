@@ -54,6 +54,19 @@ export function healthQuantity(
   return Math.round(metric === "weighIn" ? (raw > 0 ? 1 : 0) : raw);
 }
 
+/**
+ * The measure a habit is so plainly about that it fills in by itself until
+ * someone chooses otherwise: "10,000 steps", "Weigh-in", "Meditate". Runs
+ * and sleep stay a choice (any workout isn't a run).
+ */
+export function impliedHealthMetric(title: string): HealthMetric | null {
+  const t = title.toLowerCase().replace(/[^\p{L}\p{N}\s,.-]/gu, "").trim();
+  if (/^(walk )?([\d,.]+k? )?(daily )?steps$/.test(t)) return "steps";
+  if (/^(daily |morning )?weigh[- ]?(in|myself)$/.test(t)) return "weighIn";
+  if (/^(daily |morning )?(meditate|meditation)$/.test(t)) return "mindfulMinutes";
+  return null;
+}
+
 /** Best-guess measure for a habit title, to pre-fill the picker. */
 export function suggestHealthMetric(title: string): HealthMetric | null {
   const t = title.toLowerCase();

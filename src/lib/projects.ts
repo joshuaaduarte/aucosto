@@ -1,8 +1,11 @@
+import { localDayKey } from "@/lib/plan-baseline";
+
 // User-selectable project statuses (shown in the create/edit dropdowns and
 // validated by the action-layer zod enum). "archived" is intentionally NOT
 // here — archiving is a dedicated toggle, not a status you pick — but it is a
 // valid stored value, so the ProjectStatus type and the label/style/normalize
 // helpers below all account for it.
+
 export const PROJECT_STATUSES = [
   "active",
   "planned",
@@ -616,14 +619,29 @@ export function budgetPace(input: {
   weekMinutes: number;
   budgetMinutes: number | null;
   now: Date;
+  /** Days off ("YYYY-MM-DD"): the week asks for that much less. */
+  restDays?: ReadonlySet<string>;
 }): { line: string; behind: boolean; expectedMinutes: number } | null {
-  const { weekMinutes, budgetMinutes, now } = input;
-  if (!budgetMinutes || budgetMinutes <= 0) return null;
+  const { weekMinutes, now } = input;
+  if (!input.budgetMinutes || input.budgetMinutes <= 0) return null;
   const day = (now.getDay() + 6) % 7; // Monday = 0
   const hourShare = (now.getHours() + now.getMinutes() / 60) / 24;
-  const weekShare = Math.min(1, (day + hourShare) / 7);
-  const expected = Math.round(budgetMinutes * weekShare);
-  const behind = expected >= 60 && weekMinutes < expected * 0.5;
+  let daysOn = 0;
+  let daysGone = 0;
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day + i);
+    if (input.restDays?.has(localDayKey(date))) continue;
+    daysOn += 1;
+    daysGone += i < day ? 1 : i === day ? hourShare : 0;
+  }
+  if (daysOn === 0) {
+    const line = weekMinutes > 0 ? `${formatBudgetMinutes(weekMinutes)} this week, a week off` : "A week off";
+    return { line, behind: false, expectedMinutes: 0 };
+  }
+  const budgetMinutes = Math.round((input.budgetMinutes * daysOn) / 7);
+  const expected = Math.round(input.budgetMinutes * Math.min(1, daysGone / 7));
+  const restingToday = input.restDays?.has(localDayKey(now)) ?? false;
+  const behind = !restingToday && expected >= 60 && weekMinutes < expected * 0.5;
   const base = `${formatBudgetMinutes(weekMinutes)} of ${formatBudgetMinutes(budgetMinutes)} this week`;
   return {
     line: behind ? `Behind: ${base}, about ${formatBudgetMinutes(expected)} by now` : base,

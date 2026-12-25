@@ -90,7 +90,7 @@ import { QuietDayCard } from "./_components/quiet-day-card";
 import { getQuietDay } from "@/lib/services/quiet-day";
 import { StaleDataCard } from "./_components/stale-data-card";
 import { WeeklyReviewCard } from "./_components/weekly-review-card";
-import { neediestGoal } from "@/lib/life-budget";
+import { neediestGoal, weekStart } from "@/lib/life-budget";
 import { formatMinutes as goalHours } from "@/lib/learned-durations";
 import { loadBudgetWeek } from "@/lib/life-budget-data";
 import { listSavedReviews, listShippedWeeks } from "@/lib/services/review";
@@ -374,7 +374,7 @@ export default async function HubPage() {
     // Low-day mode: today's state, the rest menu, and whether today is a
     // rest day (no low-day offer then). Never throws.
     forOwner((id) => getLowDay(id, todayKey, now), null),
-    forOwner((id) => listRestDays(id, startOfToday()).catch(() => new Set<string>()), new Set<string>()),
+    forOwner((id) => listRestDays(id, weekStart(now)).catch(() => new Set<string>()), new Set<string>()),
     // Mini Josh: how the day is going, as a little character.
     forOwner((id) => loadMiniMe({ userId: id, financeUserId: financeUserId ?? id, financeVisible }, now), null),
     forOwner((id) => listSavedReviews(id, reviewSince), []),

@@ -34,6 +34,9 @@ describe("progressLine", () => {
     expect(progressLine({ ...dash, lastWorkedAt: thursday, weekMinutes: 30 }, thursday)).toMatch(/^Behind: 30m of 7h/);
     expect(progressLine({ ...dash, timeBudgetMinutes: null }, now)).toBe("No time in 12 days");
   });
+  it("doesn't count the quiet days on a day off", () => {
+    expect(progressLine(dash, now, new Set(["2026-12-28"]))).not.toContain("No time");
+  });
 });
 
 describe("orderForPush", () => {

@@ -457,6 +457,41 @@ export async function saveEnough(input: unknown): Promise<PlanningState> {
   }, "Could not save.");
 }
 
+const LadderAnswerInput = z.enum(["done", "todo", "none"]).nullable();
+const LadderInputSchema = z.object({
+  mustPay: z.string().max(20),
+  debt: LadderAnswerInput,
+  debtAmount: z.string().max(20),
+  hsa: LadderAnswerInput,
+  people: z
+    .array(z.object({ name: z.string().max(40), match: LadderAnswerInput, roth: LadderAnswerInput, k401: LadderAnswerInput }))
+    .max(4),
+});
+
+/** Save the money ladder's answers. Blank amounts mean "work it out". */
+export async function saveLadder(input: unknown): Promise<PlanningState> {
+  return withFinanceUser<PlanningState>(async (userId) => {
+    const parsed = LadderInputSchema.safeParse(input);
+    if (!parsed.success) throw new Error("Check the answers.");
+    const d = parsed.data;
+    const read = (raw: string) => {
+      const cents = parseEnoughAmount(raw);
+      if (cents === null) throw new Error(`"${raw}" isn't an amount.`);
+      return cents;
+    };
+    await financeService.setLadder(userId, {
+      year: new Date().getFullYear(),
+      mustPayCents: read(d.mustPay),
+      debt: d.debt,
+      debtCents: d.debt === "todo" ? read(d.debtAmount) : 0,
+      hsa: d.hsa,
+      people: d.people.map((p) => ({ ...p, name: p.name.trim() })).filter((p) => p.name),
+    });
+    revalidateFinance();
+    return { ok: true };
+  }, "Could not save.");
+}
+
 export async function switchFinanceScope(scope: "household" | "personal"): Promise<void> {
   await setFinanceScope(scope);
   revalidateFinance();
