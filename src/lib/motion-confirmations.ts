@@ -5,7 +5,7 @@
 //
 // Drives are logged, and forgotten timers stopped, without a tap (the
 // catch-up; each change is undoable from the hub's "Filled in for you").
-// Walks and rides wait for a tap.
+// Runs too. Other walks and rides wait for a tap.
 //
 // Trips aren't stored in a table of their own: each sync that finds new ones
 // records one `location.motion_synced` event listing them, and the card reads
@@ -44,6 +44,8 @@ import {
   updateEntry,
 } from "@/lib/services/time";
 import { setEntryCalendarLink } from "@/lib/services/time-calendar";
+import { listTripDays } from "@/lib/services/trips";
+import { localDayKey } from "@/lib/plan-baseline";
 import { listTimeCategories } from "@/lib/services/time-categories";
 import { TIMER_AUTO_STOPPED_EVENT, UNDO_KEEPS_GOING_MINUTES } from "@/lib/timer-autostop";
 import { OVERRUN_SNOOZED_EVENT } from "@/lib/timer-overrun";
@@ -172,11 +174,11 @@ export async function applyAppMotionSync(
   now: Date = new Date(),
 ): Promise<MotionSyncResult> {
   const recentMs = now.getTime() - LOOKBACK_MS;
-  const signals = await listLocationSignalsBetween(userId, {
-    from: new Date(recentMs - DAY_MS),
-    to: now,
-  }).catch(() => []);
-  const trips = deriveTrips(segments, now, signals).filter((trip) => trip.endsAt.getTime() >= recentMs);
+  const [signals, tripDays] = await Promise.all([
+    listLocationSignalsBetween(userId, { from: new Date(recentMs - DAY_MS), to: now }).catch(() => []),
+    listTripDays(userId).then((days) => new Set(days)),
+  ]);
+  const trips = deriveTrips(segments, now, signals, (at) => tripDays.has(localDayKey(at))).filter((trip) => trip.endsAt.getTime() >= recentMs);
   const known = await storedTripsSince(userId, new Date(recentMs - DAY_MS));
   const fresh = freshTrips(trips, known);
   await recordMotionChecked(userId, segments, trips.length, fresh.length, now);

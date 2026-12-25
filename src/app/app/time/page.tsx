@@ -391,7 +391,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     (entry) => clippedDurationMs(entry, todayStart, tomorrow, now) > 0,
   );
   if (running && !todayEntries.some((entry) => entry.id === running.id)) todayEntries.push(running);
-  const phoneToday = await getPhoneDaySummary(userId, todayEntries, todayStart, tomorrow, now);
+  const phoneToday = await getPhoneDaySummary(userId, todayEntries, now);
   // The Shortcuts URL shown in the app use setup (same as Settings builds).
   const requestHeaders = await headers();
   const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "aucosto.com";

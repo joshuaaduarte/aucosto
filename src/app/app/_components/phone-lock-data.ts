@@ -1,5 +1,6 @@
 import "server-only";
 import { LOCK_PICK_HOUR, lockPickCandidates, type AppLockState } from "@/lib/app-lock";
+import { PHONE_DAY_START_HOUR } from "@/lib/app-usage";
 import { localDayKey } from "@/lib/do-dates";
 import { LOCKABLE_APPS } from "@/lib/phone-nudges";
 import { getLockTasks } from "@/lib/services/app-lock";
@@ -36,6 +37,8 @@ export async function loadPhoneLock(userId: string, now: Date): Promise<PhoneLoc
 
 async function loadPick(userId: string, state: AppLockState, now: Date): Promise<LockPick | null> {
   const hour = now.getHours();
+  // Past midnight is still last night's lock, and no time to plan.
+  if (hour < PHONE_DAY_START_HOUR) return null;
   const swap = state.auto && state.status === "tasks";
   const day =
     hour >= LOCK_PICK_HOUR ? "tomorrow" : swap || (hour < 12 && state.tasks.length === 0) ? "today" : null;

@@ -30,6 +30,7 @@ import {
   DEFAULT_WATCHED_APPS,
   LOCKABLE_APPS,
 } from "@/lib/phone-nudges";
+import { pauseDay, pickedMinutes, type PauseDay } from "@/lib/pause-screen";
 import {
   appUseSessions,
   appUseTotals,
@@ -37,6 +38,7 @@ import {
   mergeMacSessions,
   type AppUseSession,
   type MacScreenTimeBatch,
+  phoneDayStart,
   phoneDaySummary,
   normalizeAppName,
   type AppUseAction,
@@ -129,10 +131,8 @@ export type AppUseSummary = {
 /** What the setup panel (Time → Phone) shows: the last few signals + today's totals. */
 export async function summarizeAppUse(userId: string, now: Date = new Date()): Promise<AppUseSummary> {
   const records = await listRecentAppUse(userId);
-  const startOfDay = new Date(now);
-  startOfDay.setHours(0, 0, 0, 0);
   const sessions = appUseSessions(records, now);
-  const today = appUseTotals(sessions, startOfDay, now);
+  const today = appUseTotals(sessions, phoneDayStart(now), now);
   return {
     recent: records.slice(0, 8).map((r) => ({ app: r.app, action: r.action, at: r.at.toISOString() })),
     today,
@@ -142,22 +142,21 @@ export async function summarizeAppUse(userId: string, now: Date = new Date()): P
 }
 
 /**
- * A day's phone time and the part of it that fell inside tracked time, for
+ * Today's phone time (from 4 AM, phoneDayStart) and the part of it that fell inside tracked time, for
  * the Time page and the assistant snapshot. Null when no phone signal has
  * ever arrived (feature not set up), so callers can hide it. Never throws.
  */
 export async function getPhoneDaySummary(
   userId: string,
   entries: PhoneEntryLike[],
-  from: Date,
-  to: Date,
   now: Date = new Date(),
 ): Promise<PhoneDaySummary | null> {
+  const from = phoneDayStart(now);
   const sessions = await listPhoneSessionsSince(userId, new Date(from.getTime() - 3 * 3_600_000), now);
   if (sessions.length === 0) {
     if (!(await hasPhoneSignals(userId))) return null;
   }
-  return phoneDaySummary(sessions, entries, from, to, now);
+  return phoneDaySummary(sessions, entries, from, now, now);
 }
 
 // ── Nudges: watched apps, the pause screen, the headline ───────────────────
@@ -226,7 +225,7 @@ export async function recordPauseAnswer(
   userId: string,
   app: string,
   choice: "open" | "skip",
-  extra: { taskId?: string; chosen?: boolean } = {},
+  extra: { taskId?: string; chosen?: boolean; minutes?: number } = {},
 ): Promise<void> {
   requireCan(userId, "phone", "write");
   const name = normalizeAppName(app);
@@ -240,6 +239,7 @@ export async function recordPauseAnswer(
       choice,
       ...(extra.taskId ? { taskId: extra.taskId } : {}),
       ...(extra.chosen ? { chosen: true } : {}),
+      ...(extra.minutes ? { minutes: extra.minutes } : {}),
     },
   });
 }
@@ -301,8 +301,7 @@ export async function replyToAppOpen(
     if (!includesApp(settings.nudge, app) && !includesApp(settings.pause, app) && !lockable) {
       return { pause: false, nudges: [] };
     }
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
+    const todayStart = phoneDayStart(now);
     const lastHour = new Date(now.getTime() - PAUSE_PASS_MINUTES * 60_000);
     const [sessions, passes, items] = await Promise.all([
       listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), at),
@@ -325,6 +324,7 @@ export async function replyToAppOpen(
       at,
       now,
       lastPassAt: pass?.at ?? null,
+      passMinutes: pickedMinutes(pass?.meta),
       appMinutesToday,
       plannedAt: (moment) => plannedLabelAt(items, moment),
     });
@@ -348,8 +348,7 @@ export async function getAppLock(
   app: string = LOCKABLE_APPS[0],
 ): Promise<AppLockState> {
   requireCan(userId, "phone", "read");
-  const todayStart = new Date(now);
-  todayStart.setHours(0, 0, 0, 0);
+  const todayStart = phoneDayStart(now);
   const [settings, sessions] = await Promise.all([
     getPhoneWatchSettings(userId),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
@@ -376,8 +375,7 @@ export type PhoneNudgeView = {
 export async function getPhoneNudgeView(userId: string, now: Date = new Date()): Promise<PhoneNudgeView | null> {
   requireCan(userId, "phone", "read");
   try {
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
+    const todayStart = phoneDayStart(now);
     const since = new Date(todayStart);
     since.setDate(since.getDate() - 8);
     const [sessions, settings, pauses] = await Promise.all([
@@ -416,30 +414,19 @@ export async function getPhoneNudgeView(userId: string, now: Date = new Date()):
   }
 }
 
-/** Times "Open anyway" was picked since a moment, for any app. A chosen watch
- * ("I picked a video") doesn't count. Never throws. */
-export async function countPauseOpensSince(userId: string, since: Date): Promise<number> {
+/** Today's pause answers for the pause screen: opens (they grow the wait),
+ * times turned back, and this app's last picked minutes. Never throws. */
+export async function getPauseDay(userId: string, since: Date, app: string): Promise<PauseDay> {
   requireCan(userId, "phone", "read");
   try {
-    const answered = await listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, since, { limit: 500 });
-    return answered.filter((event) => {
-      const meta = event.meta as { choice?: unknown; chosen?: unknown } | null;
-      return meta?.choice === "open" && meta.chosen !== true;
-    }).length;
+    const answers = await listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, since, { limit: 500 });
+    return pauseDay(
+      answers.map((event) => ({ at: event.at, app: metaApp(event.meta), meta: event.meta })),
+      app,
+    );
   } catch (error) {
-    console.error("countPauseOpensSince failed", error);
-    return 0;
-  }
-}
-
-/** Pause and lock screens answered since `since`, any choice (rotates the quote shown). */
-export async function countPauseAnswersSince(userId: string, since: Date): Promise<number> {
-  requireCan(userId, "phone", "read");
-  try {
-    return (await listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, since, { limit: 500 })).length;
-  } catch (error) {
-    console.error("countPauseAnswersSince failed", error);
-    return 0;
+    console.error("getPauseDay failed", error);
+    return pauseDay([], app);
   }
 }
 
