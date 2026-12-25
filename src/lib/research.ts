@@ -218,11 +218,11 @@ const LIST = [
   {
     id: "phone-limit",
     area: "Phone and focus",
-    rule: "Tell you when a session has run long.",
+    rule: "Opening a watched app takes a number of minutes, and your phone tells you when they're up.",
     basis: "mixed",
     found:
       "In a three-week trial with 70 people, a reminder at a limit they had set themselves cut their worst app by about 29 minutes a day.",
-    limits: "One short trial. The minutes offered are our default.",
+    limits: "One short trial. The minutes on offer are our default.",
     sources: [S.wellspent],
   },
   {
@@ -237,11 +237,11 @@ const LIST = [
   {
     id: "phone-bed",
     area: "Phone and focus",
-    rule: "Phone time after 9 PM counts double.",
+    rule: "From 9 PM the pause sends you to bed instead of a task, and phone time counts double.",
     basis: "mixed",
     found:
       "Among 45,000 students, each hour of screens in bed went with 24 minutes less sleep. In a small trial, no phone for the last 30 minutes helped people sleep longer.",
-    limits: "The big study can't show cause and the trial had 38 people. Counting it double is our choice, and 9 PM is your bedtime.",
+    limits: "The big study can't show cause and the trial had 38 people. Counting it double is our choice, 9 PM is your bedtime, and the phone day running 4 AM to 4 AM is your ask.",
     sources: [S.hjetland, S.bedtimePhone],
   },
   {

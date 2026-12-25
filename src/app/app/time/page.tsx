@@ -392,7 +392,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     (entry) => clippedDurationMs(entry, todayStart, tomorrow, now) > 0,
   );
   if (running && !todayEntries.some((entry) => entry.id === running.id)) todayEntries.push(running);
-  const phoneToday = await getPhoneDaySummary(userId, todayEntries, todayStart, tomorrow, now);
+  const phoneToday = await getPhoneDaySummary(userId, todayEntries, now);
   // The Shortcuts URL shown in the app use setup (same as Settings builds).
   const requestHeaders = await headers();
   const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "aucosto.com";
@@ -1153,7 +1153,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
 
       {/* Phone: app time today (or the offer to set it up) and places */}
       <PhoneTimeSection summary={phoneToday} appUse={appUse} endpoint={appUseEndpoint} nudges={phoneNudges} />
-      <Why id="phone-pause" label="Why the pause?" className="-mt-4" />
+      {phoneToday ? <Why id="phone-pause" label="Why the pause?" className="-mt-4" /> : null}
 
       {/* Patterns: trend, learned durations and charts. Reference, not
           something to act on, so it sits behind one line. */}

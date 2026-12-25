@@ -144,7 +144,7 @@ export function deriveInsightOfTheDay(
     const best = [...weekday.bars].sort((a, b) => b.value - a.value)[0]!;
     if (best.label === todayLabel) {
       candidates.push({
-        text: `${best.label}s tend to be your best days — a good day to tackle something hard.`,
+        text: `${weekday.finding} A good day to tackle something hard.`,
         href: "/app/insights",
       });
     }

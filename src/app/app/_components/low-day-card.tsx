@@ -235,7 +235,7 @@ export function LowDayOffer({ line, why }: { line: string; why?: ReactNode }) {
   return (
     <div className="space-y-2" data-testid="low-day-offer">
       <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-        {line} Shower, coffee, one 25-minute block, a walk, one must-do. That&apos;s the day.
+        {`${line} Shower, coffee, one 25-minute block, a walk, one must-do. That's the day.`}
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-ink h-8 px-3 text-[0.75rem]" onClick={() => choose(true)} disabled={busy}>

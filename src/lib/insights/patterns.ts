@@ -251,6 +251,7 @@ export function switchesVsRatings(days: DayFacts[]): PatternFinding | null {
   };
 }
 
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function bestDayOfWeek(days: DayFacts[]): PatternFinding | null {
@@ -270,11 +271,13 @@ export function bestDayOfWeek(days: DayFacts[]): PatternFinding | null {
     }));
   if (scored.length < 3) return null;
   const best = [...scored].sort((a, b) => b.value - a.value)[0]!;
+  // Every weekday rated the same: there is no best one to name.
+  if (scored.every((day) => day.value === best.value)) return null;
   const bestIndex = WEEKDAY_LABELS.indexOf(best.label);
   const others = [...perWeekday].filter(([weekday]) => weekday !== bestIndex).flatMap(([, ratings]) => ratings);
   return {
     key: "weekday",
-    finding: `${best.label}s tend to be your best days.`,
+    finding: `${WEEKDAY_NAMES[bestIndex]}s tend to be your best days.`,
     detail: `Average overall day rating by weekday (weekdays with 2+ reflections).`,
     bars: scored,
     unit: "rating",

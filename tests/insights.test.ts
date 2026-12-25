@@ -208,6 +208,29 @@ describe("patterns", () => {
     expect(finding(10).finding).toMatch(/^Days with all habits/);
   });
 
+  it("names no best weekday when they all rate the same", () => {
+    const rated = (ratingFor: (index: number) => number) =>
+      buildDayFacts({
+        entries: [],
+        reflections: Array.from({ length: 21 }, (_, i) => ({
+          dateKey: `2026-05-${String(i + 1).padStart(2, "0")}`,
+          mood: 3,
+          energyLevel: 3,
+          productivityRating: null,
+          dayRating: ratingFor(i),
+          contextSnapshot: null,
+        })),
+        from: new Date(2026, 4, 1),
+        to: NOW,
+        now: NOW,
+      });
+    const weekday = (ratingFor: (index: number) => number) =>
+      deriveAllPatterns(rated(ratingFor)).find((f) => f.key === "weekday");
+    expect(weekday(() => 3)).toBeUndefined();
+    // May 2, 2026 is a Saturday.
+    expect(weekday((i) => (i % 7 === 1 ? 5 : 3))?.finding).toBe("Early guess: Saturdays tend to be your best days.");
+  });
+
   it("needs a gap bigger than the day-to-day noise", () => {
     const noisy = [1, 5, 1, 5, 1, 5, 1, 5];
     expect(clearGap(noisy, noisy.map((v) => Math.min(5, v + 0.5)))).toBe(false);

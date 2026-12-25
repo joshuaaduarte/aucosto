@@ -13,6 +13,7 @@
 // src/app/app/me/_components/.
 
 import { SLEEP_MIN_MINUTES, STEPS_TARGET } from "@/lib/health-guide";
+import { PHONE_DAY_START_HOUR } from "@/lib/app-usage";
 import { MOOD_NAMES, moodKey, NO_SLIPS, type MiniMeSlips, type MiniMeUnlocks, type MoodKey } from "@/lib/mini-me-look";
 
 export const MEAL_LOGGED_EVENT = "health.meal_logged";
@@ -176,8 +177,8 @@ export function nextPhoneMood(
   input: Pick<MiniMeInput, "now" | "phone" | "trackedMinutesToday" | "tasksDoneToday">,
   others: number,
 ): { name: string; inMinutes: number } | null {
-  // After 9 PM every minute counts double, as it does in rotScore's input.
-  const late = input.now.getHours() >= 21;
+  // From 9 PM to 4 AM every minute counts double, as it does in rotScore's input.
+  const late = input.now.getHours() >= 21 || input.now.getHours() < PHONE_DAY_START_HOUR;
   const stageAt = (extra: number) => {
     const phone = input.phone ?? { minutes: 0, lateMinutes: 0, topApp: null };
     const score = rotScore({

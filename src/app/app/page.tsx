@@ -388,7 +388,7 @@ export default async function HubPage() {
     forOwner((id) => loadWorkTaskTest(id), null),
     // Phone app time today (Shortcuts app automations). Null unless set up
     // and something arrived today; never throws.
-    entries8wRead.then((entries) => forOwner((id) => loadPhoneToday(id, entries, startOfToday(), now), null)),
+    entries8wRead.then((entries) => forOwner((id) => loadPhoneToday(id, entries, now), null)),
     Promise.all([accountsRead, habitsRead]).then(([accountList, habitList]) =>
       forOwner(
         (id) =>
