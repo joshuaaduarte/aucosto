@@ -1178,7 +1178,7 @@ export default async function HubPage() {
 
         {userId && !nowCards.includes("sleep") && sleepCardState !== "none" ? sleepCard : null}
 
-        <ProjectsProgressSection projects={boardProjects} nowMs={now.getTime()} />
+        <ProjectsProgressSection projects={boardProjects} nowMs={now.getTime()} restDays={restDaysToday} />
 
         <QuickActionsSection
           runningEntry={runningEntry}

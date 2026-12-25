@@ -299,6 +299,33 @@ export function coversNight(span: { start: number; end: number }): boolean {
   return false;
 }
 
+/** The stop is the planned block: began about then and covers most of it. */
+function planFits(event: StopEvent, span: { start: number; end: number }): boolean {
+  const block = { start: event.startsAt.getTime(), end: event.endsAt.getTime() };
+  const length = block.end - block.start;
+  return (
+    length > 0 &&
+    Math.abs(span.start - block.start) <= 45 * MINUTE &&
+    overlapMs(span, block) >= length * 0.6 &&
+    span.end - span.start <= length * 3
+  );
+}
+
+/** "Dinner at Mamani with Mom and Dad" → "Mamani"; else the block's location. */
+export function plannedPlace(title: string, location: string | null): string | null {
+  const named = /\bat (?!\d|home\b|noon\b|midnight\b)(.+?)(?= with | for | then | \(|[,;]|$)/i.exec(title)?.[1]?.trim();
+  if (named && /^(the )?\p{Lu}/u.test(named)) return named.slice(0, 60);
+  const place = location?.split(/[,\n]/)[0]?.trim();
+  if (!place || /^https?:|^\d+\s|\b(zoom|google meet|teams)\b/i.test(place) || isHomePlace(place)) return null;
+  return place.slice(0, 60);
+}
+
+function planKind(title: string): Partial<StopActivity> {
+  return /\b(breakfast|brunch|lunch|dinner|supper)\b/i.test(title)
+    ? { emoji: KINDS.food!.emoji, category: KINDS.food!.category }
+    : {};
+}
+
 /** A circle's worth of "that's this place" around a saved spot. */
 const reach = (place: SavedPlaceRecord) => Math.max(place.radius, 150);
 
@@ -411,6 +438,21 @@ export function guessStop(
     return stopActivity(item.name, item.category, stop.arrivedAt, minutes, item.saved);
   };
   const [top, next] = scored;
+  // You planned to be somewhere then, and were out just then: the plan names
+  // it better than whichever business is closest on the map.
+  const fromPlan =
+    planned && !top?.saved && !top?.why && planFits(planned, span) ? plannedPlace(planned.title, planned.location) : null;
+  if (planned && fromPlan) {
+    return {
+      name: fromPlan,
+      activity: { ...stopActivity(planned.title, null, stop.arrivedAt, minutes), ...planKind(planned.title), label: planned.title },
+      confidence: "sure",
+      why: "on your calendar",
+      options: scored.slice(0, 5).map((item) => ({ name: item.name, activity: activityOf(item) })),
+      eventId: planned.id,
+      savedPlaceId: null,
+    };
+  }
   const options = scored.slice(1, 6).map((item) => ({ name: item.name, activity: activityOf(item) }));
   if (!top || top.score < 0.12) {
     if (planned) {
@@ -465,7 +507,7 @@ export type StopAnswer =
   | { kind: "skipped" };
 
 export type StopStatus =
-  | "home" // shown, never asked
+  | "home" // Home, or where you're sleeping on a trip: shown, never asked
   | "here" // still there
   | "tracked" // a timer or entry already covers it
   | "logged" // you said yes
@@ -481,6 +523,41 @@ export type DayStop = TidyStop & {
   /** Tracked: what covered it. Logged: the label. */
   as: string | null;
 };
+
+/** Shorter than this in the small hours is a late night out, not a night slept. */
+const BASE_MIN_MINUTES = 4 * 60;
+
+/**
+ * Stops at a place you slept that isn't Home: your parents' house, a hotel.
+ * While you're staying there it works like Home: being there says nothing
+ * about what you did, so it's shown, never asked and never counted as time
+ * accounted for. Every stop back at that spot counts, day or night. An
+ * airport overnight doesn't, nor does Home or work, and a nearby place
+ * Aucosto is sure about (dinner by the hotel) keeps its own name.
+ */
+export function stayStopIds(stops: TidyStop[], guesses: ReadonlyMap<string, StopGuess>, now: Date): Set<string> {
+  const slept = stops.filter(
+    (stop) =>
+      minutesOf(stop, now) >= BASE_MIN_MINUTES &&
+      coversNight({ start: stop.arrivedAt.getTime(), end: (stop.endsAt ?? now).getTime() }) &&
+      !stop.candidates.some((item) => item.category === "Airport") &&
+      !["home", "work"].includes(kindOf(guesses.get(stop.id)?.name ?? "", null)),
+  );
+  const sleptIds = new Set(slept.map((stop) => stop.id));
+  return new Set(
+    stops
+      .filter((stop) => {
+        if (sleptIds.has(stop.id)) return true;
+        const guess = guesses.get(stop.id);
+        return slept.some(
+          (base) =>
+            stop.spots.some((spot) => nearest(base, spot) <= SAME_SPOT_M) &&
+            (guess?.confidence !== "sure" || guess.name === guesses.get(base.id)?.name),
+        );
+      })
+      .map((stop) => stop.id),
+  );
+}
 
 export type CoverSpan = { label: string; startedAt: Date; endedAt: Date | null };
 
@@ -510,6 +587,8 @@ export function buildDay(input: {
   guesses: Map<string, StopGuess>;
   answers: Map<string, StopAnswer>;
   entries: CoverSpan[];
+  /** Stops at a place you're sleeping away from home (`stayStopIds`). */
+  stays?: ReadonlySet<string>;
   now: Date;
 }): DayStop[] {
   return input.stops.map((stop) => {
@@ -521,6 +600,10 @@ export function buildDay(input: {
     if (answer?.kind === "confirmed" && isHomePlace(answer.name)) return { ...base, status: "home", title: answer.name, as: null };
     if (answer?.kind === "confirmed") return { ...base, status: "logged", title: answer.name, as: answer.label };
     if (guess.name && isHomePlace(guess.name)) return { ...base, status: "home", title, as: null };
+    if (input.stays?.has(stop.id)) {
+      const name = guess.confidence === "ask" ? null : guess.name;
+      return { ...base, status: "home", title: name ?? stop.area ?? "Where you're staying", as: null };
+    }
     if (answer?.kind === "skipped") return { ...base, status: "skipped", title, as: null };
     if (!stop.endsAt) return { ...base, status: "here", title, as: null };
     const span = { start: stop.arrivedAt.getTime(), end: stop.endsAt.getTime() };
@@ -588,16 +671,29 @@ export function worthSaving(memory: StopMemory[], places: SavedPlaceRecord[], de
 }
 
 // ── Stops that log themselves ───────────────────────────────────────────────
-// A stop Aucosto is sure about that nobody answered by the end of its day is
-// logged as an estimate the next morning and listed in "Filled in for you"
-// with Undo. Unsure stops keep asking.
+// A stop Aucosto is sure or fairly sure about that nobody answered by the end
+// of its day is logged as an estimate the next morning and listed in "Filled
+// in for you" with Undo. A fairly sure one teaches nothing (it wasn't your
+// answer), and real toss-ups stay unlogged.
 
 /** How many finished days back the automatic log looks. */
 export const AUTO_LOG_DAYS_BACK = 3;
 
-/** Sure, finished, unanswered: safe to log without a tap. */
-export function isAutoLoggable(stop: Pick<DayStop, "status" | "guess" | "endsAt">): boolean {
-  return stop.status === "ask" && stop.guess.confidence === "sure" && Boolean(stop.guess.activity) && stop.endsAt !== null;
+/** A longer stay than this needs more than a likely name. */
+const LIKELY_MAX_MINUTES = 3 * 60;
+
+/** Finished, unanswered, and sure or fairly sure: logged without a tap. */
+export function isAutoLoggable(stop: Pick<DayStop, "status" | "guess" | "endsAt" | "minutes">): boolean {
+  if (stop.status !== "ask" || !stop.guess.activity || stop.endsAt === null) return false;
+  if (stop.guess.confidence === "sure") return true;
+  // Likely: a known kind of place, an ordinary length, and not a block that
+  // merely happened to be planned for that hour.
+  return (
+    stop.guess.confidence === "likely" &&
+    Boolean(stop.guess.name && stop.guess.activity.category) &&
+    stop.guess.eventId === null &&
+    stop.minutes <= LIKELY_MAX_MINUTES
+  );
 }
 
 const localDayKey = (date: Date) =>
