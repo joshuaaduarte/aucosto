@@ -11,6 +11,10 @@
 //
 // Coordinates are the app's: x right, y up, z toward the viewer (Blender's
 // (x, y, z) is (x, z, -y) here). Floor points are [x, z]. Pure: no three.js.
+//
+// Home is five rooms (Josh, 2026-12-25: "I should have more than one room"), one
+// GLB each so a phone only ever loads the one on screen. He goes between them by
+// the door, or by the stairs between the living room and the loft (wayIn).
 
 import type { ActivityKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
 import footprints from "./mini-me-footprints.json";
@@ -25,6 +29,8 @@ export type StationDef = {
   yaw: number;
   /** A floor point he walks to first (in front of furniture). */
   exit: Spot;
+  /** A second floor point after that, to get round a corner of the furniture. */
+  via?: Spot;
   /** Lift when sitting (bean bag, bed edge) or lying. */
   lift: number;
   /** He hops on and off seats instead of sliding through them: how high the hop goes. */
@@ -35,13 +41,18 @@ export type StationDef = {
   uses?: string[];
 };
 
-export type ViewKey = "desk" | "bed" | "workshop" | "top";
+export type ViewKey = "desk" | "bed" | "workshop" | "sofa" | "stairs" | "stove" | "table" | "closet" | "mirror" | "top";
 export type ViewDef = { look: readonly [number, number, number]; zoom: number; tilt: number };
 export type TapStation = { station: StationKey; key: ActivityKey; label: string };
 
 export type SceneDef = {
   /** The open floor each walk passes through (null where he doesn't walk between stations). */
   hub: Spot | null;
+  /** Where he comes in and goes out, on the open edge of the floor. */
+  door?: Spot;
+  /** Steps he climbs on his way to the loft (living room) or comes up by (loft): x, z and height. */
+  stairs?: ReadonlyArray<readonly [number, number, number]>;
+  well?: ReadonlyArray<readonly [number, number, number]>;
   stations: Partial<Record<StationKey, StationDef>>;
   views: Partial<Record<ViewKey, ViewDef>>;
   /** Pieces you can tap to send him over. */
@@ -52,25 +63,51 @@ const TOP: ViewDef = { look: [0, 0, 0], zoom: 0.1, tilt: 1 };
 const PI = Math.PI;
 
 export const SCENES: Record<SceneKey, SceneDef> = {
-  room: {
+  // The apartment, laid out like Josh's real one (its address stays out of the code). Each room has
+  // walls on the left and at the back; he comes and goes by its door.
+  living: {
+    hub: [1.1, -0.68],
+    door: [0.3, 4.5],
+    // Up the stairs to the loft: along the back wall, a step at a time.
+    stairs: [[-2.2, -0.8, 0], [-2.15, -2.6, 0], [-1.75, -3.28, 0], [-1.3, -3.28, 0.42], [4.3, -3.28, 5.15]],
+    stations: {
+      // The camp chair he starts with and the sofa: same spot, same seat height.
+      sofa: { at: [-1.5, 1.46], yaw: 0, exit: [-1.2, 3.2], via: [0.35, 3.0], lift: 0.27, hop: 0.9, uses: ["sofa_start", "lr_sofa"] },
+      beanbag: { at: [3.55, -0.1], yaw: -PI * 0.2, exit: [1.15, -0.62], lift: 0.42, hop: 1.2, uses: ["shop_bean_bag"] },
+      arlo: { at: [1.02, 0.7], yaw: 0.877, exit: [1.02, 0.7], lift: -0.43 },
+      center: { at: [1.1, 0.3], yaw: PI / 4, exit: [1.1, 0.3], lift: 0 },
+      floor: { at: [1.1, 0.3], yaw: PI / 4, exit: [1.1, 0.3], lift: -0.43 },
+    },
+    views: {
+      sofa: { look: [-1.6, 1.4, 1.2], zoom: 0.95, tilt: 0 },
+      stairs: { look: [1.4, 2.8, -2.6], zoom: 0.7, tilt: 0 },
+      top: TOP,
+    },
+    taps: {
+      sofa_start: { station: "sofa", key: "relaxing", label: "Taking a breather" },
+      lr_sofa: { station: "sofa", key: "relaxing", label: "On the sofa" },
+      lr_table: { station: "sofa", key: "reading", label: "Reading on the sofa" },
+      shop_bean_bag: { station: "beanbag", key: "reading", label: "Reading in the bean bag" },
+      unlock_arlo_happy: { station: "arlo", key: "arlo", label: "Petting Arlo" },
+      unlock_arlo_low: { station: "arlo", key: "arlo", label: "Petting Arlo" },
+      arlo_cushion: { station: "arlo", key: "arlo", label: "Petting Arlo" },
+      arlo_blanket: { station: "arlo", key: "arlo", label: "Petting Arlo" },
+      rug: { station: "center", key: "stretching", label: "Stretching" },
+    },
+  },
+  loft: {
     hub: [1.1, -0.9],
+    // Up out of the stairwell (he arrives from below).
+    door: [-1.6, 3.95],
+    well: [[-3.2, 4.05, -0.62], [-2.4, 4.05, 0.03], [-1.5, 3.7, 0]],
     stations: {
       // Square to the desk: he sits at the front of the chair with his legs under the desk.
       desk: { at: [-1.4, -2.84], yaw: PI, exit: [0.0, -1.75], lift: 0.06, hop: 0.75, pull: { node: "chair", by: [0, 1.0] }, uses: ["chair", "desk"] },
       printer: { at: [0.72, -2.55], yaw: PI, exit: [0.72, -1.9], lift: 0, uses: ["station_printer"] },
       bench: { at: [2.6, -2.48], yaw: PI, exit: [2.2, -1.75], lift: 0, uses: ["bench", "start_boxes", "focus_drone"] },
-      beanbag: { at: [3.55, -0.1], yaw: -PI * 0.2, exit: [1.15, -0.85], lift: 0.42, hop: 1.2, uses: ["shop_bean_bag"] },
-      arlo: { at: [1.02, 0.7], yaw: 0.877, exit: [1.02, 0.7], lift: -0.43 },
-      // The bed's head is on the left wall: his side is the one nearer the
-      // front of the room, Ana's is nearer the back wall. `at` is where his feet lie; asleep, his head rests in the hollow of the long night pillow.
-      bed: { at: [-0.12, 3.35], yaw: PI / 2, exit: [0.9, 3.1], lift: 1.73, hop: 0.5, uses: ["bed_double", "unlock_bed"] },
-      // Sitting on the foot of the bed, legs over the edge.
-      bedside: { at: [-0.42, 3.3], yaw: PI / 2, exit: [0.9, 3.1], lift: 0.745, hop: 0.45, uses: ["bed_double", "unlock_bed"] },
-      center: { at: [1.1, 0.3], yaw: PI / 4, exit: [1.1, 0.3], lift: 0 },
     },
     views: {
       desk: { look: [-1.1, 1.7, -2.7], zoom: 1.0, tilt: 0 },
-      bed: { look: [-2.0, 1.4, 2.1], zoom: 0.85, tilt: 0 },
       workshop: { look: [1.8, 1.6, -2.7], zoom: 0.95, tilt: 0 },
       top: TOP,
     },
@@ -82,14 +119,78 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       start_boxes: { station: "bench", key: "tinkering", label: "Tinkering on a moving box" },
       station_woodshop: { station: "bench", key: "woodworking", label: "Hammering at the bench" },
       birdhouse_wip: { station: "bench", key: "woodworking", label: "Hammering at the bench" },
-      shop_bean_bag: { station: "beanbag", key: "reading", label: "Reading in the bean bag" },
+    },
+  },
+  kitchen: {
+    hub: [-0.7, -0.5],
+    door: [-3.0, 4.5],
+    stations: {
+      // Turned a little from the counter, so his face shows while he works.
+      stove: { at: [0.2, -2.55], yaw: PI - 0.75, exit: [0.2, -1.7], lift: 0, uses: ["stove", "pan", "pot_soup", "counters", "counter_tops", "microwave"] },
+      brew: { at: [-2.05, -2.55], yaw: PI - 0.75, exit: [-1.7, -1.7], lift: 0, uses: ["counters", "counter_tops", "coffee_maker"] },
+      sink: { at: [-2.55, -0.7], yaw: -PI / 2 + 0.75, exit: [-1.9, -0.7], lift: 0, uses: ["counters", "counter_tops", "sink", "kt_runner"] },
+      table: { at: [0.34, 1.9], yaw: PI / 2, exit: [-0.66, 0.45], lift: 0.06, hop: 0.75, pull: { node: "eat_chair", by: [-1.0, 0] }, uses: ["eat_chair", "table_start", "kt_table", "place"] },
+    },
+    views: {
+      stove: { look: [-0.4, 1.9, -2.8], zoom: 0.95, tilt: 0 },
+      table: { look: [1.5, 1.5, 1.7], zoom: 0.95, tilt: 0 },
+      top: TOP,
+    },
+    taps: {
+      stove: { station: "stove", key: "cooking", label: "Cooking" },
+      pan: { station: "stove", key: "cooking", label: "Cooking" },
+      pot_soup: { station: "stove", key: "cooking", label: "Cooking" },
+      sink: { station: "sink", key: "dishes", label: "Doing the dishes" },
+      coffee_maker: { station: "brew", key: "brewing", label: "Making coffee" },
+      table_start: { station: "table", key: "eating", label: "Having a bite" },
+      kt_table: { station: "table", key: "eating", label: "Having a bite" },
+      place: { station: "table", key: "eating", label: "Having a bite" },
+      eat_chair: { station: "table", key: "eating", label: "Having a bite" },
+    },
+  },
+  bedroom: {
+    hub: [1.7, 0.6],
+    door: [3.6, 4.5],
+    stations: {
+      // The bed's head is on the left wall: his side is the one nearer the
+      // front of the room, Ana's is nearer the back wall. `at` is where his feet lie; asleep, his head rests in the hollow of the long night pillow.
+      bed: { at: [-0.12, 3.35], yaw: PI / 2, exit: [1.3, 3.1], lift: 1.73, hop: 0.5, uses: ["bed_double", "unlock_bed"] },
+      // Sitting on the foot of the bed, legs over the edge.
+      bedside: { at: [-0.42, 3.3], yaw: PI / 2, exit: [1.3, 3.1], lift: 0.745, hop: 0.45, uses: ["bed_double", "unlock_bed"] },
+      closet: { at: [2.9, -3.1], yaw: PI - 0.75, exit: [2.7, -1.9], lift: 0, uses: ["closet", "closet_rail"] },
+    },
+    views: {
+      bed: { look: [-2.0, 1.4, 2.1], zoom: 0.85, tilt: 0 },
+      closet: { look: [1.9, 2.1, -3.0], zoom: 0.95, tilt: 0 },
+      top: TOP,
+    },
+    taps: {
       bed_double: { station: "bedside", key: "reading", label: "Reading on the bed" },
       bed_day: { station: "bedside", key: "reading", label: "Reading on the bed" },
       unlock_bed: { station: "bedside", key: "reading", label: "Reading on the bed" },
-      unlock_arlo_happy: { station: "arlo", key: "arlo", label: "Petting Arlo" },
-      unlock_arlo_low: { station: "arlo", key: "arlo", label: "Petting Arlo" },
-      arlo_cushion: { station: "arlo", key: "arlo", label: "Petting Arlo" },
-      arlo_blanket: { station: "arlo", key: "arlo", label: "Petting Arlo" },
+      closet: { station: "closet", key: "dressing", label: "Picking something to wear" },
+      closet_rail: { station: "closet", key: "dressing", label: "Picking something to wear" },
+    },
+  },
+  bath: {
+    hub: [1.2, 0.4],
+    door: [1.6, 4.5],
+    stations: {
+      basin: { at: [0.1, -2.5], yaw: PI - 0.85, exit: [0.4, -1.6], lift: 0, uses: ["vanity", "basin", "brush_cup"] },
+      // Behind the drawn curtain: only the steam shows.
+      shower: { at: [-3.3, -2.0], yaw: PI / 2, exit: [-1.0, -0.6], lift: 0.2, hop: 1.3, uses: ["tub", "shower_shut", "shower_open"] },
+    },
+    views: {
+      mirror: { look: [0.2, 2.1, -2.8], zoom: 0.95, tilt: 0 },
+      top: TOP,
+    },
+    taps: {
+      vanity: { station: "basin", key: "brushing", label: "Brushing his teeth" },
+      basin: { station: "basin", key: "brushing", label: "Brushing his teeth" },
+      brush_cup: { station: "basin", key: "brushing", label: "Brushing his teeth" },
+      slip_teeth: { station: "basin", key: "brushing", label: "Brushing his teeth" },
+      tub: { station: "shower", key: "showering", label: "In the shower" },
+      shower_open: { station: "shower", key: "showering", label: "In the shower" },
     },
   },
   office: {
@@ -145,7 +246,7 @@ export const TAP_NOTES: Record<string, string> = {
   big_plant: "His plant. It perks up when the day goes well.",
   curtains: "Curtains: 2 focused hours.",
   rug: "The rug: 8 focused hours.",
-  wall_art: "Three pictures: 50 focused hours.",
+  wall_art: "Pictures up the stairs: 50 focused hours.",
   wip_build: "Half built. Every task you finish adds to it.",
   focus_drone: "The drone he's building in focus time.",
   unlock_lamp: "His lamp: your first clean 25 minutes.",
@@ -156,6 +257,34 @@ export const TAP_NOTES: Record<string, string> = {
   shoes_dusty: "Dusty shoes: not many steps lately.",
   nightstand: "The nightstand he built from five tasks.",
   photo: "A photo of the family.",
+  slider_glass: "The balcony. The fresh air is free.",
+  balcony: "The balcony. The fresh air is free.",
+  balcony_pot: "Something green on the balcony.",
+  wall_heater: "The wall heater. It ticks when it warms up.",
+  stairs: "Up to the loft, where he works.",
+  banister: "Up to the loft, where he works.",
+  stairwell: "Down to the living room.",
+  lr_toys: "Arlo's toy basket, from days you moved.",
+  lr_table: "The coffee table, from days you moved.",
+  lr_console: "The record player, from days you moved.",
+  kt_kettle: "The kettle, from days you logged a meal.",
+  kt_herbs: "Herbs on the sill, from days you logged a meal.",
+  kt_runner: "The kitchen runner, from days you logged a meal.",
+  kt_shelf: "The spice shelf, from days you logged a meal.",
+  kt_mixer: "The mixer, from days you logged a meal.",
+  fridge: "Mostly eggs and leftovers.",
+  microwave: "The microwave.",
+  bd_rug: "A soft rug, from nights of 7 hours.",
+  bd_dresser: "The dresser, from nights of 7 hours.",
+  bd_mirror: "The tall mirror, from nights of 7 hours.",
+  bd_stars: "Stars over the bed, from nights of 7 hours.",
+  bt_mat: "The bath mat, from days you brushed.",
+  bt_towels: "Good towels, from days you brushed.",
+  bt_plant: "A fern that likes steam, from days you brushed.",
+  bt_lights: "Mirror lights, from days you brushed.",
+  bath_mirror: "He checks his hair. It's fine.",
+  rubber_duck: "The duck was there when he moved in.",
+  toilet: "Give him a minute.",
   slip_tired: "Coffee cups: a short night.",
   slip_hungry: "Takeout and an empty plate: no meal logged for a while.",
   slip_money: "Envelopes: money is waiting in Needs you.",
@@ -185,7 +314,7 @@ export const TAP_NOTES: Record<string, string> = {
 export const FOOTPRINTS = footprints as unknown as Record<SceneKey, Record<string, Box>>;
 
 /** Floor, walls and rugs: he walks on or beside these, so lanes ignore them. */
-const GROUND = /^(base|plank|tile|rug|skirt_|wall_|grass|path|road|sidewalk|curb|pond)/;
+const GROUND = /^(base|plank|tile|floor_|rug|bd_rug|bt_mat|kt_runner|skirt_|wall_|grass|path|road|sidewalk|curb|pond)/;
 /** How wide he is when walking, arms swinging: half of it, from his centre line. */
 export const WALK_HALF_WIDTH = 0.8;
 const HIS_HEIGHT = 3.3;
@@ -204,11 +333,36 @@ export function laneGap(a: Spot, b: Spot, box: Box): number {
   return best;
 }
 
-/** The open-floor legs of every walk in a scene: each station's exit to the hub. */
-export function sceneLanes(scene: SceneKey): Array<{ station: StationKey; from: Spot; to: Spot }> {
+/** The open-floor legs of every walk in a scene: each station's exit to the hub, and the hub to the door. */
+export function sceneLanes(scene: SceneKey): Array<{ station: StationKey | "door"; from: Spot; to: Spot }> {
   const def = SCENES[scene];
   if (!def.hub) return [];
-  return (Object.entries(def.stations) as Array<[StationKey, StationDef]>).map(([station, s]) => ({ station, from: s.exit, to: def.hub! }));
+  const lanes: Array<{ station: StationKey | "door"; from: Spot; to: Spot }> = (Object.entries(def.stations) as Array<[StationKey, StationDef]>).flatMap(
+    ([station, s]) =>
+      s.via
+        ? [
+            { station, from: s.exit, to: s.via },
+            { station, from: s.via, to: def.hub! },
+          ]
+        : [{ station, from: s.exit, to: def.hub! }],
+  );
+  if (def.door) lanes.push({ station: "door", from: def.door, to: def.hub });
+  return lanes;
+}
+
+/** A way in or out: floor points with a height, from outside to the open floor. */
+export type WayPoint = readonly [x: number, z: number, y: number];
+/** How he comes into a room: up out of the stairwell into the loft, down the stairs from it, else by the door. */
+export function wayIn(scene: SceneKey, from: SceneKey | null): WayPoint[] {
+  const def = SCENES[scene];
+  if (!def.hub) return [];
+  if (def.well) return [...def.well];
+  if (def.stairs && from === "loft") return [...def.stairs].reverse();
+  return def.door ? [[def.door[0], def.door[1], 0]] : [];
+}
+/** How he leaves for another room: the way in, backwards. */
+export function wayOut(scene: SceneKey, to: SceneKey): WayPoint[] {
+  return wayIn(scene, to).reverse();
 }
 
 /** Is this piece something he could walk into (not floor, not up on a wall)? */
@@ -219,16 +373,17 @@ export function isObstacle(name: string, box: Box): boolean {
 // ---------------------------------------------------------------------------
 // Rearranging (Decorate)
 
-/** Pieces that can trade places, and the floor spots they can stand on. */
-export type DecorItem = { name: string; label: string; /** Other nodes that show in its place and move with it. */ twins?: string[] };
+/** Pieces that can trade places within their room, and the floor spots they can stand on. */
+export type DecorItem = { name: string; label: string; scene: SceneKey; /** Other nodes that show in its place and move with it. */ twins?: string[] };
 export const DECOR_ITEMS: DecorItem[] = [
-  { name: "big_plant", label: "Plant" },
-  { name: "unlock_lamp", label: "Lamp" },
-  { name: "shop_telescope", label: "Telescope" },
-  { name: "made_stool", label: "Stool" },
-  { name: "unlock_shoes", label: "Shoes", twins: ["shoes_dusty"] },
+  { name: "big_plant", label: "Plant", scene: "living" },
+  { name: "unlock_shoes", label: "Shoes", scene: "living", twins: ["shoes_dusty"] },
+  { name: "unlock_lamp", label: "Lamp", scene: "loft" },
+  { name: "shop_telescope", label: "Telescope", scene: "loft" },
+  { name: "made_stool", label: "Stool", scene: "loft" },
 ];
-export const DECOR_SCENE: SceneKey = "room";
+const sceneOf = (name: string): SceneKey => DECOR_ITEMS.find((item) => item.name === name)?.scene ?? "living";
+const itemsIn = (scene: SceneKey) => DECOR_ITEMS.filter((item) => item.scene === scene);
 export const LAYOUT_EVENT = "mini.layout_set";
 
 /** Where each moved piece's centre stands (x, z). A piece not named is at home. */
@@ -246,7 +401,7 @@ const overlap = (a: Box, b: Box, pad: number) =>
 
 /** Where a decor piece's centre is at home. */
 export function decorHome(name: string): Spot {
-  return centre(FOOTPRINTS[DECOR_SCENE][name]!);
+  return centre(FOOTPRINTS[sceneOf(name)][name]!);
 }
 
 /** How far a piece has moved from home (x, z), for the 3D room. */
@@ -257,24 +412,30 @@ export function decorOffset(name: string, layout: Layout): Spot {
 }
 
 /** Spare floor nothing stands on by default. */
-const SPARE_SPOTS: Array<{ id: string; at: Spot }> = [
-  { id: "front_corner", at: [4.4, 4.42] },
-  { id: "by_nightstand", at: [-4.1, -2.35] },
+const SPARE_SPOTS: Array<{ id: string; at: Spot; scene: SceneKey }> = [
+  { id: "living_corner", at: [4.4, 4.42], scene: "living" },
+  { id: "living_front", at: [-3.4, 4.4], scene: "living" },
+  { id: "loft_corner", at: [4.4, 4.42], scene: "loft" },
+  { id: "loft_left", at: [-4.0, 0.4], scene: "loft" },
+  { id: "loft_front", at: [1.8, 4.4], scene: "loft" },
 ];
 
-/** The spots pieces can stand on: every decor piece's home, plus the spare floor. */
-export function decorSpots(): Array<{ id: string; at: Spot }> {
-  return [...DECOR_ITEMS.map((item) => ({ id: item.name, at: decorHome(item.name) })), ...SPARE_SPOTS];
+/** The spots a room's pieces can stand on: every movable piece's home, plus the spare floor. */
+export function decorSpots(scene: SceneKey): Array<{ id: string; at: Spot }> {
+  return [
+    ...itemsIn(scene).map((item) => ({ id: item.name, at: decorHome(item.name) })),
+    ...SPARE_SPOTS.filter((spot) => spot.scene === scene).map(({ id, at }) => ({ id, at })),
+  ];
 }
 
 /** The day's clutter (cups, laundry, envelopes): it gives way to furniture, see clutterHidden. */
 const CLUTTER = /^(slip_|mess_)/;
 
 /** Clutter pieces ("mess_2/sock") a moved piece now stands on: the room leaves those out. */
-export function clutterHidden(layout: Layout): string[] {
-  const all = FOOTPRINTS[DECOR_SCENE];
+export function clutterHidden(layout: Layout, scene: SceneKey): string[] {
+  const all = FOOTPRINTS[scene];
   const out: string[] = [];
-  for (const item of DECOR_ITEMS) {
+  for (const item of itemsIn(scene)) {
     const at = layout[item.name];
     if (!at) continue;
     const box = shifted(all[item.name]!, at);
@@ -294,15 +455,24 @@ const GAP = 0.04;
  * something that appears later.
  */
 export function layoutProblem(layout: Layout): string | null {
-  const all = FOOTPRINTS[DECOR_SCENE];
-  const movable = new Set(DECOR_ITEMS.flatMap((i) => [i.name, ...(i.twins ?? [])]));
-  const placed = DECOR_ITEMS.map((item) => {
+  for (const name of Object.keys(layout)) if (!DECOR_ITEMS.some((i) => i.name === name)) return `${name} can't be moved.`;
+  for (const scene of new Set(DECOR_ITEMS.map((i) => i.scene))) {
+    const problem = roomProblem(layout, scene);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+function roomProblem(layout: Layout, scene: SceneKey): string | null {
+  const all = FOOTPRINTS[scene];
+  const items = itemsIn(scene);
+  const movable = new Set(items.flatMap((i) => [i.name, ...(i.twins ?? [])]));
+  const placed = items.map((item) => {
     const boxes = [item.name, ...(item.twins ?? [])].map((n) => all[n]).filter((b): b is Box => Boolean(b));
     const at = layout[item.name];
     const home = decorHome(item.name);
     return { item, moved: Boolean(at), boxes: at ? boxes.map((b) => shifted(b, [centre(b)[0] + at[0] - home[0], centre(b)[1] + at[1] - home[1]])) : boxes };
   });
-  for (const name of Object.keys(layout)) if (!DECOR_ITEMS.some((i) => i.name === name)) return `${name} can't be moved.`;
   // A piece at home is where the art put it (checked there by the Blender
   // audit); only moved pieces are tested, by their whole box, which errs on
   // the side of saying no.
@@ -319,8 +489,8 @@ export function layoutProblem(layout: Layout): string | null {
         if (other.boxes.some((b) => overlap(box, b, GAP))) return `The ${item.label.toLowerCase()} and the ${other.item.label.toLowerCase()} would overlap.`;
       }
       if (box[4] > 0.12) {
-        const def = SCENES[DECOR_SCENE];
-        for (const lane of sceneLanes(DECOR_SCENE)) {
+        const def = SCENES[scene];
+        for (const lane of sceneLanes(scene)) {
           if (laneGap(lane.from, lane.to, box) < WALK_HALF_WIDTH) return `The ${item.label.toLowerCase()} would be in his way.`;
         }
         for (const s of Object.values(def.stations)) {
@@ -336,7 +506,7 @@ export function layoutProblem(layout: Layout): string | null {
 export function moveDecor(layout: Layout, name: string, spot: Spot): Layout {
   const here = layout[name] ?? decorHome(name);
   const next: Layout = { ...layout, [name]: spot };
-  for (const item of DECOR_ITEMS) {
+  for (const item of itemsIn(sceneOf(name))) {
     if (item.name === name) continue;
     const at = layout[item.name] ?? decorHome(item.name);
     if (Math.hypot(at[0] - spot[0], at[1] - spot[1]) < 0.01) next[item.name] = here;
@@ -353,7 +523,7 @@ export function moveDecor(layout: Layout, name: string, spot: Spot): Layout {
 /** The spots `name` could go to now (trading with whatever stands there). */
 export function decorChoices(layout: Layout, name: string): Array<{ id: string; at: Spot }> {
   const here = layout[name] ?? decorHome(name);
-  return decorSpots().filter(
+  return decorSpots(sceneOf(name)).filter(
     (spot) => Math.hypot(spot.at[0] - here[0], spot.at[1] - here[1]) > 0.01 && layoutProblem(moveDecor(layout, name, spot.at)) === null,
   );
 }

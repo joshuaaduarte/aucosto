@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { doneMoments, wornFit } from "@/lib/mini-me-focus";
 import { roomPieces, NO_SLIPS } from "@/lib/mini-me-look";
-import { activityForTimer, freeTimeLoop, isOnTheRoad, isSleepTime, planRoutine, type RoutineInput } from "@/lib/mini-me-routine";
+import { STATION_SCENE, activityFor, anaActivity, freeTimeLoop, isOnTheRoad, isSleepTime, plainLabel, planRoutine, type RoutineInput } from "@/lib/mini-me-routine";
 
 const at = (h: number, m = 0) => new Date(2026, 11, 20, h, m);
 
@@ -16,23 +16,77 @@ const base = (over: Partial<RoutineInput> = {}): RoutineInput => ({
 });
 
 describe("mini me routine", () => {
-  it("a watched app open has him scrolling on his bed, and he stays put", () => {
-    const r = planRoutine(base({ appOpen: "Instagram", timer: { label: "Dash", category: "work" } }));
-    expect(r.now.key).toBe("scrolling");
-    expect(r.now.station).toBe("bedside");
-    expect(r.now.label).toBe("Scrolling Instagram");
-    expect(r.live).toBe(true);
-    expect(r.cycle).toHaveLength(1);
+  const dash = { label: "Dash", category: "work", end: at(15, 30), itemId: "b1" };
+
+  it("does the block your plan has now, and offers to be joined", () => {
+    const r = planRoutine(base({ plan: dash }));
+    expect(r).toMatchObject({ follows: "plan", scene: "loft", live: true, alone: null });
+    expect(r.now.label).toBe("Working on Dash at his desk");
+    expect(r.reason).toBe("Your plan says Dash until 3:30 PM");
+    expect(r.join).toEqual({ label: "Dash", category: "work", itemId: "b1" });
+  });
+
+  it("a running timer beats the plan, and there's nothing to join", () => {
+    const r = planRoutine(base({ plan: dash, timer: { label: "Read", category: "reading" } }));
+    expect(r).toMatchObject({ follows: "timer", join: null, scene: "living" });
+  });
+
+  it("a watched app open never has him on his phone: he carries on and minds", () => {
+    const r = planRoutine(base({ appOpen: "Instagram", plan: dash }));
+    expect(r.now.key).toBe("working");
+    expect(r.alone).toEqual({ level: 2, line: "Instagram is open, so he's on Dash by himself." });
+    expect(planRoutine(base({ appOpen: "Instagram", timer: { label: "Dash", category: "work" } })).alone?.level).toBe(2);
+    expect(planRoutine(base({ appOpen: "Instagram" })).alone?.line).toBe("Instagram is open. He'd rather have you.");
+  });
+
+  it("looks round for you after an app, or once phone time piles up, but not while you work", () => {
+    expect(planRoutine(base({ plan: dash, appJustNow: "Instagram" })).alone?.level).toBe(1);
+    expect(planRoutine(base({ plan: dash, stage: 2.5, phoneMinutes: 95 })).alone?.line).toContain("1h 35m");
+    expect(planRoutine(base({ timer: { label: "Dash", category: "work" }, stage: 2.5, phoneMinutes: 95 })).alone).toBeNull();
+    expect(planRoutine(base({ plan: dash })).alone).toBeNull();
+  });
+
+  it("goes to bed on time whatever the phone says", () => {
+    const r = planRoutine(base({ now: at(23), appOpen: "YouTube", plan: dash }));
+    expect(r.now.key).toBe("sleeping");
+    expect(r.alone).toMatchObject({ level: 1 });
+    expect(r.join).toBeNull();
+  });
+
+  it("does each thing in the room it belongs to", () => {
+    const where = (label: string, category: string | null = null) => planRoutine(base({ timer: { label, category } })).scene;
+    expect(where("Make dinner")).toBe("kitchen");
+    expect(where("Lunch")).toBe("kitchen");
+    expect(where("Dishes")).toBe("kitchen");
+    expect(where("Shower")).toBe("bath");
+    expect(where("Wash face + brush teeth")).toBe("bath");
+    expect(where("Laundry")).toBe("bedroom");
+    expect(where("Meditate")).toBe("living");
+    expect(where("Movie with Ana")).toBe("living");
+    expect(where("Dash", "work")).toBe("loft");
+    // A work title can say lunch and still be work.
+    expect(where("Lunch and learn deck", "work")).toBe("loft");
+  });
+
+  it("leaves a block's name out for anyone else", () => {
+    const r = planRoutine(base({ plan: { ...dash, label: "Ana's present", category: null } }));
+    expect(plainLabel(r.now)).not.toContain("Ana");
+  });
+
+  it("has Ana in the bedroom at any hour", () => {
+    expect(anaActivity(at(14), "bedroom")).toBe("reading");
+    expect(anaActivity(at(23), "bedroom")).toBe("sleeping");
+    expect(anaActivity(at(14), "office")).toBeNull();
   });
 
   it("a running timer puts him at the matching station", () => {
     const ctx = base();
-    expect(activityForTimer({ label: "Dash", category: "work" }, ctx)).toBe("working");
-    expect(activityForTimer({ label: "Print drone arm", category: null }, ctx)).toBe("printing");
-    expect(activityForTimer({ label: "Sand the shelf", category: "diy" }, ctx)).toBe("woodworking");
-    expect(activityForTimer({ label: "Read", category: "reading" }, ctx)).toBe("reading");
-    expect(activityForTimer({ label: "Workout", category: "exercise" }, ctx)).toBe("jogging");
-    expect(activityForTimer({ label: "Stretch", category: "exercise" }, ctx)).toBe("stretching");
+    expect(activityFor({ label: "Dash", category: "work" }, ctx)).toBe("working");
+    expect(activityFor({ label: "Print drone arm", category: null }, ctx)).toBe("printing");
+    expect(activityFor({ label: "Sand the shelf", category: "diy" }, ctx)).toBe("woodworking");
+    expect(activityFor({ label: "Read", category: "reading" }, ctx)).toBe("reading");
+    expect(activityFor({ label: "Workout", category: "exercise" }, ctx)).toBe("jogging");
+    expect(activityFor({ label: "Stretch", category: "exercise" }, ctx)).toBe("stretching");
     const r = planRoutine(base({ timer: { label: "Dash", category: "work" } }));
     expect(r.now.label).toBe("Working on Dash at his desk");
     expect(r.reason).toBe("Your Dash timer is running");
@@ -40,8 +94,8 @@ describe("mini me routine", () => {
 
   it("falls back when a station isn't built", () => {
     const ctx = base({ built: { printer: false, woodshop: false } });
-    expect(activityForTimer({ label: "3D print", category: null }, ctx)).toBe("working");
-    expect(activityForTimer({ label: "woodworking", category: null }, ctx)).toBe("tinkering");
+    expect(activityFor({ label: "3D print", category: null }, ctx)).toBe("working");
+    expect(activityFor({ label: "woodworking", category: null }, ctx)).toBe("tinkering");
   });
 
   it("sleeps from 9:30 PM to 4:30 AM, in the double bed", () => {
@@ -52,23 +106,17 @@ describe("mini me routine", () => {
     expect(planRoutine(base({ now: at(23) })).now).toMatchObject({ key: "sleeping", station: "bed" });
   });
 
-  it("free time loops through what he has, by time of day", () => {
-    const day = freeTimeLoop(at(14, 0), 1, base());
-    expect(day).toEqual(["working", "printing", "working", "woodworking"]);
-    const bare = freeTimeLoop(at(18, 0), 1, base({ built: { printer: false, woodshop: false } }));
-    expect(bare).toEqual(["tinkering", "arlo", "reading"]);
+  it("free time takes him round the home, by time of day", () => {
+    expect(freeTimeLoop(at(14, 0), base())).toEqual(["working", "printing", "arlo", "woodworking"]);
+    expect(freeTimeLoop(at(18, 0), base({ built: { printer: false, woodshop: false } }))).toEqual(["cooking", "eating", "dishes", "arlo", "tinkering"]);
+    for (let h = 5; h < 21; h++) {
+      const rooms = new Set(planRoutine(base({ now: at(h) })).cycle.map((a) => STATION_SCENE[a.station]));
+      expect(rooms.size, `${h}:00`).toBeGreaterThan(1);
+    }
   });
 
-  it("phone time adds scrolling breaks, more as it piles up", () => {
-    const count = (stage: number) => freeTimeLoop(at(14), stage, base()).filter((k) => k === "scrolling").length;
-    expect(count(1)).toBe(0);
-    expect(count(2)).toBe(1);
-    expect(count(3)).toBe(2);
-    expect(count(4)).toBe(4);
-  });
-
-  it("says hi first when bright, but leads with a real activity", () => {
-    const r = planRoutine(base({ stage: 0 }));
+  it("says hi first when bright and in the living room, but leads with a real activity", () => {
+    const r = planRoutine(base({ stage: 0, now: at(14, 30) }));
     expect(r.cycle[0]?.key).toBe("waving");
     expect(r.now.key).not.toBe("waving");
     expect(r.live).toBe(false);
@@ -115,9 +163,9 @@ describe("mini me places and clothes", () => {
     expect(office.scene).toBe("office");
     expect(office.cycle.map((a) => a.key)).toContain("whiteboard");
     const dash = planRoutine(base({ now: weekday(10), timer: { label: "Dash", category: "work" } }));
-    expect(dash.scene).toBe("room");
+    expect(dash.scene).toBe("loft");
     const weekend = planRoutine(base({ now: at(10), timer: { label: "Lucid sync", category: "work" } }));
-    expect(weekend.scene).toBe("room");
+    expect(weekend.scene).toBe("loft");
     const byPlace = planRoutine(base({ now: at(10), place: "Skydio" }));
     expect(byPlace.scene).toBe("office");
   });

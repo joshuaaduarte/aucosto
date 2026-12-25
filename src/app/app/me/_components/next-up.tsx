@@ -1,4 +1,4 @@
-// What Mini Josh is working toward, right under his room: the next step and
+// What Mini Josh is working toward, right under his apartment: the next step and
 // how much focus it takes, the thing he's building from finished tasks, and
 // this week's surprise. Rules: src/lib/mini-me-earning.ts. Server-safe.
 
@@ -34,7 +34,7 @@ export function NextUp({ earning }: { earning: EarningView }) {
     <Card as="section" padding="none" data-testid="mini-next-up">
       {next ? (
         <div className="space-y-2 px-4 py-4" data-testid="mini-next-step">
-          <SectionLabel as="h2">{next.chapter ? `Chapter ${next.chapter}` : "Next for his room"}</SectionLabel>
+          <SectionLabel as="h2">{next.chapter ? `Chapter ${next.chapter}` : "Next for his place"}</SectionLabel>
           <div className="flex items-center gap-3">
             <span className="text-[1.5rem] leading-none" aria-hidden>
               {next.icon}

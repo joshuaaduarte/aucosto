@@ -21,6 +21,7 @@ import {
 import { withViewer } from "@/lib/server-action";
 import { createHabit, listHabits, logHabitProgress } from "@/lib/services/habits";
 import { startEntry } from "@/lib/services/time";
+import { setEntryCalendarLink } from "@/lib/services/time-calendar";
 
 export type MiniMeActionResult = { ok: true; note: string } | { ok: false; error: string };
 
@@ -81,6 +82,27 @@ export async function miniMeFixAction(action: string): Promise<MiniMeActionResul
   }, "Could not do that.");
 }
 
+const Join = z.object({ label: z.string().trim().min(1).max(120), category: z.string().trim().max(60).nullable(), itemId: z.string().min(1).max(200) });
+
+/** Join him on the block he started without you: its timer, tied to the block so it reads as worked. */
+export async function joinMiniMeAction(input: unknown): Promise<MiniMeActionResult> {
+  const parsed = Join.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That block isn't there any more." };
+  return withViewer(async (userId) => {
+    const { label, category, itemId } = parsed.data;
+    const entry = await startEntry(userId, { label, category });
+    // The timer matters more than the link, so a failed link never fails the start.
+    try {
+      await setEntryCalendarLink(userId, entry.id, itemId);
+    } catch (error) {
+      console.error("[mini-me] could not link the timer to its block", error);
+    }
+    refresh();
+    revalidatePath("/app/calendar");
+    return { ok: true as const, note: `${label} started. He's glad you're here.` };
+  }, "Could not start the timer.");
+}
+
 /** Buy a room item or clothes with parts. Checked against what he has. */
 export async function buyMiniItemAction(item: string): Promise<MiniMeActionResult> {
   if (!isShopItemKey(item)) return { ok: false, error: "Unknown item." };
@@ -99,7 +121,7 @@ export async function buyMiniItemAction(item: string): Promise<MiniMeActionResul
         ? `${entry.name} is in his closet. Tap Wear to put it on.`
         : entry.kind === "outfit"
           ? `He's wearing the ${entry.name.toLowerCase()}.`
-          : `${entry.name} is in his room.`;
+          : `${entry.name} is in his place.`;
     return { ok: true as const, note };
   }, "Could not buy that.");
 }

@@ -141,7 +141,7 @@ export function Shop({ focus, fit }: { focus: FocusView; fit: WornFit }) {
     <section className="space-y-5" data-testid="mini-shop">
       <div className="space-y-1">
         <div className="flex items-baseline justify-between gap-3">
-          <SectionLabel as="h2">For his room</SectionLabel>
+          <SectionLabel as="h2">For his place</SectionLabel>
           <span className="text-[1rem] font-semibold" style={{ color: "var(--text)" }} data-testid="focus-parts">
             ⚙️ {focus.parts} {focus.parts === 1 ? "part" : "parts"}
           </span>
@@ -173,8 +173,8 @@ export function StartSwitch({ mode }: { mode: EarningView["mode"] }) {
     <div className="space-y-1.5">
       <p>
         {before
-          ? "His room from before the fresh start is showing, along with everything earned since."
-          : "His room was emptied on December 25 so you can earn it. What he had is packed away, not deleted, and what you earn now stays either way."}
+          ? "What he had before the fresh start is showing, along with everything earned since."
+          : "His place was emptied on December 25 so you can earn it. What he had is packed away, not deleted, and what you earn now stays either way."}
       </p>
       <button
         type="button"

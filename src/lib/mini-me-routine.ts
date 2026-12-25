@@ -1,18 +1,21 @@
-// What Mini Josh is doing right now, and the loop he walks through his room
-// (Josh, 2026-12-20: "make him an actual character with routines, whether
-// it be working on the desk, building something, 3D printing, wood working").
+// What Mini Josh is doing right now, where in the apartment he does it, and
+// how he feels about doing it alone.
 //
-// Real life comes first: a running timer puts him at the matching station,
-// a watched app open right now has him scrolling on his bed, and after his
-// bedtime he's asleep. Otherwise it's free time and he walks between the
-// stations he has, picking from a time-of-day list. As phone time piles up
-// (mood stage 2 and up) scrolling breaks creep into the loop, gently.
+// Josh, 2026-12-25: "Mini me should honestly be doing what I should be doing
+// but be bummed that I am not working with him as I am scrolling." So he
+// never scrolls. He follows the day in this order: a running timer, being on
+// the road or at work, his bedtime, the block the calendar says it is now,
+// and otherwise his own free time. Each thing happens in the room it belongs
+// to: work and building in the loft, cooking and eating in the kitchen,
+// reading and rest in the living room, teeth and showers in the bathroom,
+// sleep in the bedroom. With a watched app open (or phone time piling up and
+// no timer running) he carries on alone and looks round for you: `alone`.
 //
 // He also changes place and clothes with you (Josh, 2026-12-20: "work could
 // have a designated space, commuting should put me in a car"; "later at
 // night he should be in PJs, working out in workout attire"): work at the
-// office (your work place by location, or a work timer in working hours
-// that isn't Dash) moves him to an office, a commute or drive (or just
+// office (your work place by location, or a work timer or block in working
+// hours that isn't Dash) moves him to an office, a commute or drive (or just
 // having left a place) puts him in his car, a workout or walk takes him to
 // the park, Arlo too. PJs from 8:30 PM, workout clothes for a workout, and
 // otherwise the everyday fit you picked.
@@ -22,17 +25,31 @@
 
 import { clampStage } from "@/lib/mini-me-look";
 
-export type SceneKey = "room" | "office" | "car" | "park";
+/** The rooms of his apartment. */
+export const HOME_ROOMS = ["living", "loft", "kitchen", "bedroom", "bath"] as const;
+export type HomeRoom = (typeof HOME_ROOMS)[number];
+export type SceneKey = HomeRoom | "office" | "car" | "park";
+
+export const isHomeRoom = (scene: string): scene is HomeRoom => (HOME_ROOMS as readonly string[]).includes(scene);
 
 export type StationKey =
+  | "sofa"
+  | "beanbag"
+  | "arlo"
+  | "center"
+  | "floor"
   | "desk"
   | "printer"
   | "bench"
-  | "beanbag"
-  | "arlo"
+  | "stove"
+  | "brew"
+  | "sink"
+  | "table"
   | "bed"
   | "bedside"
-  | "center"
+  | "closet"
+  | "basin"
+  | "shower"
   | "office_desk"
   | "whiteboard"
   | "coffee"
@@ -42,14 +59,23 @@ export type StationKey =
 
 /** Which place each station is in. */
 export const STATION_SCENE: Record<StationKey, SceneKey> = {
-  desk: "room",
-  printer: "room",
-  bench: "room",
-  beanbag: "room",
-  arlo: "room",
-  bed: "room",
-  bedside: "room",
-  center: "room",
+  sofa: "living",
+  beanbag: "living",
+  arlo: "living",
+  center: "living",
+  floor: "living",
+  desk: "loft",
+  printer: "loft",
+  bench: "loft",
+  stove: "kitchen",
+  brew: "kitchen",
+  sink: "kitchen",
+  table: "kitchen",
+  bed: "bedroom",
+  bedside: "bedroom",
+  closet: "bedroom",
+  basin: "bath",
+  shower: "bath",
   office_desk: "office",
   whiteboard: "office",
   coffee: "office",
@@ -68,8 +94,16 @@ export type ActivityKey =
   | "tinkering"
   | "reading"
   | "arlo"
+  | "relaxing"
+  | "meditating"
+  | "cooking"
+  | "brewing"
+  | "dishes"
+  | "eating"
+  | "dressing"
+  | "brushing"
+  | "showering"
   | "sleeping"
-  | "scrolling"
   | "stretching"
   | "waving"
   | "office_work"
@@ -90,12 +124,21 @@ export type Activity = {
   seconds: number;
 };
 
+/** A timer or a calendar block: what it's called and its colour group. */
+export type Doing = { label: string; category: string | null };
+
 export type RoutineInput = {
   now: Date;
   /** The running timer, if any. */
-  timer: { label: string; category: string | null } | null;
+  timer: Doing | null;
+  /** The calendar block that covers now and isn't done, if any. */
+  plan?: (Doing & { end: Date; itemId: string }) | null;
   /** A watched app open right now (by name), if any. */
   appOpen: string | null;
+  /** A watched app closed in the last few minutes (by name), if any. */
+  appJustNow?: string | null;
+  /** Minutes on watched apps today. */
+  phoneMinutes?: number;
   stage: number;
   built: { printer: boolean; woodshop: boolean };
   owned: { beanBag: boolean };
@@ -109,20 +152,31 @@ export type RoutineInput = {
   fit?: FitKey;
 };
 
+/** What set his activity. */
+export type Follows = "timer" | "place" | "night" | "plan" | "free";
+
+/** He's doing it without you, and he minds: 1 = he keeps looking round for you, 2 = an app is open right now. */
+export type Alone = { level: 1 | 2; line: string };
+
 export type Routine = {
   now: Activity;
   /** Why he's doing it: "Your Dash timer is running". */
   reason: string;
-  /** True when real life set it (timer, app, bedtime): he stays put. */
+  follows: Follows;
+  /** True when real life set it (timer, plan, bedtime): he stays put. */
   live: boolean;
-  /** The loop the live room plays, starting with `now`. */
+  /** The loop the live room plays, starting with `now`. In free time it goes from room to room. */
   cycle: Activity[];
-  /** Where he is: all of the cycle happens in this place. */
+  /** Where he is now. */
   scene: SceneKey;
   /** What he's wearing. */
   outfit: FitKey;
-  /** Ana at home in his room: reading on her side of the bed, or asleep. Null away from the room. */
+  /** Ana at home: reading on her side of the bed, or asleep. Null while he's out. */
   ana: AnaActivity | null;
+  /** Set while he's doing it without you and minds. */
+  alone: Alone | null;
+  /** The block he started without you: one tap starts its timer. */
+  join: { label: string; category: string | null; itemId: string } | null;
 };
 
 export type AnaActivity = "reading" | "sleeping";
@@ -133,9 +187,9 @@ export function isAnaSleepTime(now: Date): boolean {
   return minutes >= 21 * 60 + 30 || minutes < 6 * 60 + 30;
 }
 
-/** Ana is in the room scene only; she reads on the bed or sleeps on her side. */
+/** Ana is in their bedroom: she reads on the bed or sleeps on her side. */
 export function anaActivity(now: Date, scene: SceneKey): AnaActivity | null {
-  if (scene !== "room") return null;
+  if (!isHomeRoom(scene)) return null;
   return isAnaSleepTime(now) ? "sleeping" : "reading";
 }
 
@@ -150,6 +204,17 @@ export function isSleepTime(now: Date): boolean {
   return minutes >= 21 * 60 + 30 || minutes < 4 * 60 + 30;
 }
 
+const DISHES = /dish|clean|chore|tidy|vacuum|kitchen/i;
+const SHOWER = /shower|\bbath\b/i;
+const WASH = /wash|brush|teeth|bathroom|skincare|shave|get(ting)? ready/i;
+const COOK = /\bcook|meal prep|make (breakfast|lunch|dinner)|bak(e|ing)\b/i;
+const COFFEE = /coffee|espresso/i;
+const EAT = /\beat|breakfast|lunch|dinner|brunch|snack|meal/i;
+const DRESS = /laundry|\bpack(ing)?\b|get dressed|closet|clothes/i;
+const STILL = /meditat|pray|breath|mindful/i;
+const REST = /\brest\b|relax|\btv\b|movie|\bshow\b|\bgam(e|ing)\b|\bnap\b|\bana\b|family|date night|social|entertainment|church|mass\b|friends/i;
+/** Work and learning colours: the title can say "lunch" or "date" and still be work. */
+const WORK_CATEGORY = /work|project|meeting|study|learn|admin|deep/i;
 const PRINT = /\b3d\b|print/i;
 const WOOD = /wood|carpent|saw|sand|furniture|diy|workshop|build (a|the) (shelf|table|desk|box)/i;
 const READ = /read|book|kindle/i;
@@ -185,13 +250,29 @@ function make(key: ActivityKey, ctx: Ctx, seconds = 36, detail?: string | null):
     case "tinkering":
       return { key, station: "bench", label: "Tinkering with a drone", seconds };
     case "reading":
-      return { key, station: ctx.owned.beanBag ? "beanbag" : "bedside", label: "Reading", seconds };
+      return { key, station: ctx.owned.beanBag ? "beanbag" : "sofa", label: "Reading", seconds };
+    case "relaxing":
+      return { key, station: "sofa", label: "Taking a breather", seconds };
+    case "meditating":
+      return { key, station: "floor", label: "Meditating", seconds };
+    case "cooking":
+      return { key, station: "stove", label: "Cooking", seconds };
+    case "brewing":
+      return { key, station: "brew", label: "Making coffee", seconds };
+    case "dishes":
+      return { key, station: "sink", label: "Doing the dishes", seconds };
+    case "eating":
+      return { key, station: "table", label: "Eating at the table", seconds };
+    case "dressing":
+      return { key, station: "closet", label: "Going through his closet", seconds };
+    case "brushing":
+      return { key, station: "basin", label: "Brushing his teeth", seconds };
+    case "showering":
+      return { key, station: "shower", label: "In the shower", seconds };
     case "arlo":
       return { key, station: "arlo", label: "Playing with Arlo", seconds };
     case "sleeping":
       return { key, station: "bed", label: "Asleep", seconds };
-    case "scrolling":
-      return { key, station: "bedside", label: detail ? `Scrolling ${detail}` : "Scrolling his phone", seconds };
     case "stretching":
       return { key, station: "center", label: "Stretching", seconds };
     case "waving":
@@ -215,8 +296,13 @@ function make(key: ActivityKey, ctx: Ctx, seconds = 36, detail?: string | null):
   }
 }
 
+/** What he's doing with the name of a calendar block left out, for anyone but its owner. */
+export function plainLabel(activity: Activity): string {
+  return activity.key === "jogging" ? "Running in the park" : make(activity.key, { built: { printer: true, woodshop: true }, owned: { beanBag: true } }).label;
+}
+
 /** Is this work at the office (not his own projects at home)? */
-export function isOfficeWork(input: Pick<RoutineInput, "now" | "timer" | "place">): boolean {
+export function isOfficeWork(input: { now: Date; timer: Doing | null; place?: string | null }): boolean {
   if (input.place && OFFICE_PLACE.test(input.place)) return true;
   if (input.place && HOME_PLACE.test(input.place)) return false;
   const t = input.timer;
@@ -233,7 +319,7 @@ export function outfitFor(now: Date, key: ActivityKey, picked: FitKey = "everyda
   if (key === "jogging" || key === "stretching") return "workout";
   const minutes = now.getHours() * 60 + now.getMinutes();
   const late = minutes >= 20 * 60 + 30 || minutes < 5 * 60;
-  if (key === "sleeping" || (late && STATION_SCENE[stationOf(key)] === "room")) return "pjs";
+  if (key === "sleeping" || (late && isHomeRoom(STATION_SCENE[stationOf(key)]))) return "pjs";
   return picked;
 }
 
@@ -248,51 +334,57 @@ function available(key: ActivityKey, ctx: Ctx): ActivityKey | null {
   return key;
 }
 
-/** The station a running timer puts him at. */
-export function activityForTimer(timer: { label: string; category: string | null }, ctx: Ctx): ActivityKey {
-  const text = `${timer.category ?? ""} ${timer.label}`;
+/** What a timer or a calendar block has him doing. */
+export function activityFor(doing: Doing, ctx: Ctx): ActivityKey {
+  const text = `${doing.category ?? ""} ${doing.label}`;
   if (DRIVE.test(text)) return "driving";
   if (DOG.test(text) && WALK.test(text)) return "walking_arlo";
-  if (WALK.test(timer.label) && !/run|jog/i.test(timer.label)) return "walking";
-  if (/run|jog/i.test(text)) return "jogging";
+  if (WALK.test(doing.label) && !/run|jog/i.test(doing.label)) return "walking";
+  const job = WORK_CATEGORY.test(doing.category ?? "") && !/house/i.test(doing.category ?? "");
+  if (!job) {
+    if (DISHES.test(text)) return "dishes";
+    if (SHOWER.test(text)) return "showering";
+    if (WASH.test(text)) return "brushing";
+    if (DRESS.test(text)) return "dressing";
+    if (COOK.test(text)) return "cooking";
+    if (EAT.test(text)) return "eating";
+    if (COFFEE.test(doing.label)) return "brewing";
+    if (STILL.test(text)) return "meditating";
+  }
+  if (/\brun(ning)?\b|jog/i.test(text)) return "jogging";
   if (PRINT.test(text)) return ctx.built.printer ? "printing" : "working";
   if (WOOD.test(text)) return ctx.built.woodshop ? "woodworking" : "tinkering";
   if (READ.test(text)) return "reading";
   if (MOVE.test(text)) return /stretch|yoga|mobility/i.test(text) ? "stretching" : "jogging";
   if (DOG.test(text)) return "arlo";
+  if (!job && REST.test(text)) return "relaxing";
   return "working";
 }
 
-const MORNING: ActivityKey[] = ["stretching", "reading", "arlo", "working"];
-const DAY: ActivityKey[] = ["working", "printing", "working", "woodworking"];
-const EVENING: ActivityKey[] = ["woodworking", "arlo", "printing", "reading"];
+const LOOPS: Array<{ until: number; keys: ActivityKey[] }> = [
+  { until: 9, keys: ["brushing", "brewing", "stretching", "arlo", "working"] },
+  { until: 12, keys: ["working", "printing", "brewing", "working", "woodworking"] },
+  { until: 14, keys: ["cooking", "eating", "arlo", "working"] },
+  { until: 17, keys: ["working", "printing", "arlo", "woodworking"] },
+  { until: 20, keys: ["cooking", "eating", "dishes", "arlo", "woodworking"] },
+  { until: 24, keys: ["dishes", "relaxing", "reading", "brushing"] },
+];
 
-/** Free-time loop for the hour, with scrolling breaks as phone time piles up. */
-export function freeTimeLoop(now: Date, stage: number, ctx: Ctx): ActivityKey[] {
+/** His own free time: what he goes round doing at this hour, room to room. */
+export function freeTimeLoop(now: Date, ctx: Ctx): ActivityKey[] {
   const hour = now.getHours();
-  const base = hour < 9 ? MORNING : hour < 17 ? DAY : EVENING;
+  const base = LOOPS.find((l) => hour < l.until)!.keys;
   const keys: ActivityKey[] = [];
   for (const key of base) {
     const k = available(key, ctx);
     if (k && keys[keys.length - 1] !== k) keys.push(k);
   }
-  if (keys.length === 0) keys.push("working");
   // Start where the clock is so the loop doesn't always open the same way.
   const shift = keys.length > 1 ? Math.floor(now.getMinutes() / 15) % keys.length : 0;
-  const rotated = [...keys.slice(shift), ...keys.slice(0, shift)];
-  const s = clampStage(stage);
-  if (s < 2) return rotated;
-  // Drifting: one scroll per loop; Zoned out: every other; Running on empty: after each.
-  const every = s >= 3.5 ? 1 : s >= 2.6 ? 2 : rotated.length;
-  const out: ActivityKey[] = [];
-  rotated.forEach((key, i) => {
-    out.push(key);
-    if ((i + 1) % every === 0) out.push("scrolling");
-  });
-  return out;
+  return [...keys.slice(shift), ...keys.slice(0, shift)];
 }
 
-/** Office loop while a work timer runs at the office. */
+/** Office loop while work runs at the office. */
 function officeLoop(ctx: Ctx, label: string | null): Activity[] {
   return [
     make("office_work", ctx, 50, label),
@@ -303,56 +395,76 @@ function officeLoop(ctx: Ctx, label: string | null): Activity[] {
   ];
 }
 
-function finish(r: Omit<Routine, "scene" | "outfit" | "ana">, input: RoutineInput): Routine {
+const span = (minutes: number) => {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return h > 0 ? `${h}h${m > 0 ? ` ${m}m` : ""}` : `${m}m`;
+};
+/** The clock, short: "11", "4:30". */
+export const clock = (at: Date) => {
+  const h = at.getHours() % 12 || 12;
+  const m = at.getMinutes();
+  return `${h}${m ? `:${String(m).padStart(2, "0")}` : ""} ${at.getHours() < 12 ? "AM" : "PM"}`;
+};
+
+/** Doing it by himself, and what he'd say about it. Never a lecture: one fact, in his voice. */
+function aloneWith(input: RoutineInput, follows: Follows, what: string): Alone | null {
+  const app = input.appOpen;
+  if (follows === "night") return app ? { level: 1, line: `He went to bed on time. ${app} is still open.` } : null;
+  if (follows === "place" && !app) return null;
+  if (app) return { level: 2, line: follows === "free" ? `${app} is open. He'd rather have you.` : `${app} is open, so he's on ${what} by himself.` };
+  // With your timer running and the phone down, you're in it together.
+  if (follows === "timer") return null;
+  if (input.appJustNow) return { level: 1, line: `You were just on ${input.appJustNow}. He kept your spot.` };
+  if (clampStage(input.stage) >= 2 && (input.phoneMinutes ?? 0) > 0) return { level: 1, line: `${span(input.phoneMinutes ?? 0)} on your apps today. He's been doing this alone.` };
+  return null;
+}
+
+function finish(r: Pick<Routine, "now" | "reason" | "follows" | "cycle">, input: RoutineInput, what = ""): Routine {
   const scene = STATION_SCENE[r.now.station];
+  const plan = input.plan;
   return {
     ...r,
+    live: r.follows !== "free",
     scene,
     outfit: outfitFor(input.now, r.now.key, input.fit ?? "everyday"),
     ana: anaActivity(input.now, scene),
+    alone: aloneWith(input, r.follows, what),
+    join: r.follows === "plan" && plan ? { label: plan.label, category: plan.category, itemId: plan.itemId } : null,
   };
 }
 
+/** One thing he stays on, for a timer or a block. */
+function stayOn(doing: Doing, input: RoutineInput, reason: string, follows: Follows): Routine {
+  const key = activityFor(doing, input);
+  if (key === "working" && isOfficeWork({ now: input.now, timer: doing, place: input.place })) {
+    const cycle = officeLoop(input, doing.label);
+    return finish({ now: cycle[0]!, reason: follows === "timer" ? `${reason} at work` : reason, follows, cycle }, input, doing.label);
+  }
+  const now = make(key, input, 60, key === "working" || key === "driving" || key === "jogging" ? doing.label : null);
+  return finish({ now, reason, follows, cycle: [now] }, input, doing.label);
+}
+
 export function planRoutine(input: RoutineInput): Routine {
-  const ctx: Ctx = input;
-  if (input.timer) {
-    const key = activityForTimer(input.timer, ctx);
-    if (key === "working" && isOfficeWork(input)) {
-      const cycle = officeLoop(ctx, input.timer.label);
-      return finish({ now: cycle[0]!, reason: `Your ${input.timer.label} timer is running at work`, live: true, cycle }, input);
-    }
-    // Phone open beats sitting still at home, not driving or a workout.
-    if (input.appOpen && STATION_SCENE[stationOf(key)] === "room") {
-      const now = make("scrolling", ctx, 60, input.appOpen);
-      return finish({ now, reason: `${input.appOpen} is open on your phone`, live: true, cycle: [now] }, input);
-    }
-    const detail = key === "working" ? input.timer.label : key === "driving" || key === "jogging" ? input.timer.label : null;
-    const now = make(key, ctx, 60, detail);
-    return finish({ now, reason: `Your ${input.timer.label} timer is running`, live: true, cycle: [now] }, input);
-  }
+  if (input.timer) return stayOn(input.timer, input, `Your ${input.timer.label} timer is running`, "timer");
   if (input.onTheRoad) {
-    const now = make("driving", ctx, 60);
-    return finish({ now, reason: "You just left a place", live: true, cycle: [now] }, input);
-  }
-  if (input.appOpen) {
-    const now = make("scrolling", ctx, 60, input.appOpen);
-    return finish({ now, reason: `${input.appOpen} is open on your phone`, live: true, cycle: [now] }, input);
+    const now = make("driving", input, 60);
+    return finish({ now, reason: "You just left a place", follows: "place", cycle: [now] }, input, "the road");
   }
   if (input.place && OFFICE_PLACE.test(input.place) && !isSleepTime(input.now)) {
-    const cycle = officeLoop(ctx, null);
-    return finish({ now: cycle[0]!, reason: `You're at ${input.place}`, live: true, cycle }, input);
+    const cycle = officeLoop(input, null);
+    return finish({ now: cycle[0]!, reason: `You're at ${input.place}`, follows: "place", cycle }, input, "work");
   }
   if (isSleepTime(input.now)) {
-    const now = make("sleeping", ctx, 60);
-    return finish({ now, reason: "It's past his bedtime", live: true, cycle: [now] }, input);
+    const now = make("sleeping", input, 60);
+    return finish({ now, reason: "It's past his bedtime", follows: "night", cycle: [now] }, input);
   }
-  const loop = freeTimeLoop(input.now, input.stage, ctx);
-  const s = clampStage(input.stage);
-  const cycle = loop.map((key) => make(key, ctx, key === "scrolling" ? 22 + Math.round(s * 6) : 34));
+  if (input.plan) return stayOn(input.plan, input, `Your plan says ${input.plan.label} until ${clock(input.plan.end)}`, "plan");
+  const cycle = freeTimeLoop(input.now, input).map((key) => make(key, input, 34));
+  const first = cycle[0]!;
   // Bright and nothing on: he says hi first.
-  if (s < 0.5) cycle.unshift(make("waving", ctx, 4));
-  const first = cycle.find((a) => a.key !== "waving") ?? make("working", ctx);
-  return finish({ now: first, reason: "Free time: he picks what to do", live: false, cycle }, input);
+  if (clampStage(input.stage) < 0.5 && STATION_SCENE[first.station] === "living") cycle.unshift(make("waving", input, 4));
+  return finish({ now: first, reason: "Nothing planned: he picks what to do", follows: "free", cycle }, input);
 }
 
 /** Left a place within the last 45 minutes and hasn't arrived anywhere since. */

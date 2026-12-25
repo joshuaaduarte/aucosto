@@ -10,6 +10,7 @@ import { Card } from "@/components/ui";
 import { fmtMinutes, partnerPhoneLine } from "@/lib/mini-me";
 import { loadMiniMe } from "@/lib/mini-me-data";
 import { MOOD_BACKDROP, moodPicture } from "@/lib/mini-me-look";
+import { plainLabel } from "@/lib/mini-me-routine";
 
 const BOX_HEIGHT = "7.5rem";
 
@@ -25,15 +26,17 @@ export async function PartnerMiniJosh({ ownerUserId, ownerName }: { ownerUserId:
   // Money is left out on purpose: Ana sees the shared money herself.
   const view = await loadMiniMe({ userId: ownerUserId, financeUserId: null, financeVisible: false });
   if (!view) return null;
+  // A block's title is his own (it can be a surprise for her): say what he does, not what it's called.
+  const doing = view.routine.follows === "plan" ? plainLabel(view.routine.now) : view.routine.now.label;
   const mood = view.focus.building ? "Focused" : view.stageName;
   return (
     <Card padding="sm" className="flex items-stretch gap-3" data-testid="partner-mini-josh">
       <div
         className="relative w-[6.5rem] shrink-0 overflow-hidden rounded-lg"
-        style={{ background: MOOD_BACKDROP[view.mood], aspectRatio: "302 / 330" }}
+        style={{ background: MOOD_BACKDROP[view.face], aspectRatio: "302 / 330" }}
       >
         <Image
-          src={moodPicture(view.mood, view.focus.owned)}
+          src={moodPicture(view.face, view.focus.owned)}
           alt={`Mini ${ownerName}: ${mood}`}
           fill
           sizes="6.5rem"
@@ -46,7 +49,7 @@ export async function PartnerMiniJosh({ ownerUserId, ownerName }: { ownerUserId:
           Mini {ownerName} is {mood.toLowerCase()}
         </p>
         <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }} data-testid="partner-mini-now">
-          Right now: {view.routine.now.label.charAt(0).toLowerCase() + view.routine.now.label.slice(1)}
+          Right now: {doing.charAt(0).toLowerCase() + doing.slice(1)}
         </p>
         <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }} data-testid="partner-mini-phone">
           {partnerPhoneLine(ownerName, view.phoneMood)}

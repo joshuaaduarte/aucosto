@@ -18,10 +18,10 @@ import { RoomPicture } from "./room-picture";
 import { dressSurfaces } from "./room-surfaces";
 import type { BuildKey, BuildPlace } from "@/lib/mini-me-earning";
 import { sceneLife } from "./scene-life";
-import type { Activity, ActivityKey, AnaActivity, FitKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
+import { STATION_SCENE, isHomeRoom, type Activity, type ActivityKey, type AnaActivity, type FitKey, type SceneKey, type StationKey } from "@/lib/mini-me-routine";
+import { handTools, ThoughtBubble } from "./room-props";
 import {
   DECOR_ITEMS,
-  DECOR_SCENE,
   SCENES,
   STATION_DEFS,
   TAP_NOTES,
@@ -31,6 +31,8 @@ import {
   decorHome,
   decorOffset,
   moveDecor,
+  wayIn,
+  wayOut,
   type Layout,
   type Spot,
   type StationDef,
@@ -38,7 +40,7 @@ import {
 } from "@/lib/mini-me-scenes";
 
 export type LiveRoomOptions = {
-  /** The place: his room, the office, his car or the park (one GLB each). */
+  /** The place: a room of his apartment, the office, his car or the park (one GLB each). */
   sceneUrl: string;
   scene: SceneKey;
   /** What he's wearing: colours swapped on his clothes. */
@@ -48,14 +50,26 @@ export type LiveRoomOptions = {
   light: RoomLight;
   /** Animate him; off when the person asks for reduced motion (he stays at the first station). */
   motion: boolean;
-  /** What he does, in order; he walks from one to the next and loops. */
+  /** What he does, in order; he walks from one to the next and loops, room to room. */
   cycle: Activity[];
-  /** Ana, at home in his room: her model and what she's doing (reading on her side of the bed, or asleep). */
+  /** Which step of it he's on. */
+  startIndex?: number;
+  /** He walks in from another room (by the door or the stairs) instead of already being there. */
+  arriveFrom?: SceneKey | null;
+  /** False when you're looking at a room he isn't in: it shows without him. */
+  here?: boolean;
+  /** Something you called him over for: he does that first. */
+  call?: Activity | null;
+  /** He's doing it without you and minds: 1 = he keeps looking round for you, 2 = an app is open on your phone. */
+  alone?: 0 | 1 | 2;
+  /** He has walked out toward the room of step `index`. */
+  onLeave?: (index: number) => void;
+  /** Ana, in their bedroom: her model and what she's doing (reading on her side of the bed, or asleep). */
   anaUrl?: string | null;
   ana?: AnaActivity | null;
-  /** Where the movable pieces stand (his room only); pieces not named are at home. */
+  /** Where the movable pieces stand ; pieces not named are at home. */
   layout?: Layout;
-  /** The piece he's half way through building: it grows as tasks get done (his room only). */
+  /** The piece he's half way through building: it grows, where it is built, as tasks get done. */
   wip?: { build: BuildKey; place: BuildPlace; pct: number } | null;
   /** Pieces that were just opened: the camera goes to them and they pop into place. */
   reveal?: string[];
@@ -66,7 +80,7 @@ export type LiveRoomOptions = {
 export type { ViewKey };
 
 /** What a tap landed on: words to show, and whether it asks to flip day and night. */
-export type TapResult = { message: string; peek?: boolean; present?: boolean } | null;
+export type TapResult = { message: string; peek?: boolean; present?: boolean; call?: Activity } | null;
 
 export type LiveRoomHandle = {
   setYaw: (radians: number) => void;
@@ -88,6 +102,8 @@ export type LiveRoomHandle = {
   decorTap: (x: number, y: number) => { message: string; layout?: Layout };
   /** Draw now and hand back the picture (a JPEG data URL). */
   snapshot: () => string;
+  /** The place alone on a clear background, for the whole-home view. */
+  cutout: () => string;
   resize: (width: number, height: number) => void;
   /** Move him on to `ms` and draw one frame. */
   frame: (ms: number) => void;
@@ -108,21 +124,41 @@ const HUBS: Record<string, THREE.Vector2> = Object.fromEntries(
   Object.entries(SCENES).flatMap(([key, def]) => (def.hub ? [[key, v2(def.hub)]] : [])),
 );
 
-type Station = Omit<StationDef, "at" | "exit" | "pull" | "uses"> & {
+/** Desk seats that turn: with his back to you, he swings round in them to look for you. */
+const SWIVELS = new Set<StationKey>(["desk", "office_desk"]);
+/** How far round, in radians; his neck does the rest. */
+const SWIVEL = 1.55;
+
+type Station = Omit<StationDef, "at" | "exit" | "via" | "pull" | "uses"> & {
   at: THREE.Vector2;
   exit: THREE.Vector2;
+  via?: THREE.Vector2;
   pull?: { node: string; by: THREE.Vector2 };
 };
 
 const STATIONS = Object.fromEntries(
   Object.entries(STATION_DEFS).map(([key, s]) => [
     key,
-    { yaw: s.yaw, lift: s.lift, hop: s.hop, at: v2(s.at), exit: v2(s.exit), pull: s.pull ? { node: s.pull.node, by: v2(s.pull.by) } : undefined },
+    { yaw: s.yaw, lift: s.lift, hop: s.hop, at: v2(s.at), exit: v2(s.exit), via: s.via ? v2(s.via) : undefined, pull: s.pull ? { node: s.pull.node, by: v2(s.pull.by) } : undefined },
   ]),
 ) as Record<StationKey, Station>;
 
-/** Lamps built into a place: where, colour, how strong at night, how far they reach. */
-const PLACE_LAMPS: Partial<Record<SceneKey, Array<[at: [number, number, number], colour: string, power: number, reach: number]>>> = {
+/** Lamps built into a place: where, colour, how strong at night, how far they reach, and the piece they need. */
+const PLACE_LAMPS: Partial<Record<SceneKey, Array<[at: [number, number, number], colour: string, power: number, reach: number, needs?: string]>>> = {
+  living: [
+    [[1.4, 5.6, 1.2], "#FFD9A6", 30, 13],
+    [[-4.2, 1.2, 2.6], "#FF9C5A", 4, 4],
+  ],
+  loft: [[[1.0, 5.8, 1.0], "#FFDDB0", 9, 11]],
+  kitchen: [
+    [[1.6, 4.6, 1.8], "#FFD39A", 20, 11],
+    [[0.2, 3.0, -3.0], "#FFE3B8", 5, 5],
+  ],
+  bedroom: [[[-3.6, 2.6, -0.6], "#FFC98A", 9, 9]],
+  bath: [
+    [[0.1, 4.6, -2.6], "#FFE9CC", 12, 9],
+    [[0.1, 4.4, -2.9], "#FFDFA8", 8, 6, "bt_lights"],
+  ],
   office: [
     [[-4.1, 2.35, 4.5], "#FFC978", 14, 9],
     [[-3.9, 4.4, -2.45], "#FFCB8A", 5, 5],
@@ -131,6 +167,14 @@ const PLACE_LAMPS: Partial<Record<SceneKey, Array<[at: [number, number, number],
     [[4.1, 3.0, -1.35], "#FFCF8A", 26, 11],
     [[0.3, 1.7, 0.3], "#BFE4FF", 7, 6],
   ],
+};
+/** Where the window is: sky light falls in from there. */
+const WINDOWS: Partial<Record<SceneKey, [number, number, number]>> = {
+  living: [-3.4, 3.0, 2.0],
+  loft: [-1.3, 3.8, -3.4],
+  kitchen: [-3.4, 3.6, -0.7],
+  bedroom: [-3.4, 4.0, 2.1],
+  office: [-1.3, 3.6, -3.6],
 };
 const ON_TRACK = new Set<ActivityKey>(["jogging", "walking", "walking_arlo"]);
 
@@ -251,18 +295,77 @@ function poseFor(key: ActivityKey, t: number): Pose {
       p.armLz = -0.35;
       p.head = 0.2;
       break;
+    case "relaxing": // sunk into the sofa, a slow look about
+      p.legL = p.legR = -1.3;
+      p.armLx = p.armRx = -0.62;
+      p.armLz = -0.1;
+      p.armRz = 0.1;
+      p.head = -0.04 + 0.04 * sin(t * 0.5);
+      p.turn = 0.35 * sin(t * 0.32);
+      break;
+    case "meditating": // on the floor, hands on his knees, breathing slowly
+      p.legL = p.legR = -1.5;
+      p.armLx = p.armRx = -0.78;
+      p.armLz = 0.1;
+      p.armRz = -0.1;
+      p.head = 0.2 + 0.03 * sin(t * 0.8);
+      break;
+    case "cooking": // one hand on the pan, one stirring, a look at how it's going
+      p.armLx = -0.5;
+      p.armLz = -0.2;
+      p.armRx = -1.38 + 0.07 * sin(t * 4.2);
+      p.armRz = -0.3 + 0.13 * sin(t * 4.2 + Math.PI / 2);
+      p.head = 0.14 + 0.04 * sin(t * 0.8);
+      p.turn = side(t);
+      break;
+    case "brewing": { // reaching for the machine, then a sip
+      const sip = Math.max(0, sin(t * 0.55));
+      p.armLx = -0.35;
+      p.armRx = -1.25 - 0.22 * sip;
+      p.armRz = -0.16;
+      p.head = 0.1 - 0.12 * sip;
+      p.turn = side(t + 3);
+      break;
+    }
+    case "dishes": // both hands at the sink, scrubbing
+      p.armLx = -1.24 + 0.04 * sin(t * 6);
+      p.armRx = -1.24 + 0.07 * sin(t * 6 + 1.2);
+      p.armLz = 0.1;
+      p.armRz = -0.1 + 0.08 * sin(t * 6);
+      p.head = 0.18;
+      p.turn = -side(t);
+      break;
+    case "eating": { // seated, fork to mouth and back
+      const bite = Math.max(0, sin(t * 1.5));
+      p.legL = p.legR = -1.2;
+      p.armLx = -1.3;
+      p.armLz = 0.12;
+      p.armRx = -1.32 - 0.2 * bite;
+      p.armRz = -0.16 - 0.12 * bite;
+      p.head = 0.14 - 0.08 * bite;
+      break;
+    }
+    case "dressing": { // going along the rail
+      const reach = sin(t * 1.1);
+      p.armRx = -1.75 - 0.25 * Math.max(0, reach);
+      p.armLx = -1.3 - 0.4 * Math.max(0, -reach);
+      p.head = -0.06;
+      p.turn = 0.2 * reach + side(t + 5);
+      break;
+    }
+    case "brushing": // quick little strokes, then a look at you
+      p.armLx = -0.2;
+      p.armRx = -1.5 + 0.05 * sin(t * 15);
+      p.armRz = -0.42 + 0.04 * sin(t * 15 + 1);
+      p.head = 0.02 + 0.02 * sin(t * 15);
+      p.turn = side(t);
+      break;
+    case "showering":
+      p.armLx = p.armRx = -0.3;
+      break;
     case "sleeping":
       p.lie = 1;
       p.head = 0.3; // chin tucked toward the covers, face to the room
-      break;
-    case "scrolling": // on the bed edge, head down over the phone
-      p.legL = p.legR = -1.1;
-      // Phone held up in both hands, screen to his face, thumbs twitching; head bent to it.
-      p.armLx = -1.4 + 0.02 * sin(t * 7);
-      p.armRx = -1.4 + 0.02 * sin(t * 7 + 1.7);
-      p.armLz = 0.42;
-      p.armRz = -0.42;
-      p.head = 0.4 + 0.03 * sin(t * 2.1);
       break;
     case "stretching": {
       // arms out wide, tipping side to side
@@ -317,6 +420,11 @@ function poseFor(key: ActivityKey, t: number): Pose {
   return p;
 }
 
+/** Standing at a counter he's turned a little to the room; every few seconds he looks right at you. */
+function side(t: number): number {
+  return -0.25 + 0.75 * glance(t + 4);
+}
+
 /** Now and then he looks back over his shoulder at you (his desk faces the wall). */
 function glance(t: number): number {
   const c = t % 11;
@@ -356,12 +464,28 @@ function lerpPose(a: Pose, b: Pose, k: number): Pose {
   return out;
 }
 
-function routeBetween(from: StationKey, to: StationKey, hub: THREE.Vector2): THREE.Vector2[] {
+/** A walk: floor points and, on stairs, how high each one is. */
+type Route = { pts: THREE.Vector2[]; ys: number[] };
+function makeRoute(points: Array<{ at: THREE.Vector2; y?: number }>): Route {
+  // Drop points that repeat (center's exit is itself).
+  const kept = points.filter((p, i) => i === 0 || p.at.distanceTo(points[i - 1]!.at) > 0.05);
+  return { pts: kept.map((p) => p.at.clone()), ys: kept.map((p) => p.y ?? 0) };
+}
+const waypoint = (p: readonly [number, number, number]) => ({ at: new THREE.Vector2(p[0], p[1]), y: p[2] });
+
+function routeBetween(from: StationKey, to: StationKey, hub: THREE.Vector2): Route {
   const a = STATIONS[from];
   const b = STATIONS[to];
-  const pts = [a.at, a.exit, hub, b.exit, b.at].map((v) => v.clone());
-  // Drop points that repeat (center's exit is itself).
-  return pts.filter((p, i) => i === 0 || p.distanceTo(pts[i - 1] as THREE.Vector2) > 0.05);
+  return makeRoute([a.at, a.exit, a.via, hub, b.via, b.exit, b.at].flatMap((at) => (at ? [{ at }] : [])));
+}
+/** Out of this room toward the next one: to the open floor, then the door or the stairs. */
+function routeOut(from: StationKey, scene: SceneKey, to: SceneKey, hub: THREE.Vector2): Route {
+  const a = STATIONS[from];
+  return makeRoute([{ at: a.at }, { at: a.exit }, ...(a.via ? [{ at: a.via }] : []), { at: hub }, ...wayOut(scene, to).map(waypoint)]);
+}
+function routeIn(to: StationKey, scene: SceneKey, from: SceneKey, hub: THREE.Vector2): Route {
+  const b = STATIONS[to];
+  return makeRoute([...wayIn(scene, from).map(waypoint), { at: hub }, ...(b.via ? [{ at: b.via }] : []), { at: b.exit }, { at: b.at }]);
 }
 
 /**
@@ -371,8 +495,26 @@ function routeBetween(from: StationKey, to: StationKey, hub: THREE.Vector2): THR
  */
 const HOLD = {
   book: { up: 0.1, out: 0.28, tilt: 0.75 },
-  phone: { up: 0.12, out: 0.24, tilt: 0.6 },
 };
+/** Things held in his right hand: where the handle's end is from the hand, and how it's tipped (his own space). */
+const TOOL_GRIP: Partial<Record<ActivityKey, { at: [number, number, number]; tip: [number, number, number] }>> = {
+  brushing: { at: [-0.06, 0.12, 0.2], tip: [0.35, 0, 0.35] },
+  cooking: { at: [0, 0.14, 0.12], tip: [2.5, 0, 0] },
+  brewing: { at: [0, 0.16, 0.14], tip: [0, 0, 0] },
+  coffee: { at: [0, 0.16, 0.14], tip: [0, 0, 0] },
+  eating: { at: [-0.04, 0.1, 0.14], tip: [-0.5, 0, 0.25] },
+};
+function holdTool(tool: THREE.Object3D | undefined, arm: THREE.Object3D, key: ActivityKey) {
+  const grip = TOOL_GRIP[key];
+  const hand = handOf(arm);
+  const parent = tool?.parent;
+  if (!tool || !tool.visible || !grip || !hand || !parent) return;
+  parent.updateWorldMatrix(true, true);
+  hand.getWorldPosition(holdA);
+  parent.worldToLocal(holdA);
+  tool.position.set(holdA.x + grip.at[0], holdA.y + grip.at[1], holdA.z + grip.at[2]);
+  tool.rotation.set(...grip.tip);
+}
 const handOf = (arm: THREE.Object3D | undefined) => arm?.children.find((c) => c.name.startsWith("hand")) ?? arm;
 const holdA = new THREE.Vector3();
 const holdB = new THREE.Vector3();
@@ -423,6 +565,15 @@ function coveredMeshes(root: THREE.Object3D): THREE.Mesh[] {
     }
   });
   return out;
+}
+
+// Rooms come and go as he moves about: keep the files in memory once they're here.
+THREE.Cache.enabled = true;
+
+/** Fetch a room ahead of time, so walking into it doesn't wait. */
+export function warmRoom(scene: SceneKey) {
+  const url = `/mini-me/${scene}.glb`;
+  if (!THREE.Cache.get(`file:${url}`)) new THREE.FileLoader().setResponseType("arraybuffer").load(url, () => {}, undefined, () => {});
 }
 
 function loadGlb(loader: GLTFLoader, url: string): Promise<THREE.Group> {
@@ -544,6 +695,7 @@ export async function buildLiveRoom(
 ): Promise<LiveRoomHandle> {
   const { light } = opts;
   const cycle: Activity[] = opts.cycle.length > 0 ? opts.cycle : [{ key: "waving", station: "center", label: "", seconds: 30 }];
+  const here = opts.here !== false;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.setSize(width, height, false);
@@ -561,8 +713,9 @@ export async function buildLiveRoom(
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const inRoom = opts.scene === "room";
-  const anaAt = inRoom && opts.anaUrl && opts.ana ? opts.ana : null;
+  const atHome = isHomeRoom(opts.scene);
+  const inLoft = opts.scene === "loft";
+  const anaAt = opts.scene === "bedroom" && opts.anaUrl && opts.ana ? opts.ana : null;
   const [room, josh, ana] = await Promise.all([
     loadGlb(loader, opts.sceneUrl),
     loadGlb(loader, opts.joshUrl),
@@ -591,7 +744,7 @@ export async function buildLiveRoom(
       if (node.name === "moon") node.visible = light.night;
       if (
         root !== ana &&
-        /^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$|^sleep_(lump|flat)_(josh|ana)$|^bed_day$|^unlock_bed$|^chair$|^office_chair$|^meet_chair$|^park_arlo$|^scroll$|^car$|^wheel_/.test(node.name) &&
+        /^(arm|leg)_[lr]_pivot$|^prop_|^head$|^sleep_duvet$|^shower_(open|shut)$|^eat_chair$|^sleep_(lump|flat)_(josh|ana)$|^bed_day$|^unlock_bed$|^chair$|^office_chair$|^meet_chair$|^park_arlo$|^scroll$|^car$|^wheel_/.test(node.name) &&
         !named.has(node.name)
       )
         named.set(node.name, node);
@@ -610,7 +763,7 @@ export async function buildLiveRoom(
       }
     });
   }
-  const wip = inRoom && opts.wip ? growBuild(room, opts.wip, renderer) : null;
+  const wip = atHome && opts.wip ? growBuild(room, opts.wip, renderer) : null;
   // His clothes for the moment.
   const fit = FITS[opts.outfit] ?? {};
   josh.traverse((node) => {
@@ -648,10 +801,17 @@ export async function buildLiveRoom(
   let gaze = 0;
   let bodyHidden = false;
   const props: Partial<Record<ActivityKey, THREE.Object3D>> = {
-    scrolling: joint("prop_phone"),
     reading: joint("prop_book"),
     woodworking: joint("prop_hammer"),
   };
+  joint("prop_phone").visible = false;
+  // Small things in his hand that go with what he's doing (a toothbrush, a wooden spoon, a mug, a fork).
+  const tools = handTools();
+  for (const tool of Object.values(tools)) josh.add(tool);
+  const bubble = new ThoughtBubble();
+  scene.add(bubble.sprite);
+  const showerOpen = joint("shower_open");
+  const showerShut = joint("shower_shut");
   // The bed: made by day; while someone sleeps the duvet is pulled up, with a mound for each sleeper.
   const duvet = joint("sleep_duvet");
   const lumpJosh = joint("sleep_lump_josh");
@@ -715,7 +875,7 @@ export async function buildLiveRoom(
   // and dimmer as he tires.
   const mood = LIGHTS[light.time];
   scene.add(new THREE.HemisphereLight(mood.above, mood.below, mood.fill * (1 - light.dim * 0.3)));
-  const indoors = inRoom || opts.scene === "office";
+  const indoors = atHome || opts.scene === "office";
   const shadowed = (colour: string, power: number, from: THREE.Vector3, size: number, near: number) => {
     const lamp = new THREE.DirectionalLight(colour, power);
     lamp.position.copy(from).setLength(20);
@@ -784,44 +944,44 @@ export async function buildLiveRoom(
   let lampLight: THREE.PointLight | null = null;
   // Window light falling in.
   const windowLight = new THREE.PointLight(light.night ? "#7F8CD0" : "#CFE9FF", light.night ? 2 : 6, 9, 1.6);
-  windowLight.position.set(-1.3, 3.6, -3.6);
+  const pane = WINDOWS[opts.scene];
+  if (pane) windowLight.position.set(...pane);
+  windowLight.visible = Boolean(pane);
   scene.add(windowLight);
-  if (inRoom && shown.has("unlock_lamp")) {
+  if (inLoft && shown.has("unlock_lamp")) {
     const lamp = new THREE.PointLight("#FFC978", light.night || light.dim > 0.5 ? 14 : 4, 10, 1.6);
     lamp.position.copy(LAMP);
     scene.add(lamp);
     lampLight = lamp;
   }
-  if (inRoom && shown.has("shop_fairy_lights")) {
+  if (inLoft && shown.has("shop_fairy_lights")) {
     const fairy = new THREE.PointLight("#FFD889", light.night ? 10 : 3, 9, 1.8);
     fairy.position.copy(FAIRY);
     scene.add(fairy);
   }
-  if (inRoom && (shown.has("focus_drone") || shown.has("station_woodshop"))) {
+  if (inLoft && (shown.has("focus_drone") || shown.has("station_woodshop"))) {
     const desk = new THREE.PointLight("#FFE1A0", 5, 5, 1.6);
     desk.position.copy(BENCH);
     scene.add(desk);
   }
-  if (inRoom || opts.scene === "office") {
+  if (inLoft || opts.scene === "office") {
     const monitor = new THREE.PointLight("#9CD3FF", light.night ? 5 : 2, 4, 1.6);
     monitor.position.copy(opts.scene === "office" ? new THREE.Vector3(-1.4, 2.0, -3.5) : MONITOR);
     scene.add(monitor);
   }
-  if (!inRoom) windowLight.visible = opts.scene === "office";
   // Lamps that are part of the place: they take over as the daylight goes.
   const dusk = { dawn: 0.5, day: 0.15, golden: 0.5, night: 1 }[light.time];
-  for (const [at, colour, power, reach] of PLACE_LAMPS[opts.scene] ?? []) {
+  for (const [at, colour, power, reach, needs] of PLACE_LAMPS[opts.scene] ?? []) {
+    if (needs && !shown.has(needs)) continue;
     const lamp = new THREE.PointLight(colour, power * dusk, reach, 1.5);
     lamp.position.set(...at);
     scene.add(lamp);
   }
-  if (inRoom && shown.has("station_printer")) {
+  if (inLoft && shown.has("station_printer")) {
     const printer = new THREE.PointLight("#FF9A4D", 3, 2.5, 1.6);
     printer.position.copy(PRINTER);
     scene.add(printer);
   }
-  const phoneGlow = new THREE.PointLight("#8FC8FF", 0, 3.5, 1.5);
-  scene.add(phoneGlow);
 
   const camera = new THREE.PerspectiveCamera(26, width / height, 0.5, 120);
   let yaw = 0;
@@ -837,7 +997,7 @@ export async function buildLiveRoom(
     Object.entries(SCENES[opts.scene].views).map(([key, v]) => [key, { look: new THREE.Vector3(...v.look), zoom: v.zoom, tilt: v.tilt }]),
   );
   // No workshop corner to look at until a station is built.
-  if (!opts.pieces.some((p) => p.startsWith("station_"))) delete views.workshop;
+  if (!shown.has("station_printer") && !shown.has("station_woodshop")) delete views.workshop;
   const look = LOOK_AT.clone();
   let dist = 0;
   let party: Party | null = null;
@@ -888,19 +1048,33 @@ export async function buildLiveRoom(
   const tapAt = new THREE.Vector2();
 
   // ---------------------------------------------------------------- his day
-  let index = 0;
-  let walking: { route: THREE.Vector2[]; leg: number; t: number; from: Activity; hopOff: boolean; hopOn: boolean } | null = null;
+  let index = Math.max(0, Math.min(cycle.length - 1, opts.startIndex ?? 0));
+  // What he starts on: what you called him over for, else his step of the day. A step in another room can't be drawn here.
+  const calledFirst = opts.call && STATION_SCENE[opts.call.station] === opts.scene ? opts.call : null;
+  const first: Activity = calledFirst ?? cycle[index]!;
+  let walking: {
+    route: THREE.Vector2[];
+    ys: number[];
+    leg: number;
+    t: number;
+    from: Activity;
+    hopOff: boolean;
+    hopOn: boolean;
+    /** Set when this walk goes out of the room, to that step of his day. */
+    leaving?: number;
+  } | null = null;
+  let gone = false;
   let since = -1; // ms the current activity (or walk) began; set on first frame
   let lastMs = -1;
-  const pos = new THREE.Vector2().copy(STATIONS[cycle[0]!.station].at);
-  let facing = STATIONS[cycle[0]!.station].yaw;
-  let lift = STATIONS[cycle[0]!.station].lift;
-  let pose: Pose = poseFor(cycle[0]!.key, 0);
+  const pos = new THREE.Vector2().copy(STATIONS[first.station].at);
+  let facing = STATIONS[first.station].yaw;
+  let lift = STATIONS[first.station].lift;
+  let pose: Pose = poseFor(first.key, 0);
   let lap = 0; // angle round the park path
   // What he's doing now: a step of his day, or a visit you sent him on.
-  let act: Activity = cycle[0]!;
+  let act: Activity = first;
   let visit: Activity | null = null; // asked for by a tap, taken up when he's free
-  let visiting = false;
+  let visiting = calledFirst !== null;
   // Little reactions to a tap.
   let waveUntil = -1;
   let anaUntil = -1;
@@ -910,21 +1084,43 @@ export async function buildLiveRoom(
   if (dog) dog.visible = cycle.some((a) => a.key === "walking_arlo");
 
   // Chairs at desks: tucked in while he sits there, pulled back the rest of the time.
-  const seats = new Map<StationKey, { node: THREE.Object3D; home: THREE.Vector3; by: THREE.Vector2 }>();
+  const seats = new Map<StationKey, { node: THREE.Object3D; home: THREE.Vector3; turn: number; by: THREE.Vector2 }>();
   for (const [key, st] of Object.entries(STATIONS) as Array<[StationKey, Station]>) {
     const node = st.pull ? named.get(st.pull.node) : undefined;
-    if (st.pull && node) seats.set(key, { node, home: node.position.clone(), by: st.pull.by });
+    if (st.pull && node) seats.set(key, { node, home: node.position.clone(), turn: node.rotation.y, by: st.pull.by });
   }
+  // Doing it without you: every so often he looks round for you, first just after the page opens.
+  let aloneSince: number | null = null;
+  /** Where he is in a look round: how far through (k), how much he's looking (at), and at a desk how far the chair has rolled and turned. */
+  const lookRound = (ms: number): { k: number; at: number; roll: number; turn: number } | null => {
+    if (!here || !opts.alone) return null;
+    const desk = SWIVELS.has(act.station);
+    const long = desk ? 6.4 : 4.2;
+    const every = (opts.alone === 2 ? 4 : 9) + long;
+    aloneSince ??= ms;
+    const c = (((ms - aloneSince) / 1000 + (every - long) - 1.2) % every) - (every - long);
+    if (c <= 0) return { k: 0, at: 0, roll: 0, turn: 0 };
+    const over = (from: number, to: number) => smooth(Math.max(0, Math.min(1, (c - from) / (to - from))));
+    const back = (from: number, to: number) => 1 - over(long - from, long - to);
+    if (!desk) return { k: c / long, at: over(0, 0.6) * back(0.6, 0), roll: 0, turn: 0 };
+    return { k: c / long, at: over(0.6, 1.5) * back(1.5, 0.6), roll: over(0, 0.7) * back(0.7, 0), turn: over(0.5, 1.5) * back(1.5, 0.5) };
+  };
   /** k = 0 tucked in, 1 pulled back. */
   const slideSeat = (key: StationKey, k: number) => {
     const seat = seats.get(key);
     if (seat) seat.node.position.set(seat.home.x + seat.by.x * k, seat.home.y, seat.home.z + seat.by.y * k);
   };
-  for (const key of seats.keys()) slideSeat(key, key === cycle[0]!.station ? 0 : 1);
+  for (const key of seats.keys()) slideSeat(key, here && key === first.station ? 0 : 1);
 
   const showProps = (key: ActivityKey | null) => {
     for (const [k, node] of Object.entries(props)) if (node) node.visible = k === key;
-    const joshInBed = key === "sleeping" && act.station === "bed";
+    for (const [k, node] of Object.entries(tools)) node.visible = k === key;
+    // The curtain is drawn while he's in there.
+    const washing = here && key === "showering";
+    showerShut.visible = washing;
+    showerOpen.visible = !washing;
+    josh.visible = here && !gone && !washing;
+    const joshInBed = here && key === "sleeping" && act.station === "bed";
     duvet.visible = joshInBed || anaAt === "sleeping";
     lumpJosh.visible = joshInBed;
     lumpAna.visible = anaAt === "sleeping";
@@ -933,10 +1129,25 @@ export async function buildLiveRoom(
     flatAna.visible = duvet.visible && anaAt !== "sleeping";
     bedDay.visible = !duvet.visible;
     bedDressing.visible = shown.has("unlock_bed") && !duvet.visible;
-    phoneGlow.intensity = key === "scrolling" ? 0.5 + 0.5 * light.phoneGlow : 0;
   };
-  showProps(cycle[0]!.key);
-  opts.onActivity?.(act.label);
+  const hub = HUBS[opts.scene];
+  const hops = (key: StationKey) => STATIONS[key].hop !== undefined && STATIONS[key].at.distanceTo(STATIONS[key].exit) > 0.05;
+  if (here && opts.motion && opts.arriveFrom && hub) {
+    // In by the door, or up or down the stairs.
+    const route = routeIn(first.station, opts.scene, opts.arriveFrom, hub);
+    pos.copy(route.pts[0]!);
+    lift = route.ys[0]!;
+    const next = route.pts[1] ?? route.pts[0]!;
+    facing = Math.atan2(next.x - pos.x, next.y - pos.y);
+    pose = { ...REST };
+    for (const key of seats.keys()) slideSeat(key, 1);
+    walking = { route: route.pts, ys: route.ys, leg: 0, t: 0, from: { key: "waving", station: first.station, label: "", seconds: 0 }, hopOff: false, hopOn: hops(first.station) };
+    showProps(null);
+    opts.onActivity?.(null);
+  } else {
+    showProps(first.key);
+    opts.onActivity?.(act.label);
+  }
 
   const turnToward = (target: number, k: number) => {
     let d = target - facing;
@@ -951,7 +1162,9 @@ export async function buildLiveRoom(
     lastMs = ms;
     const t = (ms - since) / 1000;
     let target: Pose;
-    if (walking) {
+    if (!here || gone) {
+      target = pose;
+    } else if (walking) {
       const from = walking.route[walking.leg]!;
       const to = walking.route[walking.leg + 1]!;
       const dist = from.distanceTo(to);
@@ -962,12 +1175,21 @@ export async function buildLiveRoom(
       }
       if (walking.leg >= walking.route.length - 1) {
         // Arrived.
+        const out = walking.leaving;
         walking = null;
-        pos.copy(STATIONS[act.station].at);
         since = ms;
-        showProps(act.key);
-        opts.onActivity?.(act.label);
-        target = poseFor(act.key, 0);
+        if (out !== undefined) {
+          // Out of the room: whoever draws it takes him to the next one.
+          gone = true;
+          josh.visible = false;
+          target = REST;
+          opts.onLeave?.(out);
+        } else {
+          pos.copy(STATIONS[act.station].at);
+          showProps(act.key);
+          opts.onActivity?.(act.label);
+          target = poseFor(act.key, 0);
+        }
       } else {
         const a = walking.route[walking.leg]!;
         const b = walking.route[walking.leg + 1]!;
@@ -1012,8 +1234,15 @@ export async function buildLiveRoom(
           }
         } else {
           turnToward(heading, Math.min(1, dt * 10));
-          lift += (0 - lift) * Math.min(1, dt * 8);
+          const ya = walking.ys[walking.leg]!;
+          const yb = walking.ys[walking.leg + 1]!;
+          const climbing = ya !== 0 || yb !== 0;
+          if (climbing) lift = ya + (yb - ya) * u + 0.07;
+          else lift += (0 - lift) * Math.min(1, dt * 8);
           target = walkPose(t * 9);
+          // Short steps on the stairs, so his toes clear the next tread.
+          if (climbing) target.legL = target.legR = 0.3 * Math.sin(t * 9);
+          if (climbing) target.legR *= -1;
         }
       }
     } else if (ON_TRACK.has(act.key)) {
@@ -1035,9 +1264,26 @@ export async function buildLiveRoom(
       turnToward(st.yaw, Math.min(1, dt * 6));
       lift += (st.lift - lift) * Math.min(1, dt * 6);
       target = poseFor(act.key, t);
+      // At a desk he has his back to you: to look for you he rolls out and turns the chair round.
+      const swivel = seats.get(act.station);
+      const round = swivel && SWIVELS.has(act.station) ? lookRound(ms) : null;
+      if (swivel && round) {
+        const turn = SWIVEL * round.turn;
+        const x = swivel.home.x + swivel.by.x * round.roll;
+        const z = swivel.home.z + swivel.by.y * round.roll;
+        const [dx, dz] = [st.at.x - swivel.home.x, st.at.y - swivel.home.z];
+        slideSeat(act.station, round.roll);
+        swivel.node.rotation.y = swivel.turn - turn;
+        pos.set(x + dx * Math.cos(turn) - dz * Math.sin(turn), z + dx * Math.sin(turn) + dz * Math.cos(turn));
+        facing = st.yaw - turn;
+        // Hands off the keys and into his lap.
+        target = lerpPose(target, { ...target, armLx: -0.62, armRx: -0.62, armLz: 0.12, armRz: -0.12, head: 0.05, turn: 0 }, round.roll);
+      }
       // Moving on: to the thing you tapped, back from it, or to the next step of his day.
       let next: Activity | null = null;
-      if (visit) {
+      if (round && round.roll > 0) {
+        // Back at the desk first.
+      } else if (visit) {
         next = visit;
         visit = null;
         visiting = true;
@@ -1050,19 +1296,23 @@ export async function buildLiveRoom(
       }
       if (next) {
         const prev = act;
-        const route = routeBetween(prev.station, next.station, HUBS[opts.scene ?? "room"] ?? HUBS.room!);
-        act = next;
+        const toScene = STATION_SCENE[next.station];
+        const leaving = toScene !== opts.scene;
+        const spot = hub ?? new THREE.Vector2();
+        const route = leaving ? routeOut(prev.station, opts.scene, toScene, spot) : routeBetween(prev.station, next.station, spot);
+        // On his way out he keeps the station he left, so nothing here moves for a seat in another room.
+        act = leaving ? { ...next, station: prev.station } : next;
         since = ms;
-        if (route.length > 1 && prev.station !== next.station) {
-          const a = STATIONS[prev.station];
-          const b = STATIONS[next.station];
+        if (route.pts.length > 1 && (leaving || prev.station !== next.station)) {
           walking = {
-            route,
+            route: route.pts,
+            ys: route.ys,
             leg: 0,
             t: 0,
             from: prev,
-            hopOff: a.hop !== undefined && a.at.distanceTo(a.exit) > 0.05,
-            hopOn: b.hop !== undefined && b.at.distanceTo(b.exit) > 0.05,
+            hopOff: hops(prev.station),
+            hopOn: !leaving && hops(next.station),
+            leaving: leaving ? index : undefined,
           };
           showProps(null);
           opts.onActivity?.(null);
@@ -1105,8 +1355,26 @@ export async function buildLiveRoom(
     legR.rotation.x = pose.legR;
     headNode.rotation.x = headBase + pose.head;
     headNode.rotation.y = pose.turn;
-    // Eyes drop to the page or the screen.
-    const down = !walking && pose.lie < 0.5 && (props.reading?.visible || props.scrolling?.visible) ? 1 : 0;
+    // Doing it without you: now and then he stops, looks round for you and sighs.
+    const alone = here && !gone && !walking && pose.lie < 0.5 ? (opts.alone ?? 0) : 0;
+    let sigh = 0;
+    let missing = 0;
+    if (alone > 0) {
+      const look = lookRound(ms)!;
+      missing = look.at;
+      // Round to the camera, as far as a neck goes.
+      let to = Math.PI / 4 + yaw - facing;
+      while (to > Math.PI) to -= Math.PI * 2;
+      while (to < -Math.PI) to += Math.PI * 2;
+      const turn = Math.max(-1.1, Math.min(1.1, to));
+      headNode.rotation.y = pose.turn * (1 - missing) + turn * missing;
+      // Head hangs: always a little, more while he looks at you.
+      headNode.rotation.x = headBase + pose.head * (1 - missing * 0.8) + (alone === 2 ? 0.1 : 0.03) + 0.1 * missing;
+      sigh = missing * Math.max(0, Math.sin(look.k * Math.PI * 2 - 0.6));
+    }
+    bubble.frame(alone === 2 ? 0.75 + 0.25 * missing : missing, josh.position, ms);
+    // Eyes drop to the page.
+    const down = !walking && missing < 0.3 && pose.lie < 0.5 && props.reading?.visible ? 1 : 0;
     gaze += (down - gaze) * 0.2;
     for (const [node, y] of eyes) node.position.y = y - 0.075 * gaze;
     // A tap: he waves, Ana looks up, Arlo hops.
@@ -1119,39 +1387,31 @@ export async function buildLiveRoom(
     if (petNode) petNode.position.y = petBase + (ms < petUntil ? 0.14 * Math.abs(Math.sin((petUntil - ms) / 130)) : 0);
     const waving = ms < waveUntil;
     holdProp(waving ? undefined : props.reading, armL, armR, HOLD.book);
-    holdProp(waving ? undefined : props.scrolling, armL, armR, HOLD.phone);
+    holdTool(tools[act.key as keyof typeof tools], armR, act.key);
     // Breathing when he's still.
     const still = walking ? 0 : 1;
-    josh.scale.y = 1 + 0.012 * still * Math.sin((ms / 1000) * 1.7);
+    josh.scale.y = 1 + 0.012 * still * Math.sin((ms / 1000) * 1.7) - 0.028 * sigh;
     if (ana) {
       const base = ana.userData.baseScaleY ?? (ana.userData.baseScaleY = ana.scale.y);
       ana.scale.y = base * (1 + 0.012 * Math.sin((ms / 1000) * 1.5 + 1.3));
       if (anaHead && anaAt === "reading") anaHead.rotation.x = anaHeadBase + 0.28 + 0.03 * Math.sin((ms / 1000) * 0.4);
     }
     life(ms);
-    // The screen's light sits on the phone, between it and his face.
-    if (phoneGlow.intensity > 0 && props.scrolling) {
-      props.scrolling.getWorldPosition(phoneGlow.position);
-      phoneGlow.position.y += 0.12;
-      phoneGlow.position.x -= Math.sin(facing) * 0.12;
-      phoneGlow.position.z -= Math.cos(facing) * 0.12;
-    }
   };
 
-  // Rearranging (his room only): the movable pieces stand where the saved
+  // Rearranging: the movable pieces stand where the saved
   // arrangement puts them; in Decorate mode a tap picks one and rings show
   // the spots it fits (src/lib/mini-me-scenes.ts decides, so nothing can be
   // put inside anything or in his way).
-  let layout: Layout = opts.scene === DECOR_SCENE ? { ...(opts.layout ?? {}) } : {};
+  let layout: Layout = { ...(opts.layout ?? {}) };
   const decorNodes = new Map<string, Array<{ node: THREE.Object3D; home: THREE.Vector3 }>>();
-  if (opts.scene === DECOR_SCENE) {
-    for (const item of DECOR_ITEMS) {
-      const nodes = [item.name, ...(item.twins ?? [])]
-        .map((name) => room.getObjectByName(name))
-        .filter((n): n is THREE.Object3D => Boolean(n))
-        .map((node) => ({ node, home: node.position.clone() }));
-      if (nodes.length > 0) decorNodes.set(item.name, nodes);
-    }
+  for (const item of DECOR_ITEMS) {
+    if (item.scene !== opts.scene) continue;
+    const nodes = [item.name, ...(item.twins ?? [])]
+      .map((name) => room.getObjectByName(name))
+      .filter((n): n is THREE.Object3D => Boolean(n))
+      .map((node) => ({ node, home: node.position.clone() }));
+    if (nodes.length > 0) decorNodes.set(item.name, nodes);
   }
   const movable = () => DECOR_ITEMS.filter((item) => decorNodes.get(item.name)?.some(({ node }) => node.visible));
   let clutterOff: THREE.Object3D[] = [];
@@ -1164,7 +1424,7 @@ export async function buildLiveRoom(
     // The day's clutter gives way to furniture standing on its spot.
     for (const node of clutterOff) node.visible = true;
     clutterOff = [];
-    for (const path of clutterHidden(layout)) {
+    for (const path of clutterHidden(layout, opts.scene)) {
       const [group, part] = path.split("/");
       const parent = group ? room.getObjectByName(group) : undefined;
       const node = parent?.children.find((c, i) => (c.name || String(i)) === part);
@@ -1230,7 +1490,7 @@ export async function buildLiveRoom(
     party.look = ms - popAt < 3600;
   };
   // A present waiting to be opened gives a little hop now and then.
-  const gift = inRoom && shown.has("gift_box") ? room.getObjectByName("gift_box") : undefined;
+  const gift = atHome && shown.has("gift_box") ? room.getObjectByName("gift_box") : undefined;
   const giftLid = gift?.getObjectByName("gift_lid");
   const giftHome = gift ? { y: gift.position.y, lid: giftLid?.position.y ?? 0 } : null;
   const wiggle = (ms: number) => {
@@ -1273,7 +1533,7 @@ export async function buildLiveRoom(
         return true;
       });
       if (!hit) return null;
-      const asleep = act.key === "sleeping";
+      const asleep = act.key === "sleeping" || cycle[index]!.key === "sleeping";
       for (let n: THREE.Object3D | null = hit.object; n; n = n.parent) {
         if (n === josh) {
           if (asleep) return { message: "Shh. He's asleep." };
@@ -1297,6 +1557,8 @@ export async function buildLiveRoom(
           if (asleep) return { message: "He's asleep. Try again in the morning." };
           if (!opts.motion) return { message: "That's where he does this: " + go.label.toLowerCase() + "." };
           if (ON_TRACK.has(act.key) || act.key === "driving") return null;
+          // He's in another room: he comes over for it.
+          if (!here || gone) return { message: "He's coming.", call: { key: go.key, station: go.station, label: go.label, seconds: VISIT_SECONDS } };
           if (!walking && !visit && act.station === go.station) return { message: "He's already there." };
           visit = { key: go.key, station: go.station, label: go.label, seconds: VISIT_SECONDS };
           return { message: go.station === "arlo" ? "Arlo perks up. He's coming over." : "On his way over." };
@@ -1373,6 +1635,11 @@ export async function buildLiveRoom(
       ink.drawImage(canvas, 0, 0);
       return photo.toDataURL("image/jpeg", 0.92);
     },
+    cutout: () => {
+      under.visible = false;
+      picture.render(scene, camera);
+      return canvas.toDataURL("image/webp", 0.92);
+    },
     resize: (nw, nh) => {
       w = nw;
       h = nh;
@@ -1402,6 +1669,7 @@ export async function buildLiveRoom(
         }
       });
       wip?.dispose();
+      bubble.dispose();
       for (const thing of [ringShape, ringTouch, ringLook, ringHere, ringClear]) thing.dispose();
       picture.dispose();
       underTexture.dispose();

@@ -10,7 +10,7 @@ import type { ShopItemKey } from "@/lib/mini-me-focus";
 export type MiniMeSlips = {
   /** Short sleep: coffee cups on the sill. */
   tired: number;
-  /** Teeth not brushed. */
+  /** Teeth not brushed: the toothpaste is still out by the basin. */
   teeth: number;
   /** Nothing eaten logged: takeout box and an empty plate. */
   hungry: number;
@@ -80,15 +80,34 @@ export type RoomInput = {
   present?: boolean;
 };
 
+/** Things a room's own days bring that simply stand there once they're his. */
+const ROOM_PIECES: Record<string, string[]> = {
+  toys: ["lr_toys"],
+  coffee_table: ["lr_table"],
+  console: ["lr_console"],
+  kettle: ["kt_kettle"],
+  herbs: ["kt_herbs", "kt_runner"],
+  spices: ["kt_shelf", "kt_mixer"],
+  bed_rug: ["bd_rug"],
+  dresser: ["bd_dresser"],
+  tall_mirror: ["bd_mirror"],
+  stars: ["bd_stars"],
+  bath_mat: ["bt_mat"],
+  towels: ["bt_towels"],
+  fern: ["bt_plant"],
+  mirror_lights: ["bt_lights"],
+};
+
 /** Things he makes at the printer or the bench that stand on the shelf over the bed. */
 const ON_MAKER_SHELF = ["made_rocket", "made_arlo", "made_vase", "made_birdhouse", "made_box"];
 
 /**
  * Names of the room and character pieces to show. Every switchable piece in
  * the models is named; anything not listed here is hidden. Pieces outside
- * SWITCHABLE_PIECES (walls, floor, the bed) always show. He starts with a
- * folding table, a stool, moving boxes and a blanket for Arlo; each of those
- * goes when what replaces it is earned.
+ * SWITCHABLE_PIECES (walls, floor, the bed, the kitchen he rents with) always
+ * show. He starts with folding tables, camp chairs, moving boxes and a blanket
+ * for Arlo; each of those goes when what replaces it is earned. The list covers
+ * the whole apartment: a room shows the ones it has.
  */
 export function roomPieces(input: RoomInput): string[] {
   const { slips, owned } = input;
@@ -103,6 +122,12 @@ export function roomPieces(input: RoomInput): string[] {
   if (has.has("rug")) on.push("rug");
   if (has.has("plant")) on.push("big_plant");
   if (has.has("bed")) on.push("unlock_bed", "bed_headboard");
+  // Each room's own things (src/lib/mini-me-rooms.ts), and the plain ones they replace.
+  on.push(...(has.has("sofa") ? ["lr_sofa"] : ["sofa_start"]));
+  on.push(...(has.has("dining_table") ? ["kt_table", "kt_chair_two", "eat_chair_proper"] : ["table_start", "eat_chair_start"]));
+  for (const [key, pieces] of Object.entries(ROOM_PIECES)) if (has.has(key)) on.push(...pieces);
+  // The fits he owns hang in the closet.
+  for (const fit of ["fit_denim", "fit_flannel", "fit_varsity", "fit_suit"] as const) if (owned.includes(fit)) on.push(fit);
   if (has.has("pictures")) on.push("wall_art");
   if (has.has("printer")) on.push("station_printer");
   if (has.has("nightstand")) on.push("nightstand");
@@ -120,6 +145,7 @@ export function roomPieces(input: RoomInput): string[] {
   if (slips.tired > 0) on.push("slip_tired");
   if (slips.hungry > 0) on.push("slip_hungry");
   if (slips.money > 0) on.push("slip_money");
+  if (slips.teeth > 0) on.push("slip_teeth");
   if (stage >= 2) on.push("mess_1");
   if (stage >= 3) on.push("mess_2");
   if (input.building) on.push("focus_drone");
@@ -194,6 +220,34 @@ export const SWITCHABLE_PIECES = [
   "shop_fairy_lights",
   "shop_bean_bag",
   "shop_telescope",
+  "sofa_start",
+  "lr_sofa",
+  "lr_toys",
+  "lr_table",
+  "lr_console",
+  "table_start",
+  "kt_table",
+  "kt_chair_two",
+  "eat_chair_start",
+  "eat_chair_proper",
+  "kt_kettle",
+  "kt_herbs",
+  "kt_runner",
+  "kt_shelf",
+  "kt_mixer",
+  "bd_rug",
+  "bd_dresser",
+  "bd_mirror",
+  "bd_stars",
+  "bt_mat",
+  "bt_towels",
+  "bt_plant",
+  "bt_lights",
+  "slip_teeth",
+  "fit_denim",
+  "fit_flannel",
+  "fit_varsity",
+  "fit_suit",
   "acc_headphones",
   "acc_beanie",
   "hair",
