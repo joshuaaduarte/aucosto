@@ -6,10 +6,10 @@
 
 import * as THREE from "three";
 
-type Kind = "wood" | "weave" | "rug" | "cord" | "denim" | "plaster" | "grass" | "fur" | "leaf" | "paper" | "ground" | "skin" | "hair" | "wool";
+type Kind = "wood" | "weave" | "rug" | "cord" | "denim" | "plaster" | "grass" | "fur" | "leaf" | "paper" | "ground" | "skin" | "hair" | "wool" | "water";
 
 const KIND_ID: Record<Kind, number> = {
-  wood: 1, weave: 2, rug: 3, cord: 4, denim: 5, plaster: 6, grass: 7, fur: 8, leaf: 9, paper: 10, ground: 11, skin: 12, hair: 13, wool: 14,
+  wood: 1, weave: 2, rug: 3, cord: 4, denim: 5, plaster: 6, grass: 7, fur: 8, leaf: 9, paper: 10, ground: 11, skin: 12, hair: 13, wool: 14, water: 15,
 };
 
 /** Material name (set in Blender) to surface. Anything not named stays smooth. */
@@ -20,7 +20,8 @@ const SURFACES: Record<string, Kind> = {
   rug: "rug", rug2: "rug",
   jacket: "wool", cord: "cord", knit: "cord", knit_d: "cord", jeans: "denim", cuff: "denim", ana_pants: "denim", ana_pants_d: "denim",
   wall: "plaster", wall2: "plaster", owall: "plaster", owall2: "plaster", house2: "plaster", house3: "plaster", brick: "plaster",
-  grass: "grass", grass2: "grass", soil: "ground", path: "ground", road: "ground", curb: "ground",
+  grass: "grass", grass2: "grass", soil: "ground", path: "ground", road: "ground", curb: "ground", stone: "ground", stone_d: "ground", sand: "ground", water: "water",
+  sofa: "wool", sofa_d: "wool", felt_d: "weave", office_rug: "rug", office_rug2: "rug", office_rug3: "weave", office_rug4: "weave", tennis: "wool",
   fur: "fur", fur_l: "fur", fur_tan: "fur", fur_d: "fur", fur_muzzle: "fur",
   leaf: "leaf", leaf_d: "leaf", wilt: "leaf",
   skin: "skin", skin_d: "skin", ana_skin: "skin", ana_skin_d: "skin",
@@ -98,6 +99,12 @@ const PATTERN: Record<Kind, string> = {
     float fuzz = sNoise(p * 34.0) * 0.6 + sNoise(p * 71.0) * 0.4;
     tone = 1.0 + (fuzz - 0.5) * 0.16 * sSeen(34.0) + (sNoise(p * 4.0) - 0.5) * 0.10;
     high = fuzz * 0.0028 * sSeen(34.0) + sNoise(p * 3.5) * 0.012;`,
+  water: `
+    // Light lines like the ones on the bottom of a pool.
+    vec2 q = p.xz * 2.6 + vec2(sNoise(p * 2.1), sNoise(p * 2.1 + 7.0)) * 1.6;
+    float net = abs(sNoise(vec3(q.x, 0.0, q.y)) - 0.5) + abs(sNoise(vec3(q.x * 1.9 + 4.0, 3.0, q.y * 1.9)) - 0.5) * 0.5;
+    tone = 0.94 + (1.0 - smoothstep(0.0, 0.16, net)) * 0.3;
+    high = sNoise(p * 4.0) * 0.01;`,
   skin: `
     tone = 1.0 + (sNoise(p * 2.2) - 0.5) * 0.03;`,
   hair: `
