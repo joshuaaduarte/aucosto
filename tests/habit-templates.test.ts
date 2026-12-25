@@ -50,7 +50,7 @@ describe("habit templates", () => {
     expect(water.targetCount).toBe(8);
     const steps = findHabitTemplate("steps-10k")!;
     expect(steps.goalUnit).toBe("count");
-    expect(steps.targetCount).toBe(10000);
+    expect(steps.targetCount).toBe(7000);
     expect(steps.bucket).not.toBe("exercise"); // distinct color from Run/Walk
     const deepWork = findHabitTemplate("deep-work")!;
     expect(deepWork.goalUnit).toBe("minutes");

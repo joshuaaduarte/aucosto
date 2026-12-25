@@ -16,7 +16,34 @@ export type PatternFinding = {
   bars: PatternBar[];
   /** Unit hint for bar values (rendered next to numbers). */
   unit: string;
+  /** Enough days and a clear enough gap to act on; else it's an early guess. */
+  sure: boolean;
 };
+
+/** Days needed on each side before a gap between them can count as sure. */
+export const SURE_GROUP_DAYS = 8;
+
+/**
+ * Is the gap between two sets of ratings more than day-to-day noise? Needs
+ * SURE_GROUP_DAYS on each side and a gap of `errors` standard errors: 2 for
+ * one comparison, 3 when the best of several was picked (something always
+ * comes out on top by luck).
+ */
+export function clearGap(a: number[], b: number[], errors = 2): boolean {
+  if (a.length < SURE_GROUP_DAYS || b.length < SURE_GROUP_DAYS) return false;
+  const spread = (values: number[]) => {
+    const mean = average(values)!;
+    return values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (values.length - 1) / values.length;
+  };
+  const gap = Math.abs(average(a)! - average(b)!);
+  return gap > 0 && gap >= errors * Math.sqrt(spread(a) + spread(b));
+}
+
+/** Says out loud when a finding rests on too little. */
+function hedged(finding: PatternFinding): PatternFinding {
+  if (finding.sure) return finding;
+  return { ...finding, finding: `Early guess: ${finding.finding}`, detail: `${finding.detail} Not enough yet to rule out luck.` };
+}
 
 export type DayFacts = {
   dateKey: string;
@@ -112,6 +139,7 @@ export function habitsVsMood(days: DayFacts[]): PatternFinding | null {
       { label: "Under half", value: round1(lowAvg) },
     ],
     unit: "mood",
+    sure: clearGap(full.map((d) => d.mood!), low.map((d) => d.mood!)),
   };
 }
 
@@ -137,12 +165,15 @@ export function hoursVsProductivity(days: DayFacts[]): PatternFinding | null {
     value: round1(average(bin.values)!),
   }));
   const best = [...scored].sort((a, b) => b.value - a.value)[0]!;
+  const inBest = usable.find((bin) => bin.label === best.label)!.values;
+  const others = usable.filter((bin) => bin.label !== best.label).flatMap((bin) => bin.values);
   return {
     key: "hours-productivity",
     finding: `You feel most productive on ${best.label} tracked days.`,
     detail: `Average productivity rating by hours tracked per day (${rated.length} rated days).`,
     bars: scored,
     unit: "rating",
+    sure: clearGap(inBest, others, 3),
   };
 }
 
@@ -175,6 +206,9 @@ export function categoriesVsMood(days: DayFacts[]): PatternFinding | null {
     top.delta >= 0.25
       ? `${top.label} days run ${round1(top.delta)} above your average mood.`
       : `${bottom.label} days run ${round1(Math.abs(bottom.delta))} below your average mood.`;
+  const named = (top.delta >= 0.25 ? top : bottom).category;
+  const withIt = rated.filter((d) => d.categories.includes(named)).map((d) => d.mood!);
+  const without = rated.filter((d) => !d.categories.includes(named)).map((d) => d.mood!);
   return {
     key: "category-mood",
     finding: lead,
@@ -183,6 +217,7 @@ export function categoriesVsMood(days: DayFacts[]): PatternFinding | null {
       .slice(0, 4)
       .map((d) => ({ label: d.label, value: round1(d.delta) })),
     unit: "Δ mood",
+    sure: clearGap(withIt, without, 3),
   };
 }
 
@@ -212,10 +247,11 @@ export function switchesVsRatings(days: DayFacts[]): PatternFinding | null {
       { label: `>${median}`, value: round1(scatteredAvg) },
     ],
     unit: "rating",
+    sure: clearGap(focused.map((d) => d.productivity!), scattered.map((d) => d.productivity!)),
   };
 }
 
-export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function bestDayOfWeek(days: DayFacts[]): PatternFinding | null {
@@ -235,12 +271,17 @@ export function bestDayOfWeek(days: DayFacts[]): PatternFinding | null {
     }));
   if (scored.length < 3) return null;
   const best = [...scored].sort((a, b) => b.value - a.value)[0]!;
+  // Every weekday rated the same: there is no best one to name.
+  if (scored.every((day) => day.value === best.value)) return null;
+  const bestIndex = WEEKDAY_LABELS.indexOf(best.label);
+  const others = [...perWeekday].filter(([weekday]) => weekday !== bestIndex).flatMap(([, ratings]) => ratings);
   return {
     key: "weekday",
-    finding: `${WEEKDAY_NAMES[WEEKDAY_LABELS.indexOf(best.label)]}s tend to be your best days.`,
+    finding: `${WEEKDAY_NAMES[bestIndex]}s tend to be your best days.`,
     detail: `Average overall day rating by weekday (weekdays with 2+ reflections).`,
     bars: scored,
     unit: "rating",
+    sure: clearGap(perWeekday.get(bestIndex)!, others, 3),
   };
 }
 
@@ -274,6 +315,8 @@ export function bestTimeOfDay(days: DayFacts[]): PatternFinding | null {
       value: Math.round((t.ms / totalMs) * 100),
     })),
     unit: "%",
+    // A count of hours, not a guess about cause.
+    sure: true,
   };
 }
 
@@ -285,5 +328,7 @@ export function deriveAllPatterns(days: DayFacts[]): PatternFinding[] {
     switchesVsRatings(days),
     bestDayOfWeek(days),
     bestTimeOfDay(days),
-  ].filter((finding): finding is PatternFinding => finding !== null);
+  ]
+    .filter((finding): finding is PatternFinding => finding !== null)
+    .map(hedged);
 }

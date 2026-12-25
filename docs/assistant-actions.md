@@ -1391,6 +1391,10 @@ Agent writes that record what the owner *did* (`time.logged/started/stopped/
 resumed`, `habit.logged`, `reflect.saved`, `rhythm.*`, `do.completed`) count
 toward the weekly app streak and "finished this week"; planning writes don't.
 
+## Why Aucosto says that (research)
+
+`GET /api/assistant/research` returns every piece of advice Aucosto gives with what it rests on: `{ basis, advice: [{ id, area, rule, basis, found, limits, sources }] }`; `?id=steps` for one. `basis` is `strong`, `mixed`, `yours` (the owner's own data) or `thumb` (a default nobody has tested). When you recommend something or adjust a plan, use an entry's `found` and say how strong it is; never present a `thumb` number as science. If the advice isn't in the list, look it up and name the source, or say it's a guess.
+
 ## Goals and their weekly hours (`set_goals`)
 
 `GET /api/assistant/goals?date=YYYY-MM-DD` (any day of the week, default today) returns `{ set, headline, week, goals }`: each goal's tracked minutes against the week's budget, `maybeMinutes` (at the Mac, not logged, never counted), what counted (`activities`), and `other`, tracked time that counted toward no goal. `judged: false` means the goals haven't started yet: report hours, not a verdict.

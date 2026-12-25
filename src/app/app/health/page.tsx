@@ -7,8 +7,9 @@
 // Health), hand-logged sleep, timed exercise and weights typed here. Loader:
 // src/lib/health-history.ts; numbers: src/lib/health-trends.ts.
 //
-// Tone: facts and trends, compared only with the person's own usual. No red,
-// no "missed", no scores Aucosto would have to make up.
+// Tone: facts and trends, compared with the person's own usual, plus one card
+// that sets them beside what research suggests (Josh, 2026-12-25). No red, no
+// "missed", no scores Aucosto would have to make up.
 
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -36,9 +37,11 @@ import {
   type HealthSession,
   type SessionGroup,
 } from "@/lib/health-trends";
+import { buildHealthGuide, lastCoffeeBy, type GuideRow, type GuideStatus } from "@/lib/health-guide";
 import { mealTagLine, mealTitle, type TagCount } from "@/lib/meals";
 import { categoryColor } from "@/lib/time-categories";
 import { PageHeader, Segmented, StatGrid, StatTile } from "@/components/ui";
+import { Why } from "@/components/ui/why";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { EmptyNote, SectionCard, StackedColumns } from "../insights/_components/charts";
 import { DayBars, MealTimes, SleepTiming, StageBar, TrendLine } from "./_components/health-charts";
@@ -102,6 +105,14 @@ export default async function HealthPage({
   const flights = measureSeries(history.days, history.keys, "flights");
   const pastDays = (series: Array<{ date: string; value: number | null }>) =>
     series.filter((point) => point.date < history.todayKey).map((point) => point.value);
+  const weekAgo = now.getTime() - 7 * 86_400_000;
+  const guide = buildHealthGuide({
+    nights: history.nights,
+    steps: pastDays(steps),
+    sessionsLast7: history.sessions.filter((session) => session.startsAt.getTime() >= weekAgo),
+    coffees: history.food.drinks.filter((drink) => drink.kind === "coffee").map((drink) => drink.at),
+    targets: SLEEP_TARGETS,
+  });
   const estimatedNights = history.nights.filter((night) => night.source === "estimate").length;
   const thisWeek = history.weeks[history.weeks.length - 1];
   const rangeLabel = range === 7 ? "the last 7 days" : `the last ${range} days`;
@@ -177,6 +188,7 @@ export default async function HealthPage({
       </StatGrid>
 
       <div className="fade-in-delay-2 grid gap-5 sm:gap-6 lg:grid-cols-2">
+        <GuideCard rows={guide} rangeLabel={rangeLabel} />
         <FoodCard history={history} rangeLabel={rangeLabel} />
 
         {/* Sleep */}
@@ -477,6 +489,48 @@ export default async function HealthPage({
 
 type History = Awaited<ReturnType<typeof loadHealthHistory>>;
 
+const GUIDE_WORD: Record<GuideStatus, string> = { there: "There", short: "Room to grow", unknown: "Not enough yet" };
+
+/** Your days beside what good research suggests, each with its reason. */
+function GuideCard({ rows, rangeLabel }: { rows: GuideRow[]; rangeLabel: string }) {
+  const known = rows.filter((row) => row.status !== "unknown");
+  const there = known.filter((row) => row.status === "there").length;
+  return (
+    <SectionCard
+      eyebrow="Next to the research"
+      title={known.length > 0 ? `${there} of ${known.length} where studies point` : "Not enough data yet"}
+      aside={<Aside>{rangeLabel}</Aside>}
+    >
+      <ul className="divide-y" data-testid="health-guide">
+        {rows.map((row) => (
+          <li key={row.id} className="py-2.5 first:pt-0 last:pb-0" style={{ borderColor: "var(--border-soft)" }} data-testid={`guide-${row.id}`}>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+                {row.label}
+              </span>
+              <span
+                className="shrink-0 text-[0.75rem]"
+                style={{ color: row.status === "there" ? "var(--positive)" : "var(--text-muted)" }}
+              >
+                {GUIDE_WORD[row.status]}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+              {row.yours}
+            </p>
+            {row.next ? (
+              <p className="mt-0.5 text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
+                {row.next}
+              </p>
+            ) : null}
+            <Why id={row.id} />
+          </li>
+        ))}
+      </ul>
+    </SectionCard>
+  );
+}
+
 /** Meals, water and coffee: log at the top, the window's pattern below. */
 function FoodCard({ history, rangeLabel }: { history: History; rangeLabel: string }) {
   const today = history.food.meals.filter((meal) => localDayKey(meal.at) === history.todayKey);
@@ -523,6 +577,7 @@ function FoodCard({ history, rangeLabel }: { history: History; rangeLabel: strin
           usual={history.usualMeals}
           water={drinkCount("water")}
           coffee={drinkCount("coffee")}
+          lastCoffee={formatClock(lastCoffeeBy(SLEEP_TARGETS.bedtime))}
         />
         {summary.meals > 0 ? (
           <>

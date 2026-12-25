@@ -23,6 +23,7 @@ import { listHabitEntriesBetween, listHabits } from "@/lib/services/habits";
 import { listReflections } from "@/lib/services/reflect";
 import { listRecentRhythms } from "@/lib/services/rhythms";
 import { listEntriesBetween } from "@/lib/services/time";
+import { Why } from "@/components/ui/why";
 import { requireViewerContext } from "@/lib/viewer-context";
 import {
   EmptyNote,
@@ -173,6 +174,13 @@ export default async function InsightsPage({
               style={{ color: "var(--text-muted)" }}
             >
               How much you use the app →
+            </Link>{" "}
+            <Link
+              href="/app/insights/research"
+              className="font-medium underline-offset-2 hover:underline"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Why Aucosto says that →
             </Link>
           </>
         }
@@ -232,6 +240,7 @@ export default async function InsightsPage({
               </article>
             ))}
           </div>
+          <Why id="your-patterns" label="Why are some of these guesses?" className="mt-2" />
         </section>
       ) : null}
 

@@ -70,6 +70,7 @@ import { SameActivityCard } from "../_components/same-activity-card";
 import { timerCheckLine } from "@/lib/learned-durations";
 import { getPhoneDaySummary, getPhoneNudgeView, summarizeAppUse } from "@/lib/services/phone";
 import { headers } from "next/headers";
+import { Why } from "@/components/ui/why";
 import { PhoneTimeSection } from "./phone-time-section";
 import { Card, PageHeader, ProjectChip, SectionLabel, Segmented, StatGrid, StatTile } from "@/components/ui";
 
@@ -1143,6 +1144,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
 
       {/* Phone: app time today (or the offer to set it up) and places */}
       <PhoneTimeSection summary={phoneToday} appUse={appUse} endpoint={appUseEndpoint} nudges={phoneNudges} />
+      {phoneToday ? <Why id="phone-pause" label="Why the pause?" className="-mt-4" /> : null}
 
       {/* Patterns: trend, learned durations and charts. Reference, not
           something to act on, so it sits behind one line. */}
