@@ -1,112 +1,95 @@
 import Link from "next/link";
-import { NOW_LIMIT, budgetPace, formatBudgetMinutes, groupBoard } from "@/lib/projects";
+import { SectionLabel } from "@/components/ui";
+import { progressLine } from "@/lib/project-steps";
+import type { ProjectStepRow } from "@/lib/project-steps-data";
+import { NextStepControl } from "../projects/_components/next-step";
 
-export type HubProject = {
-  id: string;
-  name: string;
-  status: string;
-  nextAction: string | null;
-  weekMinutes: number;
-  timeBudgetMinutes: number | null;
-  lastWorkedAt: Date | null;
+// The projects in Now on Today: each one's next step, ready to tick, start or
+// put on the calendar. A For you row on a normal day; folded under More on a
+// day off, a low day, or once every project has moved or has a time.
+
+type ListProps = {
+  rows: ProjectStepRow[];
+  now: Date;
+  /** Days off ask the week for less. */
+  restDays: ReadonlySet<string>;
+  /** A day off or a low day: no counting. */
+  quiet?: boolean;
 };
 
-const WEEK_MS = 7 * 86_400_000;
-
-/** One plain line on what a Now project needs, or null when it's moving. */
-export function hubProjectNudge(project: HubProject, nowMs: number): string | null {
-  if (!project.nextAction) return "No next step yet";
-  if (!project.lastWorkedAt || nowMs - project.lastWorkedAt.getTime() > WEEK_MS) {
-    return "No time in 7 days";
-  }
-  // Honest mirror: moving isn't on track when the week is far under budget.
-  const pace = budgetPace({
-    weekMinutes: project.weekMinutes,
-    budgetMinutes: project.timeBudgetMinutes,
-    now: new Date(nowMs),
-  });
-  if (pace?.behind) return pace.line;
-  return null;
+function ProjectPushList({ rows, now, restDays, quiet = false }: ListProps) {
+  return (
+    <ul className="space-y-4">
+      {rows.map(({ project, view }) => {
+        const facts = quiet ? null : progressLine(project, now, restDays);
+        return (
+          <li key={project.id} className="space-y-1.5">
+            <div>
+              <Link
+                href={`/app/projects/${project.id}`}
+                className="text-[0.8125rem] font-semibold hover:underline"
+                style={{ color: "var(--text)" }}
+              >
+                {project.name}
+              </Link>
+              {facts ? (
+                <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                  {facts}
+                </p>
+              ) : null}
+            </div>
+            <NextStepControl view={view} />
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
-// Hub module: the projects in Now (max three), each with its next step and
-// this week's hours against its budget. Hidden when Now is empty.
-export function ProjectsProgressSection({
-  projects,
-  nowMs,
-}: {
-  projects: HubProject[];
-  nowMs: number;
-}) {
-  const now = groupBoard(projects).now;
-  if (now.length === 0) return null;
-  const shown = now.slice(0, NOW_LIMIT);
+/** The For you row's body: the project to move today, the rest folded. */
+export function ProjectPushRow({
+  lead,
+  others,
+  now,
+  restDays,
+}: Pick<ListProps, "now" | "restDays"> & { lead: ProjectStepRow; others: ProjectStepRow[] }) {
+  return (
+    <div className="space-y-3">
+      <ProjectPushList rows={[lead]} now={now} restDays={restDays} />
+      {others.length > 0 ? (
+        <details>
+          <summary
+            className="cursor-pointer text-[0.8125rem] [@media(pointer:coarse)]:py-2"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {others.length === 1 ? "Your other project" : `Your other ${others.length} projects`}
+          </summary>
+          <div className="mt-2">
+            <ProjectPushList rows={others} now={now} restDays={restDays} />
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
 
+/** The same list with a heading, for the More section. */
+export function ProjectsProgressSection(props: ListProps) {
+  const { rows } = props;
+  if (rows.length === 0) return null;
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <p
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: "var(--text-faint)" }}
-        >
-          Projects in Now
-        </p>
+        <SectionLabel>Projects in Now</SectionLabel>
         <Link
           href="/app/projects"
           className="text-[0.75rem] font-medium hover:underline"
           style={{ color: "var(--text-muted)" }}
         >
-          {now.length > NOW_LIMIT ? `${now.length} in Now, sort them →` : "All projects →"}
+          All projects →
         </Link>
       </div>
-
-      <div className="grid gap-2 sm:grid-cols-3">
-        {shown.map((project) => {
-          const budget = project.timeBudgetMinutes && project.timeBudgetMinutes > 0 ? project.timeBudgetMinutes : null;
-          const pct = budget ? Math.min(100, Math.round((project.weekMinutes / budget) * 100)) : 0;
-          const nudge = hubProjectNudge(project, nowMs);
-          return (
-            <Link
-              key={project.id}
-              href={`/app/projects/${project.id}`}
-              className="rounded-md border p-3 transition-colors hover:bg-bg-hover"
-              style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
-            >
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="min-w-0 truncate text-[0.8125rem] font-medium" style={{ color: "var(--text)" }}>
-                  {project.name}
-                </p>
-                <span className="shrink-0 tabular text-[0.72rem]" style={{ color: "var(--text-faint)" }}>
-                  {formatBudgetMinutes(project.weekMinutes) || "0h"}
-                  {budget ? ` / ${formatBudgetMinutes(budget)}` : ""}
-                </span>
-              </div>
-              {budget ? (
-                <div className="mt-2 h-[5px] overflow-hidden rounded-full" style={{ background: "var(--bg-tint-strong)" }}>
-                  <div
-                    className="h-full rounded-full"
-                    style={{ width: `${project.weekMinutes > 0 ? Math.max(3, pct) : 0}%`, background: "var(--accent)" }}
-                  />
-                </div>
-              ) : null}
-              <p
-                className="mt-1.5 truncate text-[0.75rem]"
-                style={{ color: nudge ? "var(--accent)" : "var(--text-muted)" }}
-              >
-                {project.nextAction ? `▸ ${project.nextAction}` : nudge}
-              </p>
-              {project.nextAction && nudge ? (
-                <p className="text-[0.7rem]" style={{ color: "var(--text-faint)" }}>
-                  {nudge}
-                </p>
-              ) : null}
-            </Link>
-          );
-        })}
-      </div>
+      <ProjectPushList {...props} />
     </section>
   );
 }
-
-// Hub card shown only in a season's last days (or once it has ended): one
-// tap to the wrap-up screen. Sits beside the weekly review card, outside "More".

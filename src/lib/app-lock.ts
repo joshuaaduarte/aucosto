@@ -31,8 +31,6 @@ export const LOCK_EMERGENCY_MINUTES = 15;
 export const LOW_DAY_SLEEP_MINUTES = 6 * 60;
 /** Evening from here on: pick tomorrow's tasks. */
 export const LOCK_PICK_HOUR = 18;
-/** Nothing is chosen for you before this: past midnight is still last night. */
-export const LOCK_AUTO_FROM_HOUR = 4;
 
 export type LockTask = { id: string; title: string; done: boolean; doneAt: Date | null };
 export type LockFocus = { label: string; startedAt: Date };
@@ -267,8 +265,11 @@ export function lockHeadline(state: AppLockState, app: string): string {
 }
 
 /** What unlocks it, under the headline. */
-export function lockHint(state: AppLockState): string {
-  if (state.status === "focus") return "It opens again when the timer stops.";
+export function lockHint(state: AppLockState, now?: Date): string {
+  if (state.status === "focus") {
+    const ran = now && state.focus ? Math.floor((now.getTime() - state.focus.startedAt.getTime()) / MIN) : 0;
+    return `${ran >= 1 ? `${fmtMinutes(ran)} in. ` : ""}It opens again when the timer stops.`;
+  }
   if (state.status === "spent") return `Close any task for ${LOCK_EXTRA_MINUTES} more.`;
   if (state.status === "earned") return `Each task you close adds ${LOCK_EXTRA_MINUTES} minutes.`;
   const deal =

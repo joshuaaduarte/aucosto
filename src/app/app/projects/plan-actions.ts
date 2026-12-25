@@ -163,26 +163,3 @@ export async function removeProjectBlockerAction(
     return { ok: false, error: error instanceof Error ? error.message : "Could not remove blocker." };
   }
 }
-
-const setNextActionSchema = z.object({
-  projectId: z.string().min(1),
-  nextAction: z.string().max(500).nullable(),
-});
-
-export async function setNextActionAction(
-  input: z.infer<typeof setNextActionSchema>,
-): Promise<PlanActionResult> {
-  let userId: string;
-  try { userId = await resolveActiveUserId(); } catch { return { ok: false, error: "Not signed in." }; }
-  const parsed = setNextActionSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid." };
-  try {
-    await updateProjectPlan(userId, parsed.data.projectId, {
-      nextAction: parsed.data.nextAction || null,
-    });
-    revalidate(parsed.data.projectId);
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Could not set next action." };
-  }
-}

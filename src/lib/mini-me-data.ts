@@ -4,7 +4,7 @@
 // whole loader returns null rather than throw, so Today never breaks over him.
 
 import "server-only";
-import { appUseTotals } from "@/lib/app-usage";
+import { appUseTotals, phoneDayStart } from "@/lib/app-usage";
 import { loadHealthGlance } from "@/lib/health-history";
 import { HEALTH_BLOCK_LOGGED_EVENT } from "@/lib/health-confirmations";
 import { HEALTH_MEAL_LOGGED_EVENT, loadFoodLog } from "@/lib/meal-log";
@@ -169,12 +169,15 @@ async function loadAll(ctx: MiniMeContext, now: Date): Promise<Loaded> {
   const { userId } = ctx;
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
-  const lateStart = new Date(todayStart);
+  // Phone time, and the tracked time and tasks that weigh against it, start
+  // over at 4 AM: scrolling past midnight is still last night's.
+  const phoneStart = phoneDayStart(now);
+  const lateStart = new Date(phoneStart);
   lateStart.setHours(21, 0, 0, 0);
   // Finished weeks come as saved totals; only the days since are read in full.
   const weeks = await safe("weeks", () => listMiniWeeks(userId), [] as BankedWeek[]);
   const from = liveFrom(weeks);
-  const lookback = new Date(Math.min(todayStart.getTime(), startOfDayKey(from).getTime()));
+  const lookback = new Date(Math.min(todayStart.getTime(), phoneStart.getTime(), startOfDayKey(from).getTime()));
 
   const [allSessions, watch, allEntries, purchases, done, glance, blocks, mealsToday, lastMeal, habits, waiting, lowDay, doneEvents, place, signals, fitPicks, opened, pick, mode, restDays] =
     await Promise.all([
@@ -182,7 +185,7 @@ async function loadAll(ctx: MiniMeContext, now: Date): Promise<Loaded> {
       safe("watch", () => getPhoneWatchSettings(userId), null),
       safe("time", () => listEntriesBetween(userId, { from: lookback, to: now }), []),
       safe("purchases", () => listMiniPurchases(userId), []),
-      safe("tasks", () => listCompletedDoItemsSince(userId, todayStart), []),
+      safe("tasks", () => listCompletedDoItemsSince(userId, phoneStart), []),
       safe("health", () => loadHealthGlance(userId, now), null),
       safe("workouts", () => listEventsOfTypeSince(userId, HEALTH_BLOCK_LOGGED_EVENT, todayStart, { limit: 10 }), []),
       safe("meals", () => loadFoodLog(userId, todayStart, now).then((food) => food.meals), []),
@@ -202,20 +205,20 @@ async function loadAll(ctx: MiniMeContext, now: Date): Promise<Loaded> {
       safe("rest days", () => listRestDays(userId, startOfDayKey(FRESH_START_DAY)), new Set<string>()),
     ]);
 
-  const sessions = allSessions.filter((session) => session.end.getTime() > todayStart.getTime());
+  const sessions = allSessions.filter((session) => session.end.getTime() > phoneStart.getTime());
   const entries = allEntries.filter((entry) => (entry.endedAt ?? now).getTime() > todayStart.getTime());
 
   // Phone: only the watched apps count.
   const watchedNames = watchedAppNames(watch);
   const watched = sessions.filter((session) => watchedNames.has(session.app.toLowerCase()));
-  const totals = appUseTotals(watched, todayStart, now);
+  const totals = appUseTotals(watched, phoneStart, now);
   const minutes = totals.reduce((sum, total) => sum + total.minutes, 0);
   const late = now > lateStart ? appUseTotals(watched, lateStart, now).reduce((sum, t) => sum + t.minutes, 0) : 0;
   const top = [...totals].sort((a, b) => b.minutes - a.minutes)[0] ?? null;
 
   // Real tracked time today (a running timer counts up to now).
-  const trackedMinutes = entries.reduce((sum, entry) => {
-    const start = Math.max(entry.startedAt.getTime(), todayStart.getTime());
+  const trackedMinutes = allEntries.reduce((sum, entry) => {
+    const start = Math.max(entry.startedAt.getTime(), phoneStart.getTime());
     const end = (entry.endedAt ?? now).getTime();
     return end > start ? sum + (end - start) / 60_000 : sum;
   }, 0);

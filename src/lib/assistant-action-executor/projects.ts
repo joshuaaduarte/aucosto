@@ -5,6 +5,7 @@ import "server-only";
 import { seasonStatus, validateSeason } from "@/lib/project-season";
 import { boardStatusMeta, isNowStatus, normalizeBoardStatus, nowSlotError } from "@/lib/projects";
 import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject, setSeason } from "@/lib/services/projects";
+import { setNextStep } from "@/lib/services/project-steps";
 import { updateProjectPlan, addProjectQuestion, addProjectBlocker, getProjectPlan } from "@/lib/services/project-planning";
 import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetProjectLinksInput, LogProjectTalkInput, SetProjectWorkInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
 import { err, err2, errAmbiguous, fmtMinutes, resolveProjectRef, zodErr } from "./shared";
@@ -269,10 +270,14 @@ export async function executeUpdateProjectPlan(
   if (n.goal !== null && n.goal !== undefined) patch.goal = String(n.goal);
   if (n.whyItMatters !== null && n.whyItMatters !== undefined) patch.whyItMatters = String(n.whyItMatters);
   if (n.nextMilestone !== null && n.nextMilestone !== undefined) patch.nextMilestone = String(n.nextMilestone);
-  if (n.nextAction !== null && n.nextAction !== undefined) patch.nextAction = String(n.nextAction);
   if (n.planNotes !== null && n.planNotes !== undefined) patch.planNotes = String(n.planNotes);
 
-  await updateProjectPlan(userId, String(n.projectId), patch);
+  if (Object.keys(patch).length > 0) await updateProjectPlan(userId, String(n.projectId), patch);
+  // A next step is a task, so it can be ticked, started and booked.
+  if (typeof n.nextAction === "string") {
+    if (n.nextAction.trim()) await setNextStep(userId, String(n.projectId), n.nextAction);
+    else await updateProjectPlan(userId, String(n.projectId), { nextAction: null });
+  }
   return { ok: true, recordId: String(n.projectId), recordType: "Project", summary: `Updated planning for "${n.projectName}"` };
 }
 
@@ -420,7 +425,7 @@ export async function executeSetProjectNextAction(
   userId: string,
   n: Record<string, unknown>,
 ): Promise<ExecuteResult> {
-  await updateProjectPlan(userId, String(n.projectId), { nextAction: String(n.nextAction) });
+  await setNextStep(userId, String(n.projectId), String(n.nextAction));
   return { ok: true, recordId: String(n.projectId), recordType: "Project", summary: `Set next action for "${n.projectName}"` };
 }
 

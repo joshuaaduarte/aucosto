@@ -2,33 +2,33 @@
 // lands here when a Shortcuts "Instagram is opened" automation runs and the
 // server says pause (src/lib/phone-nudges.ts).
 //
-// One plain fact, one task that's been waiting with a "Do 5 min instead"
-// button, and "Open anyway" after a wait that grows with each open today.
+// It takes the whole screen: Mini Josh in a ring that fills with the wait, one
+// plain fact, "Don't open" as the big button, and one task that's been waiting.
+// Opening takes a pick of 5, 10 or 15 minutes (src/lib/pause-screen.ts).
 // No guilt copy (see phone-nudges.ts for why).
 //
 // A locked app (src/lib/app-lock.ts) gets the locked screen instead: the
-// tasks that unlock it, and no "Open" button.
-//
-// Both lead with Mini Josh: the mood today's phone time has put him in and how
-// many more minutes until he drops a step (streamed, never holds the pause).
+// tasks that unlock it, the ring filling as they close, and no "Open" button.
 
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import { appLink, fmtMinutes, isChosenWatchApp, pauseWaitSeconds, pickPutOffTask } from "@/lib/phone-nudges";
+import { isLateNight, lastPickLine, pauseTallyLine } from "@/lib/pause-screen";
 import { restPickForDay } from "@/lib/low-day";
-import { getLowDay } from "@/lib/services/streaks";
+import { getLowDay, listRestDays } from "@/lib/services/streaks";
 import { streakDayKey } from "@/lib/app-streak";
-import { appUseTotals, normalizeAppName } from "@/lib/app-usage";
+import { appUseTotals, normalizeAppName, phoneDayStart } from "@/lib/app-usage";
 import { localDayKey } from "@/lib/do-dates";
 import { lockHeadline, lockHint } from "@/lib/app-lock";
-import { countPauseAnswersSince, countPauseOpensSince, getAppLock, listPhoneSessionsSince } from "@/lib/services/phone";
+import { getAppLock, getPauseDay, listPhoneSessionsSince } from "@/lib/services/phone";
 import { listDoItems } from "@/lib/services/do";
 import { loadWorkTaskTest } from "@/lib/services/work-hours";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LockScreen } from "./lock-screen";
 import { PauseChoice } from "./pause-choice";
-import { MiniJoshState, MiniJoshStateFallback } from "./mini-josh-state";
+import { MiniJoshFace, MiniJoshFaceFallback, MiniJoshLine, startMiniJosh } from "./mini-josh-state";
+import { FaceRing, PauseFrame } from "./pause-frame";
 import { Quote } from "@/components/ui";
 import { quoteForPause } from "@/lib/action-quotes";
 
@@ -39,94 +39,121 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   if (context.role !== "owner") redirect(PARTNER_HOME_PATH);
   const app = normalizeAppName((await searchParams).app) ?? "this app";
   const userId = context.effectiveUserId;
-  const mini = (side = false) => (
-    <Suspense fallback={<MiniJoshStateFallback side={side} />}>
-      <MiniJoshState
-        side={side}
-        ctx={{ userId, financeUserId: context.financeUserId, financeVisible: context.financeVisible }}
-      />
+  const miniLoad = startMiniJosh({
+    userId,
+    financeUserId: context.financeUserId,
+    financeVisible: context.financeVisible,
+  });
+  const face = (focus = false) => (
+    <Suspense fallback={<MiniJoshFaceFallback />}>
+      <MiniJoshFace load={miniLoad} focus={focus} />
     </Suspense>
   );
   const now = new Date();
-  const todayStart = new Date(now);
-  todayStart.setHours(0, 0, 0, 0);
+  // Past midnight is still last night: the count starts over at 4 AM.
+  const todayStart = phoneDayStart(now);
 
-  const [lock, records, opensToday, tasks, isWorkTask, lowDay, answeredToday] = await Promise.all([
+  const [lock, sessions, day, tasks, isWorkTask, lowDay, restDays] = await Promise.all([
     getAppLock(userId, now, app),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
-    countPauseOpensSince(userId, todayStart),
+    getPauseDay(userId, todayStart, app),
     listDoItems(userId).catch(() => []),
     loadWorkTaskTest(userId),
     getLowDay(userId, streakDayKey(now), now).catch(() => null),
-    countPauseAnswersSince(userId, todayStart),
+    listRestDays(userId, todayStart),
   ]);
-  // Never offer the app being paused as the rest ("One YouTube video" on YouTube's pause).
-  const restPick = lowDay
-    ? restPickForDay(
-        lowDay.restMenu.filter((item) => !item.toLowerCase().includes(app.toLowerCase())),
-        streakDayKey(now),
-      )
-    : null;
-  const key = app.toLowerCase();
-  const minutes =
-    appUseTotals(records, todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
-  // Work tasks wait for working hours (rules in src/lib/work-tasks.ts).
-  const task = pickPutOffTask(tasks, localDayKey(now), now, { isWorkTask });
   // A new line each time today; kinder ones on a low day (src/lib/action-quotes.ts).
-  const quote = quoteForPause({ dayKey: streakDayKey(now), pausesToday: answeredToday, lowDay: Boolean(lowDay?.state.on) });
+  const quote = (
+    <Quote
+      quote={quoteForPause({ dayKey: streakDayKey(todayStart), pausesToday: day.answered, lowDay: Boolean(lowDay?.state.on) })}
+      align="center"
+      testId="pause-quote"
+    />
+  );
+  // Work tasks wait for working hours (rules in src/lib/work-tasks.ts).
+  const waitingTask = pickPutOffTask(tasks, localDayKey(now), now, { isWorkTask });
 
   if (lock.status !== "off" && lock.status !== "no_tasks") {
     // Used up: any task earns more, so offer the one that has waited longest.
     const shown =
       lock.status === "tasks"
         ? lock.tasks.map(({ id, title, done }) => ({ id, title, done }))
-        : lock.status === "spent" && task
-          ? [{ id: task.id, title: task.title, done: false }]
+        : lock.status === "spent" && waitingTask
+          ? [{ id: waitingTask.id, title: waitingTask.title, done: false }]
           : [];
+    const closed = lock.tasks.filter((task) => task.done).length;
+    const progress = lock.status === "tasks" ? closed / Math.max(1, lock.needed) : lock.locked ? 0 : 1;
     return (
-      <div
-        className={`mx-auto flex min-h-[70vh] max-w-md flex-col px-2 text-center ${shown.length > 0 ? "justify-start gap-5 py-2" : "justify-center gap-7 py-10"}`}
-      >
-        {mini(shown.length > 0)}
-        <div>
-          <p className="text-[2rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="lock-headline">
-            {lock.emergencyUntil
-              ? `${app} is open until ${lock.emergencyUntil.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
-              : lockHeadline(lock, app)}
-          </p>
-          {lock.emergencyUntil ? null : (
-            <p className="mt-2 text-[0.9375rem]" style={{ color: "var(--text-muted)" }}>
-              {lockHint(lock)}
+      <PauseFrame>
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 pb-6">
+          <FaceRing
+            progress={progress}
+            tone="done"
+            small={shown.length > 1}
+            label={lock.status === "tasks" ? `${closed} of ${lock.needed} closed` : lock.locked ? "Locked" : "Unlocked"}
+          >
+            {face(lock.status === "focus")}
+          </FaceRing>
+          <div>
+            <p role="heading" aria-level={1} className="text-[1.875rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="lock-headline">
+              {lock.emergencyUntil
+                ? `${app} is open until ${lock.emergencyUntil.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
+                : lockHeadline(lock, app)}
             </p>
-          )}
+            {lock.emergencyUntil ? null : (
+              <p className="mt-2 text-[0.9375rem]" style={{ color: "var(--text-muted)" }}>
+                {lockHint(lock, now)}
+              </p>
+            )}
+          </div>
+          {quote}
         </div>
-        <Quote quote={quote} align="center" className="-mt-2" testId="lock-quote" />
         <LockScreen app={app} link={appLink(app)} locked={lock.locked} focus={lock.status === "focus"} tasks={shown} />
-      </div>
+      </PauseFrame>
     );
   }
 
+  const key = app.toLowerCase();
+  const minutes = appUseTotals(sessions, todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
+  const late = isLateNight(now);
+  // Bed after 9 PM and rest on a day off: no task then, unless one is due.
+  const due = tasks.find((item) => item.id === waitingTask?.id)?.dueOn === localDayKey(now);
+  const task = late || (restDays.has(streakDayKey(todayStart)) && !due) ? null : waitingTask;
+  // Never offer the app being paused as the rest ("One YouTube video" on YouTube's pause).
+  const restPick =
+    lowDay && !late
+      ? restPickForDay(
+          lowDay.restMenu.filter((item) => !item.toLowerCase().includes(key)),
+          streakDayKey(now),
+        )
+      : null;
+  const facts = [
+    lastPickLine({ pick: day.lastPick, app, sessions, now }) ?? pauseTallyLine(day),
+    late ? `It's ${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : null,
+  ].filter((fact): fact is string => fact !== null);
+
   return (
-    <div
-      className={`mx-auto flex min-h-[70vh] max-w-md flex-col px-2 text-center ${task ? "justify-start gap-5 py-2" : "justify-center gap-7 py-10"}`}
-    >
-      {mini(Boolean(task))}
-      <p className="text-[2rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="pause-fact">
-        {minutes > 0 ? `${fmtMinutes(minutes)} on ${app} today` : `First ${app} of the day`}
-      </p>
-      <Quote quote={quote} align="center" className="-mt-3" testId="pause-quote" />
-      {restPick ? (
-        <p className="-mt-3 text-[0.875rem]" style={{ color: "var(--text-muted)" }} data-testid="pause-rest">
-          Want rest instead? {restPick}.
-        </p>
-      ) : null}
+    <PauseFrame>
       <PauseChoice
         app={app}
         link={appLink(app)}
+        headline={minutes > 0 ? `${fmtMinutes(minutes)} on ${app} today` : `First ${app} of the day`}
+        facts={facts}
+        mini={
+          <Suspense fallback={null}>
+            <MiniJoshLine load={miniLoad} />
+          </Suspense>
+        }
+        face={face()}
+        quote={quote}
+        restPick={restPick}
         task={task}
-        waitSeconds={pauseWaitSeconds(opensToday)}
+        late={late}
+        waitSeconds={pauseWaitSeconds(day.opened)}
+        opened={day.opened}
+        turnedBack={day.turnedBack}
         chosenWatch={isChosenWatchApp(app)}
       />
-    </div>
+    </PauseFrame>
   );
 }

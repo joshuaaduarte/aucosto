@@ -21,6 +21,18 @@ export type AppUseSignal = {
   at: Date;
 };
 
+/** Phone time starts over at 4 AM, not midnight (Josh, 2026-12-25): scrolling
+ *  past midnight belongs to the night before, so a morning starts at zero. */
+export const PHONE_DAY_START_HOUR = 4;
+
+/** When the phone's day that contains `at` began, in local time. */
+export function phoneDayStart(at: Date): Date {
+  const start = new Date(at);
+  if (start.getHours() < PHONE_DAY_START_HOUR) start.setDate(start.getDate() - 1);
+  start.setHours(PHONE_DAY_START_HOUR, 0, 0, 0);
+  return start;
+}
+
 export type AppUseSession = {
   app: string;
   start: Date;

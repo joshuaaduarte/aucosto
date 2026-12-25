@@ -12,6 +12,7 @@ import { getDoItemSummary } from "@/lib/services/do";
 import { startEntry } from "@/lib/services/time";
 import { LOCK_MAX_TASKS } from "@/lib/app-lock";
 import { localDayKey } from "@/lib/do-dates";
+import { isPassChoice } from "@/lib/pause-screen";
 import { LOCKABLE_APPS, includesApp, type PhoneWatchSettings } from "@/lib/phone-nudges";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -26,20 +27,22 @@ const answerSchema = z.object({
   app: z.string().trim().min(1).max(60),
   choice: z.enum(["open", "skip"]),
   chosen: z.boolean().optional(),
+  minutes: z.number().refine(isPassChoice).optional(),
 });
 
 export async function answerPauseAction(
   app: string,
   choice: "open" | "skip",
-  options: { chosen?: boolean } = {},
+  options: { chosen?: boolean; minutes?: number } = {},
 ): Promise<Result> {
   const userId = await ownerId();
   if (!userId) return { ok: false, error: "Not signed in." };
-  const parsed = answerSchema.safeParse({ app, choice, chosen: options.chosen });
+  const parsed = answerSchema.safeParse({ app, choice, ...options });
   if (!parsed.success) return { ok: false, error: "Unknown app." };
   try {
     await recordPauseAnswer(userId, parsed.data.app, parsed.data.choice, {
       chosen: parsed.data.choice === "open" && parsed.data.chosen === true,
+      minutes: parsed.data.choice === "open" ? parsed.data.minutes : undefined,
     });
     revalidatePath("/app");
     return { ok: true };

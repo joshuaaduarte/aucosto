@@ -1,5 +1,5 @@
 import "server-only";
-import type { PhoneDaySummary, PhoneEntryLike } from "@/lib/app-usage";
+import { phoneDayStart, type PhoneDaySummary, type PhoneEntryLike } from "@/lib/app-usage";
 import type { PhoneHeadline } from "@/lib/phone-nudges";
 import { getPhoneDaySummary, getPhoneNudgeView } from "@/lib/services/phone";
 
@@ -13,17 +13,13 @@ export type PhoneToday = { summary: PhoneDaySummary | null; headline: PhoneHeadl
 export async function loadPhoneToday(
   userId: string,
   entries: PhoneEntryLike[],
-  todayStart: Date,
   now: Date,
 ): Promise<PhoneToday | null> {
   try {
-    const tomorrow = new Date(todayStart);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const todayEntries = entries.filter(
-      (entry) => entry.startedAt < tomorrow && (entry.endedAt ?? now) > todayStart,
-    );
+    const from = phoneDayStart(now);
+    const phoneEntries = entries.filter((entry) => (entry.endedAt ?? now) > from);
     const [summary, view] = await Promise.all([
-      getPhoneDaySummary(userId, todayEntries, todayStart, tomorrow, now),
+      getPhoneDaySummary(userId, phoneEntries, now),
       getPhoneNudgeView(userId, now),
     ]);
     if (!view?.headline) return null;

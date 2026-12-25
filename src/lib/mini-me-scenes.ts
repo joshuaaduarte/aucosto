@@ -119,7 +119,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     views: { top: TOP },
     taps: {},
   },
-  // He goes round the path (TRACK in room-live-scene.ts).
+  // He goes round the path (TRACK below).
   park: {
     hub: null,
     stations: { track: { at: [2.9, 0.3], yaw: PI, exit: [3.4, 0.3], lift: 0 } },
@@ -127,6 +127,9 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     taps: {},
   },
 };
+
+/** The park path: a circle he jogs or walks round (x, z centre and the radius of its centre line). */
+export const TRACK = { x: 0.3, z: 0.3, r: 2.6 } as const;
 
 /** Every station, whichever scene it's in. */
 export const STATION_DEFS = Object.assign({}, ...Object.values(SCENES).map((s) => s.stations)) as Record<StationKey, StationDef>;
@@ -159,6 +162,19 @@ export const TAP_NOTES: Record<string, string> = {
   mess_1: "Laundry: a focus habit was missed twice.",
   mess_2: "Mess: phone time is piling up.",
   park_arlo: "Arlo is out on his walk.",
+  clock: "The office clock. It keeps the real time.",
+  hover_drone: "A test drone, holding steady over its pad.",
+  test_pad: "The landing pad for test flights.",
+  sofa: "The office sofa.",
+  desk_2: "A coworker's desk.",
+  fountain: "The fountain in the middle of the park.",
+  pond: "The duck pond.",
+  duck_0: "Mama duck, keeping an eye on two ducklings.",
+  duck_1: "A duckling.",
+  duck_2: "The smallest duckling.",
+  picnic: "A picnic under the apple tree.",
+  bench: "A bench with a view of the pond.",
+  tennis_ball: "Arlo's ball.",
   car: "On the road.",
 };
 

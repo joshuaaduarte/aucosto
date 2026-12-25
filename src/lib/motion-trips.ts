@@ -152,6 +152,8 @@ export function deriveTrips(
   segments: MotionSegment[],
   now: Date,
   signals: PlaceSignal[] = [],
+  /** Away on a trip that day: Arlo is boarded, so a walk is just a walk. */
+  away: (at: Date) => boolean = () => false,
 ): MotionTrip[] {
   const ordered = [...segments].sort((a, b) => a.start.getTime() - b.start.getTime());
   const settledBefore = now.getTime() - SETTLE_MINUTES * MINUTE;
@@ -214,12 +216,13 @@ export function deriveTrips(
     if (insideDrive(walk)) continue;
     const minutes = (walk.end - walk.start) / MINUTE;
     if (walk.runningMs > walk.totalMs / 2) {
-      push("walk", walk, "Run", "exercise");
+      // The phone knows running when it sees it: nothing to confirm.
+      push("walk", walk, "Run", "exercise", true);
       continue;
     }
     const place = placeAt(signals, new Date(walk.start));
     const fromHome = place === null || isHomePlace(place);
-    const arlo = !nearDrive(walk) && fromHome && minutes >= ARLO_MIN_MINUTES && minutes <= ARLO_MAX_MINUTES;
+    const arlo = !away(new Date(walk.start)) && !nearDrive(walk) && fromHome && minutes >= ARLO_MIN_MINUTES && minutes <= ARLO_MAX_MINUTES;
     // From a saved Home it's sure; from nowhere known it's only a guess.
     if (arlo) push("walk", walk, "Walk Arlo", "Arlo", place !== null);
     else if (!nearDrive(walk)) push("walk", walk, "Walk", "exercise");
@@ -405,9 +408,9 @@ export type CatchUpStep =
  *
  * - a timer that is the trip itself ("Commute" during a drive, "Arlo" during
  *   a walk) stops when the trip, or the last leg of it, ended;
- * - any other timer still running when a drive, or a sure Arlo walk, began
+ * - any other timer still running when a drive, a run or a sure Arlo walk began
  *   stops at the minute it began (a walk also offers to resume the timer);
- * - a drive or sure walk that tracked time doesn't already account for is
+ * - a drive, run or sure walk that tracked time doesn't already account for is
  *   logged, unless a finished entry runs across it (finished entries only
  *   change by a tap).
  *

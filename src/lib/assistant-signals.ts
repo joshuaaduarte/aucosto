@@ -24,6 +24,8 @@ function getStaleThreshold(category: string | null): number {
 
 export type SignalFacts = {
   today: {
+    /** A trip or a day marked as rest: nothing is behind, nothing needs recovering. */
+    restDay?: boolean;
     wokeUpAt: string | null; // "HH:MM" 24h
     calendar: {
       items: { done: boolean; durationMinutes: number; startTime: string }[];
@@ -69,6 +71,7 @@ export type SignalFacts = {
 };
 
 export type Signals = {
+  restDay?: boolean;
   hasRunningTimer: boolean;
   lateStart: boolean;
   openDay: boolean;
@@ -141,6 +144,7 @@ function timeToMinutes(hhmm: string): number {
 
 export function computeSignals(facts: SignalFacts, nowMinutes: number): Signals {
   const localHour = Math.floor(nowMinutes / 60);
+  const restDay = facts.today.restDay === true;
 
   const hasRunningTimer = facts.today.time.runningTimer !== null;
 
@@ -162,12 +166,13 @@ export function computeSignals(facts: SignalFacts, nowMinutes: number): Signals 
 
   const todayLaneTasks = facts.today.tasks.open.filter((t) => (t.effectiveLane ?? t.lane) === "today");
   const needsPlan =
-    openDay && (facts.today.tasks.open.length === 0 || todayLaneTasks.length === 0);
+    !restDay && openDay && (facts.today.tasks.open.length === 0 || todayLaneTasks.length === 0);
 
   const targetByHour = localHour * 30;
   const tracked = facts.today.time.totalTrackedMinutes;
-  const momentum: "low" | "medium" | "good" =
-    targetByHour > 0 && tracked >= targetByHour * 1.2
+  const momentum: "low" | "medium" | "good" = restDay
+    ? "medium"
+    : targetByHour > 0 && tracked >= targetByHour * 1.2
       ? "good"
       : targetByHour > 0 && tracked >= targetByHour * 0.6
         ? "medium"
@@ -180,10 +185,10 @@ export function computeSignals(facts: SignalFacts, nowMinutes: number): Signals 
   const streakJustBroke = facts.today.habits.items.some(
     (h) => h.streak === 0 && h.scheduledToday,
   );
-  const habitRecovery = yesterdayPct < 0.5 || streakJustBroke;
+  const habitRecovery = !restDay && (yesterdayPct < 0.5 || streakJustBroke);
 
   const stalledProjects = facts.today.projects
-    .filter((p) => p.momentum === "stalled" && p.openTaskCount > 0)
+    .filter((p) => !restDay && p.momentum === "stalled" && p.openTaskCount > 0)
     .map((p) => p.name);
 
   const projectsMissingNextAction = facts.today.projects
@@ -193,7 +198,7 @@ export function computeSignals(facts: SignalFacts, nowMinutes: number): Signals 
   const financeNeedsAttention =
     facts.finance.visible && (facts.finance.balanceAgeDays ?? 0) >= NUMBERS_STALE_DAYS;
 
-  const unfinishedPriority = todayLaneTasks.length > 0;
+  const unfinishedPriority = !restDay && todayLaneTasks.length > 0;
 
   let driftScore = 0;
   if (openDay) driftScore += 1;
@@ -207,7 +212,7 @@ export function computeSignals(facts: SignalFacts, nowMinutes: number): Signals 
   )
     driftScore += 1;
   const driftRisk: "low" | "medium" | "high" =
-    driftScore <= 1 ? "low" : driftScore <= 3 ? "medium" : "high";
+    restDay || driftScore <= 1 ? "low" : driftScore <= 3 ? "medium" : "high";
 
   const elapsedMinutes = facts.today.time.runningTimer?.elapsedMinutes ?? 0;
   const runningCategory = facts.today.time.runningTimer?.category ?? null;
@@ -219,6 +224,7 @@ export function computeSignals(facts: SignalFacts, nowMinutes: number): Signals 
     possiblyStaleTimer || (hasRunningTimer && elapsedMinutes >= LONG_THRESHOLD);
 
   return {
+    restDay,
     hasRunningTimer,
     lateStart,
     openDay,
@@ -252,6 +258,7 @@ export const FOCUS_TEMPLATES: Record<string, string> = {
   stalledProject: "Spend 30 min on {project} to break the stall",
   crowdedDay: "Protect 30 min of buffer between scheduled blocks",
   driftRisk_high: "Pick one task and start a timer now",
+  restDay: "It's a day off: nothing here needs doing today",
   default: "Review today's calendar and pick your most important action",
 };
 
@@ -290,7 +297,8 @@ export function computeBriefing(
   const parts: string[] = [];
 
   // Part 1 — day shape
-  if (signals.crowdedDay) parts.push("crowded");
+  if (signals.restDay) parts.push("rest_day");
+  else if (signals.crowdedDay) parts.push("crowded");
   else if (signals.openDay) parts.push("open");
   else parts.push("normal");
 
@@ -335,7 +343,8 @@ export function computeBriefing(
   if (focus.length < 3 && signals.crowdedDay) focus.push(FOCUS_TEMPLATES["crowdedDay"]!);
   if (focus.length < 3 && signals.driftRisk === "high")
     focus.push(FOCUS_TEMPLATES["driftRisk_high"]!);
-  while (focus.length < 2) focus.push(FOCUS_TEMPLATES["default"]!);
+  if (signals.restDay && focus.length === 0) focus.push(FOCUS_TEMPLATES["restDay"]!);
+  while (!signals.restDay && focus.length < 2) focus.push(FOCUS_TEMPLATES["default"]!);
 
   // ── watchouts ────────────────────────────────────────────────────────────
   const watchouts: string[] = [];
