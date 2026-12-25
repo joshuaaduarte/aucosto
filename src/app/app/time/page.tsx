@@ -963,75 +963,9 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     </div>
   );
 
-  return (
-    <div className="space-y-6 sm:space-y-8">
-      <PageHeader
-        title="Time"
-        subtitle={
-          <>
-            {running
-              ? `1 running now · ${formatHM(weekTotalMs)} logged this week`
-              : hasArchive
-                ? `${closedTodayCount} closed today · ${formatHM(weekTotalMs)} this week`
-                : "No session running yet"}
-          </>
-        }
-        actions={<PipLaunchButton state={pipState} className="btn-ghost inline-flex items-center gap-1.5" />}
-      />
-
-      {/* The whole day on one strip, and what one tap can log */}
-      {dayStrip || stripYesterday ? (
-        <section className="fade-in space-y-2">
-          <Segmented
-            aria-label="Day on the strip"
-            value={stripYesterday ? "yesterday" : "today"}
-            scroll={false}
-            options={[
-              { value: "today", label: "Today", href: "/app/time" },
-              { value: "yesterday", label: "Yesterday", href: "/app/time?strip=yesterday" },
-            ]}
-          />
-          {dayStrip ? (
-            <DayStrip key={stripYesterday ? "yesterday" : "today"} {...dayStrip} />
-          ) : (
-            <Card>
-              <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-                Nothing was recorded yesterday.
-              </p>
-            </Card>
-          )}
-        </section>
-      ) : null}
-
-      {/* Timers stopped and drives logged from the phone's motion record */}
-      {phoneChangeRows.length > 0 ? (
-        <section className="fade-in">
-          <PhoneChangesCard rows={phoneChangeRows} />
-        </section>
-      ) : null}
-
-      {/* Ended calendar events → one-tap time entries */}
-      {confirmRows.length > 0 ? (
-        <section className="fade-in">
-          <ConfirmEventsCard rows={confirmRows} />
-        </section>
-      ) : null}
-
-      {/* Untracked gap backfill */}
-      {gap ? (
-        <section className="fade-in">
-          <GapBackfillCard
-            gapStartIso={gap.start.toISOString()}
-            gapEndIso={gap.end.toISOString()}
-            gapMinutes={gap.minutes}
-            categories={quickStartCategories}
-            sinceWakeup={sinceWakeup}
-            suggestions={gapSuggestions}
-          />
-        </section>
-      ) : null}
-
-      {/* Running session or start form */}
+  // The running session leads the page; with nothing running, the start form
+  // sits under the asks about time already spent.
+  const sessionCard = (
       <section className="fade-in-delay-1">
         {running ? (
           <RunningCard
@@ -1091,6 +1025,79 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
           />
         )}
       </section>
+  );
+
+  return (
+    <div className="space-y-6 sm:space-y-8">
+      <PageHeader
+        title="Time"
+        subtitle={
+          <>
+            {running
+              ? `1 running now · ${formatHM(weekTotalMs)} logged this week`
+              : hasArchive
+                ? `${closedTodayCount} closed today · ${formatHM(weekTotalMs)} this week`
+                : "No session running yet"}
+          </>
+        }
+        actions={<PipLaunchButton state={pipState} className="btn-ghost inline-flex items-center gap-1.5" />}
+      />
+
+      {running ? sessionCard : null}
+
+      {/* The whole day on one strip, and what one tap can log */}
+      {dayStrip || stripYesterday ? (
+        <section className="fade-in space-y-2">
+          <Segmented
+            aria-label="Day on the strip"
+            value={stripYesterday ? "yesterday" : "today"}
+            scroll={false}
+            options={[
+              { value: "today", label: "Today", href: "/app/time" },
+              { value: "yesterday", label: "Yesterday", href: "/app/time?strip=yesterday" },
+            ]}
+          />
+          {dayStrip ? (
+            <DayStrip key={stripYesterday ? "yesterday" : "today"} {...dayStrip} />
+          ) : (
+            <Card>
+              <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
+                Nothing was recorded yesterday.
+              </p>
+            </Card>
+          )}
+        </section>
+      ) : null}
+
+      {/* Timers stopped and drives logged from the phone's motion record */}
+      {phoneChangeRows.length > 0 ? (
+        <section className="fade-in">
+          <PhoneChangesCard rows={phoneChangeRows} />
+        </section>
+      ) : null}
+
+      {/* Ended calendar events → one-tap time entries */}
+      {confirmRows.length > 0 ? (
+        <section className="fade-in">
+          <ConfirmEventsCard rows={confirmRows} />
+        </section>
+      ) : null}
+
+      {/* Untracked gap backfill */}
+      {gap ? (
+        <section className="fade-in">
+          <GapBackfillCard
+            gapStartIso={gap.start.toISOString()}
+            gapEndIso={gap.end.toISOString()}
+            gapMinutes={gap.minutes}
+            categories={quickStartCategories}
+            sinceWakeup={sinceWakeup}
+            suggestions={gapSuggestions}
+          />
+        </section>
+      ) : null}
+
+      {running ? null : sessionCard}
 
       {/* Quick stats */}
       <StatGrid columns={3} className="fade-in-delay-2" aria-label="Time at a glance">
