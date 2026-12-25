@@ -7,7 +7,7 @@ import { readEntryMeta } from "@/lib/finance-entries";
 import { summarizeGoal } from "@/lib/finance-goals";
 import { isMoveEntry } from "@/lib/finance-moves";
 import { fixedCategorySet } from "@/lib/finance-pacing";
-import { detectPaychecks, salaryBudget, type Paycheck } from "@/lib/finance-paychecks";
+import { NEEDS_CATEGORIES, detectPaychecks, salaryBudget, type Paycheck } from "@/lib/finance-paychecks";
 import { forecastNextMonth } from "@/lib/finance-trends";
 import { isTrueExpenseTransaction } from "@/lib/finance-types";
 
@@ -87,8 +87,16 @@ export function deriveSalary(input: {
   const heldIn =
     input.accounts.find((a) => a.kind === "savings")?.name ?? input.accounts.find((a) => a.kind === "checking")?.name ?? null;
 
+  // What you'd still pay if a job ended: bills plus the needs categories.
+  const mustPayCents = [...forecast.bills, ...forecast.categories.filter((c) => NEEDS_CATEGORIES.has(c.name))].reduce(
+    (sum, l) => sum + l.cents,
+    0,
+  );
+
   return {
     forecast,
+    mustPayCents,
+    people: input.people,
     budget,
     liveName: live.map((p) => p.name).join(" & ") || "your",
     investName: invest.length ? invest.map((p) => p.name).join(" & ") : null,

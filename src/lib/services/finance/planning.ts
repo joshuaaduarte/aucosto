@@ -10,6 +10,7 @@ import { findLatestEvent, recordEvent } from "@/lib/services/events";
 import { isMissingHouseholdTable } from "@/lib/household";
 import { advanceDueDate, isBillCadence } from "@/lib/finance-planning";
 import { normalizeCategory } from "@/lib/finance-categories";
+import { LADDER_SET_EVENT, parseLadder, type LadderAnswers } from "@/lib/finance-ladder";
 import { ENOUGH_SET_EVENT, parseEnough, type EnoughInputs } from "@/lib/finance-enough";
 import {
   PAY_KEY_PREFIX,
@@ -239,4 +240,23 @@ export async function getEnough(userId: string): Promise<EnoughInputs | null> {
 export async function setEnough(userId: string, inputs: EnoughInputs): Promise<void> {
   requireCan(userId, "finance", "write");
   await recordEvent({ userId, tool: "finance", type: ENOUGH_SET_EVENT, meta: { ...inputs } });
+}
+
+// ── The money ladder's answers (src/lib/finance-ladder.ts) ─────────────────
+
+/** The newest saved ladder answers for this scope. Null on none or failure. */
+export async function getLadder(userId: string): Promise<LadderAnswers | null> {
+  requireCan(userId, "finance", "read");
+  try {
+    const event = await findLatestEvent(userId, LADDER_SET_EVENT);
+    return event ? parseLadder(event.meta) : null;
+  } catch (error) {
+    console.error("getLadder failed", error);
+    return null;
+  }
+}
+
+export async function setLadder(userId: string, answers: LadderAnswers): Promise<void> {
+  requireCan(userId, "finance", "write");
+  await recordEvent({ userId, tool: "finance", type: LADDER_SET_EVENT, meta: { ...answers } });
 }
