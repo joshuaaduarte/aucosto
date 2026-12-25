@@ -14,6 +14,7 @@ describe("enoughView", () => {
   it("adds a down payment to 25x yearly needs, and 12 months of runway", () => {
     const view = enoughView(inputs, 102_000_00);
     expect(view.floorCents).toBe(200_000_00 + 25 * 100_000_00);
+    expect(view.longFloorCents).toBe(200_000_00 + 29 * 100_000_00);
     expect(view.runwayCents).toBe(12 * 17_000_00);
     expect(view.runwayShare).toBe(0.5);
     expect(view.runwayLine).toBe("$102k to go (50% there).");

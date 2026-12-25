@@ -9,7 +9,9 @@ import { draftLengthLabel, leftOutLine, templateLearningLine } from "@/lib/day-t
 import { localDayKey } from "@/lib/plan-baseline";
 import { getDayDraft } from "@/lib/services/day-draft";
 import { listCalendarItems } from "@/lib/services/calendar";
-import { dayWorkload, planLoadNotes, workloadInputs } from "@/lib/plan-load";
+import { dayWorkload, planLoadNotes, workloadInputs, type PlanLoadNote } from "@/lib/plan-load";
+import type { AdviceId } from "@/lib/research";
+import { Why } from "@/components/ui/why";
 import { placesOnDay } from "@/lib/job-switch";
 import { travelNotes } from "@/lib/places-travel";
 import { getJobSwitch } from "@/lib/services/job-switch";
@@ -33,6 +35,12 @@ export const dynamic = "force-dynamic";
 function timeLabel(date: Date): string {
   return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
+
+const LOAD_NOTE_WHY: Record<PlanLoadNote["key"], AdviceId> = {
+  cap: "block-cap",
+  buffer: "breather",
+  rest: "planned-rest",
+};
 
 export default async function PlanPage() {
   const userId = await resolveActiveUserId();
@@ -65,11 +73,11 @@ export default async function PlanPage() {
   const dayItems = (
     await listCalendarItems(userId, { from: targetDay, to: startOfDay(now, mode.dayOffset + 1) }).catch(() => [])
   ).filter((item) => !item.allDay);
-  const loadNotes: Array<{ key: string; line: string }> = planLoadNotes(
+  const loadNotes: Array<{ key: string; line: string; why?: AdviceId }> = planLoadNotes(
     dayItems
       .filter((item) => item.sourceTool !== "feed" && item.sourceTool !== "phone")
       .map((item) => ({ title: item.title, startsAt: item.startsAt, endsAt: item.endsAt })),
-  );
+  ).map((note) => ({ ...note, why: LOAD_NOTE_WHY[note.key] }));
   // How full the day is, first: hours planned vs open (the cap note below
   // names the block count, so the line leaves it out).
   const workload = dayWorkload({ ...workloadInputs(dayItems, targetDay), day: targetDay, now });
@@ -141,7 +149,10 @@ export default async function PlanPage() {
             data-testid="plan-load-notes"
           >
             {loadNotes.map((note) => (
-              <li key={note.key}>{note.line}</li>
+              <li key={note.key}>
+                {note.line}
+                {note.why ? <Why id={note.why} /> : null}
+              </li>
             ))}
           </Card>
         ) : null}

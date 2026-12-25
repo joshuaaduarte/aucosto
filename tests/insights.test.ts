@@ -1,3 +1,4 @@
+import { clearGap } from "@/lib/insights/patterns";
 import { describe, expect, it } from "vitest";
 import {
   buildDayFacts,
@@ -179,6 +180,39 @@ describe("patterns", () => {
     expect(habitFinding).toBeDefined();
     expect(habitFinding!.bars[0]!.value).toBe(5);
     expect(habitFinding!.bars[1]!.value).toBe(2);
+  });
+
+  it("calls a pattern an early guess until there are enough days", () => {
+    const day = (index: number, hit: number, mood: number) => ({
+      dateKey: `2026-05-${String(index + 1).padStart(2, "0")}`,
+      mood,
+      energyLevel: 3,
+      productivityRating: null,
+      dayRating: null,
+      contextSnapshot: { habitsDue: 4, habitsHit: hit },
+    });
+    const finding = (perSide: number) =>
+      deriveAllPatterns(
+        buildDayFacts({
+          entries: [],
+          reflections: Array.from({ length: perSide * 2 }, (_, i) =>
+            i % 2 ? day(i, 4, 4 + (i % 4 === 1 ? 1 : 0)) : day(i, 1, 2 + (i % 4 === 0 ? 1 : 0)),
+          ),
+          from: new Date(2026, 4, 1),
+          to: NOW,
+          now: NOW,
+        }),
+      ).find((f) => f.key === "habits-mood")!;
+    expect(finding(4).finding).toMatch(/^Early guess: Days with all habits/);
+    expect(finding(4).sure).toBe(false);
+    expect(finding(10).finding).toMatch(/^Days with all habits/);
+  });
+
+  it("needs a gap bigger than the day-to-day noise", () => {
+    const noisy = [1, 5, 1, 5, 1, 5, 1, 5];
+    expect(clearGap(noisy, noisy.map((v) => Math.min(5, v + 0.5)))).toBe(false);
+    expect(clearGap(Array(8).fill(4), Array(8).fill(4))).toBe(false);
+    expect(clearGap([4, 5, 4, 5, 4, 5, 4, 5], [2, 3, 2, 3, 2, 3, 2, 3])).toBe(true);
   });
 
   it("weights time-of-day by duration", () => {

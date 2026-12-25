@@ -4,6 +4,7 @@
 // The emoji lives in the title (zero schema change) and follows the habit
 // everywhere: cards, timer labels, calendar blocks.
 
+import { STEPS_TARGET } from "@/lib/health-guide";
 import type { HabitCadence, HabitDayPart, HabitGoalUnit } from "@/lib/habits";
 
 export type HabitTemplate = {
@@ -29,7 +30,7 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
     key: "morning-light",
     emoji: "🌅",
     title: "Morning light + movement",
-    description: "Daylight in your eyes early anchors sleep and energy all day.",
+    description: "Morning daylight goes with falling asleep earlier and sleeping better.",
     group: "Morning & foundation",
     dayPart: "morning",
     cadence: "daily",
@@ -43,7 +44,7 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
     key: "meditate",
     emoji: "🧘",
     title: "Meditate",
-    description: "Ten quiet minutes lowers the volume on everything else.",
+    description: "Meditation programs eased anxiety a little across 47 trials.",
     group: "Morning & foundation",
     dayPart: "morning",
     cadence: "daily",
@@ -71,7 +72,7 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
     key: "read",
     emoji: "📖",
     title: "Read",
-    description: "Twenty-five pages a day is fifty books a year.",
+    description: "Twenty-five pages a day is about thirty books a year.",
     group: "Morning & foundation",
     dayPart: "anytime",
     cadence: "daily",
@@ -100,7 +101,7 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
     key: "workout",
     emoji: "🏋️",
     title: "Work out",
-    description: "Strength now is independence later.",
+    description: "Health guidelines ask for strength work on two days a week.",
     group: "Fitness",
     dayPart: "anytime",
     cadence: "daily",
@@ -114,7 +115,7 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
     key: "run",
     emoji: "🏃",
     title: "Run",
-    description: "The run you don't feel like doing works the best.",
+    description: "Counts toward the 150 minutes a week health guidelines ask for.",
     group: "Fitness",
     dayPart: "anytime",
     cadence: "daily",
@@ -139,16 +140,17 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
     fallbackTitle: "Once around the block",
   },
   {
+    // The key is older than the target: 10,000 was never a threshold.
     key: "steps-10k",
     emoji: "👟",
-    title: "10,000 steps",
+    title: "7,000 steps",
     description:
-      "Ten thousand steps is about 5 miles and 400 calories — a solid daily baseline.",
+      "Most of the health benefit shows up by about 7,000 a day. More is a bonus.",
     group: "Fitness",
     dayPart: "day",
     cadence: "daily",
     goalUnit: "count",
-    targetCount: 10000,
+    targetCount: STEPS_TARGET,
     defaultDurationMinutes: null,
     bucket: "steps",
   },
@@ -157,7 +159,7 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
     key: "water",
     emoji: "💧",
     title: "Water",
-    description: "Eight glasses — tap once per glass through the day.",
+    description: "One tap per glass. Eight is a tidy number, not a proven need.",
     group: "Wellness",
     dayPart: "day",
     cadence: "daily",
@@ -169,8 +171,8 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
   {
     key: "sleep-8",
     emoji: "😴",
-    title: "Sleep 8 hours",
-    description: "Log it each morning — did last night hit eight?",
+    title: "Sleep 7+ hours",
+    description: "Seven or more is the guideline for adults. Did last night make it?",
     group: "Wellness",
     dayPart: "morning",
     cadence: "daily",
@@ -184,7 +186,7 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
     key: "weekly-review",
     emoji: "🗺️",
     title: "Weekly review",
-    description: "Thirty minutes that makes the other 10,000 count.",
+    description: "Checking progress helps people reach goals, more so written down.",
     group: "Productivity",
     dayPart: "anytime",
     cadence: "weekly",
@@ -212,7 +214,7 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
     key: "no-phone-hour",
     emoji: "📵",
     title: "No phone first hour",
-    description: "Your attention is sharpest before the feed gets it.",
+    description: "Start the day on your own plan before anyone else's.",
     group: "Productivity",
     dayPart: "morning",
     cadence: "daily",

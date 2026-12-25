@@ -22,6 +22,9 @@ export const REST_MENU_SET_EVENT = "streak.rest_menu_set";
 /** Under this much sleep, Today offers a low day. */
 export const LOW_DAY_SHORT_SLEEP_MINUTES = 6 * 60;
 
+/** Under this much, the offer also says a word about driving (Tefft, 2018). */
+export const DRIVE_CARE_SLEEP_MINUTES = 5 * 60;
+
 export type LowDayStep = { key: string; label: string; hint?: string };
 
 /** The low-day list. Small on purpose: doing it is the whole job. */
@@ -124,10 +127,11 @@ export function lowDayOffer(input: {
   if (state.on || declinedToday || resting) return null;
   if (sleepMinutes === null || sleepMinutes <= 0) return null;
   if (sleepMinutes >= LOW_DAY_SHORT_SLEEP_MINUTES) return null;
+  const drive = sleepMinutes < DRIVE_CARE_SLEEP_MINUTES ? " Let someone else drive if you can." : "";
   return {
     reason: "short_sleep",
     sleepMinutes,
-    line: `${formatSleep(sleepMinutes)} of sleep. A low day is the plan, not a failure.`,
+    line: `${formatSleep(sleepMinutes)} of sleep. A low day is the plan, not a failure.${drive}`,
   };
 }
 
