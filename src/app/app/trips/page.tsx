@@ -17,6 +17,23 @@ import { StartPacking, TripForm } from "./_components/trip-form";
 
 export const dynamic = "force-dynamic";
 
+/** Plans under one heading per day, in the destination's clock. */
+function plansByDay<T extends { startsAt: Date }>(plans: T[], zone: string) {
+  const days: Array<{ label: string; items: T[] }> = [];
+  for (const item of plans) {
+    const label = item.startsAt.toLocaleDateString("en-US", {
+      timeZone: zone,
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+    const last = days.at(-1);
+    if (last?.label === label) last.items.push(item);
+    else days.push({ label, items: [item] });
+  }
+  return days;
+}
+
 const muted = { color: "var(--text-muted)" };
 
 export default async function TripsPage() {
@@ -137,23 +154,23 @@ async function TripView({ trip, today, context }: { trip: Trip; today: string; c
       <section className="space-y-3">
         <SectionLabel as="h2">Plans</SectionLabel>
         {plans.length > 0 ? (
-          <Card as="ul" padding="sm" className="space-y-2 text-[0.875rem]">
-            {plans.map((item) => (
-              <li key={item.id}>
-                <span style={{ color: "var(--text)" }}>{item.title}</span>{" "}
-                <span style={muted}>
-                  ·{" "}
-                  {item.startsAt.toLocaleString("en-US", {
-                    timeZone: zone,
-                    weekday: "short",
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "2-digit",
-                    timeZoneName: "short",
-                  })}
-                </span>
-              </li>
+          <Card padding="sm" className="space-y-4 text-[0.875rem]">
+            {plansByDay(plans, zone).map((day) => (
+              <div key={day.label}>
+                <SectionLabel>{day.label}</SectionLabel>
+                <ul className="mt-1.5 space-y-1.5">
+                  {day.items.map((item) => (
+                    <li key={item.id} className="flex gap-3">
+                      <span className="w-[4.5rem] shrink-0 tabular-nums" style={muted}>
+                        {item.startsAt.toLocaleTimeString("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" })}
+                      </span>
+                      <span className="min-w-0" style={{ color: "var(--text)" }}>
+                        {item.title}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
           </Card>
         ) : (

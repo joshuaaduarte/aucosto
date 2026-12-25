@@ -20,7 +20,7 @@ import {
   type MapPoint,
 } from "@/lib/places-map";
 import { MAX_SAVED_PLACES, type SavedPlaceRecord } from "@/lib/places-sync";
-import { Card, EmptyState, SectionLabel, SegmentedButtons } from "@/components/ui";
+import { Card, EmptyState, FoldChevron, SectionLabel, SegmentedButtons } from "@/components/ui";
 import { removePlaceAction, savePlaceAction } from "../actions";
 import { PlacesMap, type MapLayer } from "./places-map";
 
@@ -273,57 +273,65 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
             maxLength={60}
             aria-label="Place name"
           />
-          {isHomePlace(name.trim()) ? null : (
+          <details className="group mt-3" key={editingId ?? "new"} open={Boolean(editing)}>
+            <summary
+              className="flex cursor-pointer list-none items-center gap-1.5 text-[0.8125rem] font-medium"
+              style={{ color: "var(--text-muted)" }}
+            >
+              What arriving starts, address, notes, size <FoldChevron />
+            </summary>
+            {isHomePlace(name.trim()) ? null : (
+              <input
+                className="field mt-2"
+                value={starts}
+                onChange={(event) => setStarts(event.target.value)}
+                placeholder="When I arrive with nothing planned, start… (optional)"
+                maxLength={120}
+                aria-label="What arriving starts"
+              />
+            )}
+
             <input
               className="field mt-2"
-              value={starts}
-              onChange={(event) => setStarts(event.target.value)}
-              placeholder="When I arrive with nothing planned, start… (optional)"
-              maxLength={120}
-              aria-label="What arriving starts"
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              placeholder="Address (optional)"
+              maxLength={200}
+              aria-label="Address"
             />
-          )}
-
-          <input
-            className="field mt-2"
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-            placeholder="Address (optional)"
-            maxLength={200}
-            aria-label="Address"
-          />
-          <textarea
-            className="field mt-2 min-h-[4.5rem]"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            placeholder="Notes: hours, schedules, anything useful (e.g. Sunday mass 7:15, 9:00, 11:00)"
-            maxLength={1000}
-            aria-label="Notes"
-          />
-          <label className="mt-3 flex items-start gap-2 text-[0.8125rem]" style={{ color: "var(--text)" }}>
-            <input type="checkbox" className="mt-0.5" checked={watch} onChange={(event) => setWatch(event.target.checked)} />
-            <span>
-              The iPhone watches it
-              <span className="block text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-                Arriving and leaving start and stop timers. Off keeps it on the map and in drive times only (the iPhone
-                can watch {MAX_SAVED_PLACES}).
+            <textarea
+              className="field mt-2 min-h-[4.5rem]"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="Notes: hours, schedules, anything useful (e.g. Sunday mass 7:15, 9:00, 11:00)"
+              maxLength={1000}
+              aria-label="Notes"
+            />
+            <label className="mt-3 flex items-start gap-2 text-[0.8125rem]" style={{ color: "var(--text)" }}>
+              <input type="checkbox" className="mt-0.5" checked={watch} onChange={(event) => setWatch(event.target.checked)} />
+              <span>
+                The iPhone watches it
+                <span className="block text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                  Arriving and leaving start and stop timers. Off keeps it on the map and in drive times only (the iPhone
+                  can watch {MAX_SAVED_PLACES}).
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
 
-          <label className="mt-3 block text-[0.8125rem]" style={{ color: "var(--text)" }}>
-            Size: {radius} m · <span style={{ color: "var(--text-muted)" }}>{radiusWords(radius)}</span>
-            <input
-              type="range"
-              className="mt-1 w-full"
-              min={MIN_RADIUS_M}
-              max={MAX_RADIUS_M}
-              step={RADIUS_STEP_M}
-              value={radius}
-              onChange={(event) => setRadius(clampRadius(Number(event.target.value)))}
-              aria-label="Place size in metres"
-            />
-          </label>
+            <label className="mt-3 block text-[0.8125rem]" style={{ color: "var(--text)" }}>
+              Size: {radius} m · <span style={{ color: "var(--text-muted)" }}>{radiusWords(radius)}</span>
+              <input
+                type="range"
+                className="mt-1 w-full"
+                min={MIN_RADIUS_M}
+                max={MAX_RADIUS_M}
+                step={RADIUS_STEP_M}
+                value={radius}
+                onChange={(event) => setRadius(clampRadius(Number(event.target.value)))}
+                aria-label="Place size in metres"
+              />
+            </label>
+          </details>
 
           <button type="button" className="btn-ink mt-3" disabled={busy || !draft || !name.trim() || full} onClick={save}>
             {editing ? "Save changes" : "Save place"}
@@ -340,7 +348,7 @@ export function PlacesBoard({ places }: { places: SavedPlaceRecord[] }) {
           ) : null}
         </Card>
 
-        <Card>
+        <Card className={places.length > 0 ? "order-first" : ""}>
           <SectionLabel>Saved</SectionLabel>
           {places.length === 0 ? (
             <EmptyState title="No places yet" body="Add Home first: walks from home count as Arlo's." />

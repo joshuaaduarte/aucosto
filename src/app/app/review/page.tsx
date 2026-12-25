@@ -44,7 +44,7 @@ import { BookHour } from "../goals/_components/book-hour";
 import { loadBookHour } from "../goals/_components/book-hour-data";
 import { GoalRows } from "../goals/_components/goal-rows";
 import { ProjectReview } from "./project-review";
-import { Card, PageHeader, StatGrid, StatTile, TaskCheck, TaskMeta, TaskRow } from "@/components/ui";
+import { Card, PageHeader, SectionLabel, StatGrid, StatTile, TaskCheck, TaskMeta, TaskRow } from "@/components/ui";
 import { ReviewForm, type ReviewCandidate } from "./review-form";
 
 export const dynamic = "force-dynamic";
@@ -241,6 +241,22 @@ export default async function WeeklyReviewPage() {
         </Card>
       ) : null}
 
+      <div className="fade-in-delay-1">
+        <ReviewForm
+          nextWeekLabel={nextWeekLabel(week)}
+          candidates={candidates}
+          suggestedCount={suggestedCount}
+          initialIds={saved?.priorities.map((pick) => pick.id).filter((id) => openById.has(id)) ?? []}
+          initialNote={saved?.note ?? ""}
+          initialShip={saved?.ship ?? ""}
+          savedAt={saved ? saved.at.toISOString() : null}
+        />
+      </div>
+
+      <SectionLabel as="h2" className="pt-2">
+        The week in detail
+      </SectionLabel>
+
       <Suspense fallback={<WeekLedgerFallback eyebrow="Tracked, phone and Mac" />}>
         <WeekLedgerCard userId={userId} days={ledgerDays} before={ledgerBefore} eyebrow="Tracked, phone and Mac" />
       </Suspense>
@@ -329,18 +345,6 @@ export default async function WeeklyReviewPage() {
             nextWeekLabel={nextWeekLabel(week)}
           />
         </SectionCard>
-      </div>
-
-      <div className="fade-in-delay-3">
-        <ReviewForm
-          nextWeekLabel={nextWeekLabel(week)}
-          candidates={candidates}
-          suggestedCount={suggestedCount}
-          initialIds={saved?.priorities.map((pick) => pick.id).filter((id) => openById.has(id)) ?? []}
-          initialNote={saved?.note ?? ""}
-          initialShip={saved?.ship ?? ""}
-          savedAt={saved ? saved.at.toISOString() : null}
-        />
       </div>
 
       <p className="text-[0.75rem] leading-[1.6]" style={{ color: "var(--text-faint)" }}>
@@ -501,9 +505,12 @@ function HabitRows({ review }: { review: HabitReview }) {
       </EmptyNote>
     );
   }
+  // Habits with nothing logged share one line instead of an empty bar each.
+  const logged = review.rows.filter((row) => row.done > 0);
+  const empty = review.rows.filter((row) => row.done === 0);
   return (
     <ul className="space-y-2.5">
-      {review.rows.map((row) => {
+      {logged.map((row) => {
         const share = row.due > 0 ? row.done / row.due : 0;
         return (
           <li key={row.id}>
@@ -519,16 +526,19 @@ function HabitRows({ review }: { review: HabitReview }) {
               className="mt-1 h-[6px] overflow-hidden rounded-full"
               style={{ background: "var(--bg-tint-strong)" }}
             >
-              {row.done > 0 ? (
-                <div
-                  className="h-full rounded-full"
-                  style={{ width: `${Math.max(4, share * 100)}%`, background: "var(--text)" , opacity: 0.7 }}
-                />
-              ) : null}
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${Math.max(4, share * 100)}%`, background: "var(--text)", opacity: 0.7 }}
+              />
             </div>
           </li>
         );
       })}
+      {empty.length > 0 ? (
+        <li className="text-[0.8125rem] leading-[1.5]" style={{ color: "var(--text-muted)" }}>
+          Nothing logged: {empty.map((row) => row.title).join(", ")}
+        </li>
+      ) : null}
     </ul>
   );
 }

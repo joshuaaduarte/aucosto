@@ -63,7 +63,7 @@ export function ReviewForm({
     : showAll
       ? candidates
       : candidates.slice(0, suggestedCount);
-  const visible = matching.filter((c) => !pickedIds.has(c.id)).slice(0, needle || showAll ? 40 : 8);
+  const visible = matching.filter((c) => !pickedIds.has(c.id)).slice(0, needle || showAll ? 40 : 5);
   const exactMatch = candidates.some((c) => c.title.toLowerCase() === needle);
 
   function add(pick: Pick) {
@@ -231,7 +231,7 @@ export function ReviewForm({
               />
             ))}
           </ul>
-          {!trimmedQuery && !showAll && candidates.length > suggestedCount ? (
+          {!trimmedQuery && !showAll && candidates.length > 5 ? (
             <button
               type="button"
               onClick={() => setShowAll(true)}
