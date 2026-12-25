@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { NOT_SAVED, showToast } from "../_components/app-toast";
 import { deleteEntry } from "./actions";
 
 // Note indicator: small icon on rows that carry a session note; tap to
@@ -53,7 +54,16 @@ export function EntryDeleteButton({ id }: { id: string }) {
     return (
       <button
         type="button"
-        onClick={() => startTransition(() => deleteEntry(id))}
+        onClick={() => 
+          startTransition(async () => {
+            try {
+              await deleteEntry(id);
+              showToast({ message: "Deleted that entry" });
+            } catch {
+              showToast({ message: NOT_SAVED });
+            }
+          })
+        }
         disabled={pending}
         aria-label="Confirm delete"
         className="btn-icon self-center px-2 text-[0.6875rem] font-semibold"

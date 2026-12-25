@@ -54,7 +54,7 @@ export function EnoughCard({
   suggestedYearlySpend: string | null;
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState(view === null);
+  const [editing, setEditing] = useState(false);
   const [fields, setFields] = useState<EnoughFields>(() => ({
     ...initial,
     yearlySpend: initial.yearlySpend || suggestedYearlySpend || "",
@@ -148,11 +148,9 @@ export function EnoughCard({
             <button type="button" className="btn-ink" onClick={save} disabled={busy} data-testid="enough-save">
               {busy ? "Saving…" : "Save"}
             </button>
-            {view ? (
-              <button type="button" className="btn-ghost" onClick={() => setEditing(false)} disabled={busy}>
-                Cancel
-              </button>
-            ) : null}
+            <button type="button" className="btn-ghost" onClick={() => setEditing(false)} disabled={busy}>
+              Cancel
+            </button>
             {error ? (
               <p role="alert" className="text-[0.8125rem]" style={{ color: "var(--attention)" }}>
                 {error}
@@ -163,12 +161,12 @@ export function EnoughCard({
       ) : (
         <button
           type="button"
-          className="mt-3 text-[0.8125rem] font-medium"
-          style={{ color: "var(--text-faint)" }}
+          className={view ? "mt-3 text-[0.8125rem] font-medium" : "btn-ghost"}
+          style={view ? { color: "var(--text-faint)" } : undefined}
           onClick={() => setEditing(true)}
           data-testid="enough-edit"
         >
-          Change the numbers
+          {view ? "Change the numbers" : "Set your numbers"}
         </button>
       )}
     </div>

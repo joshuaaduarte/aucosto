@@ -1,4 +1,4 @@
-import { Card, SectionLabel } from "@/components/ui";
+import { Card, FoldChevron, SectionLabel } from "@/components/ui";
 import type { CalendarItem } from "@/generated/prisma/client";
 import {
   type buildWeekDays,
@@ -46,9 +46,7 @@ export function WeekOverview({
             </p>
           ) : null}
         </div>
-        <p className="text-[0.75rem] transition-transform group-open:rotate-180" style={{ color: "var(--text-faint)" }}>
-          v
-        </p>
+        <FoldChevron />
       </summary>
 
       <div className="mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-7">

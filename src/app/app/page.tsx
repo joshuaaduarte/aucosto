@@ -32,6 +32,7 @@ import { startOfToday, startOfWeek } from "@/lib/time";
 import { sumDurations } from "@/lib/time-summary";
 import { getViewerContext } from "@/lib/viewer-context";
 import { ConnectionsSection } from "./_components/connections-section";
+import { RestToday } from "./_components/streak-line";
 import { GlanceRow } from "./_components/glance-row";
 import { MiniMeCard } from "./_components/mini-me-card";
 import { quoteForLowDay, quoteWhenDrifting } from "@/lib/action-quotes";
@@ -1057,32 +1058,7 @@ export default async function HubPage() {
               }
             : healthGlance
         }
-        caption={
-          game ? (
-            <GameLines
-              layout="inline"
-              milestone={game.milestones ? milestoneLine(game.milestones) : null}
-              wins={game.wins ? winsLine(game.wins) : null}
-              challenge={game.challenge}
-              shared={game.shared ? sharedWeekLine(game.shared) : null}
-              habits={allHabits.map((habit) => ({ id: habit.id, title: habit.title }))}
-              canChallenge
-            />
-          ) : null
-        }
       />
-
-      {miniMe ? (
-        <MiniMeCard
-          view={miniMe}
-          quote={quoteWhenDrifting({
-            stage: miniMe.stage,
-            focusBuilding: miniMe.focus.building,
-            dayKey: todayKey,
-            hour: nowHour,
-          })}
-        />
-      ) : null}
 
       {returnState.isReturning ? (
         <ReturnCard
@@ -1152,6 +1128,34 @@ export default async function HubPage() {
               : null
           }
         />
+      ) : null}
+      {/* After the day itself: how it's going, not what to do. */}
+      {miniMe ? (
+        <MiniMeCard
+          view={miniMe}
+          quote={quoteWhenDrifting({
+            stage: miniMe.stage,
+            focusBuilding: miniMe.focus.building,
+            dayKey: todayKey,
+            hour: nowHour,
+          })}
+        />
+      ) : null}
+      {game || appStreak ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1">
+          {game ? (
+            <GameLines
+              layout="inline"
+              milestone={game.milestones ? milestoneLine(game.milestones) : null}
+              wins={game.wins ? winsLine(game.wins) : null}
+              challenge={game.challenge}
+              shared={game.shared ? sharedWeekLine(game.shared) : null}
+              habits={allHabits.map((habit) => ({ id: habit.id, title: habit.title }))}
+              canChallenge
+            />
+          ) : null}
+          {appStreak ? <RestToday view={appStreak} /> : null}
+        </div>
       ) : null}
       {lowDay && !lowDayIsOn && !lowOffer ? <LowDaySwitch /> : null}
       {sameNameOffers.length > 0 ? <SameActivityCard suggestions={sameNameOffers} /> : null}

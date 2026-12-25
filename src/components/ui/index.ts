@@ -11,6 +11,7 @@ export { Segmented, type SegmentedProps } from "./segmented";
 export { SegmentedButtons, type SegmentedButtonsProps } from "./segmented-client";
 export * from "./segmented-styles";
 export { AddButton, addButtonClass, type AddButtonProps } from "./add-button";
+export { FoldChevron } from "./fold-chevron";
 export { EmptyState, type EmptyStateProps } from "./empty-state";
 export { ProjectChip, projectHref, type ProjectChipProps } from "./project-chip";
 export {

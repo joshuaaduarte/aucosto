@@ -5,7 +5,8 @@
 // TaskCheck: the round check (the `.list-check` circle in globals.css, filled
 // --text with a check mark when done; ≥2.5rem hit area under pointer:coarse).
 //   as="button" (default): a real control; every button prop passes through
-//     (type="submit" inside a server form, onClick in a client component).
+//     (type="submit" inside a server form, where it flips while the save is
+//     on its way; onClick in a client component).
 //   as="span": decorative, when the parent (a <label>, a link, a button) is
 //     the control.
 //
@@ -38,6 +39,7 @@
 import Link from "next/link";
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import { dayLabel, dueLabel, repeatLabel } from "@/lib/do-dates";
+import { TaskCheckSubmit } from "./task-check-submit";
 
 // ---------------------------------------------------------------------------
 // TaskCheck
@@ -53,6 +55,7 @@ export function TaskCheck({ checked = false, as = "button", className = "", type
   if (as === "span") {
     return <span className={classes} data-checked={checked ? "" : undefined} aria-hidden style={rest.style} />;
   }
+  if (type === "submit") return <TaskCheckSubmit checked={checked} className={classes} {...rest} />;
   return <button type={type} className={classes} data-checked={checked ? "" : undefined} {...rest} />;
 }
 

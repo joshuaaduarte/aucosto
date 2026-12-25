@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { NOT_SAVED, showToast } from "./app-toast";
 
 // Shared "start a timer from X" button. The caller passes the tool-specific
 // server action (e.g. startDoItemTimerAction, startHabitTimerAction). The
@@ -27,8 +28,12 @@ export function StartTimerButton({
     startTransition(async () => {
       const formData = new FormData();
       formData.set("id", id);
-      await action(formData);
-      router.refresh();
+      try {
+        await action(formData);
+        router.refresh();
+      } catch {
+        showToast({ message: NOT_SAVED });
+      }
     });
   };
 

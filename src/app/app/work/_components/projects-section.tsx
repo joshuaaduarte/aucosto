@@ -15,6 +15,7 @@ import {
   updateProjectAction,
 } from "../actions";
 import { WorkForm } from "./work-form";
+import { Card } from "@/components/ui";
 import { Disclosure, Empty, FieldLabel, Meta, Section, StatusPill, type WorkNameMaps } from "./ui";
 
 export function ProjectsSection({
@@ -79,7 +80,7 @@ export function ProjectsSection({
                     </span>
                   )}
                   <StatusPill status={project.status} />
-                  {project.dueDate && <Meta>Due {dueLabel(project.dueDate, today)}</Meta>}
+                  {project.dueDate && <Meta>Due {dueLabel(project.dueDate, today)?.replace(/^(In|Today|Tomorrow|Yesterday)/, (word) => word.toLowerCase())}</Meta>}
                   {project.areaId && maps.areas.has(project.areaId) && (
                     <Meta>· {maps.areas.get(project.areaId)}</Meta>
                   )}
@@ -167,8 +168,8 @@ export function ProjectsSection({
         </Section>
       )}
 
-      <Section title="New project">
-        <div className="px-3 py-2.5">
+      <Card padding="sm">
+        <Disclosure summary="＋ New project">
           <WorkForm action={createProjectAction} submitLabel="Add project">
             <input type="hidden" name="workspaceId" value={workspace.id} />
             <ProjectFields areas={areas} />
@@ -176,8 +177,8 @@ export function ProjectsSection({
           <p className="mt-1.5 text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
             Also created in Projects, so time tracking and tasks work like any other project.
           </p>
-        </div>
-      </Section>
+        </Disclosure>
+      </Card>
     </div>
   );
 }

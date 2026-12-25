@@ -7,6 +7,7 @@ import { getReflection } from "@/lib/services/reflect";
 import { getViewerContext } from "@/lib/viewer-context";
 import { AppSidebar, MobileNav } from "./sidebar";
 import { SignOutButton } from "./sign-out-button";
+import { AppToast } from "./_components/app-toast";
 import { CommandPalette } from "./_components/command-palette";
 import { MobileTabBar } from "./_components/mobile-tab-bar";
 import { RunningTimerBar } from "./_components/running-timer-bar";
@@ -82,7 +83,7 @@ export default async function AppLayout({
         <MobileNav {...navProps} />
 
         <main
-          className="flex-1 w-full max-w-[940px] mx-auto px-6 py-10 sm:px-12 sm:py-14 lg:px-20 lg:py-14"
+          className="flex-1 w-full max-w-[940px] mx-auto px-5 pt-4 pb-10 sm:px-12 sm:py-14 lg:px-20 lg:py-14"
           style={{
             paddingBottom: "calc(var(--bottom-inset) + 3.5rem)",
           }}
@@ -107,12 +108,13 @@ export default async function AppLayout({
         <>
           <QuickCaptureHost financeVisible={navProps.showFinance} isPartner={isPartner} />
           {isPartner ? null : <NativeHealthSync />}
+          <AppToast />
           <NativeBridge />
           <LiveRefresh />
           {isPartner || context.isDemoMode ? null : <ZoneSync serverZone={zoneOrHome(context.timezone)} />}
         </>
       ) : null}
-      {isPartner ? null : <CommandPalette />}
+      {isPartner ? null : <CommandPalette showFinance={navProps.showFinance} />}
     </div>
   );
 }

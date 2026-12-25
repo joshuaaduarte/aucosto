@@ -523,7 +523,9 @@ export function summarizeHabit(
         ? habit.targetCount === 1
           ? "Complete once"
           : `${habit.targetCount} checks`
-        : `${formatHabitQuantity(habit.targetCount, habit.goalUnit as HabitGoalUnit)} target`,
+        : habit.goalUnit === "count"
+          ? `${habit.targetCount.toLocaleString("en-US")} ${habit.cadence === "weekly" ? "a week" : "a day"}`
+          : `${formatHabitQuantity(habit.targetCount, habit.goalUnit as HabitGoalUnit)} target`,
   };
 }
 

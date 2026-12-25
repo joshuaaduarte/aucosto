@@ -73,7 +73,7 @@ export function DayBars({
         {points.map((point, index) => (
           <span
             key={point.date}
-            className="min-w-0 flex-1 overflow-visible whitespace-nowrap text-[0.625rem]"
+            className="flex min-w-0 flex-1 overflow-visible whitespace-nowrap text-[0.625rem] last:justify-end"
             style={{ color: faint }}
           >
             {(points.length - 1 - index) % every === 0 ? axisLabel(point.date, points.length) : ""}
@@ -158,7 +158,7 @@ export function SleepTiming({
           {dates.map((date, index) => (
             <span
               key={date}
-              className="min-w-0 flex-1 overflow-visible whitespace-nowrap text-[0.625rem]"
+              className="flex min-w-0 flex-1 overflow-visible whitespace-nowrap text-[0.625rem] last:justify-end"
               style={{ color: faint }}
             >
               {(dates.length - 1 - index) % every === 0 ? axisLabel(date, dates.length) : ""}
@@ -241,7 +241,7 @@ export function MealTimes({
           {dates.map((date, index) => (
             <span
               key={date}
-              className={`min-w-0 flex-1 overflow-visible whitespace-nowrap text-[0.625rem] ${dates.length <= 7 ? "text-center" : ""}`}
+              className={`flex min-w-0 flex-1 overflow-visible whitespace-nowrap text-[0.625rem] ${dates.length <= 7 ? "justify-center" : "last:justify-end"}`}
               style={{ color: faint }}
             >
               {(dates.length - 1 - index) % every === 0 ? axisLabel(date, dates.length) : ""}

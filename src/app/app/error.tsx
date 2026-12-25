@@ -16,26 +16,23 @@ export default function AppError({
     console.error("[app] page render failed", error);
   }, [error]);
 
+  // A tap whose save never reached the server lands here too. Browsers word
+  // it differently: Chrome "Failed to fetch", Safari "Load failed".
+  const connection = /failed to fetch|load failed|networkerror|network connection/i.test(error.message);
+
   return (
     <div className="fade-in flex flex-col items-start gap-4 py-10">
-      <p
-        className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-        style={{ color: "var(--text-faint)" }}
-      >
-        Something broke
-      </p>
-      <h1
-        className="text-[1.25rem] font-semibold tracking-tight"
-        style={{ color: "var(--text)" }}
-      >
-        This page hit an error.
+      <h1 className="text-[1.25rem] font-semibold tracking-tight" style={{ color: "var(--text)" }}>
+        {connection ? "That didn't reach Aucosto" : "This page hit an error"}
       </h1>
       <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-        Your data is fine — the page just failed to render.
+        {connection
+          ? "The connection dropped, so your last tap may not have saved. Go back and check it."
+          : "Everything you saved is safe. The page just failed to load."}
         {error.digest ? ` (ref ${error.digest})` : ""}
       </p>
       <button type="button" className="btn-ink" onClick={reset}>
-        Try again
+        {connection ? "Back to the page" : "Try again"}
       </button>
     </div>
   );

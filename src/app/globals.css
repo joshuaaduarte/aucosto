@@ -918,3 +918,9 @@ button.list-check { position: relative; }
 @media (pointer: coarse) {
   button.list-check::before { content: ""; position: absolute; inset: -0.5rem; border-radius: 999px; }
 }
+
+/* Row dividers take the list's own border colour. Without this Tailwind draws
+   them in the text colour, which reads as heavy black lines. */
+@layer base {
+  .divide-y > * { border-color: inherit; }
+}

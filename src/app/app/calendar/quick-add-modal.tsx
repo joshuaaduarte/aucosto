@@ -2,21 +2,16 @@
 
 import { useCallback, useState } from "react";
 import { KnownNameHint, type KnownNames } from "../_components/known-name-hint";
-import { formatMinutes } from "@/lib/do";
 import { fillIsoWindowFields } from "@/lib/wall-clock";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { createCalendarBlockAction } from "./actions";
 import { CategoryPicker, type PickableCategory } from "./_components/category-picker";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
+import { NOT_SAVED, showToast } from "../_components/app-toast";
+import { announcePlanned } from "./_components/block-toasts";
 import { usePageAdd } from "../_components/page-add-button";
-import { SectionLabel } from "@/components/ui";
 
-const QUICK_TEMPLATES = [
-  { title: "Deep work", start: "09:00", end: "10:30" },
-  { title: "Workout", start: "06:00", end: "07:00" },
-  { title: "Admin", start: "11:00", end: "11:45" },
-  { title: "Wedding planning", start: "19:00", end: "20:00" },
-];
+
 const WEEKDAYS = [
   { value: 1, label: "M" },
   { value: 2, label: "T" },
@@ -101,14 +96,6 @@ export function CalendarQuickAddModal({
   // Opened by the header's "New event" button (the centre "+" is the only floating add button).
   usePageAdd("calendar-block", openModal);
 
-  function applyTemplate(template: (typeof QUICK_TEMPLATES)[number]) {
-    setTitle(template.title);
-    setDoItemId("");
-    setHabitId("");
-    setStart(template.start);
-    setEnd(template.end);
-  }
-
   function applySuggestedTask(task: {
     id: string;
     title: string;
@@ -160,6 +147,24 @@ export function CalendarQuickAddModal({
     setEnd(task.end);
   }
 
+  // A few things worth a block, shown until a title is typed: tasks that fit
+  // the open time (with that time), then other tasks, then habits.
+  const fits = new Set(gapSuggestions.map((suggestion) => suggestion.taskId));
+  const picks = [
+    ...gapSuggestions.slice(0, 2).map((suggestion) => ({
+      key: `gap-${suggestion.taskId}-${suggestion.start}`,
+      label: `${suggestion.title} · ${suggestion.gapLabel}`,
+      apply: () => applyGapSuggestion(suggestion),
+    })),
+    ...suggestedTasks
+      .filter((task) => !fits.has(task.id))
+      .slice(0, 2)
+      .map((task) => ({ key: `task-${task.id}`, label: task.title, apply: () => applySuggestedTask(task) })),
+    ...suggestedHabits
+      .slice(0, 2)
+      .map((habit) => ({ key: `habit-${habit.id}`, label: habit.title, apply: () => applySuggestedHabit(habit) })),
+  ];
+
   function resetForm() {
     setTitle("");
     setDoItemId("");
@@ -192,15 +197,12 @@ export function CalendarQuickAddModal({
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <SectionLabel>
-                  Add a block
-                </SectionLabel>
                 <h2
                   id="calendar-quick-add-title"
-                  className="mt-1 text-[1.125rem] font-semibold tracking-tight"
+                  className="text-[1.125rem] font-semibold tracking-tight"
                   style={{ color: "var(--text)" }}
                 >
-                  Plan the next event
+                  New event
                 </h2>
               </div>
 
@@ -209,93 +211,21 @@ export function CalendarQuickAddModal({
                 className="btn-icon h-8 w-8 rounded-full border"
                 style={{ borderColor: "var(--border-faint)" }}
                 onClick={() => setOpen(false)}
-                aria-label="Close add block modal"
+                aria-label="Close"
               >
                 ×
               </button>
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-2">
-              {QUICK_TEMPLATES.map((template) => (
-                <button
-                  key={template.title}
-                  type="button"
-                  className="pill cursor-pointer"
-                  onClick={() => applyTemplate(template)}
-                >
-                  {template.title}
-                </button>
-              ))}
-            </div>
-
-            {suggestedTasks.length > 0 ? (
-              <div className="mt-4">
-                <SectionLabel>
-                  From your Do List
-                </SectionLabel>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {suggestedTasks.map((task) => (
-                    <button
-                      key={task.id}
-                      type="button"
-                      className="pill cursor-pointer"
-                      onClick={() => applySuggestedTask(task)}
-                    >
-                      {task.title}
-                      {task.estimatedMinutes ? ` · ${formatMinutes(task.estimatedMinutes)}` : ""}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {suggestedHabits.length > 0 ? (
-              <div className="mt-4">
-                <SectionLabel>
-                  From your habits
-                </SectionLabel>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {suggestedHabits.map((habit) => (
-                    <button
-                      key={habit.id}
-                      type="button"
-                      className="pill cursor-pointer"
-                      onClick={() => applySuggestedHabit(habit)}
-                    >
-                      {habit.title}
-                      {habit.defaultDurationMinutes ? ` · ${formatMinutes(habit.defaultDurationMinutes)}` : ""}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {gapSuggestions.length > 0 ? (
-              <div className="mt-4">
-                <SectionLabel>
-                  Fits your open time
-                </SectionLabel>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {gapSuggestions.map((suggestion) => (
-                    <button
-                      key={`${suggestion.taskId}-${suggestion.start}`}
-                      type="button"
-                      className="pill cursor-pointer"
-                      onClick={() => applyGapSuggestion(suggestion)}
-                    >
-                      {suggestion.title}
-                      {suggestion.estimateMinutes
-                        ? ` · ${formatMinutes(suggestion.estimateMinutes)}`
-                        : ""}
-                      {` · ${suggestion.gapLabel}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
             <form
-              action={createCalendarBlockAction}
+              action={async (formData) => {
+                try {
+                  const block = await createCalendarBlockAction(formData);
+                  announcePlanned(block, Boolean(formData.get("doItemId")));
+                } catch {
+                  showToast({ message: NOT_SAVED });
+                }
+              }}
               className="mt-5 space-y-4"
               onSubmit={(event) => {
                 // Convert wall-clock fields to absolute timestamps in the
@@ -322,12 +252,24 @@ export function CalendarQuickAddModal({
                   id="quick-title"
                   name="title"
                   required
-                  placeholder="Deep work, long run, wedding planning..."
+                  placeholder="Deep work, long run, dinner with…"
                   className="field"
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                 />
                 <KnownNameHint typed={title} known={knownNames} onUse={setTitle} />
+                {title === "" && picks.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                      Or pick
+                    </span>
+                    {picks.map((pick) => (
+                      <button key={pick.key} type="button" className="pill max-w-full cursor-pointer" onClick={pick.apply}>
+                        <span className="truncate">{pick.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
 
               <CategoryPicker

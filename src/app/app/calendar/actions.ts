@@ -45,7 +45,7 @@ function parseRecurrenceRule(formData: FormData) {
   return { frequency: "weekly" as const, until: untilIso };
 }
 
-export async function createCalendarBlockAction(formData: FormData) {
+export async function createCalendarBlockAction(formData: FormData): Promise<{ id: string; title: string }> {
   const userId = await resolveActiveUserId();
   const title = String(formData.get("title") ?? "");
   const doItemId = parseOptionalString(formData.get("doItemId"));
@@ -92,6 +92,7 @@ export async function createCalendarBlockAction(formData: FormData) {
   }
 
   revalidateCalendar();
+  return { id: item.id, title: item.title };
 }
 
 export async function completeCalendarItemAction(formData: FormData) {

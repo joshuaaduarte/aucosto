@@ -10,6 +10,7 @@ export type ProjectOption = { id: string; name: string; color: string };
  * Subtle "tag a project" affordance on time entries that aren't linked to a
  * project yet. Opens a small menu of the user's active projects; picking one
  * retroactively links the entry (and shows up as a chip after revalidation).
+ * Hover only: on a phone it's the Project field in the entry's edit sheet.
  */
 export function TagProjectButton({
   entryId,
@@ -50,7 +51,7 @@ export function TagProjectButton({
         type="button"
         onClick={() => setOpen((value) => !value)}
         disabled={pending}
-        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem] font-medium opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 [@media(pointer:coarse)]:opacity-100"
+        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem] font-medium opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 [@media(pointer:coarse)]:hidden"
         style={{ background: "var(--bg-tint)", color: "var(--text-faint)" }}
         title="Tag a project"
       >
@@ -77,5 +78,44 @@ export function TagProjectButton({
         </span>
       ) : null}
     </span>
+  );
+}
+
+/** The same, as a field in the entry's edit sheet. Saves as soon as one is picked. */
+export function TagProjectField({ entryId, options }: { entryId: string; options: ProjectOption[] }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  if (options.length === 0) return null;
+  return (
+    <div className="space-y-1.5">
+      <label
+        className="block text-[0.75rem] font-medium"
+        style={{ color: "var(--text-muted)" }}
+        htmlFor={`entry-project-${entryId}`}
+      >
+        Project <span style={{ color: "var(--text-faint)" }}>(optional)</span>
+      </label>
+      <select
+        id={`entry-project-${entryId}`}
+        className="field"
+        defaultValue=""
+        disabled={pending}
+        onChange={(event) => {
+          const projectId = event.target.value;
+          if (!projectId) return;
+          startTransition(async () => {
+            await tagTimeEntryAction(entryId, projectId);
+            router.refresh();
+          });
+        }}
+      >
+        <option value="">No project</option>
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.name}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }

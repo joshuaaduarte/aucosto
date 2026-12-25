@@ -46,7 +46,7 @@ export function formatHabitQuantity(value: number, unit: HabitGoalUnit) {
     return `${value}m`;
   }
   if (unit === "count") {
-    return `${value}x`;
+    return `${value.toLocaleString("en-US")}x`;
   }
   return value === 1 ? "Done" : `${value} checks`;
 }

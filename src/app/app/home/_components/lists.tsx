@@ -8,6 +8,7 @@
 import { useActionState, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { HOME_LIST_PRESETS } from "@/lib/home";
 import { AddButton, PersonAvatar, SegmentedButtons } from "@/components/ui";
+import { NOT_SAVED, showToast } from "../../_components/app-toast";
 import { addItems, clearChecked, createList, deleteList, removeItem, toggleItem } from "../actions";
 
 export type ListView = {
@@ -123,7 +124,11 @@ export function ListCard({
             const checked = event.target.checked;
             start(async () => {
               setOptimistic({ id: item.id, checked });
-              await toggleItem(item.id, checked);
+              try {
+                await toggleItem(item.id, checked);
+              } catch {
+                showToast({ message: NOT_SAVED });
+              }
             });
           }}
         />
@@ -147,7 +152,12 @@ export function ListCard({
         onClick={() =>
           start(async () => {
             setOptimistic({ id: item.id, removed: true });
-            await removeItem(item.id);
+            try {
+              await removeItem(item.id);
+              showToast({ message: `Removed ${item.title}`, onUndo: () => addItems(list.id, item.title) });
+            } catch {
+              showToast({ message: NOT_SAVED });
+            }
           })
         }
       >

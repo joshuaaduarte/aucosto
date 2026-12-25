@@ -426,7 +426,7 @@ export async function removeLatestHabitEntryCreatedBetween(
 }
 
 /** Remove the one entry logged at an exact moment with an exact note (a tick a time entry gave). */
-export async function removeHabitEntryAt(userId: string, habitId: string, loggedAt: Date, notes: string): Promise<number> {
+export async function removeHabitEntryAt(userId: string, habitId: string, loggedAt: Date, notes: string | null): Promise<number> {
   requireCan(userId, "habit", "write");
   const { count } = await prisma.habitEntry.deleteMany({ where: { userId, habitId, loggedAt, notes } });
   if (count > 0) {

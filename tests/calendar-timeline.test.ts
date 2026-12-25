@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildDayTimeline,
   dayWindowHours,
+  hiddenActualLabels,
+  type TimelineBlock,
 } from "@/app/app/calendar/_lib/timeline";
 
 const day = new Date(2026, 5, 10); // local midnight
@@ -445,5 +447,26 @@ describe("buildDayTimeline phone bursts", () => {
     expect(model.phone).toHaveLength(0);
     expect(model.summary.phoneMinutes).toBe(0);
     expect(model.actual[0]!.note).toBeUndefined();
+  });
+});
+
+describe("hiddenActualLabels", () => {
+  // 1,000 px tall, so 1% is 10 px.
+  const block = (id: string, title: string, topPct: number, heightPct: number) =>
+    ({ id, title, topPct, heightPct }) as TimelineBlock;
+
+  it("hides a tracked label the plan over it already says", () => {
+    const hidden = hiddenActualLabels([block("p", "Dash", 10, 20)], [block("a", "dash ", 11, 20)], 1000);
+    expect([...hidden]).toEqual(["a"]);
+  });
+
+  it("hides a tracked label a plan title would print over", () => {
+    const hidden = hiddenActualLabels([block("p", "Lunch", 28, 5)], [block("a", "Dash", 10, 20)], 1000);
+    expect([...hidden]).toEqual(["a"]);
+  });
+
+  it("keeps a label with nothing on its line", () => {
+    const plans = [block("p", "Lunch", 60, 5), block("q", "Review", 10, 20)];
+    expect(hiddenActualLabels(plans, [block("a", "Dash", 10, 20)], 1000).size).toBe(0);
   });
 });
