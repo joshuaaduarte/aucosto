@@ -8,7 +8,7 @@ import { listAccounts, listTransactions } from "@/lib/services/finance";
 import { listHabits, listSuggestedHabits } from "@/lib/services/habits";
 import { getSeason, listBoardProjects, listProjects } from "@/lib/services/projects";
 import { seasonStatus } from "@/lib/project-season";
-import { daysQuiet, pushHeadline } from "@/lib/project-steps";
+import { pickPush, pushHeadline } from "@/lib/project-steps";
 import { loadNextSteps } from "@/lib/project-steps-data";
 import {
   getActiveRhythm,
@@ -54,7 +54,7 @@ import {
 import { HubHeader } from "./_components/hub-header";
 import { RhythmHubCard } from "./_components/rhythm-hub-card";
 import { SleepStatusCard } from "./_components/sleep-status-card";
-import { ProjectPushList, ProjectsProgressSection } from "./_components/projects-progress-section";
+import { ProjectPushRow, ProjectsProgressSection } from "./_components/projects-progress-section";
 import { QuickActionsSection } from "./_components/quick-actions-section";
 import { InsightOfTheDayCard } from "./_components/insight-of-the-day";
 import { ReflectSection } from "./_components/reflect-section";
@@ -907,19 +907,24 @@ export default async function HubPage() {
       body: <WeeklyReviewCard state={reviewState} outcomes={reviewOutcomes} ship={reviewShip} />,
     });
   }
-  // Projects in Now: the one that needs a push leads. Quiet on days off and
-  // low days, and once each has moved today or has a time (then under More).
+  // Projects in Now: one asks at a time (rules + sources: src/lib/project-steps.ts).
+  // Quiet on days off and low days, and once one of them is moving; then the
+  // list sits under More.
   const projectsQuiet = restDaysToday.has(todayKey) || lowDayIsOn;
-  const projectLead = projectSteps.find(
-    ({ project, view }) => !view.booked && !view.running && !view.workLater && daysQuiet(project.lastWorkedAt, now) !== 0,
-  );
-  const projectsInForYou = Boolean(projectLead) && !projectsQuiet;
-  if (projectLead && projectsInForYou) {
+  const projectLead = projectsQuiet ? null : pickPush(projectSteps, now);
+  if (projectLead) {
     forYou.push({
       key: "project-steps",
       icon: "🧭",
       ...pushHeadline(projectLead.project, now, projectSteps.length - 1),
-      body: <ProjectPushList rows={projectSteps} now={now} restDays={restDaysToday} />,
+      body: (
+        <ProjectPushRow
+          lead={projectLead}
+          others={projectSteps.filter((row) => row !== projectLead)}
+          now={now}
+          restDays={restDaysToday}
+        />
+      ),
     });
   }
   // Goals: this week's hours, led by the goal furthest from its own.
@@ -1198,7 +1203,7 @@ export default async function HubPage() {
 
         {userId && !nowCards.includes("sleep") && sleepCardState !== "none" ? sleepCard : null}
 
-        {projectsInForYou ? null : (
+        {projectLead ? null : (
           <ProjectsProgressSection rows={projectSteps} now={now} restDays={restDaysToday} quiet={projectsQuiet} />
         )}
 

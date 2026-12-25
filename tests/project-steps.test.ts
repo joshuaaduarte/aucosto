@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openSlots } from "@/lib/life-budget";
-import { daysQuiet, orderForPush, progressLine, pushHeadline, quietLine, type StepProject } from "@/lib/project-steps";
+import { daysQuiet, orderForPush, pickPush, progressLine, pushHeadline, quietLine, type StepProject } from "@/lib/project-steps";
 
 const now = new Date(2026, 11, 28, 18, 45); // a Monday evening
 const daysAgo = (days: number) => new Date(2026, 11, 28 - days, 9, 0);
@@ -55,6 +55,20 @@ describe("orderForPush", () => {
       project("Move", { lastWorkedAt: daysAgo(4) }),
     ];
     expect(orderForPush(list, now, new Set(["Skydio"])).map((row) => row.name)).toEqual(["Move", "Skydio", "Dash"]);
+  });
+});
+
+describe("pickPush", () => {
+  const row = (name: string, view = {}, lastWorkedAt: Date | null = daysAgo(5)) => ({
+    project: project(name, { lastWorkedAt }),
+    view: { booked: null, running: false, workLater: false, ...view },
+  });
+  it("asks about the first that isn't a job task after hours", () => {
+    expect(pickPush([row("Job", { workLater: true }), row("Move")], now)?.project.name).toBe("Move");
+  });
+  it("asks nothing once one of them is moving", () => {
+    expect(pickPush([row("Move"), row("Dash", { booked: "Sat 9:00 AM" })], now)).toBeNull();
+    expect(pickPush([row("Move"), row("Dash", {}, daysAgo(0))], now)).toBeNull();
   });
 });
 

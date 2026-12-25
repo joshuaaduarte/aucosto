@@ -17,7 +17,7 @@ type ListProps = {
   quiet?: boolean;
 };
 
-export function ProjectPushList({ rows, now, restDays, quiet = false }: ListProps) {
+function ProjectPushList({ rows, now, restDays, quiet = false }: ListProps) {
   return (
     <ul className="space-y-4">
       {rows.map(({ project, view }) => {
@@ -43,6 +43,33 @@ export function ProjectPushList({ rows, now, restDays, quiet = false }: ListProp
         );
       })}
     </ul>
+  );
+}
+
+/** The For you row's body: the project to move today, the rest folded. */
+export function ProjectPushRow({
+  lead,
+  others,
+  now,
+  restDays,
+}: Pick<ListProps, "now" | "restDays"> & { lead: ProjectStepRow; others: ProjectStepRow[] }) {
+  return (
+    <div className="space-y-3">
+      <ProjectPushList rows={[lead]} now={now} restDays={restDays} />
+      {others.length > 0 ? (
+        <details>
+          <summary
+            className="cursor-pointer text-[0.8125rem] [@media(pointer:coarse)]:py-2"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {others.length === 1 ? "Your other project" : `Your other ${others.length} projects`}
+          </summary>
+          <div className="mt-2">
+            <ProjectPushList rows={others} now={now} restDays={restDays} />
+          </div>
+        </details>
+      ) : null}
+    </div>
   );
 }
 
