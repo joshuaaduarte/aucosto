@@ -1,5 +1,6 @@
-// Stale tasks sink: a ready task nobody has touched in a month moves from
-// Next to Later, and one untouched for three months moves from Later to
+// Stale tasks sink: a ready task that has sat in Today for a week untouched
+// moves back to Next (it wasn't today's after all), one nobody has touched in
+// a month moves from Next to Later, and one untouched for three months moves from Later to
 // Someday. Nothing is deleted or completed; the hub shows every batch with
 // Undo for a week. Pure: the service (services/do/tidy.ts) applies the moves.
 
@@ -7,12 +8,12 @@ export const TIDIED_EVENT = "do.tidied";
 export const TIDY_UNDONE_EVENT = "do.tidy_undone";
 export const TIDY_DISMISSED_EVENT = "do.tidy_dismissed";
 
+export const TODAY_TO_NEXT_DAYS = 7;
 export const NEXT_TO_LATER_DAYS = 30;
 export const LATER_TO_SOMEDAY_DAYS = 90;
 /** How long the "moved to Later" line stays on the hub and Do page. */
 export const TIDY_NOTICE_DAYS = 7;
 
-/** "today" only as a `from`: a job you left can have tasks there. */
 export type TidyLane = "today" | "next" | "later" | "someday";
 export type TidyMove = { id: string; from: TidyLane; to: TidyLane };
 
@@ -41,8 +42,8 @@ export function lastTouched(task: Pick<TidyTask, "updatedAt" | "lastWorkedAt" | 
 
 /**
  * The moves the sink would make now. Skips anything with a date or repeat,
- * habit tasks, tasks that are scheduled / in progress / waiting, and tasks
- * whose project is on the Now board.
+ * habit tasks, tasks that are scheduled / in progress / waiting, and (past
+ * Next) tasks whose project is on the Now board.
  */
 export function staleMoves(
   tasks: TidyTask[],
@@ -54,8 +55,10 @@ export function staleMoves(
     if (task.status !== "ready" && task.status !== "open") continue;
     if (task.startOn || task.dueOn || task.repeat) continue;
     if (task.habitId) continue;
-    if (task.projectId && options.nowProjectIds?.has(task.projectId)) continue;
     const idleDays = (now.getTime() - lastTouched(task).getTime()) / DAY_MS;
+    // Next is still in plain sight, so a Now project's task may step back too.
+    if (task.lane === "today" && idleDays >= TODAY_TO_NEXT_DAYS) moves.push({ id: task.id, from: "today", to: "next" });
+    if (task.projectId && options.nowProjectIds?.has(task.projectId)) continue;
     if (task.lane === "next" && idleDays >= NEXT_TO_LATER_DAYS) {
       moves.push({ id: task.id, from: "next", to: "later" });
     } else if (task.lane === "later" && idleDays >= LATER_TO_SOMEDAY_DAYS) {
@@ -118,12 +121,15 @@ const LANE_WORD: Record<TidyLane, string> = { today: "Today", next: "Next", late
 
 /** "12 old tasks moved to Later." / "9 old tasks moved to Later and 3 to Someday." */
 export function tidyHeadline(moves: Array<Pick<TidyMove, "to">>): string {
-  const toLater = moves.filter((move) => move.to === "later").length;
-  const toSomeday = moves.filter((move) => move.to === "someday").length;
-  const noun = (count: number) => `${count} old task${count === 1 ? "" : "s"}`;
-  if (toLater > 0 && toSomeday > 0) return `${noun(toLater)} moved to Later and ${toSomeday} to Someday.`;
-  if (toSomeday > 0) return `${noun(toSomeday)} moved to Someday.`;
-  return `${noun(toLater)} moved to Later.`;
+  const parts = (["next", "later", "someday"] as const).flatMap((lane) => {
+    const count = moves.filter((move) => move.to === lane).length;
+    return count > 0 ? [{ count, lane: LANE_WORD[lane] }] : [];
+  });
+  const [first, ...rest] = parts;
+  if (!first) return "0 old tasks moved to Later.";
+  const head = `${first.count} old task${first.count === 1 ? "" : "s"} moved to ${first.lane}`;
+  const tail = rest.map((part) => `${part.count} to ${part.lane}`);
+  return `${[head, ...tail].join(", ").replace(/, (?=[^,]*$)/, " and ")}.`;
 }
 
 /** The old job's name when a batch is "tasks from a job you left", else null. */

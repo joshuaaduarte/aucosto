@@ -4,6 +4,7 @@ import { autoLogDays, isAutoLoggable, stopDayKey, type DayStop } from "@/lib/day
 const stop = (over: Partial<Pick<DayStop, "status" | "endsAt">> & { confidence?: "sure" | "likely" | "ask"; activity?: boolean }) =>
   ({
     status: over.status ?? "ask",
+    minutes: 30,
     endsAt: over.endsAt === undefined ? new Date(2026, 11, 16, 15) : over.endsAt,
     guess: {
       name: "Costco Newark",
@@ -14,12 +15,12 @@ const stop = (over: Partial<Pick<DayStop, "status" | "endsAt">> & { confidence?:
       eventId: null,
       savedPlaceId: null,
     },
-  }) as Pick<DayStop, "status" | "guess" | "endsAt">;
+  }) as Pick<DayStop, "status" | "guess" | "endsAt" | "minutes">;
 
 describe("isAutoLoggable", () => {
-  it("takes only sure, finished, unanswered stops", () => {
+  it("takes only sure or likely, finished, unanswered stops", () => {
     expect(isAutoLoggable(stop({}))).toBe(true);
-    expect(isAutoLoggable(stop({ confidence: "likely" }))).toBe(false);
+    expect(isAutoLoggable(stop({ confidence: "likely" }))).toBe(true);
     expect(isAutoLoggable(stop({ confidence: "ask", activity: false }))).toBe(false);
     expect(isAutoLoggable(stop({ status: "skipped" }))).toBe(false);
     expect(isAutoLoggable(stop({ status: "tracked" }))).toBe(false);

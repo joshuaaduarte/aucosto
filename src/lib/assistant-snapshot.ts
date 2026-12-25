@@ -27,7 +27,7 @@ import { lockDayLine } from "@/lib/app-lock";
 import { headlineText } from "@/lib/phone-nudges";
 import { loadHealthDay, type HealthDayRead } from "@/lib/health-confirmations";
 import { loadGame } from "@/lib/game-data";
-import { getLowDay } from "@/lib/services/streaks";
+import { getLowDay, listRestDays } from "@/lib/services/streaks";
 import { challengeLine, milestoneLine, winsLine } from "@/lib/game";
 import { listHabits } from "@/lib/services/habits";
 import { listAccounts } from "@/lib/services/finance";
@@ -81,11 +81,15 @@ export type AssistantSnapshot = {
     today: {
       date: string;
       localTime: string; // "HH:MM" 24h
+      /** On a trip, or a day marked as rest. */
+      restDay: boolean;
       wokeUpAt: string | null; // "HH:MM" 24h
 
       calendar: {
         items: {
           title: string;
+          /** A holiday or birthday: not hours of plans. */
+          allDay: boolean;
           startTime: string;
           endTime: string;
           durationMinutes: number;
@@ -392,6 +396,7 @@ export async function buildAssistantSnapshot(
     keepInTouch,
     recentCapturedInsights,
     workSummary,
+    restDays,
   ] = await Promise.all([
     section("time.running", null, () => getRunningEntry(userId)),
     section("calendar.today", [], () =>
@@ -424,6 +429,7 @@ export async function buildAssistantSnapshot(
       listRecentInsights(userId, { limit: 5 }),
     ),
     section("work.summary", null, () => getWorkAssistantSummary(userId)),
+    section("streaks.restDays", new Set<string>(), () => listRestDays(userId, todayStart)),
   ]);
 
   const financeVisible = userRecord?.financeVisible ?? false;
@@ -442,6 +448,7 @@ export async function buildAssistantSnapshot(
   );
   const calendarItems = todayCalendarItems.map((item) => ({
     title: item.title,
+    allDay: item.allDay,
     startTime: toHHMM(item.startsAt),
     endTime: toHHMM(item.endsAt),
     durationMinutes: minutesBetween(item.startsAt, item.endsAt),
@@ -450,12 +457,13 @@ export async function buildAssistantSnapshot(
     type: calendarItemType(item.sourceTool),
   }));
   const totalScheduledMinutes = calendarItems.reduce(
-    (sum, item) => sum + item.durationMinutes,
+    // A holiday isn't 24 hours of plans.
+    (sum, item) => sum + (item.allDay ? 0 : item.durationMinutes),
     0,
   );
 
   const nextCalendarItem = todayCalendarItems
-    .filter((item) => item.startsAt > now && !isBlockClosed(item.status, blockWork.get(item.id)))
+    .filter((item) => !item.allDay && item.startsAt > now && !isBlockClosed(item.status, blockWork.get(item.id)))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0];
   const nextEvent = nextCalendarItem
     ? {
@@ -560,7 +568,7 @@ export async function buildAssistantSnapshot(
         weekMinutes: project.weekMinutes,
         weeklyBudgetMinutes: project.timeBudgetMinutes,
         pace:
-          budgetPace({ weekMinutes: project.weekMinutes, budgetMinutes: project.timeBudgetMinutes, now })?.line ??
+          budgetPace({ weekMinutes: project.weekMinutes, budgetMinutes: project.timeBudgetMinutes, now, restDays })?.line ??
           null,
         targetDate: project.targetDate ? project.targetDate.toLocaleDateString("en-CA") : null,
         blockers: plan?.blockers ?? [],
@@ -703,6 +711,7 @@ export async function buildAssistantSnapshot(
     today: {
       date: todayKey,
       localTime: toHHMM(now),
+      restDay: restDays.has(todayKey),
       wokeUpAt: wakeStatus?.wakeTime ?? null,
       calendar: {
         items: calendarItems,

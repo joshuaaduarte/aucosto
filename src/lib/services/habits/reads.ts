@@ -14,6 +14,7 @@ import {
 } from "./derive";
 import { listHabitPreferences } from "./preferences";
 import { listRestDays } from "@/lib/services/streaks";
+import { impliedHealthMetric } from "@/lib/health-habits";
 import { memoPerRequest } from "@/lib/request-memo";
 
 async function listHabitsUncached(
@@ -47,7 +48,7 @@ async function listHabitsUncached(
       const pref = prefs.get(habit.id);
       return pref
         ? { ...summary, healthMetric: pref.healthMetric, focus: pref.focus, cue: pref.cue }
-        : summary;
+        : { ...summary, healthMetric: impliedHealthMetric(habit.title) };
     })
     .sort((a, b) => compareHabitDisplayOrder(a, b, now));
 }
