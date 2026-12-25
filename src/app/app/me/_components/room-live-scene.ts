@@ -16,6 +16,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
 import { RoomPicture } from "./room-picture";
 import { dressSurfaces } from "./room-surfaces";
+import { sceneLife } from "./scene-life";
 import type { Activity, ActivityKey, AnaActivity, FitKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
 import {
   DECOR_ITEMS,
@@ -23,6 +24,7 @@ import {
   SCENES,
   STATION_DEFS,
   TAP_NOTES,
+  TRACK,
   clutterHidden,
   decorChoices,
   decorHome,
@@ -114,8 +116,17 @@ const STATIONS = Object.fromEntries(
   ]),
 ) as Record<StationKey, Station>;
 
-/** The park path: a circle he jogs or walks round (x, z centre and the radius of its centre line). */
-const TRACK = { x: 0.3, z: 0.3, r: 2.6 };
+/** Lamps built into a place: where, colour, how strong at night, how far they reach. */
+const PLACE_LAMPS: Partial<Record<SceneKey, Array<[at: [number, number, number], colour: string, power: number, reach: number]>>> = {
+  office: [
+    [[-4.1, 2.35, 4.5], "#FFC978", 14, 9],
+    [[-3.9, 4.4, -2.45], "#FFCB8A", 5, 5],
+  ],
+  park: [
+    [[4.1, 3.0, -1.35], "#FFCF8A", 26, 11],
+    [[0.3, 1.7, 0.3], "#BFE4FF", 7, 6],
+  ],
+};
 const ON_TRACK = new Set<ActivityKey>(["jogging", "walking", "walking_arlo"]);
 
 /** Clothes: material colours per fit (materials named in Blender). */
@@ -476,6 +487,7 @@ export async function buildLiveRoom(
           material.emissive.set(light.sky);
           material.emissiveIntensity = 0.9;
         }
+        if (material?.name === "cloud") material.color.set({ dawn: "#FFE3DA", day: "#FFFFFF", golden: "#FFDDBE", night: "#59608C" }[light.time]);
         if (material?.name === "lens" || material?.name === "glass") mesh.castShadow = false;
       }
     });
@@ -571,6 +583,7 @@ export async function buildLiveRoom(
       });
     if (anaAt === "reading") holdProp(book, anaJoints.get("arm_l_pivot"), anaJoints.get("arm_r_pivot"), HOLD.book);
   }
+  const life = sceneLife(room);
   const dog = named.get("park_arlo") ?? null;
   const street = named.get("scroll") ?? null;
   const car = named.get("car") ?? null;
@@ -676,6 +689,13 @@ export async function buildLiveRoom(
     scene.add(monitor);
   }
   if (!inRoom) windowLight.visible = opts.scene === "office";
+  // Lamps that are part of the place: they take over as the daylight goes.
+  const dusk = { dawn: 0.5, day: 0.15, golden: 0.5, night: 1 }[light.time];
+  for (const [at, colour, power, reach] of PLACE_LAMPS[opts.scene] ?? []) {
+    const lamp = new THREE.PointLight(colour, power * dusk, reach, 1.5);
+    lamp.position.set(...at);
+    scene.add(lamp);
+  }
   if (inRoom && shown.has("station_printer")) {
     const printer = new THREE.PointLight("#FF9A4D", 3, 2.5, 1.6);
     printer.position.copy(PRINTER);
@@ -881,12 +901,12 @@ export async function buildLiveRoom(
       lap += (dt * speed) / TRACK.r;
       pos.set(TRACK.x + Math.cos(lap) * TRACK.r, TRACK.z - Math.sin(lap) * TRACK.r);
       facing = Math.atan2(-Math.sin(lap), -Math.cos(lap));
-      lift = 0;
+      lift = 0.04; // the path stands a little proud of the grass
       target = poseFor(act.key, t);
       if (dog && act.key === "walking_arlo") {
         // Arlo trots ahead of him on the same path, turned along it.
         const a = lap + 0.78;
-        dog.position.set(TRACK.x + Math.cos(a) * TRACK.r, Math.abs(Math.sin(t * 9)) * 0.05, TRACK.z - Math.sin(a) * TRACK.r);
+        dog.position.set(TRACK.x + Math.cos(a) * TRACK.r, 0.05 + Math.abs(Math.sin(t * 9)) * 0.05, TRACK.z - Math.sin(a) * TRACK.r);
         dog.rotation.y = Math.atan2(-Math.sin(a), -Math.cos(a));
       }
     } else {
@@ -987,6 +1007,7 @@ export async function buildLiveRoom(
       ana.scale.y = base * (1 + 0.012 * Math.sin((ms / 1000) * 1.5 + 1.3));
       if (anaHead && anaAt === "reading") anaHead.rotation.x = anaHeadBase + 0.28 + 0.03 * Math.sin((ms / 1000) * 0.4);
     }
+    life(ms);
     // The screen's light sits on the phone, between it and his face.
     if (phoneGlow.intensity > 0 && props.scrolling) {
       props.scrolling.getWorldPosition(phoneGlow.position);

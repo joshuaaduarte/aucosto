@@ -3,11 +3,14 @@
 // through anything" gate that runs on every push: lanes keep clear of
 // furniture and no arrangement the app can save puts one thing in another.
 import { describe, expect, it } from "vitest";
+import { clockTurn } from "@/app/app/me/_components/scene-life";
 import { STATION_SCENE, type SceneKey, type StationKey } from "@/lib/mini-me-routine";
 import {
   DECOR_ITEMS,
   FOOTPRINTS,
   SCENES,
+  TAP_NOTES,
+  TRACK,
   clutterHidden,
   decorChoices,
   decorHome,
@@ -47,6 +50,37 @@ describe("scene list", () => {
     for (const item of DECOR_ITEMS) {
       for (const name of [item.name, ...(item.twins ?? [])]) expect(FOOTPRINTS.room[name], name).toBeDefined();
     }
+  });
+});
+
+describe("the park path", () => {
+  it("keeps everything that stands up clear of him as he goes round", () => {
+    // Nearest and furthest points of each box from the path's middle: a piece
+    // is either all inside the ring he walks or all outside it.
+    for (const [name, box] of Object.entries(FOOTPRINTS.park)) {
+      // Ground cover, and Arlo, who walks the path himself. The fence and
+      // flowers are one piece each, spread round the whole park.
+      if (!isObstacle(name, box) || /^(grass_|path|park_arlo)/.test(name)) continue;
+      const near = Math.hypot(Math.max(box[0] - TRACK.x, 0, TRACK.x - box[3]), Math.max(box[2] - TRACK.z, 0, TRACK.z - box[5]));
+      const wide = Math.max(box[3] - TRACK.x, TRACK.x - box[0], box[5] - TRACK.z, TRACK.z - box[2]);
+      expect(near >= TRACK.r + 0.8 || wide <= TRACK.r - 0.8, `${name} is in his way`).toBe(true);
+    }
+  });
+
+  it("says something about pieces that are there", () => {
+    const pieces = new Set(scenes.flatMap((scene) => Object.keys(FOOTPRINTS[scene])));
+    for (const name of ["clock", "hover_drone", "sofa", "fountain", "pond", "duck_0", "picnic", "bench"]) {
+      expect(TAP_NOTES[name], name).toBeTruthy();
+      expect(pieces.has(name), name).toBe(true);
+    }
+  });
+});
+
+describe("the office clock", () => {
+  it("turns its hands clockwise as you look at it", () => {
+    // Seen from the room the dial faces +x, so clockwise is a negative turn about x.
+    expect(clockTurn(0)).toBeCloseTo(0);
+    expect(clockTurn(0.25)).toBeCloseTo(-Math.PI / 2);
   });
 });
 
