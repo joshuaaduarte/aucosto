@@ -54,72 +54,89 @@ export function ReflectionForm({
   // rule as the one-tap check-in on Today.
   const allRated = ratings.mood !== null;
 
+  const hasMore = Boolean(existing?.wentWell || existing?.carryForward || existing?.freeNotes);
+
+  const renderScale = ({ field, label, question }: (typeof RATING_FIELDS)[number]) => (
+    <fieldset key={field}>
+      <legend className="flex items-baseline gap-2">
+        <SectionLabel as="span">{label}</SectionLabel>
+        <span
+          className="text-[0.8125rem]"
+          style={{ color: "var(--text-muted)" }}
+        >
+          {field === "mood" ? `How did ${dayLabel} feel?` : question}
+        </span>
+      </legend>
+      <input type="hidden" name={field} value={ratings[field] ?? ""} />
+      <div className="mt-2 flex gap-1.5">
+        {MOOD_SCALE.map((step) => {
+          const active = ratings[field] === step.value;
+          return (
+            <button
+              key={step.value}
+              type="button"
+              onClick={() =>
+                setRatings((prev) => ({ ...prev, [field]: step.value }))
+              }
+              aria-pressed={active}
+              aria-label={`${label}: ${step.label}`}
+              title={step.label}
+              className="flex h-11 flex-1 items-center justify-center rounded-md text-[1.25rem] transition-transform sm:max-w-[4.5rem]"
+              style={{
+                background: active ? "var(--bg-tint-strong)" : "var(--bg-tint)",
+                boxShadow: active ? `inset 0 0 0 2px ${step.color}` : undefined,
+                transform: active ? "scale(1.06)" : undefined,
+                opacity: active || ratings[field] === null ? 1 : 0.6,
+              }}
+            >
+              {step.emoji}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+
   return (
     <form action={formAction} className="space-y-6">
       <input type="hidden" name="dateKey" value={dateKey} />
-      {RATING_FIELDS.map(({ field, label, question }) => (
-        <fieldset key={field}>
-          <legend className="flex items-baseline gap-2">
-            <SectionLabel as="span">{label}</SectionLabel>
-            <span
-              className="text-[0.8125rem]"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {field === "mood" ? `How did ${dayLabel} feel?` : `${question} (optional)`}
-            </span>
-          </legend>
-          <input type="hidden" name={field} value={ratings[field] ?? ""} />
-          <div className="mt-2 flex gap-1.5">
-            {MOOD_SCALE.map((step) => {
-              const active = ratings[field] === step.value;
-              return (
-                <button
-                  key={step.value}
-                  type="button"
-                  onClick={() =>
-                    setRatings((prev) => ({ ...prev, [field]: step.value }))
-                  }
-                  aria-pressed={active}
-                  aria-label={`${label}: ${step.label}`}
-                  title={step.label}
-                  className="flex h-11 flex-1 items-center justify-center rounded-md text-[1.25rem] transition-transform sm:max-w-[4.5rem]"
-                  style={{
-                    background: active ? "var(--bg-tint-strong)" : "var(--bg-tint)",
-                    boxShadow: active ? `inset 0 0 0 2px ${step.color}` : undefined,
-                    transform: active ? "scale(1.06)" : undefined,
-                    filter: active ? "none" : "grayscale(0.45)",
-                    opacity: active ? 1 : 0.75,
-                  }}
-                >
-                  {step.emoji}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-      ))}
+      {RATING_FIELDS.filter(({ field }) => field === "mood").map(renderScale)}
 
-      <TextField
-        id="reflect-went-well"
-        name="wentWell"
-        label="What went well?"
-        placeholder="Even one small thing counts..."
-        defaultValue={existing?.wentWell ?? ""}
-      />
-      <TextField
-        id="reflect-carry-forward"
-        name="carryForward"
-        label="What to carry forward?"
-        placeholder="Something to bring into the days ahead..."
-        defaultValue={existing?.carryForward ?? ""}
-      />
-      <TextField
-        id="reflect-free-notes"
-        name="freeNotes"
-        label="Anything else?"
-        placeholder="Free space..."
-        defaultValue={existing?.freeNotes ?? ""}
-      />
+      {/* Mood is the whole job; the rest is for days worth a closer look. */}
+      <details className="group" open={hasMore || undefined}>
+        <summary
+          className="cursor-pointer list-none text-[0.875rem] font-medium"
+          style={{ color: "var(--text-muted)" }}
+        >
+          <span className="group-open:hidden">＋ Add energy, focus or a note</span>
+          <span className="hidden group-open:inline">More about {dayLabel}</span>
+        </summary>
+        <div className="mt-4 space-y-6">
+          {RATING_FIELDS.filter(({ field }) => field !== "mood").map(renderScale)}
+
+          <TextField
+            id="reflect-went-well"
+            name="wentWell"
+            label="What went well?"
+            placeholder="Even one small thing counts..."
+            defaultValue={existing?.wentWell ?? ""}
+          />
+          <TextField
+            id="reflect-carry-forward"
+            name="carryForward"
+            label="What to carry forward?"
+            placeholder="Something to bring into the days ahead..."
+            defaultValue={existing?.carryForward ?? ""}
+          />
+          <TextField
+            id="reflect-free-notes"
+            name="freeNotes"
+            label="Anything else?"
+            placeholder="Free space..."
+            defaultValue={existing?.freeNotes ?? ""}
+          />
+        </div>
+      </details>
 
       {state && "error" in state && state.error ? (
         <p
@@ -137,12 +154,12 @@ export function ReflectionForm({
       <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[0.78rem]" style={{ color: "var(--text-faint)" }}>
           {saved
-            ? "Saved. Edit any time — it stays one reflection per day."
+            ? "Saved. Edit it any time today."
             : existing
               ? `Editing ${dayLabel}'s reflection.`
               : allRated
                 ? "Ready to save."
-                : "Pick a mood, then save. The rest is optional."}
+                : "Pick a mood, then save."}
         </p>
         <button
           type="submit"
@@ -180,8 +197,7 @@ function TextField({
         className="block text-[0.75rem] font-medium"
         style={{ color: "var(--text-muted)" }}
       >
-        {label}{" "}
-        <span style={{ color: "var(--text-faint)" }}>(optional)</span>
+        {label}
       </label>
       <MentionTextarea
         id={id}

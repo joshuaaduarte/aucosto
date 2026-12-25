@@ -4,7 +4,7 @@
 import { clippedDurationMs } from "@/lib/time-insights";
 import { average, weekStartOf } from "./shared";
 import type { DayFacts } from "./patterns";
-import { bestDayOfWeek } from "./patterns";
+import { bestDayOfWeek, WEEKDAY_NAMES } from "./patterns";
 import type { EstimatedTask, InsightEntry } from "./trends";
 import { deriveEstimationAccuracy } from "./trends";
 
@@ -144,7 +144,7 @@ export function deriveInsightOfTheDay(
     const best = [...weekday.bars].sort((a, b) => b.value - a.value)[0]!;
     if (best.label === todayLabel) {
       candidates.push({
-        text: `${best.label}s tend to be your best days — a good day to tackle something hard.`,
+        text: `${WEEKDAY_NAMES[input.now.getDay()]}s tend to be your best days: a good day to tackle something hard.`,
         href: "/app/insights",
       });
     }

@@ -18,6 +18,7 @@ export function HabitTrimCard({ keep, archive }: { keep: TrimRow[]; archive: Tri
   const rows = [...keep, ...archive];
   const [kept, setKept] = useState<Set<string>>(() => new Set(keep.map((row) => row.id)));
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (hidden) return null;
@@ -50,6 +51,29 @@ export function HabitTrimCard({ keep, archive }: { keep: TrimRow[]; archive: Tri
   };
 
   const archiveCount = rows.length - kept.size;
+
+  // One line until it's wanted: the habits themselves are what the page is for.
+  if (!open) {
+    return (
+      <section
+        id="habit-trim"
+        className="fade-in-delay-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-lg border px-4 py-2.5"
+        style={cardStyle}
+      >
+        <p className="text-[0.875rem]" style={{ color: "var(--text)" }}>
+          {rows.length} habits is a lot to keep up with.
+        </p>
+        <div className="flex items-center gap-1.5">
+          <button type="button" className="btn-ghost h-8 px-3 text-[0.75rem]" onClick={() => setOpen(true)}>
+            Choose a few to keep
+          </button>
+          <button type="button" className="btn-ghost h-8 px-2.5 text-[0.75rem]" onClick={notNow}>
+            Not now
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section id="habit-trim" className="fade-in-delay-1 rounded-lg border px-4 py-3.5" style={cardStyle}>

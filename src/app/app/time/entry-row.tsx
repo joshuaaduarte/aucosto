@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { NOT_SAVED, showToast } from "../_components/app-toast";
 import { deleteEntry } from "./actions";
 
 // Note indicator: small icon on rows that carry a session note; tap to
@@ -38,8 +39,9 @@ export function EntryNoteIndicator({ note }: { note: string }) {
 // Delete with a two-step confirm: first tap arms it ("Sure?"), second tap
 // within 3s deletes. Hover-revealed on pointer devices; always visible on
 // touch screens, where there is no hover to reveal it.
+// `label` shows the word (in the entry form) instead of the small ×.
 
-export function EntryDeleteButton({ id }: { id: string }) {
+export function EntryDeleteButton({ id, label }: { id: string; label?: string }) {
   const [pending, startTransition] = useTransition();
   const [armed, setArmed] = useState(false);
 
@@ -53,7 +55,16 @@ export function EntryDeleteButton({ id }: { id: string }) {
     return (
       <button
         type="button"
-        onClick={() => startTransition(() => deleteEntry(id))}
+        onClick={() =>
+          startTransition(async () => {
+            try {
+              await deleteEntry(id);
+              showToast({ message: "Deleted that entry" });
+            } catch {
+              showToast({ message: NOT_SAVED });
+            }
+          })
+        }
         disabled={pending}
         aria-label="Confirm delete"
         className="btn-icon self-center px-2 text-[0.6875rem] font-semibold"
@@ -64,6 +75,14 @@ export function EntryDeleteButton({ id }: { id: string }) {
         }}
       >
         {pending ? "..." : "Sure?"}
+      </button>
+    );
+  }
+
+  if (label) {
+    return (
+      <button type="button" onClick={() => setArmed(true)} aria-label="Delete entry" className="btn-ghost">
+        {label}
       </button>
     );
   }

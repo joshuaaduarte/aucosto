@@ -16,7 +16,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { LinkableTask } from "../../time/entry-editor";
-import type { DayTimelineModel } from "../_lib/timeline";
+import { hiddenActualLabels, type DayTimelineModel } from "../_lib/timeline";
 import { TimelineLane } from "./timeline-lane";
 import type { TimelineBlockPayload } from "./timeline-block";
 import type { PickableCategory } from "./category-picker";
@@ -782,6 +782,7 @@ function DayColumn({
   // what really happened sits beside it as solid bars. Multi-day columns are
   // too narrow to favour one side.
   const stacked = overlay && !multiDay && showPlan && showActual;
+  const quietIds = stacked ? hiddenActualLabels(model.planned, model.actual, height) : undefined;
   const template =
     showPlan && showActual && !stacked
       ? multiDay
@@ -824,7 +825,7 @@ function DayColumn({
             style={{ gridTemplateColumns: template }}
           >
             {stacked ? (
-              <LaneLabel text="Plan outlined · actual filled · tap to add" />
+              <LaneLabel text="Outline = plan · fill = what happened" />
             ) : (
               <>
                 {showPlan ? <LaneLabel text="Plan" /> : null}
@@ -859,6 +860,7 @@ function DayColumn({
                   gaps={model.untracked}
                   phone={model.phone}
                   underPlan
+                  quietIds={quietIds}
                   tapCreate
                 />
               </div>

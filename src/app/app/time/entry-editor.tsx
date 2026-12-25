@@ -4,7 +4,7 @@
 // One shared modal, two entry points: the pencil on each recent-session row
 // (edit) and the "Add entry" button in the section header (add).
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { PRESET_TIME_CATEGORIES } from "@/lib/time-categories";
 import { fillIsoWindowFields } from "@/lib/wall-clock";
@@ -47,9 +47,15 @@ function timeValue(iso: string) {
 export function EntryEditButton({
   entry,
   tasks = [],
+  projectField,
+  deleteButton,
 }: {
   entry: EditableEntry;
   tasks?: LinkableTask[];
+  /** Shown under the task link (an entry with no project yet). */
+  projectField?: ReactNode;
+  /** Shown beside Cancel, so a phone's rows need only the pencil. */
+  deleteButton?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -70,6 +76,8 @@ export function EntryEditButton({
           title={`Edit ${entry.label}`}
           entry={entry}
           tasks={tasks}
+          projectField={projectField}
+          deleteButton={deleteButton}
           onClose={() => setOpen(false)}
         />
       ) : null}
@@ -115,6 +123,8 @@ export function EntryModal({
   entry,
   defaults,
   tasks,
+  projectField,
+  deleteButton,
   onClose,
 }: {
   title: string;
@@ -122,6 +132,8 @@ export function EntryModal({
   /** Prefill for a new entry; ignored when editing an existing `entry`. */
   defaults?: EntryDefaults;
   tasks: LinkableTask[];
+  projectField?: ReactNode;
+  deleteButton?: ReactNode;
   onClose: () => void;
 }) {
   const [state, formAction, pending] = useActionState(
@@ -353,6 +365,8 @@ export function EntryModal({
             </div>
           ) : null}
 
+          {projectField}
+
           {/* Phone: date full-width, start/end side by side. Desktop: 3-up. */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="col-span-2 space-y-1.5 sm:col-span-1">
@@ -471,6 +485,7 @@ export function EntryModal({
             >
               Cancel
             </button>
+            {deleteButton}
             <button
               type="submit"
               disabled={pending}

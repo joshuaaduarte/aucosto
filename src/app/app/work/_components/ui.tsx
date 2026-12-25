@@ -82,8 +82,8 @@ export function Disclosure({
   return (
     <details className="group">
       <summary
-        className="cursor-pointer list-none text-[0.75rem] font-medium select-none"
-        style={{ color: "var(--text-faint)" }}
+        className="cursor-pointer list-none text-[0.8125rem] font-medium select-none"
+        style={{ color: "var(--text-muted)" }}
       >
         {summary}
       </summary>

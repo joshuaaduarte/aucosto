@@ -177,6 +177,24 @@ export async function reopenDoItemAction(formData: FormData) {
   revalidateDo();
 }
 
+const undoCompleteSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(DO_STATUSES).exclude(["done"]).catch("ready"),
+  actualMinutes: z.number().int().positive().nullable(),
+});
+
+/** Undo on "Done: …": the task goes back to exactly how it was. */
+export async function undoCompleteDoItemAction(input: {
+  id: string;
+  status: string;
+  actualMinutes: number | null;
+}) {
+  const userId = await resolveActiveUserId();
+  const { id, status, actualMinutes } = undoCompleteSchema.parse(input);
+  await updateDoItem(userId, id, { status, actualMinutes });
+  revalidateDo();
+}
+
 export async function deleteDoItemAction(formData: FormData) {
   const userId = await resolveActiveUserId();
   const id = String(formData.get("id") ?? "");

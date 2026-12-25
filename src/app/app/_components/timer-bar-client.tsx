@@ -14,6 +14,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { formatDuration } from "@/lib/time";
+import { NOT_SAVED, showToast } from "./app-toast";
 import { keepTimerGoing, stopEntry, updateEntryNotes } from "../time/actions";
 import {
   BackdatedStopModal,
@@ -240,6 +241,8 @@ export function TimerBarClient({
           <span
             className="tabular ml-auto shrink-0 text-[0.8125rem] font-semibold"
             style={{ color: "var(--text)", fontFeatureSettings: '"tnum" 1' }}
+            // The clock moves on between the server's render and the browser's.
+            suppressHydrationWarning
           >
             {formatDuration(now - startedAt)}
           </span>
@@ -294,8 +297,13 @@ export function TimerBarClient({
             onClick={() =>
               startTransition(async () => {
                 flush();
-                await stopEntry();
-                router.refresh();
+                try {
+                  await stopEntry();
+                  showToast({ message: `Stopped ${entryLabel} after ${formatDuration(now - startedAt)}` });
+                  router.refresh();
+                } catch {
+                  showToast({ message: NOT_SAVED });
+                }
               })
             }
             className="btn-ink h-8 shrink-0 rounded-full px-3 text-[0.75rem]"

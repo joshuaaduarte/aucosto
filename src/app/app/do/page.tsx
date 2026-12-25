@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import {
-  DO_LANE_DESCRIPTIONS,
   DO_LANE_LABELS,
   DO_LANES,
   formatMinutes,
@@ -24,47 +23,57 @@ import { Card, EmptyState, PageHeader, SectionLabel, Segmented } from "@/compone
 
 export const dynamic = "force-dynamic";
 
+function Chevron() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 11 11"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className="shrink-0 transition-transform group-open:rotate-180"
+      style={{ color: "var(--text-faint)" }}
+    >
+      <path d="m3 4 2.5 2.5L8 4" />
+    </svg>
+  );
+}
+
 function SectionCard({
-  eyebrow,
   title,
   children,
   collapsed = false,
   count,
 }: {
-  eyebrow: string;
   title: string;
   children: ReactNode;
-  /** Render as a closed <details> — used for low-priority lanes so the
-      page stays scannable, especially on phones. */
+  /** Render as a closed <details>: low-priority lanes stay out of the way. */
   collapsed?: boolean;
   count?: number;
 }) {
   const header = (
-    <>
-      <SectionLabel count={count}>{eyebrow}</SectionLabel>
-      <h2
-        className="mt-1 text-[1rem] font-semibold tracking-tight"
-        style={{ color: "var(--text)" }}
-      >
-        {title}
-      </h2>
-    </>
+    <h2 className="flex items-baseline gap-2 text-[1rem] font-semibold tracking-tight" style={{ color: "var(--text)" }}>
+      {title}
+      {count !== undefined ? (
+        <span className="tabular text-[0.8125rem] font-normal tracking-normal" style={{ color: "var(--text-faint)" }}>
+          {count}
+        </span>
+      ) : null}
+    </h2>
   );
 
   if (collapsed) {
     return (
-      <Card as="details" className="group">
+      <Card as="details" className="group self-start">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
-          <div>{header}</div>
-          <span
-            className="text-[0.75rem] transition-transform group-open:rotate-180"
-            style={{ color: "var(--text-faint)" }}
-            aria-hidden
-          >
-            v
-          </span>
+          {header}
+          <Chevron />
         </summary>
-        <div className="mt-4">{children}</div>
+        <div className="mt-2">{children}</div>
       </Card>
     );
   }
@@ -72,15 +81,17 @@ function SectionCard({
   return (
     <Card as="section">
       {header}
-      <div className="mt-4">{children}</div>
+      <div className="mt-2">{children}</div>
     </Card>
   );
 }
 
+const listStyle = { borderColor: "var(--border-faint)" } as const;
+
 function OverflowList<T>({
   items,
   renderItem,
-  initialCount = 4,
+  initialCount = 6,
 }: {
   items: T[];
   renderItem: (item: T) => ReactNode;
@@ -90,32 +101,33 @@ function OverflowList<T>({
   const overflow = items.slice(initialCount);
 
   return (
-    <div className="space-y-3">
-      <ol className="space-y-3">{visible.map(renderItem)}</ol>
+    <>
+      <ol className="divide-y" style={listStyle}>
+        {visible.map(renderItem)}
+      </ol>
       {overflow.length > 0 ? (
-        <details
-          className="rounded-md border px-3 py-2.5"
-          style={{ borderColor: "var(--border-faint)" }}
-        >
+        <details className="border-t" style={listStyle}>
           <summary
-            className="cursor-pointer list-none text-[0.75rem] font-medium"
+            className="cursor-pointer list-none py-2.5 text-[0.8125rem] font-medium"
             style={{ color: "var(--text-muted)" }}
           >
             Show {overflow.length} more
           </summary>
-          <ol className="mt-3 space-y-3">{overflow.map(renderItem)}</ol>
+          <ol className="divide-y border-t" style={listStyle}>
+            {overflow.map(renderItem)}
+          </ol>
         </details>
       ) : null}
-    </div>
+    </>
   );
 }
 
 export default async function DoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ context?: string }>;
+  searchParams: Promise<{ context?: string; task?: string }>;
 }) {
-  const { context: rawContext } = await searchParams;
+  const { context: rawContext, task: rawTask } = await searchParams;
   const userId = await resolveActiveUserId();
   const [allItems, projects, workContext, durations, tidyNotice, laterCap] = await Promise.all([
     listDoItems(userId, { includeDone: true }),
@@ -198,20 +210,26 @@ export default async function DoPage({
       item.estimatedMinutes !== undefined &&
       item.trackedMinutes > item.estimatedMinutes,
   ).length;
-  // Only the things worth acting on; nothing is listed when all is well.
-  const attention = [
-    unscheduledTodayCount > 0
-      ? `${unscheduledTodayCount} Today task${unscheduledTodayCount === 1 ? " still needs" : "s still need"} calendar time.`
-      : null,
-    overEstimateCount > 0
-      ? `${overEstimateCount} task${overEstimateCount === 1 ? " has" : "s have"} run past the estimate.`
-      : null,
-    waitingCount > 0 ? `${waitingCount} waiting on someone or something.` : null,
-    inProgressCount > 0 ? `${inProgressCount} in progress.` : null,
+  // One quiet line under the lanes: only the parts that have a number.
+  const totals = [
+    estimatedOpenMinutes > 0 ? `${formatMinutes(estimatedOpenMinutes)} estimated` : null,
+    scheduledOpenMinutes > 0 ? `${formatMinutes(scheduledOpenMinutes)} on the calendar` : null,
+    trackedOpenMinutes > 0 ? `${formatMinutes(trackedOpenMinutes)} tracked so far` : null,
+    overEstimateCount > 0 ? `${overEstimateCount} past the estimate` : null,
+    waitingCount > 0 ? `${waitingCount} waiting on someone` : null,
+    inProgressCount > 0 ? `${inProgressCount} in progress` : null,
   ].filter((line): line is string => line !== null);
-  const activeProjectCount = new Set(
-    activeItems.map((item) => item.projectId).filter(Boolean),
-  ).size;
+  const renderTask = (item: DoItemSummary) => (
+    <DoItemCard
+      key={item.id}
+      item={item}
+      projects={projects}
+      todayKey={todayKey}
+      learnedMinutes={learnedFor(item)}
+    />
+  );
+  // Opened from Search: that one task, on top, with its details showing.
+  const found = rawTask ? (allItems.find((item) => item.id === rawTask) ?? null) : null;
   // Estimation sparkline: actual/estimate ratio for the last 10 completions.
   const estimateSpark = estimationSparkline(
     doneItems.map((item) => ({
@@ -224,19 +242,14 @@ export default async function DoPage({
   );
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6 sm:space-y-8">
       <PageHeader
         title="Do List"
         subtitle={
           <>
-            {activeFeedCount} active
+            {activeFeedCount} open
             {unscheduledTodayCount > 0
-              ? ` · ${unscheduledTodayCount} unscheduled today`
-              : " · today is covered"}
-            {activeProjectCount > 0
-              ? ` · ${activeProjectCount} linked project${
-                  activeProjectCount === 1 ? "" : "s"
-                }`
+              ? ` · ${unscheduledTodayCount} for today ${unscheduledTodayCount === 1 ? "has" : "have"} no time set`
               : ""}
           </>
         }
@@ -246,6 +259,21 @@ export default async function DoPage({
           />
         }
       />
+
+      {found ? (
+        <Card as="section" tone="accent">
+          <ol>
+            <DoItemCard
+              key={`found-${found.id}`}
+              item={found}
+              projects={projects}
+              todayKey={todayKey}
+              learnedMinutes={learnedFor(found)}
+              startOpen
+            />
+          </ol>
+        </Card>
+      ) : null}
 
       {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} job={tidyNotice.job} /> : null}
       {laterCap ? (
@@ -276,42 +304,20 @@ export default async function DoPage({
           body="Add a task with New task, or press + from any page. Habits stay on the Habits page."
         />
       ) : (
-      <section className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+      <section className="grid gap-4 sm:gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         {DO_LANES.map((lane) => (
           <SectionCard
             key={lane}
-            eyebrow={DO_LANE_LABELS[lane]}
-            title={DO_LANE_DESCRIPTIONS[lane]}
+            title={DO_LANE_LABELS[lane]}
             collapsed={lane === "later" || lane === "someday"}
             count={byLane[lane].tasks.length}
           >
             {byLane[lane].tasks.length === 0 ? (
-              <p
-                className="text-[0.875rem]"
-                style={{ color: "var(--text-muted)" }}
-              >
+              <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
                 Nothing here yet.
               </p>
             ) : (
-              <div className="space-y-4">
-                {byLane[lane].tasks.length > 0 ? (
-                  <div className="space-y-3">
-                    <SectionLabel>One-off tasks</SectionLabel>
-                    <OverflowList
-                      items={byLane[lane].tasks}
-                      renderItem={(item) => (
-                        <DoItemCard
-                          key={item.id}
-                          item={item}
-                          projects={projects}
-                          todayKey={todayKey}
-                          learnedMinutes={learnedFor(item)}
-                        />
-                      )}
-                    />
-                  </div>
-                ) : null}
-              </div>
+              <OverflowList items={byLane[lane].tasks} initialCount={lane === "today" ? 10 : 6} renderItem={renderTask} />
             )}
           </SectionCard>
         ))}
@@ -320,51 +326,22 @@ export default async function DoPage({
 
       {upcomingItems.length > 0 ? (
         <SectionCard
-          eyebrow="Upcoming"
-          title="Waiting for their day."
+          title="Upcoming"
           collapsed
           count={upcomingItems.length}
         >
           <OverflowList
             items={upcomingItems}
             initialCount={8}
-            renderItem={(item) => (
-              <DoItemCard key={item.id} item={item} projects={projects} todayKey={todayKey} />
-            )}
+            renderItem={renderTask}
           />
         </SectionCard>
       ) : null}
 
-      {activeItems.length > 0 ? (
-        <section className="space-y-3">
-          <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-            {[
-              `${activeItems.length} open`,
-              estimatedOpenMinutes > 0 ? `${formatMinutes(estimatedOpenMinutes)} estimated` : null,
-              scheduledOpenMinutes > 0 ? `${formatMinutes(scheduledOpenMinutes)} on the calendar` : null,
-              trackedOpenMinutes > 0 ? `${formatMinutes(trackedOpenMinutes)} tracked so far` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          {attention.length > 0 ? (
-            <Card
-              as="ul"
-              padding="sm"
-              className="space-y-1.5 text-[0.8125rem]"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {attention.map((line) => (
-                <li key={line} className="flex gap-2">
-                  <span aria-hidden style={{ color: "var(--attention)" }}>
-                    •
-                  </span>
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{line}</span>
-                </li>
-              ))}
-            </Card>
-          ) : null}
-        </section>
+      {totals.length > 0 ? (
+        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          {totals.join(" · ")}
+        </p>
       ) : null}
 
       {estimateSpark.ratios.length >= 3 ? (
@@ -392,8 +369,7 @@ export default async function DoPage({
       ) : null}
 
       <SectionCard
-        eyebrow="Done"
-        title="Recently closed loops."
+        title="Done"
         collapsed
         count={doneItems.length}
       >
@@ -402,18 +378,7 @@ export default async function DoPage({
             Nothing completed yet.
           </p>
         ) : (
-          <OverflowList
-            items={doneItems}
-            renderItem={(item) => (
-              <DoItemCard
-                          key={item.id}
-                          item={item}
-                          projects={projects}
-                          todayKey={todayKey}
-                          learnedMinutes={learnedFor(item)}
-                        />
-            )}
-          />
+          <OverflowList items={doneItems} renderItem={renderTask} />
         )}
       </SectionCard>
     </div>

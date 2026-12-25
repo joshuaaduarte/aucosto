@@ -26,33 +26,14 @@ import {
   completeDoItemAction,
   deleteDoItemAction,
   reopenDoItemAction,
+  undoCompleteDoItemAction,
   setDoItemDatesAction,
   startDoItemTimerAction,
   updateDoItemAction,
 } from "./actions";
 import { StartTimerButton } from "../_components/start-timer-button";
-import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
+import { NOT_SAVED, showToast } from "../_components/app-toast";
 import { ScheduleTaskModal } from "./schedule-modal";
-
-function DetailRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div
-      className="rounded-md border px-3 py-2.5"
-      style={{ borderColor: "var(--border-faint)" }}
-    >
-      <SectionLabel>{label}</SectionLabel>
-      <p className="mt-1 text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
-        {value}
-      </p>
-    </div>
-  );
-}
 
 // Two-step delete (consistent with time entries / habits / projects):
 // first tap arms "Sure?" for 3s, second tap deletes.
@@ -75,7 +56,12 @@ function DeleteTaskButton({ id }: { id: string }) {
           startTransition(async () => {
             const formData = new FormData();
             formData.set("id", id);
-            await deleteDoItemAction(formData);
+            try {
+              await deleteDoItemAction(formData);
+              showToast({ message: "Deleted that task" });
+            } catch {
+              showToast({ message: NOT_SAVED });
+            }
           })
         }
         className="btn-ghost h-8 px-2.5 text-[0.75rem] font-semibold sm:col-span-1"
@@ -150,6 +136,11 @@ function DateChips({ item, todayKey }: { item: DoItemSummary; todayKey: string }
   );
 }
 
+/** "Back tomorrow", "Back on Mon". */
+function backOn(day: string) {
+  return /^(today|tomorrow)$/i.test(day) ? `Back ${day.toLowerCase()}` : `Back on ${day}`;
+}
+
 /** One-tap snooze choices and "Clear date". */
 function SnoozeRow({ item, todayKey }: { item: DoItemSummary; todayKey: string }) {
   const router = useRouter();
@@ -160,10 +151,19 @@ function SnoozeRow({ item, todayKey }: { item: DoItemSummary; todayKey: string }
     setNote(null);
     setDoItemDatesAction(item.id, patch)
       .then((result) => {
-        setNote(result.ok ? done : result.error);
+        if (!result.ok) {
+          setNote(result.error);
+          return;
+        }
+        // The row moves to its new day, so the answer can't live on it.
+        showToast({
+          message: done,
+          onUndo: () =>
+            setDoItemDatesAction(item.id, { startOn: item.startOn, dueOn: item.dueOn, repeat: item.repeat }),
+        });
         router.refresh();
       })
-      .catch(() => setNote("Could not change the date."))
+      .catch(() => showToast({ message: NOT_SAVED }))
       .finally(() => setBusy(false));
   };
   const hasAny = Boolean(item.startOn || item.dueOn);
@@ -178,7 +178,7 @@ function SnoozeRow({ item, todayKey }: { item: DoItemSummary; todayKey: string }
           type="button"
           disabled={busy}
           className="btn-ghost h-8 px-2.5 text-[0.75rem]"
-          onClick={() => run({ startOn: choice.startOn }, `Back on ${dayLabel(choice.startOn, todayKey)}.`)}
+          onClick={() => run({ startOn: choice.startOn }, backOn(dayLabel(choice.startOn, todayKey)))}
         >
           {choice.label}
         </button>
@@ -202,125 +202,12 @@ function SnoozeRow({ item, todayKey }: { item: DoItemSummary; todayKey: string }
   );
 }
 
-function CompletionModal({
-  item,
-  onClose,
-}: {
-  item: DoItemSummary;
-  onClose: () => void;
-}) {
-  const [isPending, startTransition] = useTransition();
-  useBodyScrollLock();
-
-  return (
-    <div
-      className="calendar-modal-backdrop"
-      role="presentation"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`do-complete-title-${item.id}`}
-        className="calendar-modal"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <SectionLabel>Mark done</SectionLabel>
-            <h2
-              id={`do-complete-title-${item.id}`}
-              className="mt-1 text-[1.125rem] font-semibold tracking-tight [overflow-wrap:anywhere]"
-              style={{ color: "var(--text)" }}
-            >
-              Close the loop on {item.title}
-            </h2>
-            <p className="mt-2 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-              {item.habitTitle
-                ? `Capture how long it actually took. This task is linked to ${item.habitTitle}, so marking it done will also give the habit credit if it still needs it.`
-                : "Capture how long it actually took so future estimates get smarter."}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="btn-icon h-8 w-8 rounded-full border"
-            style={{ borderColor: "var(--border-faint)" }}
-            onClick={onClose}
-            aria-label="Close done modal"
-          >
-            x
-          </button>
-        </div>
-
-        <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          <DetailRow
-            label="Estimate"
-            value={item.estimatedMinutes ? formatMinutes(item.estimatedMinutes) : "N/A"}
-          />
-          <DetailRow
-            label="Tracked"
-            value={item.trackedMinutes > 0 ? formatMinutes(item.trackedMinutes) : "N/A"}
-          />
-          <DetailRow
-            label="Scheduled"
-            value={item.scheduledMinutes > 0 ? formatMinutes(item.scheduledMinutes) : "N/A"}
-          />
-        </div>
-
-        <form
-          action={(formData) => {
-            startTransition(async () => {
-              await completeDoItemAction(formData);
-              onClose();
-            });
-          }}
-          className="mt-5 space-y-4"
-        >
-          <input type="hidden" name="id" value={item.id} />
-          <div className="space-y-1.5">
-            <label
-              className="block text-[0.75rem] font-medium"
-              htmlFor={`actual-${item.id}`}
-              style={{ color: "var(--text-muted)" }}
-            >
-              Actual minutes <span style={{ color: "var(--text-faint)" }}>(optional)</span>
-            </label>
-            <input
-              id={`actual-${item.id}`}
-              name="actualMinutes"
-              type="number"
-              min={5}
-              step={5}
-              inputMode="numeric"
-              defaultValue={item.effectiveActualMinutes ?? ""}
-              className="field"
-              placeholder={item.estimatedMinutes ? String(item.estimatedMinutes) : "45"}
-            />
-            <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-              Leave it blank if you do not want to record the final time yet.
-            </p>
-          </div>
-
-          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-            <button type="button" className="btn-ghost w-full sm:w-auto" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" disabled={isPending} className="btn-ink w-full sm:w-auto">
-              {isPending ? "Saving..." : "Mark done"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 export function DoItemCard({
   item,
   projects,
   todayKey,
   learnedMinutes = null,
+  startOpen = false,
 }: {
   item: DoItemSummary;
   projects: Array<{ id: string; name: string }>;
@@ -328,11 +215,39 @@ export function DoItemCard({
   todayKey: string;
   /** The usual length learned from tracked time, shown when there's no estimate. */
   learnedMinutes?: number | null;
+  /** Show its details straight away (opened from Search). */
+  startOpen?: boolean;
 }) {
-  const [completeOpen, setCompleteOpen] = useState(false);
+  const router = useRouter();
+  const [finishing, startFinishing] = useTransition();
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [open, setOpen] = useState(false);
-  const done = item.status === "done";
+  const [open, setOpen] = useState(startOpen);
+  // The row reads as done the moment it's tapped, before the save lands.
+  const done = item.status === "done" || finishing;
+
+  // One tap finishes it, with Undo at the bottom of the screen. Time comes
+  // from the timer; a different figure goes in "Actual" in the details.
+  const finish = () =>
+    startFinishing(async () => {
+      try {
+        const formData = new FormData();
+        formData.set("id", item.id);
+        if (item.actualMinutes) formData.set("actualMinutes", String(item.actualMinutes));
+        await completeDoItemAction(formData);
+        showToast({
+          message: `Done: ${item.title}`,
+          onUndo: () =>
+            undoCompleteDoItemAction({
+              id: item.id,
+              status: item.status,
+              actualMinutes: item.actualMinutes ?? null,
+            }),
+        });
+        router.refresh();
+      } catch {
+        showToast({ message: NOT_SAVED });
+      }
+    });
   // One quiet line instead of a row of pills; "Next"/"Ready" are implied by
   // the lane the card sits in, so only the unusual states are named.
   const meta = [
@@ -350,21 +265,20 @@ export function DoItemCard({
 
   return (
     <>
-      <li
-        className="rounded-md border"
-        style={{ borderColor: open ? "var(--border-soft)" : "var(--border-faint)" }}
-      >
+      <li>
         <TaskRow
-          className="px-3 py-2.5"
+          className="py-2.5"
           done={done}
           check={
-            done ? (
+            finishing ? (
+              <TaskCheck checked disabled aria-label={`Finishing ${item.title}`} />
+            ) : done ? (
               <form action={reopenDoItemAction} className="shrink-0">
                 <input type="hidden" name="id" value={item.id} />
                 <TaskCheck type="submit" checked aria-label={`Reopen ${item.title}`} title="Reopen" />
               </form>
             ) : (
-              <TaskCheck onClick={() => setCompleteOpen(true)} aria-label={`Mark ${item.title} done`} title="Mark done" />
+              <TaskCheck onClick={finish} aria-label={`Mark ${item.title} done`} title="Mark done" />
             )
           }
           title={item.title}
@@ -408,7 +322,7 @@ export function DoItemCard({
               ) : null}
               <button
                 type="button"
-                className="btn-icon shrink-0"
+                className="btn-icon max-sm:hidden shrink-0"
                 onClick={() => setOpen((value) => !value)}
                 aria-label={open ? "Close task details" : "Open task details"}
                 aria-expanded={open}
@@ -433,7 +347,7 @@ export function DoItemCard({
         />
 
         {open ? (
-          <div className="space-y-3 border-t px-3 pb-3 pt-3" style={{ borderColor: "var(--border-faint)" }}>
+          <div className="space-y-3 rounded-lg px-3 pb-3 pt-3 mb-3" style={{ background: "var(--bg-tint)" }}>
             {item.notes ? (
               <p className="whitespace-pre-line text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
                 {item.notes}
@@ -685,7 +599,6 @@ export function DoItemCard({
         ) : null}
       </li>
 
-      {completeOpen ? <CompletionModal item={item} onClose={() => setCompleteOpen(false)} /> : null}
       {scheduleOpen ? (
         <ScheduleTaskModal
           item={{

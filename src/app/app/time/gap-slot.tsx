@@ -82,37 +82,14 @@ export function GapSlotRow({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group/gap flex min-h-[44px] w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-bg-hover"
-        style={{ border: "1px dashed var(--border-soft)" }}
+        className="group/gap flex min-h-[2rem] w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[0.75rem] transition-colors hover:bg-bg-hover [@media(pointer:coarse)]:min-h-[2.5rem]"
+        style={{ borderTop: "1px solid var(--border-faint)", color: "var(--text-faint)" }}
         aria-label={`Fill ${durationLabel} of untracked time, ${rangeLabel}`}
       >
-        <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full"
-          style={{ background: "var(--text-faint)", opacity: 0.6 }}
-          aria-hidden
-        />
-        <span className="min-w-0 flex-1">
-          <span
-            className="block text-[0.8125rem] font-medium tracking-tight"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {durationLabel} untracked
-          </span>
-          <span
-            className="mt-0.5 block text-[0.6875rem]"
-            style={{ color: "var(--text-faint)" }}
-          >
-            {rangeLabel}
-          </span>
+        <span className="min-w-0 flex-1 truncate">
+          {rangeLabel} · {durationLabel} untracked
         </span>
-        <span
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors group-hover/gap:text-text"
-          style={{
-            border: "1px dashed var(--border-soft)",
-            color: "var(--text-faint)",
-          }}
-          aria-hidden
-        >
+        <span className="shrink-0" aria-hidden>
           <IconPlus />
         </span>
       </button>

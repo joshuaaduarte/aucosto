@@ -884,3 +884,39 @@ export function buildDayTimeline(
     nowPct,
   };
 }
+
+/**
+ * Phone view, plan drawn over what happened: tracked blocks whose own label
+ * should stay off. A plan block over most of it with the same name already
+ * says it (its check says it was done), and a plan title landing on the
+ * label's line would print two names on top of each other. The colour, the
+ * tap and the details stay either way.
+ */
+export function hiddenActualLabels(
+  planned: TimelineBlock[],
+  actual: TimelineBlock[],
+  heightPx: number,
+): Set<string> {
+  const LINE_PX = 30;
+  const px = (pct: number) => (pct / 100) * heightPx;
+  const name = (title: string) => title.trim().toLowerCase();
+  const hidden = new Set<string>();
+  for (const block of actual) {
+    const top = px(block.topPct);
+    const bottom = top + px(block.heightPct);
+    for (const plan of planned) {
+      const planTop = px(plan.topPct);
+      const planBottom = planTop + px(plan.heightPct);
+      const shared = Math.min(bottom, planBottom) - Math.max(top, planTop);
+      if (shared <= 0) continue;
+      const sameName = name(plan.title) === name(block.title) && shared >= (bottom - top) / 2;
+      // The plan's title sits at its top, the tracked label at its bottom.
+      const collides = planTop < bottom && planTop + LINE_PX > bottom - LINE_PX;
+      if (sameName || collides) {
+        hidden.add(block.id);
+        break;
+      }
+    }
+  }
+  return hidden;
+}

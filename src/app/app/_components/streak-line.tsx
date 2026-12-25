@@ -115,10 +115,10 @@ export function StreakLine({ view, href }: { view: StreakView; href?: string }) 
 
 /**
  * The same streak as a tile in Today's glance row: this week's days as the
- * number, the seven dots under it, and "Taking today off" while today is open.
+ * number and the seven dots under it. "Taking today off" is RestToday.
  */
 export function StreakTile({ view, href }: { view: StreakView; href: string }) {
-  const { streak, days, summary, label, today, canRest, setWantRest } = useShownStreak(view);
+  const { streak, days, summary, label } = useShownStreak(view);
   const week = streak.thisWeek;
   const value = week.paused ? "Resting" : week.met ? "Week done" : `${week.activeDays} of ${week.goal}`;
   return (
@@ -150,11 +150,13 @@ export function StreakTile({ view, href }: { view: StreakView; href: string }) {
           {summary}
         </span>
       </Link>
-      {canRest ? (
-        <span className="-ml-2.5 mt-1">
-          <RestTodayButton resting={today?.state === "rest"} onSaved={(rest) => setWantRest(rest)} short />
-        </span>
-      ) : null}
     </div>
   );
+}
+
+/** "Taking today off", on its own, while today is still open (or resting). */
+export function RestToday({ view }: { view: StreakView }) {
+  const { today, canRest, setWantRest } = useShownStreak(view);
+  if (!canRest) return null;
+  return <RestTodayButton resting={today?.state === "rest"} onSaved={(rest) => setWantRest(rest)} />;
 }
