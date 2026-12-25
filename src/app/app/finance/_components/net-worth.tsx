@@ -13,6 +13,7 @@ import {
   type ProjectionPoint,
 } from "@/lib/finance-networth";
 import { AccountPlanForm, UpdateBalanceButton } from "./tracking-forms";
+import { quietActionClass, quietActionStyle } from "./ui";
 import { SectionLabel } from "@/components/ui";
 
 function fmt(cents: number) {
@@ -195,13 +196,19 @@ export function AccountList({ accounts }: { accounts: AccountRow[] }) {
                 ) : null}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {STATEMENT_KINDS.has(a.kind) ? (
-                <Link href={`/app/finance/check/${a.id}`} className={a.checkDue ? "btn-ink" : "btn-ghost"}>
-                  {a.checkDue ? "Check this month's statement" : "Check a statement"}
+            {/* One button per account: the statement when it's due, else the balance. The other is a quiet link. */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {STATEMENT_KINDS.has(a.kind) && a.checkDue ? (
+                <Link href={`/app/finance/check/${a.id}`} className="btn-ink">
+                  Check this month&rsquo;s statement
                 </Link>
               ) : null}
-              <UpdateBalanceButton accountId={a.id} currentCents={a.balanceCents} owed={owed} />
+              <UpdateBalanceButton accountId={a.id} currentCents={a.balanceCents} owed={owed} quiet={a.checkDue && STATEMENT_KINDS.has(a.kind)} />
+              {STATEMENT_KINDS.has(a.kind) && !a.checkDue ? (
+                <Link href={`/app/finance/check/${a.id}`} className={quietActionClass} style={quietActionStyle}>
+                  Check a statement
+                </Link>
+              ) : null}
             </div>
           </li>
         );

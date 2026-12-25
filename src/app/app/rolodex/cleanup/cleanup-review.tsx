@@ -14,9 +14,12 @@ const rowStyle = (on: boolean) => ({
   border: "1px solid var(--border-faint)",
 });
 
+/** How many suggestions show at a time: about one sitting's worth on a phone. */
+const BATCH = 10;
+
 export function CleanupReview({
-  merges,
-  hides,
+  merges: allMerges,
+  hides: allHides,
   people,
   done,
 }: {
@@ -29,6 +32,10 @@ export function CleanupReview({
   };
 }) {
   const router = useRouter();
+  // The next ones move up once these are answered.
+  const merges = allMerges.slice(0, BATCH);
+  const hides = allHides.slice(0, BATCH - merges.length);
+  const waiting = allMerges.length + allHides.length - merges.length - hides.length;
   const [ticked, setTicked] = useState<Set<string>>(
     () => new Set([...merges.filter((m) => m.sure).map((m) => m.key), ...hides.map((h) => h.key)]),
   );
@@ -40,7 +47,7 @@ export function CleanupReview({
   const toHide = hides.filter((h) => ticked.has(h.key));
   const total = merges.length + hides.length;
   const q = query.trim().toLowerCase();
-  const suggestedIds = new Set(hides.map((h) => h.id));
+  const suggestedIds = new Set(allHides.map((h) => h.id));
   const found = q ? people.filter((p) => !suggestedIds.has(p.id) && p.name.toLowerCase().includes(q)).slice(0, 12) : [];
 
   const toggle = (key: string) =>
@@ -73,7 +80,7 @@ export function CleanupReview({
   const label =
     [toMerge.length ? `Merge ${toMerge.length}` : "", toHide.length ? `${toMerge.length ? "hide" : "Hide"} ${toHide.length}` : ""]
       .filter(Boolean)
-      .join(" and ") || "Keep them all";
+      .join(" and ") || (waiting > 0 ? "Keep these as they are" : "Keep them all");
 
   return (
     <div className={total > 0 ? "space-y-6 pb-24" : "space-y-6"}>
@@ -173,6 +180,7 @@ export function CleanupReview({
           >
             <span className="flex-1 text-[0.75rem]" style={{ color: "var(--text-muted)" }}>
               Anything you leave unticked stays as it is and won&apos;t be suggested again.
+              {waiting > 0 ? ` ${waiting} more after these.` : ""}
             </span>
             <button type="button" className="btn-ink shrink-0" disabled={pending} onClick={apply}>
               {pending ? "Working…" : label}

@@ -1,12 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { deletedTaskSchema, type DeletedTask } from "@/lib/deleted-rows";
 import { z } from "zod";
 import { DO_LANES, DO_STATUSES } from "@/lib/do";
 import { processMentions } from "@/lib/mention-processor";
 import {
   createDoItem,
   deleteDoItem,
+  restoreDoItem,
   getDoItemSummary,
   reflectOnDoItemSession,
   startTimerForDoItem,
@@ -198,7 +200,15 @@ export async function undoCompleteDoItemAction(input: {
 export async function deleteDoItemAction(formData: FormData) {
   const userId = await resolveActiveUserId();
   const id = String(formData.get("id") ?? "");
-  await deleteDoItem(userId, id);
+  const deleted = await deleteDoItem(userId, id);
+  revalidateDo();
+  return deleted;
+}
+
+/** Undo on "Deleted …": the task comes back as it was. */
+export async function restoreDoItemAction(deleted: DeletedTask) {
+  const userId = await resolveActiveUserId();
+  await restoreDoItem(userId, deletedTaskSchema.parse(deleted));
   revalidateDo();
 }
 

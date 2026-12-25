@@ -2,6 +2,7 @@
 
 import { ESTIMATED_MARKER } from "@/lib/learned-durations";
 import { revalidatePath } from "next/cache";
+import { deletedEntrySchema, type DeletedEntry } from "@/lib/deleted-rows";
 import { z } from "zod";
 import * as timeService from "@/lib/services/time";
 import { processMentionsMultiField } from "@/lib/mention-processor";
@@ -722,7 +723,17 @@ export async function stopEntryWithHabitReflection(formData: FormData) {
 
 export async function deleteEntry(id: string) {
   const userId = await resolveActiveUserId();
-  await timeService.deleteEntry(userId, id);
+  const deleted = await timeService.deleteEntry(userId, id);
+
+  revalidatePath("/app");
+  revalidatePath("/app/time");
+  return deleted;
+}
+
+/** Undo on "Deleted …": the entry comes back as it was. */
+export async function restoreEntry(deleted: DeletedEntry) {
+  const userId = await resolveActiveUserId();
+  await timeService.restoreEntry(userId, deletedEntrySchema.parse(deleted));
 
   revalidatePath("/app");
   revalidatePath("/app/time");

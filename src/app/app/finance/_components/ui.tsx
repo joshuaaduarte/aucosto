@@ -153,3 +153,8 @@ export function typeTone(type: string): string {
       return "text-text-muted border-border-soft bg-bg-tint";
   }
 }
+
+/** The second thing you can do on a row: a quiet link beside its one button. */
+export const quietActionClass =
+  "inline-flex items-center text-[0.8125rem] underline underline-offset-2 [@media(pointer:coarse)]:min-h-[2.5rem]";
+export const quietActionStyle = { color: "var(--text-muted)" };

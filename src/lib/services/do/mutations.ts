@@ -19,6 +19,7 @@ import {
 } from "@/lib/do";
 import type { TimeEntry } from "@/generated/prisma/client";
 import { NO_DATES, hasDates, localDayKey, nextRepeatDate, type TaskDates } from "@/lib/do-dates";
+import type { DeletedTask } from "@/lib/deleted-rows";
 import { findLatestEvent, listEventsForRefs } from "@/lib/services/events";
 import { type DoItemSummary, summarize } from "./shared";
 import { loadDoDatesFor, mergeDates, setDoItemDates } from "./dates";
@@ -395,8 +396,13 @@ export async function moveDoItemLanes(
   return moved;
 }
 
-export async function deleteDoItem(userId: string, id: string): Promise<void> {
+/** Deletes the task and returns a copy of it, so Undo can bring it back (restoreDoItem). */
+export async function deleteDoItem(userId: string, id: string): Promise<DeletedTask | null> {
   requireCan(userId, "do", "write");
+  const row = await prisma.doItem.findFirst({
+    where: { userId, id },
+    include: { timeEntries: { select: { id: true } } },
+  });
   const { count } = await prisma.doItem.deleteMany({
     where: { userId, id },
   });
@@ -408,6 +414,35 @@ export async function deleteDoItem(userId: string, id: string): Promise<void> {
       refId: id,
     });
   }
+  if (count === 0 || !row) return null;
+  const { timeEntries, userId: _owner, updatedAt: _updatedAt, ...rest } = row;
+  return { row: rest, timeEntryIds: timeEntries.map((entry) => entry.id) };
+}
+
+/** Undo a delete: the same task, under the same id, with its tracked time linked again. */
+export async function restoreDoItem(userId: string, deleted: DeletedTask): Promise<void> {
+  requireCan(userId, "do", "write");
+  const { row, timeEntryIds } = deleted;
+  // A second tap finds it already back.
+  if (await prisma.doItem.findFirst({ where: { id: row.id, userId }, select: { id: true } })) return;
+  const [project, habit] = await Promise.all([
+    row.projectId
+      ? prisma.project.findFirst({ where: { id: row.projectId, userId }, select: { id: true } })
+      : null,
+    row.habitId
+      ? prisma.habit.findFirst({ where: { id: row.habitId, userId }, select: { id: true } })
+      : null,
+  ]);
+  await prisma.$transaction([
+    prisma.doItem.create({
+      data: { ...row, userId, projectId: project?.id ?? null, habitId: habit?.id ?? null },
+    }),
+    prisma.timeEntry.updateMany({
+      where: { userId, id: { in: timeEntryIds }, doItemId: null },
+      data: { doItemId: row.id },
+    }),
+  ]);
+  await recordEvent({ userId, tool: "do", type: "do.restored", refId: row.id, meta: { title: row.title } });
 }
 
 /** Bulk-delete every task linked to a project (used by project deletion). */

@@ -84,7 +84,8 @@ function readDate(value: unknown): Date | null {
 
 /**
  * Collapse baseline events into one baseline per block. The earliest event
- * holds the original window (later ones only add the "removed" flag).
+ * holds the original window (later ones only set the "removed" flag, or
+ * clear it when the delete was undone).
  * Events may arrive in any order.
  */
 export function collapseBaselines(
@@ -99,6 +100,7 @@ export function collapseBaselines(
     const existing = out.get(event.refId);
     if (existing) {
       if (removed) existing.removed = true;
+      else if (meta.restored === true) existing.removed = false;
       continue;
     }
     const startsAt = readDate(meta.startsAt);

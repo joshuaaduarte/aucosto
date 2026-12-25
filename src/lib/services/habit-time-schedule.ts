@@ -30,3 +30,8 @@ export function scheduleHabitCredit(userId: string, entryId: string): void {
 export function scheduleHabitUncredit(userId: string, entryId: string): void {
   run(async () => (await import("@/lib/habit-from-time")).uncreditHabitsFromEntry(userId, entryId));
 }
+
+/** After the response: the deleted entry came back, so do the ticks it gave. */
+export function scheduleHabitRecredit(userId: string, entryId: string): void {
+  run(async () => (await import("@/lib/habit-from-time")).recreditHabitsFromEntry(userId, entryId));
+}

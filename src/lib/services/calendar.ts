@@ -27,6 +27,7 @@ import {
   normalizeRecurrenceRule,
   type RecurrenceRule,
 } from "@/lib/recurrence";
+import type { DeletedBlock } from "@/lib/deleted-rows";
 import { dropFeedTwins } from "@/lib/calendar-twins";
 import { memoPerRequest } from "@/lib/request-memo";
 
@@ -161,8 +162,11 @@ async function listCalendarItemsUncached(
 ): Promise<CalendarOccurrence[]> {
   requireCan(userId, "calendar", "read");
   try {
-    // Both reads are independent: one round trip instead of two.
-    const [directItems, recurringParents] = await Promise.all([
+    // A block that runs over midnight can start before the range it shows in.
+    const originalFrom = new Date(range.from);
+    originalFrom.setDate(originalFrom.getDate() - 7);
+    // The reads are independent: one round trip instead of three.
+    const [directItems, recurringParents, exceptions] = await Promise.all([
       prisma.calendarItem.findMany({
         where: {
           userId,
@@ -183,15 +187,19 @@ async function listCalendarItemsUncached(
         },
         orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
       }),
+      // Days of a repeating block that were deleted (a "cancelled" copy) or
+      // changed by hand, wherever they were moved to: the repeat skips them.
+      prisma.calendarItem.findMany({
+        where: {
+          userId,
+          recurrenceParentId: { not: null },
+          recurrenceOriginalStart: { gte: originalFrom, lt: range.to },
+        },
+        select: { recurrenceParentId: true, recurrenceOriginalStart: true },
+      }),
     ]);
-    const exceptions = directItems.filter((item) => item.recurrenceParentId);
-    const exceptionByOriginal = new Map(
-      exceptions
-        .filter((item) => item.recurrenceParentId && item.recurrenceOriginalStart)
-        .map((item) => [
-          `${item.recurrenceParentId}:${item.recurrenceOriginalStart!.toISOString()}`,
-          item,
-        ]),
+    const exceptionKeys = new Set(
+      exceptions.map((item) => `${item.recurrenceParentId}:${item.recurrenceOriginalStart!.toISOString()}`),
     );
     const generated = recurringParents.flatMap((parent) => {
       const rule = normalizeRecurrenceRule(parent.recurrenceRule as RecurrenceRule | null);
@@ -199,7 +207,7 @@ async function listCalendarItemsUncached(
       return expandRecurrence(parent.startsAt, parent.endsAt, rule, range)
         .filter((occurrence) => {
           const key = `${parent.id}:${occurrence.originalStart.toISOString()}`;
-          return !exceptionByOriginal.has(key);
+          return !exceptionKeys.has(key);
         })
         .map((occurrence) => ({
           ...parent,
@@ -541,15 +549,16 @@ export async function updateCalendarItem(
   return item;
 }
 
-export async function deleteCalendarItem(userId: string, id: string): Promise<void> {
+/** Deletes the block and returns what Undo needs to bring it back (restoreCalendarItem). */
+export async function deleteCalendarItem(userId: string, id: string): Promise<DeletedBlock | null> {
   requireCan(userId, "calendar", "write");
   const virtual = parseVirtualCalendarItemId(id);
   if (virtual) {
     const parent = await prisma.calendarItem.findFirst({
       where: { id: virtual.parentId, userId },
     });
-    if (!parent) return;
-    await prisma.calendarItem.create({
+    if (!parent) return null;
+    const cancelled = await prisma.calendarItem.create({
       data: {
         userId,
         title: parent.title,
@@ -575,27 +584,18 @@ export async function deleteCalendarItem(userId: string, id: string): Promise<vo
       type: "calendar.deleted",
       refId: id,
     });
-    return;
+    return { kind: "occurrence", cancelledId: cancelled.id };
   }
-  const target = await prisma.calendarItem
-    .findFirst({
-      where: { id, userId },
-      select: {
-        id: true,
-        title: true,
-        startsAt: true,
-        endsAt: true,
-        allDay: true,
-        sourceTool: true,
-      },
-    })
-    .catch(() => null);
+  const target = await prisma.calendarItem.findFirst({ where: { id, userId } }).catch(() => null);
   if (target?.sourceTool === "feed") {
     throw new Error(FEED_READ_ONLY_MESSAGE);
   }
   if (target) {
     await keepOriginalPlan(userId, target, true);
   }
+  const linked = target
+    ? await prisma.timeEntry.findMany({ where: { userId, calendarEventId: id }, select: { id: true } })
+    : [];
   let count = 0;
   try {
     ({ count } = await prisma.calendarItem.deleteMany({
@@ -603,7 +603,7 @@ export async function deleteCalendarItem(userId: string, id: string): Promise<vo
     }));
   } catch (error) {
     if (isMissingCalendarTableError(error)) {
-      return;
+      return null;
     }
     throw error;
   }
@@ -615,4 +615,59 @@ export async function deleteCalendarItem(userId: string, id: string): Promise<vo
       refId: id,
     });
   }
+  if (count === 0 || !target) return null;
+  const { userId: _owner, updatedAt: _updatedAt, ...row } = target;
+  return { kind: "block", row: { ...row, recurrenceRule: row.recurrenceRule as RecurrenceRule | null }, timeEntryIds: linked.map((entry) => entry.id) };
+}
+
+/**
+ * Undo a delete: the same block, under the same id, so the days of a
+ * repeating one that were changed by hand find their series again.
+ */
+export async function restoreCalendarItem(userId: string, deleted: DeletedBlock): Promise<void> {
+  requireCan(userId, "calendar", "write");
+  if (deleted.kind === "occurrence") {
+    const { count } = await prisma.calendarItem.deleteMany({
+      where: { id: deleted.cancelledId, userId, status: "cancelled", recurrenceParentId: { not: null } },
+    });
+    if (count > 0) {
+      await recordEvent({ userId, tool: "calendar", type: "calendar.restored", refId: deleted.cancelledId });
+    }
+    return;
+  }
+  const { row, timeEntryIds } = deleted;
+  const rule = normalizeRecurrenceRule(row.recurrenceRule);
+  // A second tap finds it already back.
+  if (await prisma.calendarItem.findFirst({ where: { id: row.id, userId }, select: { id: true } })) return;
+  await prisma.$transaction([
+    prisma.calendarItem.create({
+      data: {
+        ...row,
+        userId,
+        recurrenceRule: rule ? (rule as Prisma.InputJsonValue) : Prisma.DbNull,
+      },
+    }),
+    prisma.timeEntry.updateMany({
+      where: { userId, id: { in: timeEntryIds }, calendarEventId: null },
+      data: { calendarEventId: row.id },
+    }),
+  ]);
+  // The delete marked a locked block's original plan as removed; clear that.
+  const baseline = await findLatestEvent(userId, PLAN_BASELINE_EVENT, row.id);
+  if ((baseline?.meta as { removed?: unknown } | null)?.removed === true) {
+    await recordEvent({
+      userId,
+      tool: "calendar",
+      type: PLAN_BASELINE_EVENT,
+      refId: row.id,
+      meta: { ...baselineMeta(row), restored: true },
+    });
+  }
+  await recordEvent({
+    userId,
+    tool: "calendar",
+    type: "calendar.restored",
+    refId: row.id,
+    meta: { title: row.title },
+  });
 }
