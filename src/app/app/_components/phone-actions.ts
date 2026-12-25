@@ -20,7 +20,7 @@ type NativeWindow = Window & { Capacitor?: { isNativePlatform?: () => boolean } 
 export const PHONE_SETUP_DISMISSED_KEY = "aucosto.phoneSetup.dismissed";
 /** Contacts were imported, or checked with nothing new. */
 export const PHONE_CONTACTS_DONE_KEY = "aucosto.phoneSetup.contactsDone";
-/** Same key as Settings → Places, so "Not now" there and here agree. */
+/** Same key as the Places page, so "Not now" there and here agree. */
 export const PLACES_DISMISSED_KEY = "aucosto.places.dismissed";
 /** Fired on window after any ask here changes something, so the others re-read. */
 export const PHONE_SETUP_EVENT = "aucosto:phone-setup-changed";

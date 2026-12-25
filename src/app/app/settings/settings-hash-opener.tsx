@@ -8,11 +8,21 @@
 // shows up. Renders nothing.
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
-/** Old anchors whose row moved when the browser-only panels are hidden in the app. */
+/** Old anchors whose row was folded into another. */
 const FALLBACKS: Record<string, string> = {
   notifications: "phone-notifications",
-  location: "places",
+  "phone-notifications": "notifications",
+  "lock-screen-timer": "phone-notifications",
+};
+
+/** Old anchors whose controls live on their tool's page now. */
+const MOVED: Record<string, string> = {
+  places: "/app/places",
+  location: "/app/places",
+  "phone-apps": "/app/time#phone-app-use",
+  "phone-contacts": "/app/rolodex",
 };
 
 const WAIT_MS = 4000;
@@ -35,6 +45,7 @@ function reveal(target: HTMLElement) {
 }
 
 export function SettingsHashOpener() {
+  const router = useRouter();
   useEffect(() => {
     let observer: MutationObserver | null = null;
     let timer: number | null = null;
@@ -50,6 +61,10 @@ export function SettingsHashOpener() {
       stopWaiting();
       const id = decodeURIComponent(window.location.hash.replace(/^#/, ""));
       if (!id) return;
+      if (MOVED[id]) {
+        router.replace(MOVED[id]);
+        return;
+      }
       const found = findTarget(id);
       if (found) {
         reveal(found);
@@ -81,7 +96,7 @@ export function SettingsHashOpener() {
       window.removeEventListener("hashchange", openHash);
       document.removeEventListener("click", onClick);
     };
-  }, []);
+  }, [router]);
 
   return null;
 }

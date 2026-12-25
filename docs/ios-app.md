@@ -23,7 +23,7 @@ days, when a TestFlight build expires.
   put a path in `server.url`: the redirect to `/login` would leave the app and
   show the offline page.
 - Google sign-in is hidden on `/login` and `/join/*`: Google blocks sign-in in
-  app web views. Use email + password (Settings → Password sets one).
+  app web views. Use email + password (Settings → Sign-in sets one).
 - Web push (`public/sw.js`) does not work inside the app; native push (APNs)
   comes in a later PR.
 - No connection → `native-shell/offline.html` with a "Try again" button.
@@ -110,8 +110,8 @@ the day's entries (with `fromPhone`) at `GET /api/assistant/time-entries`.
 
 ## Saved places (arrive / leave)
 
-Settings → This iPhone → Places (`settings/places-panel.tsx`) saves where the
-phone is now under a name ("Home", "Office"), with an optional "when I arrive
+The Places page (`/app/places`; what the phone adds is
+`places/_components/phone-places-panel.tsx`) saves a spot under a name ("Home", "Office"), with an optional "when I arrive
 with nothing planned, start…". `ios/App/App/Native/PhonePlaces.swift` keeps the
 places in the phone's UserDefaults (coordinates never leave the phone) and
 monitors them as circular regions: needs **Always** location (asked as While
@@ -198,7 +198,7 @@ token (`src/lib/device-token.ts`, `adt1.<payload>.<hmac>` keyed from
 `AUTH_SECRET`) to the app's `AucostoBridge` plugin, which keeps it in the
 shared keychain group. Widgets, App Intents, the Live Activity buttons and the
 Share extension call `/api/device/*` with it (`src/lib/device-auth.ts`;
-revoked by removing the `device:<id>` row, Settings → This iPhone → Sign out).
+revoked by removing the `device:<id>` row, Settings → Linked phones → Sign out).
 No new tables: devices and push tokens are `PushSubscription` rows with
 endpoint prefixes `device:`, `apns:`, `la-start:` and `la:` (Web Push rows are
 `https://…`).

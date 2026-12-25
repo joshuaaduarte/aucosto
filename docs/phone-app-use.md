@@ -11,7 +11,7 @@ Events only, no table: `phone.app_opened` / `phone.app_closed` (tool
 the last day, otherwise the receive time.
 
 - Service: `src/lib/services/phone.ts` (record with an hourly cap of 400 per type,
-  recent list, summary for Settings).
+  recent list, summary for the setup panel).
 - Pure pairing: `src/lib/app-usage.ts` (tested in `tests/app-usage.test.ts`):
   - a nameless `closed` ends whatever is open, so one shared "Is Closed"
     automation covers every app;
@@ -26,11 +26,11 @@ or `{ "action": "closed" }`.
 
 Auth is a session cookie (the app's web view), or `Authorization: Bearer
 $LOCATION_WEBHOOK_SECRET` for Shortcuts, which resolves to the owner. Partners
-get 403. `GET` (session only) returns the Settings summary.
+get 403. `GET` (session only) returns the setup panel's summary.
 
 ## Setup
 
-Settings → Phone app use walks through it: one "Is Opened" automation per app
+Time → Phone → Set up walks through it: one "Is Opened" automation per app
 (body names the app) plus one "Is Closed" automation for all of them, each with
 **Run Immediately**. The panel polls every 10 s while visible, so signals show
 up while you set it up.
@@ -56,7 +56,7 @@ is fine here because it ends the session.
 
 ## Where it shows
 
-- Settings → Phone app use: setup, the latest signals, today's minutes per app.
+- Time → Phone → Set up: setup, the latest signals, today's minutes per app.
 - Time page, **Phone today** card: minutes per app, and how much of it happened
   while a timer ran, per entry ("12m on the phone during Dash (Instagram)").
   Pure math: `phoneDaySummary` in `src/lib/app-usage.ts`; read via

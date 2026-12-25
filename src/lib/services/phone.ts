@@ -126,7 +126,7 @@ export type AppUseSummary = {
   lastReceivedAt: string | null;
 };
 
-/** What the Settings setup panel shows: the last few signals + today's totals. */
+/** What the setup panel (Time → Phone) shows: the last few signals + today's totals. */
 export async function summarizeAppUse(userId: string, now: Date = new Date()): Promise<AppUseSummary> {
   const records = await listRecentAppUse(userId);
   const startOfDay = new Date(now);

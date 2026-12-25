@@ -1,7 +1,7 @@
 "use client";
 
 // Time → Phone: a header line with a toggle that opens the app use setup
-// (Settings' PhoneAppUsePanel, passed in as `panel`) in place, so setting it
+// (PhoneAppUsePanel, passed in as `panel`) in place, so setting it
 // up or changing it never means leaving the page. Opens by itself when the
 // URL ends in #phone-app-use.
 

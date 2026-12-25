@@ -1,6 +1,6 @@
 "use client";
 
-// Settings → Phone app use: how to set up the iOS Shortcuts "App" automations
+// Time → Phone → Set up: how to set up the iOS Shortcuts "App" automations
 // that report opened/closed apps, plus a live view of what has arrived (polls
 // while the page is visible) so setup can be checked on the spot.
 

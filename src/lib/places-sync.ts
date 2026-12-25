@@ -4,7 +4,7 @@
 // removal a `location.place_removed`; the newest event per place wins.
 //
 // The iPhone keeps its own copy to watch (iOS needs the circles locally) and
-// can save places itself (Settings, Today suggestions, "save where I am").
+// can save places itself (the Places page and Today suggestions).
 // On every sync it sends its list, each place stamped with when it last
 // changed there, plus the places it removed; reconcilePhonePlaces decides
 // what of that is news, the server writes it, and the phone takes the
