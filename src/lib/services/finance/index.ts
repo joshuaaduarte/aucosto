@@ -51,6 +51,8 @@ export {
   markMoneyDateDone,
   getEnough,
   setEnough,
+  getLadder,
+  setLadder,
   saveBill,
   saveBudget,
   type SaveBillInput,
