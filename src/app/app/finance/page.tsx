@@ -74,7 +74,10 @@ import { deriveTracking, type TrackingView } from "./_lib/derive-tracking";
 import { shortDay, spendingGapLabel } from "@/lib/finance-freshness";
 import { WhereMoneyIs } from "./_components/where-money-is";
 import { EnoughCard } from "./_components/enough-card";
-import { getEnough as financeGetEnough } from "@/lib/services/finance";
+import { MoneyLadderCard } from "./_components/money-ladder-card";
+import { deriveLadder } from "./_lib/derive-ladder";
+import { getEnough as financeGetEnough, getLadder } from "@/lib/services/finance";
+import type { LadderView } from "@/lib/finance-ladder";
 import { enoughFieldText, enoughView } from "@/lib/finance-enough";
 
 export const dynamic = "force-dynamic";
@@ -124,6 +127,7 @@ export default async function FinancePage({
     paychecks,
     shopRules,
     enough,
+    ladderAnswers,
   ] = await Promise.all([
     listAccounts(userId),
     listGoals(userId),
@@ -143,6 +147,7 @@ export default async function FinancePage({
     listPaychecks(userId),
     listShopRules(userId),
     tab === "plan" ? financeGetEnough(userId) : Promise.resolve(null),
+    tab === "plan" || tab === "overview" ? getLadder(userId) : Promise.resolve(null),
   ]);
 
   const data = deriveFinanceDashboard({ accounts, goals, history, count });
@@ -174,6 +179,16 @@ export default async function FinancePage({
         .filter(([id]) => id !== context.ownerUserId)
         .map(([, n]) => n),
     ].map(firstName),
+    now,
+  });
+  const ladder = deriveLadder({
+    answers: ladderAnswers,
+    accounts,
+    plans: plans.plans,
+    goals,
+    moneyMap: tracking.moneyMap,
+    mustPayEstimateCents: salary.mustPayCents,
+    names: Object.keys(names).length > 1 || !paychecks.length ? salary.people : paychecks.map((p) => p.name),
     now,
   });
   const planning = derivePlanning({
@@ -245,6 +260,7 @@ export default async function FinancePage({
           planning={planning}
           salary={salary}
           suggestions={suggestions}
+          ladder={ladder}
           now={now}
         />
       ) : null}
@@ -392,6 +408,15 @@ export default async function FinancePage({
               safeShortCents={tracking.safe && tracking.safe.safeCents < 0 ? -tracking.safe.safeCents : 0}
             />
           </div>
+          <div id="ladder" className="scroll-mt-20">
+            <SectionCard title="Money ladder" subtitle="Where the next dollar should go, one step at a time.">
+              <MoneyLadderCard
+                key={JSON.stringify(ladder.answers)}
+                view={ladder}
+                asOf={ladder.balancesAsOf ? shortDay(ladder.balancesAsOf, now) : null}
+              />
+            </SectionCard>
+          </div>
           <SectionCard
             title="Enough"
             subtitle="Two numbers instead of a vague goal: what security costs, and a year of runway for the company."
@@ -434,7 +459,7 @@ export default async function FinancePage({
               hasLimits={salary.hasLimits}
             />
           ) : null}
-          <PotsCard pots={salary.pots} emergencyTargetCents={salary.emergencyTargetCents} heldIn={salary.heldIn} />
+          <PotsCard pots={salary.pots} emergencyTargetCents={salary.emergencyTargetCents ? ladder.emergencyTargetCents || salary.emergencyTargetCents : null} heldIn={salary.heldIn} />
           <SectionCard
             title="Monthly spending money"
             subtitle="The everyday money: groceries, eating out, shopping, fun. Each week gets a fair share of what's left."
@@ -544,12 +569,14 @@ function OverviewTab({
   planning,
   salary,
   suggestions,
+  ladder,
   now,
 }: {
   tracking: TrackingView;
   planning: HouseholdPlanningData;
   salary: SalaryView;
   suggestions: PurchaseSuggestion[];
+  ladder: LadderView;
   now: Date;
 }) {
   const nw = tracking.netWorthPoints;
@@ -600,6 +627,27 @@ function OverviewTab({
         map={tracking.moneyMap}
         staleSince={tracking.freshness.staleAsOf ? shortDay(tracking.freshness.staleAsOf, now) : null}
       />
+      <Link
+        href="/app/finance?tab=plan#ladder"
+        className="flex items-center gap-3 rounded-lg border px-4 py-3 transition-colors hover:bg-bg-hover"
+        style={{ borderColor: "var(--border-soft)" }}
+        data-testid="ladder-line"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+            Where the next dollar goes
+          </span>
+          <span className="block text-[0.875rem] font-medium" style={{ color: "var(--text)" }}>
+            {ladder.shortLine}
+          </span>
+          {ladder.current.fromBalances && ladder.balancesAsOf ? (
+            <span className="block text-[0.75rem]" style={{ color: "var(--attention)" }}>
+              From balances of {shortDay(ladder.balancesAsOf, now)}
+            </span>
+          ) : null}
+        </span>
+        <span aria-hidden style={{ color: "var(--text-faint)" }}>›</span>
+      </Link>
       <RecentEntries entries={tracking.entries} />
       <StatGrid columns={2} aria-label="Money at a glance">
         <StatTile
