@@ -6,10 +6,18 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logMeal } from "@/lib/meal-log";
 import { isTeethHabitTitle, TEETH_HABIT_TITLE } from "@/lib/mini-me";
-import { loadMiniFocus } from "@/lib/mini-me-data";
+import { loadMiniEarning } from "@/lib/mini-me-data";
+import { isBuildKey, revealOf } from "@/lib/mini-me-earning";
 import { FIT_OF_ITEM, isShopItemKey } from "@/lib/mini-me-focus";
 import { DECOR_ITEMS, layoutProblem, type Layout } from "@/lib/mini-me-scenes";
-import { recordMiniFitPick, recordMiniLayout, recordMiniPurchase } from "@/lib/services/mini-me";
+import {
+  recordMiniBuildPick,
+  recordMiniFitPick,
+  recordMiniLayout,
+  recordMiniOpened,
+  recordMiniPurchase,
+  recordMiniStartMode,
+} from "@/lib/services/mini-me";
 import { withViewer } from "@/lib/server-action";
 import { createHabit, listHabits, logHabitProgress } from "@/lib/services/habits";
 import { startEntry } from "@/lib/services/time";
@@ -73,11 +81,11 @@ export async function miniMeFixAction(action: string): Promise<MiniMeActionResul
   }, "Could not do that.");
 }
 
-/** Buy a room item or outfit with parts. Checked against what he's earned. */
+/** Buy a room item or clothes with parts. Checked against what he has. */
 export async function buyMiniItemAction(item: string): Promise<MiniMeActionResult> {
   if (!isShopItemKey(item)) return { ok: false, error: "Unknown item." };
   return withViewer(async (userId) => {
-    const focus = await loadMiniFocus({ userId, financeUserId: null, financeVisible: false });
+    const { focus } = await loadMiniEarning({ userId, financeUserId: null, financeVisible: false });
     const entry = focus.shop.find((s) => s.key === item);
     if (!entry) return { ok: false as const, error: "Unknown item." };
     if (entry.owned) return { ok: false as const, error: "He already has it." };
@@ -87,15 +95,51 @@ export async function buyMiniItemAction(item: string): Promise<MiniMeActionResul
     await recordMiniPurchase(userId, entry.key, entry.cost);
     refresh();
     const note =
-      entry.kind === "station"
-        ? `${entry.name} built. He'll use it in his free time, and every task or habit you finish now counts toward what he makes there.`
-        : entry.kind === "fit"
-          ? `${entry.name} is in his closet. Tap Wear to put it on.`
-          : entry.kind === "outfit"
+      entry.kind === "fit"
+        ? `${entry.name} is in his closet. Tap Wear to put it on.`
+        : entry.kind === "outfit"
           ? `He's wearing the ${entry.name.toLowerCase()}.`
           : `${entry.name} is in his room.`;
     return { ok: true as const, note };
   }, "Could not buy that.");
+}
+
+/** Open something he earned: checked, then kept for good with what it took. */
+export async function openMiniRewardAction(key: string): Promise<MiniMeActionResult> {
+  if (typeof key !== "string" || key.length === 0 || key.length > 40) return { ok: false, error: "Nothing to open." };
+  return withViewer(async (userId) => {
+    const { earning } = await loadMiniEarning({ userId, financeUserId: null, financeVisible: false });
+    const reward = earning.ready.find((r) => r.key === key);
+    if (!reward) return { ok: false as const, error: "That isn't ready yet." };
+    await recordMiniOpened(userId, reward);
+    refresh();
+    return { ok: true as const, note: `${revealOf(reward).name} is his now.` };
+  }, "Could not open that.");
+}
+
+/** Pick what he builds next. One at a time: the one he's on has to be finished and opened first. */
+export async function pickMiniBuildAction(key: string): Promise<MiniMeActionResult> {
+  if (!isBuildKey(key)) return { ok: false, error: "Unknown build." };
+  return withViewer(async (userId) => {
+    const { earning } = await loadMiniEarning({ userId, financeUserId: null, financeVisible: false });
+    const build = earning.builds.find((b) => b.key === key);
+    if (!build || build.state === "locked") return { ok: false as const, error: build?.lockedBy ?? "Unknown build." };
+    if (build.state === "built") return { ok: false as const, error: "He already built that." };
+    if (earning.build) return { ok: false as const, error: `He's still on ${earning.build.name}.` };
+    await recordMiniBuildPick(userId, build.key, earning.nextBuildBase);
+    refresh();
+    return { ok: true as const, note: `He's started on ${build.name}.` };
+  }, "Could not start that.");
+}
+
+/** Bring back the room from before the fresh start, or go back to the fresh one. Nothing earned is touched. */
+export async function setMiniStartAction(mode: string): Promise<MiniMeActionResult> {
+  if (mode !== "fresh" && mode !== "before") return { ok: false, error: "Unknown choice." };
+  return withViewer(async (userId) => {
+    await recordMiniStartMode(userId, mode);
+    refresh();
+    return { ok: true as const, note: mode === "before" ? "His old room is back." : "Fresh start is back on." };
+  }, "Could not change that.");
 }
 
 /** Pick what he wears day to day: "everyday" or a fit he owns. */
@@ -103,7 +147,7 @@ export async function wearMiniFitAction(fit: string): Promise<MiniMeActionResult
   if (!["everyday", ...Object.values(FIT_OF_ITEM)].includes(fit)) return { ok: false, error: "Unknown fit." };
   return withViewer(async (userId) => {
     if (fit !== "everyday") {
-      const focus = await loadMiniFocus({ userId, financeUserId: null, financeVisible: false });
+      const { focus } = await loadMiniEarning({ userId, financeUserId: null, financeVisible: false });
       const item = Object.entries(FIT_OF_ITEM).find(([, name]) => name === fit)?.[0];
       if (!item || !focus.owned.includes(item as never)) return { ok: false as const, error: "He doesn't have that yet." };
     }

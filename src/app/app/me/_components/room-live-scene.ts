@@ -16,6 +16,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
 import { RoomPicture } from "./room-picture";
 import { dressSurfaces } from "./room-surfaces";
+import type { BuildKey, BuildPlace } from "@/lib/mini-me-earning";
 import type { Activity, ActivityKey, AnaActivity, FitKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
 import {
   DECOR_ITEMS,
@@ -52,6 +53,10 @@ export type LiveRoomOptions = {
   ana?: AnaActivity | null;
   /** Where the movable pieces stand (his room only); pieces not named are at home. */
   layout?: Layout;
+  /** The piece he's half way through building: it grows as tasks get done (his room only). */
+  wip?: { build: BuildKey; place: BuildPlace; pct: number } | null;
+  /** Pieces that were just opened: the camera goes to them and they pop into place. */
+  reveal?: string[];
   /** Told what he's doing now ("Working at his desk"), or null while he walks. */
   onActivity?: (label: string | null) => void;
 };
@@ -59,7 +64,7 @@ export type LiveRoomOptions = {
 export type { ViewKey };
 
 /** What a tap landed on: words to show, and whether it asks to flip day and night. */
-export type TapResult = { message: string; peek?: boolean } | null;
+export type TapResult = { message: string; peek?: boolean; present?: boolean } | null;
 
 export type LiveRoomHandle = {
   setYaw: (radians: number) => void;
@@ -152,6 +157,12 @@ const LIGHTS: Record<RoomLight["time"], Lighting> = {
 const ANA_SPOT: Record<AnaActivity, { at: THREE.Vector2; yaw: number; lift: number }> = {
   reading: { at: new THREE.Vector2(-1.9, 0.85), yaw: Math.PI / 2, lift: 0.78 },
   sleeping: { at: new THREE.Vector2(-0.2, 0.85), yaw: Math.PI / 2, lift: 1.46 },
+};
+
+/** Where a half-built piece stands while he works on it: on the printer's plate, or the back of the bench. */
+const WIP_SPOT: Record<"printer" | "woodshop", { on: string; at: [number, number, number]; scale: number }> = {
+  printer: { on: "station_printer", at: [0, 1.215, 0.14], scale: 0.72 },
+  woodshop: { on: "bench", at: [0.66, 1.285, -0.12], scale: 0.62 },
 };
 
 const WALK_SPEED = 1.7; // room units per second
@@ -407,6 +418,113 @@ function loadGlb(loader: GLTFLoader, url: string): Promise<THREE.Group> {
   return new Promise((resolve, reject) => loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject));
 }
 
+/**
+ * The piece he's building, part way there: solid up to where it's got to, with
+ * a faint outline of the rest. Flat-pack furniture grows where it will stand;
+ * prints and woodwork grow on the printer's plate or the bench.
+ */
+function growBuild(room: THREE.Object3D, wip: NonNullable<LiveRoomOptions["wip"]>, renderer: THREE.WebGLRenderer): { dispose: () => void } | null {
+  const piece = room.getObjectByName(wip.build);
+  if (!piece || piece.visible) return null;
+  const spot = wip.place === "flatpack" ? null : WIP_SPOT[wip.place];
+  const holder = spot ? room.getObjectByName(spot.on) : piece.parent;
+  if (!holder || !holder.visible) return null;
+  const made: THREE.Material[] = [];
+  const cutAt = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  const copy = (look: (m: THREE.Material) => THREE.Material) => {
+    const clone = piece.clone(true);
+    clone.name = "wip_build";
+    clone.visible = true;
+    if (spot) {
+      clone.position.set(...spot.at);
+      clone.scale.multiplyScalar(spot.scale);
+      clone.rotation.y += wip.place === "woodshop" ? 0.5 : 0;
+    }
+    clone.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      // Parts that only show on a finished piece (the plants on the shelf) come with it.
+      const material = look(mesh.material as THREE.Material);
+      made.push(material);
+      mesh.material = material;
+    });
+    holder.add(clone);
+    return clone;
+  };
+  const solid = copy((m) => {
+    const c = m.clone();
+    c.clippingPlanes = [cutAt];
+    c.clipShadows = true;
+    c.side = THREE.DoubleSide;
+    return c;
+  });
+  const ghost = new THREE.MeshBasicMaterial({ color: "#FFF6E8", transparent: true, opacity: 0.16, depthWrite: false });
+  const rest = copy(() => ghost.clone());
+  ghost.dispose();
+  rest.traverse((node) => {
+    node.castShadow = node.receiveShadow = false;
+    node.renderOrder = 2;
+  });
+  for (const name of ["plant_ok_1", "plant_ok_2", "plant_wilt_1", "plant_wilt_2"]) {
+    for (const c of [solid, rest]) c.getObjectByName(name)?.removeFromParent();
+  }
+  // The printer's usual glowing bit gives its place to the real thing.
+  if (wip.place === "printer") {
+    const stand = holder.getObjectByName("printing");
+    if (stand) stand.visible = false;
+  }
+  renderer.localClippingEnabled = true;
+  room.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(solid);
+  cutAt.constant = box.min.y + (box.max.y - box.min.y) * Math.max(0.06, Math.min(1, wip.pct / 100));
+  return { dispose: () => made.forEach((m) => m.dispose()) };
+}
+
+/** Paper bits thrown up over something new. */
+class Party {
+  centre = new THREE.Vector3();
+  top = 0;
+  /** The camera is on it. */
+  look = true;
+  private bits: THREE.InstancedMesh;
+  private seeds: Array<{ out: number; up: number; turn: number; spin: number; size: number }>;
+  private spot = new THREE.Object3D();
+  constructor(parent: THREE.Object3D) {
+    const colours = ["#E8644A", "#F6D37A", "#4FA596", "#7FA8DB", "#F2A7B8"];
+    // Spread evenly by the golden angle, so no throw of the dice looks lopsided.
+    this.seeds = Array.from({ length: 70 }, (_, i) => ({
+      turn: i * 2.39996,
+      out: 0.7 + ((i * 7) % 11) / 7,
+      up: 3.4 + ((i * 5) % 13) / 6,
+      spin: 4 + ((i * 3) % 7),
+      size: 0.75 + ((i * 11) % 5) / 8,
+    }));
+    this.bits = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.012, 0.17), new THREE.MeshBasicMaterial(), this.seeds.length);
+    this.seeds.forEach((_, i) => this.bits.setColorAt(i, new THREE.Color(colours[i % colours.length])));
+    this.bits.frustumCulled = false;
+    this.bits.visible = false;
+    this.bits.raycast = () => {};
+    parent.add(this.bits);
+  }
+  /** t = seconds since the pop. */
+  frame(t: number) {
+    this.bits.visible = t >= 0 && t < 2.6;
+    if (!this.bits.visible) return;
+    const from = Math.min(this.top, 3.2);
+    this.seeds.forEach((s, i) => {
+      const drag = 1 - Math.exp(-t * 1.6);
+      const y = from + s.up * drag * 0.62 - 1.5 * t * t * 0.55;
+      const fade = Math.max(0.001, Math.min(1, (2.6 - t) / 0.5)) * s.size * (y > 0.08 ? 1 : 0.001);
+      this.spot.position.set(this.centre.x + Math.cos(s.turn) * s.out * drag * 1.5, Math.max(0.08, y), this.centre.z + Math.sin(s.turn) * s.out * drag * 1.5);
+      this.spot.rotation.set(t * s.spin, s.turn, t * s.spin * 0.7);
+      this.spot.scale.setScalar(fade);
+      this.spot.updateMatrix();
+      this.bits.setMatrixAt(i, this.spot.matrix);
+    });
+    this.bits.instanceMatrix.needsUpdate = true;
+  }
+}
+
 export async function buildLiveRoom(
   canvas: HTMLCanvasElement,
   width: number,
@@ -480,6 +598,7 @@ export async function buildLiveRoom(
       }
     });
   }
+  const wip = inRoom && opts.wip ? growBuild(room, opts.wip, renderer) : null;
   // His clothes for the moment.
   const fit = FITS[opts.outfit] ?? {};
   josh.traverse((node) => {
@@ -701,15 +820,17 @@ export async function buildLiveRoom(
   if (!opts.pieces.some((p) => p.startsWith("station_"))) delete views.workshop;
   const look = LOOK_AT.clone();
   let dist = 0;
+  let party: Party | null = null;
   const lookGoal = new THREE.Vector3();
   const himGoal = new THREE.Vector3();
   const fullDistance = () => 28.5 * Math.max(1, 1.36 / Math.max(0.6, w / h));
   const closeDistance = () => 16 * Math.max(1, 1.1 / Math.max(0.6, w / h));
   const goalDistance = () => {
-    const z = view ? (views[view]?.zoom ?? 0) : zoom;
+    const z = party?.look ? 0.8 : view ? (views[view]?.zoom ?? 0) : zoom;
     return fullDistance() + (closeDistance() - fullDistance()) * z;
   };
   const goalLook = () => {
+    if (party?.look) return lookGoal.set(Math.max(-2.6, Math.min(2.6, party.centre.x)), Math.max(1.2, party.centre.y), Math.max(-2.8, Math.min(2.6, party.centre.z)));
     const set = view ? views[view] : undefined;
     if (set) return lookGoal.copy(set.tilt > 0.5 ? LOOK_AT : set.look);
     // Stay inside the room so the frame never swings out past a wall.
@@ -1060,6 +1181,46 @@ export async function buildLiveRoom(
     }
   };
 
+  // Something just opened: the camera goes over and each piece pops up out of
+  // the floor with a burst of paper bits, then he has the room again.
+  const popping = (opts.motion ? (opts.reveal ?? []) : [])
+    .map((name) => room.getObjectByName(name))
+    .filter((n): n is THREE.Object3D => n !== undefined && n.visible)
+    .map((node) => ({ node, home: node.scale.clone() }));
+  party = popping.length > 0 ? new Party(pivot) : null;
+  let popAt = -1;
+  if (party) {
+    room.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    for (const { node } of popping) box.expandByObject(node);
+    party.centre.copy(box.getCenter(new THREE.Vector3()));
+    party.top = box.max.y;
+  }
+  const POP_MS = 700;
+  const pop = (ms: number) => {
+    if (!party) return;
+    if (popAt < 0) popAt = ms + 500;
+    const t = (ms - popAt) / POP_MS;
+    const c = Math.max(0, Math.min(1, t));
+    // Up past full size and back: a bounce, never below nothing.
+    const k = t <= 0 ? 0.001 : t >= 1 ? 1 : Math.max(0.001, 1 + 2.4 * (c - 1) ** 3 + 1.4 * (c - 1) ** 2);
+    for (const { node, home } of popping) node.scale.copy(home).multiplyScalar(k);
+    party.frame((ms - popAt) / 1000);
+    party.look = ms - popAt < 3600;
+  };
+  // A present waiting to be opened gives a little hop now and then.
+  const gift = inRoom && shown.has("gift_box") ? room.getObjectByName("gift_box") : undefined;
+  const giftLid = gift?.getObjectByName("gift_lid");
+  const giftHome = gift ? { y: gift.position.y, lid: giftLid?.position.y ?? 0 } : null;
+  const wiggle = (ms: number) => {
+    if (!gift || !giftHome) return;
+    const t = (ms / 1000) % 3.2;
+    const hop = t < 0.9 ? Math.abs(Math.sin((t / 0.9) * Math.PI * 2)) * (1 - t / 0.9) : 0;
+    gift.position.y = giftHome.y + 0.24 * hop;
+    gift.rotation.z = 0.07 * hop * Math.sin(ms / 60);
+    if (giftLid) giftLid.position.y = giftHome.lid + 0.1 * hop;
+  };
+
   let camMs = -1;
   return {
     setYaw: (radians) => {
@@ -1103,6 +1264,7 @@ export async function buildLiveRoom(
           anaUntil = ms + 1500;
           return { message: "Ana looks up from her book." };
         }
+        if (n.name === "gift_box") return { message: "", present: true };
         if (n.name === "window") return { message: "", peek: true };
         const go = SCENES[opts.scene].taps[n.name];
         if (go) {
@@ -1200,6 +1362,10 @@ export async function buildLiveRoom(
     frame: (ms) => {
       if (opts.motion) step(ms);
       apply(opts.motion ? ms : 0);
+      if (opts.motion) {
+        pop(ms);
+        wiggle(ms);
+      }
       const dt = camMs < 0 || !opts.motion ? 1 : Math.min(0.1, (ms - camMs) / 1000);
       camMs = ms;
       follow(dt >= 1 ? 1 : 1 - Math.exp(-dt * 2.2));
@@ -1214,6 +1380,7 @@ export async function buildLiveRoom(
           for (const material of Array.isArray(m) ? m : [m]) material.dispose();
         }
       });
+      wip?.dispose();
       for (const thing of [ringShape, ringTouch, ringLook, ringHere, ringClear]) thing.dispose();
       picture.dispose();
       underTexture.dispose();

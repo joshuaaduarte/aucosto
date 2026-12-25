@@ -269,6 +269,10 @@ const EVENT_LABELS: Record<string, string> = {
   "health.drink_logged": "logged a drink",
   "health.log_removed": "removed a meal or drink",
   "mini.item_bought": "bought something for Mini Josh with parts",
+  "mini.reward_opened": "opened something Mini Josh earned",
+  "mini.build_set": "picked what Mini Josh builds",
+  "mini.start_set": "changed where Mini Josh's room starts from",
+  "mini.week_banked": "added up Mini Josh's week",
   "mini.fit_worn": "picked what Mini Josh wears",
   "mini.layout_set": "rearranged Mini Josh's room",
 

@@ -18,6 +18,7 @@ const SURFACES: Record<string, Kind> = {
   sheet: "weave", sheet2: "weave", pillow: "weave", throw: "weave", bed_cushion: "weave", cushion: "wool", bean: "wool", bean_seam: "wool", headboard_pad: "weave",
   curtain: "weave", cloth: "wool", cloth2: "wool", felt: "weave", blue: "wool", lampshade: "weave", carpet: "weave", carpet2: "weave", hoodie: "wool", ana_top: "wool", ana_top_d: "wool",
   rug: "rug", rug2: "rug",
+  card: "paper", card_dark: "paper", gift_paper: "paper", blanket: "wool", blanket_edge: "wool",
   jacket: "wool", cord: "cord", knit: "cord", knit_d: "cord", jeans: "denim", cuff: "denim", ana_pants: "denim", ana_pants_d: "denim",
   wall: "plaster", wall2: "plaster", owall: "plaster", owall2: "plaster", house2: "plaster", house3: "plaster", brick: "plaster",
   grass: "grass", grass2: "grass", soil: "ground", path: "ground", road: "ground", curb: "ground",

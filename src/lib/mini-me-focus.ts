@@ -1,32 +1,22 @@
-// Mini Josh's focus project and parts shop (Josh, 2026-12-19: borrow Focus
-// Friend's loop, keep everything original).
-//
-// While a focus timer runs he builds a little drone at his bench. Every 25
-// minutes in a row without opening a watched app finishes one and earns 5
-// parts. Opening a watched app mid-timer makes him drop the drone he was
-// building: that stretch earns nothing and he starts a new one when the app
-// closes. When the timer ends normally the drone in progress still counts,
-// 1 part per 5 minutes. Getting things done earns parts too: 2 for each task
-// finished and 1 for each habit done that day (Josh, 2026-12-20: "complete
-// tasks and do things that can allow me to build the environment he can
-// use"). Parts build stations (a 3D printer, a woodshop) and buy things for
-// his room and outfits; a purchase is one "mini.item_bought" event, so
-// nothing here needs a table. Once a station is built, every task or habit
-// done after that counts toward the next thing he makes there.
+// Mini Josh's focus blocks, parts shop and clothes. A block is 25 clean
+// minutes on a live timer: no watched app opened, before 9:30 PM. While one
+// is under way he builds a little drone; opening a watched app makes him
+// drop it, and that one block is lost, nothing else. What blocks, tasks and
+// habits add up to (his room, the builds, the parts) is in
+// src/lib/mini-me-earning.ts.
 //
 // Pure rules only. Loader: src/lib/mini-me-data.ts, service:
 // src/lib/services/mini-me.ts.
 
-export const DRONE_MINUTES = 25;
-export const PARTS_PER_DRONE = 5;
-export const MINUTES_PER_PART = 5;
-/** How far back sessions count toward parts. */
-export const FOCUS_LOOKBACK_DAYS = 30;
-/** Timers shorter than this aren't a focus session. */
-export const MIN_SESSION_MINUTES = 10;
+export const BLOCK_MINUTES = 25;
+/** A timer started now but marked as begun up to this much earlier still counts from then. */
+export const LIVE_GRACE_MINUTES = 10;
+/** Two focus timers this close together are one stretch (switching what you're on isn't a break). */
+export const JOIN_GAP_MINUTES = 2;
+/** Nothing is earned from 9:30 PM to 4:30 AM: his bedtime (and Josh's sleep target). */
+export const NIGHT_FROM_MINUTE = 21 * 60 + 30;
+export const NIGHT_TO_MINUTE = 4 * 60 + 30;
 export const ITEM_BOUGHT_EVENT = "mini.item_bought";
-export const PARTS_PER_TASK = 2;
-export const PARTS_PER_HABIT = 1;
 
 /** Categories that aren't focus: living, moving, resting. Everything else is. */
 const NOT_FOCUS = new Set([
@@ -49,69 +39,103 @@ export function isFocusCategory(category: string | null | undefined): boolean {
   return !NOT_FOCUS.has((category ?? "").trim().toLowerCase());
 }
 
-export type FocusEntry = { start: Date; end: Date | null; category: string | null };
-export type AppStretch = { app: string; start: Date; end: Date };
-
-export type SessionResult = {
-  parts: number;
-  drones: number;
-  drops: number;
-  /** Running session only: minutes into the drone on the bench now. */
-  buildMinutes: number | null;
-  /** Running session only: start of the current drone (after the last drop). */
-  buildStart: Date | null;
-  /** The last watched-app open that made him drop a drone, if any. */
-  lastDrop: { app: string; at: Date } | null;
+export type FocusEntry = {
+  start: Date;
+  end: Date | null;
+  category: string | null;
+  /** When the entry was made. Time typed in afterwards doesn't count. */
+  createdAt: Date;
 };
+export type AppStretch = { app: string; start: Date; end: Date };
 
 const MIN = 60_000;
 
-/** Parts, drones and drops for one timer, given watched-app use. */
-export function scoreSession(entry: FocusEntry, apps: AppStretch[], now: Date): SessionResult {
-  const start = entry.start.getTime();
-  const running = entry.end === null;
-  const end = (entry.end ?? now).getTime();
-  const inside = apps
-    .filter((a) => a.end.getTime() > start && a.start.getTime() < end)
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
-  let parts = 0;
-  let drones = 0;
-  let drops = 0;
-  let lastDrop: SessionResult["lastDrop"] = null;
-  let cursor = start;
-  for (const app of inside) {
-    const open = Math.max(app.start.getTime(), start);
-    const stretch = (open - cursor) / MIN;
-    if (stretch > 0) {
-      const done = Math.floor(stretch / DRONE_MINUTES);
-      drones += done;
-      parts += done * PARTS_PER_DRONE;
-      if (stretch - done * DRONE_MINUTES >= 1) drops += 1;
+/** When an entry starts counting: its start if it was a live timer, else from when it was made. Null = typed in later. */
+export function countsFrom(entry: Pick<FocusEntry, "start" | "end" | "createdAt">): Date | null {
+  const late = entry.createdAt.getTime() - entry.start.getTime();
+  const from = late <= LIVE_GRACE_MINUTES * MIN ? entry.start : entry.createdAt;
+  if (entry.end && entry.end.getTime() <= from.getTime()) return null;
+  return from;
+}
+
+/** True between 9:30 PM and 4:30 AM. */
+export function isNight(at: Date): boolean {
+  const minute = at.getHours() * 60 + at.getMinutes();
+  return minute >= NIGHT_FROM_MINUTE || minute < NIGHT_TO_MINUTE;
+}
+
+/** The daytime parts of a stretch of time. */
+function daytime(start: number, end: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  const day = new Date(start);
+  day.setHours(0, 0, 0, 0);
+  while (day.getTime() < end) {
+    const from = new Date(day);
+    from.setHours(0, NIGHT_TO_MINUTE, 0, 0);
+    const to = new Date(day);
+    to.setHours(0, NIGHT_FROM_MINUTE, 0, 0);
+    const a = Math.max(start, from.getTime());
+    const b = Math.min(end, to.getTime());
+    if (b > a) out.push([a, b]);
+    day.setDate(day.getDate() + 1);
+  }
+  return out;
+}
+
+export type Drop = { app: string; at: Date };
+
+export type CleanTime = {
+  /** When each clean block was finished. */
+  blocks: Date[];
+  /** Blocks lost to a watched app, by when it opened. */
+  drops: Drop[];
+  /** The block under way when a timer is running and nothing watched is open: when it began. */
+  current: Date | null;
+};
+
+/** Every clean block in these entries. Watched-app use ends the block it lands in; the next starts when the app closes. */
+export function cleanBlocks(entries: FocusEntry[], apps: AppStretch[], now: Date): CleanTime {
+  const spans: Array<{ start: number; end: number; running: boolean }> = [];
+  const live = entries
+    .filter((e) => isFocusCategory(e.category))
+    .map((e) => ({ from: countsFrom(e), end: Math.min((e.end ?? now).getTime(), now.getTime()), running: e.end === null }))
+    .filter((e): e is { from: Date; end: number; running: boolean } => e.from !== null && e.end > e.from.getTime())
+    .sort((a, b) => a.from.getTime() - b.from.getTime());
+  for (const e of live) {
+    const last = spans[spans.length - 1];
+    if (last && e.from.getTime() - last.end <= JOIN_GAP_MINUTES * MIN) {
+      last.end = Math.max(last.end, e.end);
+      last.running = last.running || e.running;
+    } else spans.push({ start: e.from.getTime(), end: e.end, running: e.running });
+  }
+  const uses = [...apps].sort((a, b) => a.start.getTime() - b.start.getTime());
+  const blocks: Date[] = [];
+  const drops: Drop[] = [];
+  let current: Date | null = null;
+  for (const span of spans) {
+    for (const [start, end] of daytime(span.start, span.end)) {
+      let cursor = start;
+      const finish = (until: number) => {
+        while (until - cursor >= BLOCK_MINUTES * MIN) {
+          cursor += BLOCK_MINUTES * MIN;
+          blocks.push(new Date(cursor));
+        }
+      };
+      for (const use of uses) {
+        if (use.end.getTime() <= start || use.start.getTime() >= end) continue;
+        const open = Math.max(use.start.getTime(), start);
+        if (open > cursor) finish(open);
+        if (open - cursor >= MIN) drops.push({ app: use.app, at: new Date(open) });
+        cursor = Math.max(cursor, Math.min(use.end.getTime(), end));
+      }
+      finish(end);
+      if (span.running && end === now.getTime() && !uses.some((u) => u.start <= now && u.end >= now)) current = new Date(cursor);
     }
-    if (open >= cursor) lastDrop = { app: app.app, at: new Date(open) };
-    cursor = Math.max(cursor, Math.min(app.end.getTime(), end));
   }
-  const tail = Math.max(0, (end - cursor) / MIN);
-  const tailDrones = Math.floor(tail / DRONE_MINUTES);
-  drones += tailDrones;
-  if (running) {
-    parts += tailDrones * PARTS_PER_DRONE;
-    return {
-      parts,
-      drones,
-      drops,
-      buildMinutes: tail - tailDrones * DRONE_MINUTES,
-      buildStart: new Date(cursor + tailDrones * DRONE_MINUTES * MIN),
-      lastDrop,
-    };
-  }
-  parts += Math.floor(tail / MINUTES_PER_PART);
-  return { parts, drones, drops, buildMinutes: null, buildStart: null, lastDrop };
+  return { blocks, drops, current };
 }
 
 export type ShopItemKey =
-  | "printer"
-  | "woodshop"
   | "drone_shelf"
   | "headphones"
   | "beanie"
@@ -123,170 +147,94 @@ export type ShopItemKey =
   | "fit_varsity"
   | "fit_suit";
 
+/** Stations he could buy before the fresh start; now focus hours open them. */
+export type OldStationKey = "printer" | "woodshop";
+
 export type ShopItem = {
   key: ShopItemKey;
   icon: string;
   name: string;
   cost: number;
-  kind: "station" | "room" | "outfit" | "fit";
+  kind: "room" | "outfit" | "fit";
   blurb: string;
 };
 
+/** Parts only ever buy looks. Prices are sized so a steady week (about 110 parts) buys one thing. */
 export const SHOP_ITEMS: ShopItem[] = [
-  { key: "printer", icon: "🖨️", name: "3D printer", cost: 40, kind: "station", blurb: "He prints little things for his shelf." },
-  { key: "woodshop", icon: "🪚", name: "Woodshop", cost: 60, kind: "station", blurb: "Tools and a vise: he builds things from wood." },
-  { key: "drone_shelf", icon: "🛸", name: "Drone shelf", cost: 25, kind: "room", blurb: "Shows off the drones you've built." },
-  { key: "headphones", icon: "🎧", name: "Headphones", cost: 30, kind: "outfit", blurb: "On his ears for deep work." },
-  { key: "beanie", icon: "🧶", name: "Knit beanie", cost: 35, kind: "outfit", blurb: "A warm hat for cold Fremont mornings." },
-  { key: "fairy_lights", icon: "✨", name: "Fairy lights", cost: 45, kind: "room", blurb: "Warm lights strung along the wall." },
-  { key: "bean_bag", icon: "🛋️", name: "Bean bag", cost: 60, kind: "room", blurb: "His reading spot." },
-  { key: "telescope", icon: "🔭", name: "Telescope", cost: 80, kind: "room", blurb: "Pointed at the window for the stars." },
-  { key: "fit_denim", icon: "👖", name: "Denim jacket", cost: 30, kind: "fit", blurb: "Light wash, white collar." },
-  { key: "fit_flannel", icon: "🌲", name: "Green flannel", cost: 35, kind: "fit", blurb: "Weekend-in-the-woods shirt." },
-  { key: "fit_varsity", icon: "🏈", name: "Varsity jacket", cost: 45, kind: "fit", blurb: "Red with cream trim." },
-  { key: "fit_suit", icon: "👔", name: "Navy suit", cost: 70, kind: "fit", blurb: "For the big meetings." },
+  { key: "drone_shelf", icon: "🛸", name: "Drone shelf", cost: 100, kind: "room", blurb: "Shows off the drones you've built." },
+  { key: "headphones", icon: "🎧", name: "Headphones", cost: 120, kind: "outfit", blurb: "On his ears for deep work." },
+  { key: "beanie", icon: "🧶", name: "Knit beanie", cost: 140, kind: "outfit", blurb: "A warm hat for cold Fremont mornings." },
+  { key: "fairy_lights", icon: "✨", name: "Fairy lights", cost: 180, kind: "room", blurb: "Warm lights strung along the wall." },
+  { key: "bean_bag", icon: "🛋️", name: "Bean bag", cost: 240, kind: "room", blurb: "His reading spot." },
+  { key: "telescope", icon: "🔭", name: "Telescope", cost: 320, kind: "room", blurb: "Pointed at the window for the stars." },
+  { key: "fit_denim", icon: "👖", name: "Denim jacket", cost: 120, kind: "fit", blurb: "Light wash, white collar." },
+  { key: "fit_flannel", icon: "🌲", name: "Green flannel", cost: 140, kind: "fit", blurb: "Weekend-in-the-woods shirt." },
+  { key: "fit_varsity", icon: "🏈", name: "Varsity jacket", cost: 180, kind: "fit", blurb: "Red with cream trim." },
+  { key: "fit_suit", icon: "👔", name: "Navy suit", cost: 280, kind: "fit", blurb: "For the big meetings." },
 ];
 
 export function isShopItemKey(value: unknown): value is ShopItemKey {
   return typeof value === "string" && SHOP_ITEMS.some((item) => item.key === value);
 }
 
-export type Purchase = { item: ShopItemKey; cost: number; at: Date };
+export type Purchase = { item: ShopItemKey | OldStationKey; cost: number; at: Date };
 
-/** Purchases from "mini.item_bought" events; each item counts once. */
+/** Purchases from "mini.item_bought" events, oldest first. Bought again after the fresh start counts again. */
 export function purchasesFromEvents(events: Array<{ meta: unknown; at: Date }>): Purchase[] {
-  const seen = new Set<string>();
   const out: Purchase[] = [];
   for (const event of [...events].sort((a, b) => a.at.getTime() - b.at.getTime())) {
     const meta = (event.meta ?? {}) as { item?: unknown; cost?: unknown };
-    if (!isShopItemKey(meta.item) || seen.has(meta.item)) continue;
-    seen.add(meta.item);
-    out.push({ item: meta.item, cost: typeof meta.cost === "number" ? meta.cost : 0, at: event.at });
+    const item = meta.item;
+    if (!isShopItemKey(item) && item !== "printer" && item !== "woodshop") continue;
+    out.push({ item, cost: typeof meta.cost === "number" ? meta.cost : 0, at: event.at });
   }
   return out;
 }
 
 export type FocusView = {
-  /** A focus timer is running and nothing watched is open right now. */
+  /** A focus timer is running, it's daytime and nothing watched is open. */
   building: boolean;
   /** A watched app is open while a focus timer runs. */
   distracted: boolean;
-  buildMinutes: number;
-  /** Epoch ms when the drone on the bench was started (client ticks from it). */
+  /** A focus timer is running after his bedtime: it doesn't count. */
+  tooLate: boolean;
+  /** Epoch ms when the block under way began (the page ticks from it). */
   buildStartMs: number | null;
-  /** The current timer's last drop, if any. */
-  lastDrop: { app: string; at: Date } | null;
+  /** The newest block lost in the timer that's running, if any. */
+  lastDrop: Drop | null;
   timerLabel: string | null;
-  dronesBuilt: number;
-  partsEarned: number;
-  /** Of partsEarned: from focus timers, and from tasks and habits done. */
-  partsFromFocus: number;
-  partsFromDone: number;
-  partsSpent: number;
-  parts: number;
   owned: ShopItemKey[];
+  parts: number;
   shop: Array<ShopItem & { owned: boolean; affordable: boolean }>;
 };
 
 export function deriveFocus(input: {
   now: Date;
-  entries: Array<FocusEntry & { label: string }>;
+  running: { label: string; category: string | null; start: Date } | null;
+  clean: CleanTime;
   apps: AppStretch[];
-  purchases: Purchase[];
-  /** Tasks finished and habit-days done inside the lookback. */
-  done?: { tasks: number; habits: number };
+  parts: number;
+  owned: ShopItemKey[];
 }): FocusView {
-  const { now, apps } = input;
-  let partsEarned = 0;
-  let dronesBuilt = 0;
-  let running: (SessionResult & { label: string }) | null = null;
-  for (const entry of input.entries) {
-    if (!isFocusCategory(entry.category)) continue;
-    const end = entry.end ?? now;
-    const minutes = (end.getTime() - entry.start.getTime()) / MIN;
-    if (entry.end !== null && minutes < MIN_SESSION_MINUTES) continue;
-    const result = scoreSession(entry, apps, now);
-    partsEarned += result.parts;
-    dronesBuilt += result.drones;
-    if (entry.end === null) running = { ...result, label: entry.label };
-  }
-  const openNow = apps.some((a) => a.start <= now && a.end >= now);
-  const distracted = running !== null && openNow;
-  const partsFromFocus = partsEarned;
-  const partsFromDone = (input.done?.tasks ?? 0) * PARTS_PER_TASK + (input.done?.habits ?? 0) * PARTS_PER_HABIT;
-  partsEarned += partsFromDone;
-  const partsSpent = input.purchases.reduce((sum, p) => sum + p.cost, 0);
-  const parts = Math.max(0, partsEarned - partsSpent);
-  const owned = input.purchases.map((p) => p.item);
+  const { now, clean } = input;
+  const running = input.running && isFocusCategory(input.running.category) ? input.running : null;
+  const openNow = input.apps.some((a) => a.start <= now && a.end >= now);
+  const drops = running ? clean.drops.filter((d) => d.at >= running.start) : [];
   return {
-    building: running !== null && !openNow,
-    distracted,
-    buildMinutes: running && !openNow ? Math.max(0, running.buildMinutes ?? 0) : 0,
-    buildStartMs: running && !openNow && running.buildStart ? running.buildStart.getTime() : null,
-    lastDrop: running?.lastDrop ?? null,
+    building: running !== null && clean.current !== null,
+    distracted: running !== null && openNow,
+    tooLate: running !== null && !openNow && isNight(now),
+    buildStartMs: running && clean.current ? clean.current.getTime() : null,
+    lastDrop: drops[drops.length - 1] ?? null,
     timerLabel: running?.label ?? null,
-    dronesBuilt,
-    partsEarned,
-    partsFromFocus,
-    partsFromDone,
-    partsSpent,
-    parts,
-    owned,
+    owned: input.owned,
+    parts: input.parts,
     shop: SHOP_ITEMS.map((item) => ({
       ...item,
-      owned: owned.includes(item.key),
-      affordable: parts >= item.cost,
+      owned: input.owned.includes(item.key),
+      affordable: input.parts >= item.cost,
     })),
   };
-}
-
-export const NO_FOCUS: FocusView = deriveFocus({ now: new Date(0), entries: [], apps: [], purchases: [] });
-
-// ------------------------------------------------------------------ made things
-
-export type MadeKey = "made_rocket" | "made_arlo" | "made_vase" | "made_birdhouse" | "made_box" | "made_stool";
-
-export type MadeThing = { key: MadeKey; name: string; icon: string; after: number };
-
-/** What each station makes, in order, and after how many things done since it was built. */
-export const STATION_MAKES: Record<"printer" | "woodshop", MadeThing[]> = {
-  printer: [
-    { key: "made_rocket", name: "a little rocket", icon: "🚀", after: 3 },
-    { key: "made_arlo", name: "a tiny Arlo", icon: "🐕", after: 10 },
-    { key: "made_vase", name: "a flower vase", icon: "🌼", after: 25 },
-  ],
-  woodshop: [
-    { key: "made_birdhouse", name: "a birdhouse", icon: "🐦", after: 3 },
-    { key: "made_box", name: "a keepsake box", icon: "📦", after: 10 },
-    { key: "made_stool", name: "a stool", icon: "🪑", after: 25 },
-  ],
-};
-
-export type StationWork = {
-  station: "printer" | "woodshop";
-  built: boolean;
-  /** Tasks and habits done since it was built. */
-  done: number;
-  made: MadeThing[];
-  /** What it's on now, or null when everything is made (or not built). */
-  making: (MadeThing & { left: number }) | null;
-};
-
-/**
- * What the printer and woodshop have made: every task finished or habit
- * done after a station is built counts toward its next thing. `doneAt` are
- * the times of those (one per task, one per habit per day).
- */
-export function deriveWorkshop(purchases: Purchase[], doneAt: Date[]): StationWork[] {
-  return (["printer", "woodshop"] as const).map((station) => {
-    const bought = purchases.find((p) => p.item === station);
-    if (!bought) return { station, built: false, done: 0, made: [], making: null };
-    const done = doneAt.filter((at) => at.getTime() >= bought.at.getTime()).length;
-    const list = STATION_MAKES[station];
-    const made = list.filter((thing) => done >= thing.after);
-    const next = list.find((thing) => done < thing.after) ?? null;
-    return { station, built: true, done, made, making: next ? { ...next, left: next.after - done } : null };
-  });
 }
 
 /** One count per task and one per habit per day, from do.completed / habit.logged events. */
@@ -294,19 +242,19 @@ export function doneMoments(
   tasks: Array<{ refId: string | null; at: Date }>,
   habits: Array<{ refId: string | null; at: Date }>,
   dayKey: (at: Date) => string,
-): { tasks: Date[]; habits: Date[] } {
+): { tasks: Array<{ id: string | null; at: Date }>; habits: Date[] } {
   const firstBy = (rows: Array<{ refId: string | null; at: Date }>, key: (r: { refId: string | null; at: Date }) => string) => {
-    const seen = new Map<string, Date>();
+    const seen = new Map<string, { id: string | null; at: Date }>();
     for (const row of rows) {
       const k = key(row);
       const prev = seen.get(k);
-      if (!prev || row.at < prev) seen.set(k, row.at);
+      if (!prev || row.at < prev.at) seen.set(k, { id: row.refId, at: row.at });
     }
     return [...seen.values()];
   };
   return {
     tasks: firstBy(tasks, (r) => r.refId ?? `t${r.at.getTime()}`),
-    habits: firstBy(habits, (r) => `${r.refId ?? "h"}|${dayKey(r.at)}`),
+    habits: firstBy(habits, (r) => `${r.refId ?? "h"}|${dayKey(r.at)}`).map((r) => r.at),
   };
 }
 

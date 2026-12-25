@@ -99,7 +99,6 @@ export type RoutineInput = {
   stage: number;
   built: { printer: boolean; woodshop: boolean };
   owned: { beanBag: boolean };
-  unlocks: { bed: boolean; arlo: boolean };
   /** What the printer and woodshop are on now ("a little rocket"). */
   making?: { printer: string | null; woodshop: string | null };
   /** Where your phone says you are (a named place), if anywhere. */
@@ -163,7 +162,7 @@ const HOME_PLACE = /home|apartment|house/i;
 /** Work that's his own (done at home): Dash, Aucosto, side projects. */
 const OWN_WORK = /dash|aucosto|side|personal/i;
 
-type Ctx = Pick<RoutineInput, "built" | "owned" | "unlocks" | "making">;
+type Ctx = Pick<RoutineInput, "built" | "owned" | "making">;
 
 function make(key: ActivityKey, ctx: Ctx, seconds = 36, detail?: string | null): Activity {
   switch (key) {
@@ -239,14 +238,13 @@ export function outfitFor(now: Date, key: ActivityKey, picked: FitKey = "everyda
 }
 
 function stationOf(key: ActivityKey): StationKey {
-  return make(key, { built: { printer: true, woodshop: true }, owned: { beanBag: true }, unlocks: { bed: true, arlo: true } }).station;
+  return make(key, { built: { printer: true, woodshop: true }, owned: { beanBag: true } }).station;
 }
 
 /** Swap an activity for one he can do with what's in his room. */
 function available(key: ActivityKey, ctx: Ctx): ActivityKey | null {
   if (key === "printing" && !ctx.built.printer) return null;
   if (key === "woodworking" && !ctx.built.woodshop) return "tinkering";
-  if (key === "arlo" && !ctx.unlocks.arlo) return null;
   return key;
 }
 
@@ -254,14 +252,14 @@ function available(key: ActivityKey, ctx: Ctx): ActivityKey | null {
 export function activityForTimer(timer: { label: string; category: string | null }, ctx: Ctx): ActivityKey {
   const text = `${timer.category ?? ""} ${timer.label}`;
   if (DRIVE.test(text)) return "driving";
-  if (DOG.test(text) && WALK.test(text)) return ctx.unlocks.arlo ? "walking_arlo" : "walking";
+  if (DOG.test(text) && WALK.test(text)) return "walking_arlo";
   if (WALK.test(timer.label) && !/run|jog/i.test(timer.label)) return "walking";
   if (/run|jog/i.test(text)) return "jogging";
   if (PRINT.test(text)) return ctx.built.printer ? "printing" : "working";
   if (WOOD.test(text)) return ctx.built.woodshop ? "woodworking" : "tinkering";
   if (READ.test(text)) return "reading";
   if (MOVE.test(text)) return /stretch|yoga|mobility/i.test(text) ? "stretching" : "jogging";
-  if (DOG.test(text) && ctx.unlocks.arlo) return "arlo";
+  if (DOG.test(text)) return "arlo";
   return "working";
 }
 

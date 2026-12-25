@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveFocus, deriveWorkshop, doneMoments, PARTS_PER_HABIT, PARTS_PER_TASK, wornFit } from "@/lib/mini-me-focus";
+import { doneMoments, wornFit } from "@/lib/mini-me-focus";
 import { roomPieces, NO_SLIPS } from "@/lib/mini-me-look";
 import { activityForTimer, freeTimeLoop, isOnTheRoad, isSleepTime, planRoutine, type RoutineInput } from "@/lib/mini-me-routine";
 
@@ -12,7 +12,6 @@ const base = (over: Partial<RoutineInput> = {}): RoutineInput => ({
   stage: 1,
   built: { printer: true, woodshop: true },
   owned: { beanBag: true },
-  unlocks: { bed: true, arlo: true },
   ...over,
 });
 
@@ -51,16 +50,13 @@ describe("mini me routine", () => {
     expect(isSleepTime(at(4, 29))).toBe(true);
     expect(isSleepTime(at(4, 30))).toBe(false);
     expect(planRoutine(base({ now: at(23) })).now).toMatchObject({ key: "sleeping", station: "bed" });
-    expect(planRoutine(base({ now: at(23), unlocks: { bed: false, arlo: false } })).now.station).toBe("bed");
   });
 
   it("free time loops through what he has, by time of day", () => {
     const day = freeTimeLoop(at(14, 0), 1, base());
     expect(day).toEqual(["working", "printing", "working", "woodworking"]);
-    const morning = freeTimeLoop(at(7, 0), 1, base({ unlocks: { bed: true, arlo: false } }));
-    expect(morning).not.toContain("arlo");
-    const bare = freeTimeLoop(at(18, 0), 1, base({ built: { printer: false, woodshop: false }, unlocks: { bed: false, arlo: false } }));
-    expect(bare).toEqual(["tinkering", "reading"]);
+    const bare = freeTimeLoop(at(18, 0), 1, base({ built: { printer: false, woodshop: false } }));
+    expect(bare).toEqual(["tinkering", "arlo", "reading"]);
   });
 
   it("phone time adds scrolling breaks, more as it piles up", () => {
@@ -80,13 +76,6 @@ describe("mini me routine", () => {
 });
 
 describe("mini me building", () => {
-  it("tasks and habits earn parts", () => {
-    const view = deriveFocus({ now: at(14), entries: [], apps: [], purchases: [], done: { tasks: 5, habits: 3 } });
-    expect(view.partsFromDone).toBe(5 * PARTS_PER_TASK + 3 * PARTS_PER_HABIT);
-    expect(view.parts).toBe(13);
-    expect(view.shop.find((s) => s.key === "printer")).toMatchObject({ kind: "station", affordable: false });
-  });
-
   it("counts each task once and each habit once a day", () => {
     const day = (d: Date) => d.toISOString().slice(0, 10);
     const m = doneMoments(
@@ -106,25 +95,13 @@ describe("mini me building", () => {
     expect(m.habits).toHaveLength(2);
   });
 
-  it("a built station makes things from what's done after it was built", () => {
-    const bought = new Date(2026, 11, 20, 8);
-    const before = Array.from({ length: 5 }, (_, i) => new Date(2026, 11, 19, i));
-    const after = Array.from({ length: 4 }, (_, i) => new Date(2026, 11, 20, 9 + i));
-    const [printer, woodshop] = deriveWorkshop([{ item: "printer", cost: 40, at: bought }], [...before, ...after]);
-    expect(printer).toMatchObject({ built: true, done: 4 });
-    expect(printer?.made.map((m) => m.key)).toEqual(["made_rocket"]);
-    expect(printer?.making).toMatchObject({ key: "made_arlo", left: 6 });
-    expect(woodshop).toMatchObject({ built: false, made: [], making: null });
-  });
-
   it("shows stations and what they made in the room", () => {
     const pieces = roomPieces({
       stage: 1,
       slips: NO_SLIPS,
-      unlocks: { lamp: false, arlo: false, bed: false, shoes: false, poster: false, hoodie: false },
       building: false,
-      owned: ["printer"],
-      made: ["made_rocket"],
+      owned: [],
+      has: ["printer", "made_rocket"],
     });
     expect(pieces).toEqual(expect.arrayContaining(["station_printer", "maker_shelf", "made_rocket"]));
     expect(pieces).not.toContain("station_woodshop");
