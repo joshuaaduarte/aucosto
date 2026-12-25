@@ -18,8 +18,9 @@ import {
 } from "../actions";
 import { useBodyScrollLock } from "../../_components/use-body-scroll-lock";
 import { openPageAdd } from "../../_components/page-add-button";
-import { ProjectCard, type ProjectCardView } from "./project-card";
-import { ProjectFocusCard } from "./project-focus-card";
+import type { NextStepView } from "@/lib/project-steps";
+import { NowProjectCard } from "./now-project-card";
+import type { ProjectCardView } from "./project-card";
 import { ProjectRow } from "./project-row";
 import { TimeAllocationBar, type AllocationSegmentView } from "./time-allocation-bar";
 import { EditProjectSheet, type ProjectEditView } from "./edit-project-sheet";
@@ -39,39 +40,17 @@ function toEditView(view: ProjectCardView): ProjectEditView {
   };
 }
 
-/** Higher = more momentum; used only to break ties when picking the focus card. */
-function momentumRank(view: ProjectCardView): number {
-  switch (view.momentum?.level) {
-    case "alive":
-      return 3;
-    case "slowing":
-      return 2;
-    case "stalled":
-      return 1;
-    default:
-      return 0;
-  }
-}
-
-/** The most recently-worked active project (momentum breaks ties), or null. */
-function pickFocus(active: ProjectCardView[]): ProjectCardView | null {
-  if (active.length === 0) return null;
-  return active.reduce((best, candidate) => {
-    if (candidate.lastWorkedMs !== best.lastWorkedMs) {
-      return candidate.lastWorkedMs > best.lastWorkedMs ? candidate : best;
-    }
-    return momentumRank(candidate) > momentumRank(best) ? candidate : best;
-  });
-}
-
 export function ProjectList({
   projects,
   areas,
   allocation,
+  steps,
 }: {
   projects: ProjectCardView[];
   areas: AreaView[];
   allocation: { totalLabel: string; segments: AllocationSegmentView[] };
+  /** Next steps of the Now projects, the one that needs a push first. */
+  steps: NextStepView[];
 }) {
   const [areaFilter, setAreaFilter] = useState<string>("all");
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -88,40 +67,41 @@ export function ProjectList({
   }, [projects, areaFilter]);
 
   const groups = groupBoard(filtered);
-  const nowProjects = groups.now;
+  const stepOrder = new Map(steps.map((step, index) => [step.projectId, index]));
+  const stepFor = new Map(steps.map((step) => [step.projectId, step]));
 
   if (projects.length === 0) {
     return <EmptyState />;
   }
 
-  // Mobile: the most recently worked Now project as a focus card.
-  const focus = pickFocus(nowProjects);
   const overLimit = groups.now.length > NOW_LIMIT;
 
   const sectionBody = (key: BoardSectionKey, list: ProjectCardView[]) => {
     if (key === "now") {
+      const inOrder = [...list].sort((a, b) => (stepOrder.get(a.id) ?? 99) - (stepOrder.get(b.id) ?? 99));
       return (
-        <>
-          <div className="space-y-2 md:hidden">
-            {focus ? <ProjectFocusCard view={focus} /> : null}
-            {list
-              .filter((project) => project.id !== focus?.id)
-              .map((project) => (
-                <ProjectRow key={project.id} view={project} onQuickAction={setQuickProject} />
-              ))}
-          </div>
-          <div className="hidden grid-cols-2 gap-3 md:grid lg:grid-cols-3">
-            {list.map((project, index) => (
-              <ProjectCard
-                key={project.id}
-                view={project}
-                index={index}
-                highlighted={highlightedId !== null && highlightedId === project.id}
-                onQuickAction={setQuickProject}
-              />
-            ))}
-          </div>
-        </>
+        <div className="grid items-start gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {inOrder.map((project) => (
+            <NowProjectCard
+              key={project.id}
+              view={project}
+              step={
+                stepFor.get(project.id) ?? {
+                  projectId: project.id,
+                  projectName: project.name,
+                  step: null,
+                  others: [],
+                  slots: [],
+                  booked: null,
+                  running: false,
+                  workLater: false,
+                }
+              }
+              highlighted={highlightedId === project.id}
+              onQuickAction={setQuickProject}
+            />
+          ))}
+        </div>
       );
     }
     return (

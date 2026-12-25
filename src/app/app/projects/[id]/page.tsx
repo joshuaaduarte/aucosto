@@ -15,6 +15,7 @@ import { ProjectPlanSection } from "../_components/project-plan-section";
 import { ProjectToolsSection } from "../_components/project-tools-section";
 import { getProjectToolsView } from "@/lib/services/project-tools";
 import { listProjectWorkMarks, loadWorkTaskTest } from "@/lib/services/work-hours";
+import { loadNextSteps } from "@/lib/project-steps-data";
 import { listProjectTalks } from "@/lib/services/project-talks";
 import { ProjectTalks } from "../_components/project-talks";
 import { WorkProjectToggle } from "../_components/work-project-toggle";
@@ -41,7 +42,7 @@ export default async function ProjectDetailPage({
   const userId = await resolveActiveUserId();
   const now = new Date();
 
-  const [detail, areas, plan, tools, isWork, workMarks, talks] = await Promise.all([
+  const [detail, areas, plan, tools, isWork, workMarks, talks, steps] = await Promise.all([
     getBoardProject(userId, id),
     listAreas(userId),
     getProjectPlan(userId, id).catch(() => null),
@@ -49,6 +50,7 @@ export default async function ProjectDetailPage({
     loadWorkTaskTest(userId),
     listProjectWorkMarks(userId),
     listProjectTalks(userId, now),
+    loadNextSteps(userId, now, { projectId: id }),
   ]);
   if (!detail) notFound();
 
@@ -117,6 +119,26 @@ export default async function ProjectDetailPage({
         ) : null}
       </div>
 
+      {plan && (
+        <div className="fade-in-delay-1">
+          <ProjectPlanSection projectId={project.id} plan={plan} step={steps[0]?.view ?? null} />
+        </div>
+      )}
+
+      <div className={plan ? "fade-in-delay-2" : "fade-in-delay-1"}>
+        <ProjectDetailBody
+          projectId={project.id}
+          projectName={project.name}
+          stripColor={stripColor}
+          tasks={tasks}
+          timeEntries={timeEntries}
+          health={health}
+          running={running}
+          now={now}
+        />
+      </div>
+
+      {/* Set up once, looked at rarely: under the work itself. */}
       {tools && (
         <div className="fade-in-delay-1">
           <ProjectToolsSection projectId={project.id} view={tools} />
@@ -137,25 +159,6 @@ export default async function ProjectDetailPage({
           talks={talks.get(project.id) ?? { goal: 0, thisWeek: 0, lastWeek: 0, recent: [] }}
         />
       </Card>
-
-      {plan && (
-        <div className="fade-in-delay-1">
-          <ProjectPlanSection projectId={project.id} plan={plan} />
-        </div>
-      )}
-
-      <div className={plan ? "fade-in-delay-2" : "fade-in-delay-1"}>
-        <ProjectDetailBody
-          projectId={project.id}
-          projectName={project.name}
-          stripColor={stripColor}
-          tasks={tasks}
-          timeEntries={timeEntries}
-          health={health}
-          running={running}
-          now={now}
-        />
-      </div>
     </div>
   );
 }

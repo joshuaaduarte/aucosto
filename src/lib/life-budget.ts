@@ -446,6 +446,8 @@ export function openSlots(
   now: Date,
   restDays: ReadonlySet<string> = new Set(),
   minutes = BOOK_MINUTES,
+  /** A task for the job goes inside working hours instead of around them. */
+  workHoursOnly = false,
 ): OpenSlot[] {
   const found: OpenSlot[] = [];
   for (let ahead = 0; ahead < BOOK_DAYS_AHEAD; ahead += 1) {
@@ -453,9 +455,9 @@ export function openSlots(
     if (restDays.has(dayKey(day))) continue;
     const weekend = day.getDay() === 0 || day.getDay() === 6;
     const at = (hour: number, minute: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
-    const job = weekend ? [] : [{ startsAt: at(8, 0), endsAt: at(18, 30), bufferAfterMinutes: 0 }];
+    const job = weekend || workHoursOnly ? [] : [{ startsAt: at(8, 0), endsAt: at(18, 30), bufferAfterMinutes: 0 }];
     const slot = fitTasksIntoDay({
-      tasks: [{ id: "goal", title: "goal", estimatedMinutes: minutes, minutes, source: "default" }],
+      tasks: [{ id: "goal", title: "goal", estimatedMinutes: minutes, minutes, source: "default", workHoursOnly }],
       busy: [...busy, ...job],
       day,
       now,

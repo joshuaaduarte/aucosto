@@ -528,43 +528,85 @@ export function mergeTaskCounts(
 // ---------------------------------------------------------------------------
 // A project's next step, from either list.
 //
-// Project.nextAction is synced from the board's own task list (or set by
-// hand). Most tasks now live in the Do List, so a project whose tasks are all
-// there showed no next step. The rule: keep the stored step unless it's empty
-// or names a Do List task that's already done; otherwise take the first open
-// linked Do List task — Today before Next before Later before Someday,
-// waiting tasks last, oldest first.
+// A step you can tick, start or put on a day has to be a task, not a line of
+// text: free text can't be finished, so old ones ("Weigh in tomorrow
+// morning") sat on the board for months. So a stored step wins while it names
+// an open task, then the first task you already lined up (Today, then Next),
+// then the board's own list. Leftover text with no task behind it only shows
+// when nothing is lined up, and turns into a task the moment it's used.
 // ---------------------------------------------------------------------------
+
+export type NextStep = {
+  title: string;
+  /** "do" = a Do List task, "project" = a board task, "text" = only words so far. */
+  kind: "do" | "project" | "text";
+  /** The task's id; null for "text". */
+  id: string | null;
+};
+
+export type StepOption = { id: string; title: string };
 
 const NEXT_STEP_LANE_RANK: Record<string, number> = { today: 0, next: 1, later: 2, someday: 3 };
 
-export function pickNextStep(
-  stored: string | null | undefined,
-  linked: LinkedDoTaskRow[],
-): string | null {
-  const norm = (value: string) => value.trim().toLowerCase();
-  const storedClean = stored?.trim() || null;
-  if (storedClean) {
-    const doneTitles = new Set(
-      linked.filter((task) => task.status === "done").map((task) => norm(task.title)),
-    );
-    const openTitles = new Set(
-      linked.filter((task) => task.status !== "done").map((task) => norm(task.title)),
-    );
-    const key = norm(storedClean);
-    if (!doneTitles.has(key) || openTitles.has(key)) return storedClean;
-  }
-  const open = linked
+const stepKey = (value: string) => value.trim().toLowerCase();
+
+/** Open linked tasks in the order they would come up: ready first, then by lane, oldest first. */
+function openStepOrder(linked: LinkedDoTaskRow[]): LinkedDoTaskRow[] {
+  return linked
     .filter((task) => task.status !== "done")
     .sort((a, b) => {
       const waiting = Number(a.status === "waiting") - Number(b.status === "waiting");
       if (waiting !== 0) return waiting;
-      const lane =
-        (NEXT_STEP_LANE_RANK[a.lane ?? ""] ?? 9) - (NEXT_STEP_LANE_RANK[b.lane ?? ""] ?? 9);
+      const lane = (NEXT_STEP_LANE_RANK[a.lane ?? ""] ?? 9) - (NEXT_STEP_LANE_RANK[b.lane ?? ""] ?? 9);
       if (lane !== 0) return lane;
       return a.createdAt.getTime() - b.createdAt.getTime();
     });
-  return open[0]?.title ?? null;
+}
+
+export function resolveNextStep(
+  stored: string | null | undefined,
+  linked: LinkedDoTaskRow[],
+  /** Open board tasks, in the board's order. */
+  board: StepOption[] = [],
+): NextStep | null {
+  const open = openStepOrder(linked);
+  const asDo = (task: LinkedDoTaskRow): NextStep => ({ title: task.title, kind: "do", id: task.id });
+  const asBoard = (task: StepOption): NextStep => ({ title: task.title, kind: "project", id: task.id });
+
+  const storedClean = stored?.trim() || null;
+  if (storedClean) {
+    const key = stepKey(storedClean);
+    const named = open.find((task) => stepKey(task.title) === key && task.status !== "waiting");
+    if (named) return asDo(named);
+    const namedBoard = board.find((task) => stepKey(task.title) === key);
+    if (namedBoard) return asBoard(namedBoard);
+  }
+  const linedUp = open.find(
+    (task) => task.status !== "waiting" && (task.lane === "today" || task.lane === "next"),
+  );
+  if (linedUp) return asDo(linedUp);
+  if (board[0]) return asBoard(board[0]);
+  if (storedClean && !linked.some((task) => stepKey(task.title) === stepKey(storedClean))) {
+    return { title: storedClean, kind: "text", id: null };
+  }
+  return open[0] ? asDo(open[0]) : null;
+}
+
+/** Just the words of the next step. */
+export function pickNextStep(
+  stored: string | null | undefined,
+  linked: LinkedDoTaskRow[],
+  board: StepOption[] = [],
+): string | null {
+  return resolveNextStep(stored, linked, board)?.title ?? null;
+}
+
+/** Up to `limit` other open tasks that could come next, for "What's next?". */
+export function otherSteps(linked: LinkedDoTaskRow[], current: NextStep | null, limit = 4): StepOption[] {
+  return openStepOrder(linked)
+    .filter((task) => task.id !== current?.id && task.status !== "waiting")
+    .slice(0, limit)
+    .map((task) => ({ id: task.id, title: task.title }));
 }
 
 /**

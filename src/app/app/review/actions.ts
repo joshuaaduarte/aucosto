@@ -5,7 +5,7 @@ import { z } from "zod";
 import { createDoItem, listDoItems, updateDoItem } from "@/lib/services/do";
 import { listHabits, logHabitProgress } from "@/lib/services/habits";
 import { createCalendarItem } from "@/lib/services/calendar";
-import { updateProjectPlan } from "@/lib/services/project-planning";
+import { setNextStep } from "@/lib/services/project-steps";
 import { listBoardProjects } from "@/lib/services/projects";
 import { recordSavedReview, setShipped } from "@/lib/services/review";
 import { requireViewerContext } from "@/lib/viewer-context";
@@ -116,8 +116,7 @@ export async function setProjectNextStep(input: unknown): Promise<ProjectStepRes
     const userId = context.effectiveUserId;
     const project = (await listBoardProjects(userId)).find((p) => p.id === parsed.data.projectId);
     if (!project) return { ok: false, error: "Project not found." };
-    await createDoItem(userId, { title: parsed.data.title, lane: "next", projectId: project.id });
-    await updateProjectPlan(userId, project.id, { nextAction: parsed.data.title });
+    await setNextStep(userId, project.id, parsed.data.title);
   } catch (error) {
     console.error("[review] set next step failed", error);
     return { ok: false, error: "Could not save the next step." };
