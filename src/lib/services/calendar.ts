@@ -27,6 +27,7 @@ import {
   normalizeRecurrenceRule,
   type RecurrenceRule,
 } from "@/lib/recurrence";
+import { dropFeedTwins } from "@/lib/calendar-twins";
 import { memoPerRequest } from "@/lib/request-memo";
 
 export type CalendarRange = { from: Date; to: Date };
@@ -209,9 +210,11 @@ async function listCalendarItemsUncached(
           recurrenceOriginalStart: occurrence.originalStart,
         }));
     });
-    return [...directItems, ...generated]
-      .filter((item) => item.status !== "cancelled")
-      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.createdAt.getTime() - b.createdAt.getTime());
+    return dropFeedTwins(
+      [...directItems, ...generated]
+        .filter((item) => item.status !== "cancelled")
+        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.createdAt.getTime() - b.createdAt.getTime()),
+    );
   } catch (error) {
     if (isMissingCalendarTableError(error)) {
       return [];

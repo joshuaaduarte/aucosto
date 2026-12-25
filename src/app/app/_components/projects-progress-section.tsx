@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { localDayKey } from "@/lib/plan-baseline";
 import { NOW_LIMIT, budgetPace, formatBudgetMinutes, groupBoard } from "@/lib/projects";
 
 export type HubProject = {
@@ -14,7 +15,13 @@ export type HubProject = {
 const WEEK_MS = 7 * 86_400_000;
 
 /** One plain line on what a Now project needs, or null when it's moving. */
-export function hubProjectNudge(project: HubProject, nowMs: number): string | null {
+export function hubProjectNudge(
+  project: HubProject,
+  nowMs: number,
+  restDays: ReadonlySet<string> = new Set(),
+): string | null {
+  // Nothing nags on a day off.
+  if (restDays.has(localDayKey(new Date(nowMs)))) return null;
   if (!project.nextAction) return "No next step yet";
   if (!project.lastWorkedAt || nowMs - project.lastWorkedAt.getTime() > WEEK_MS) {
     return "No time in 7 days";
@@ -24,6 +31,7 @@ export function hubProjectNudge(project: HubProject, nowMs: number): string | nu
     weekMinutes: project.weekMinutes,
     budgetMinutes: project.timeBudgetMinutes,
     now: new Date(nowMs),
+    restDays,
   });
   if (pace?.behind) return pace.line;
   return null;
@@ -34,9 +42,11 @@ export function hubProjectNudge(project: HubProject, nowMs: number): string | nu
 export function ProjectsProgressSection({
   projects,
   nowMs,
+  restDays,
 }: {
   projects: HubProject[];
   nowMs: number;
+  restDays?: ReadonlySet<string>;
 }) {
   const now = groupBoard(projects).now;
   if (now.length === 0) return null;
@@ -64,7 +74,7 @@ export function ProjectsProgressSection({
         {shown.map((project) => {
           const budget = project.timeBudgetMinutes && project.timeBudgetMinutes > 0 ? project.timeBudgetMinutes : null;
           const pct = budget ? Math.min(100, Math.round((project.weekMinutes / budget) * 100)) : 0;
-          const nudge = hubProjectNudge(project, nowMs);
+          const nudge = hubProjectNudge(project, nowMs, restDays);
           return (
             <Link
               key={project.id}

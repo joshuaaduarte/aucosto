@@ -10,6 +10,7 @@ import {
   freeSpan,
   guessStop,
   isAutoLoggable,
+  stayStopIds,
   stopActivity,
   stopDayKey,
   stopsInWindow,
@@ -75,7 +76,8 @@ export async function loadDayRecap(scope: RecapScope, day: Date, now: Date = new
   if (raw.length === 0) {
     return { from, to, stops: [], summary: { places: 0, outMinutes: 0, miles: 0, asks: 0, sure: 0 }, save: [], hasAny: false, home: null };
   }
-  const tidy = stopsInWindow(tidyStops(raw, now), from, to, now);
+  const all = tidyStops(raw, now);
+  const tidy = stopsInWindow(all, from, to, now);
   const start = new Date(Math.min(from.getTime(), ...tidy.map((stop) => stop.arrivedAt.getTime())));
   const [places, history, entries, events, purchases] = await Promise.all([
     listSavedPlaces(userId),
@@ -84,11 +86,16 @@ export async function loadDayRecap(scope: RecapScope, day: Date, now: Date = new
     loadEvents(userId, start, to),
     loadPurchases(scope.financeUserId, from),
   ]);
+  // Where you're sleeping can only show in the nights around this day.
+  const around = all.filter(
+    (stop) => stop.arrivedAt.getTime() < to.getTime() + 2 * DAY_MS && (stop.endsAt ?? now).getTime() > from.getTime() - 2 * DAY_MS,
+  );
   // Don't let a stop's own answer argue for itself.
   const guesses = new Map(
-    tidy.map((stop) => [stop.id, guessStop(stop, { places, memory: history.memory, purchases, events, now })]),
+    around.map((stop) => [stop.id, guessStop(stop, { places, memory: history.memory, purchases, events, now })]),
   );
-  const stops = buildDay({ stops: tidy, guesses, answers: history.answers, entries, now });
+  const stays = stayStopIds(around, guesses, now);
+  const stops = buildDay({ stops: tidy, guesses, answers: history.answers, entries, stays, now });
   return {
     from,
     to,
@@ -200,6 +207,7 @@ async function logStop(userId: string, stop: DayStop, typed: string | null, now:
     label,
     category,
     entryId,
+    ...(options.auto && stop.guess.confidence !== "sure" ? { unsure: true } : {}),
     ...(options.auto && free ? { auto: { start: free.start.toISOString(), end: free.end.toISOString() } } : {}),
   });
   return { label, entryId };
@@ -219,7 +227,7 @@ export async function confirmSureStops(scope: RecapScope, day: Date, now: Date =
 
 /**
  * Stops that log themselves: on finished days nobody went through, every
- * stop Aucosto is sure about is logged as an estimate ("Filled in for you"
+ * stop Aucosto is sure or fairly sure about is logged as an estimate ("Filled in for you"
  * lists each with Undo). One marker read when there is nothing to do.
  * Never throws; returns how many stops were logged.
  */

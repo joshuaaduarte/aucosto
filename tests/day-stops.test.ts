@@ -3,9 +3,12 @@ import {
   buildDay,
   freeSpan,
   guessStop,
+  isAutoLoggable,
   isStopId,
   legBetween,
   mentionsName,
+  plannedPlace,
+  stayStopIds,
   stopActivity,
   stopId,
   summarizeDay,
@@ -243,5 +246,86 @@ describe("worthSaving", () => {
     expect(worthSaving(memory, [], new Set()).map((m) => [m.name, m.visits])).toEqual([["Dave's", 2]]);
     expect(worthSaving(memory, [place("Dave's")], new Set())).toEqual([]);
     expect(worthSaving(memory, [], new Set(["dave's"]))).toEqual([]);
+  });
+});
+
+describe("a stop the plan names", () => {
+  const dinner = { id: "e1", title: "Dinner at Mamani with Mom, Dad and Ana (8 PM CT)", location: null, startsAt: at("20:00"), endsAt: at("22:00") };
+  const clinic = [poi("Spine Clinic", "Hospital", 20)];
+
+  it("beats the nearest business when you were out for most of it", () => {
+    const guess = guessStop(one(stop(at("19:40"), at("22:20"), spot(), clinic)), { places: [], events: [dinner], now: NOW });
+    expect(guess).toMatchObject({ name: "Mamani", confidence: "sure", eventId: "e1", activity: { label: dinner.title, category: "eating" } });
+    expect(guess.options.map((o) => o.name)).toEqual(["Spine Clinic"]);
+  });
+
+  it("isn't claimed by a short stop, a long stay or a plan with no place", () => {
+    const guess = (from: string, to: string, event = dinner) =>
+      guessStop(one(stop(at(from), at(to), spot(), clinic)), { places: [], events: [event], now: NOW }).name;
+    expect(guess("20:10", "20:40")).toBe("Spine Clinic");
+    expect(guess("14:00", "22:00")).toBe("Spine Clinic");
+    expect(guess("19:40", "22:20", { ...dinner, title: "Dash" })).toBe("Spine Clinic");
+  });
+
+  it("reads the place from the title or the location", () => {
+    expect(plannedPlace("Lunch at The Rec Room", null)).toBe("The Rec Room");
+    expect(plannedPlace("Call at 3", null)).toBeNull();
+    expect(plannedPlace("Dinner with Sam", "Tribu Grill, 1 Main St")).toBe("Tribu Grill");
+    expect(plannedPlace("Sync", "https://zoom.us/j/1")).toBeNull();
+    expect(plannedPlace("Stretch", "Home")).toBeNull();
+  });
+});
+
+describe("where you sleep on a trip", () => {
+  const day = (stops: RawStop[], places: SavedPlaceRecord[] = []) => {
+    const now = at("22:00", "2026-12-15");
+    const tidy = tidyStops(stops, now);
+    const guesses = new Map(tidy.map((s) => [s.id, guessStop(s, { places, now })]));
+    return buildDay({ stops: tidy, guesses, answers: new Map(), entries: [], stays: stayStopIds(tidy, guesses, now), now });
+  };
+  const parents = spot(50_000);
+
+  it("works like Home: never asked, day or night", () => {
+    const got = day([
+      { ...stop(at("20:00"), at("11:00", "2026-12-14"), parents), area: "1 Oak Dr" },
+      stop(at("12:00", "2026-12-14"), at("12:40", "2026-12-14"), spot(55_000), [poi("Trader Joe's", "FoodMarket", 5)]),
+      stop(at("13:00", "2026-12-14"), at("17:00", "2026-12-14"), parents),
+    ]);
+    expect(got.map((s) => s.status)).toEqual(["home", "ask", "home"]);
+    expect(got[0]!.title).toBe("1 Oak Dr");
+  });
+
+  it("leaves an airport overnight, an evening out and work alone", () => {
+    expect(day([stop(at("22:00"), at("05:00", "2026-12-14"), parents, [poi("Gate D6", "Airport", 5)])])[0]!.status).toBe("ask");
+    expect(day([stop(at("18:00"), at("23:30"), parents)])[0]!.status).toBe("ask");
+    expect(day([stop(at("22:00"), at("06:00", "2026-12-14"), parents)], [place("Work", parents)])[0]!.status).toBe("ask");
+  });
+
+  it("keeps dinner by the hotel when Aucosto is sure of it", () => {
+    const got = day(
+      [stop(at("20:00"), at("11:00", "2026-12-14"), parents), stop(at("18:00", "2026-12-14"), at("19:00", "2026-12-14"), spot(50_170))],
+      [place("Tribu Grill", spot(50_170), { radius: 50 })],
+    );
+    expect(got[1]).toMatchObject({ status: "ask", title: "Tribu Grill" });
+  });
+});
+
+describe("isAutoLoggable", () => {
+  const guess = (confidence: "sure" | "likely" | "ask", eventId: string | null = null) => ({
+    name: "Costco",
+    activity: { label: "Groceries at Costco", category: "errands", emoji: "🛒" },
+    confidence,
+    why: null,
+    options: [],
+    eventId,
+    savedPlaceId: null,
+  });
+  const auto = (g: ReturnType<typeof guess>, minutes = 40) => isAutoLoggable({ status: "ask", endsAt: NOW, minutes, guess: g });
+  it("takes sure and likely stops, not toss-ups, long stays or borrowed plans", () => {
+    expect(auto(guess("sure"), 500)).toBe(true);
+    expect(auto(guess("likely"))).toBe(true);
+    expect(auto(guess("likely"), 200)).toBe(false);
+    expect(auto(guess("likely", "e1"))).toBe(false);
+    expect(auto(guess("ask"))).toBe(false);
   });
 });
