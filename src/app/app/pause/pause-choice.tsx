@@ -1,32 +1,62 @@
 "use client";
 
-// The pause's choices. With a waiting task: "Do 5 min instead" starts a timer
-// on it and goes to Today. Always: "Don't open Instagram" (go to Today) and, once the wait
-// is over, "Open anyway", which records a 15-minute pass so the automation
-// doesn't bounce back here, then hands over to the app.
+// The pause: Mini Josh in a ring that fills while the wait runs, one plain
+// fact, and the choices at the bottom. "Don't open" is the big one and ends on
+// a short closing screen instead of dropping him into another page to browse.
+// Opening means picking 5, 10 or 15 minutes; the pick is the pass, and the
+// phone says when it's up (src/lib/pause-screen.ts).
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { answerPauseAction, leftAppForPauseAction, startPutOffTaskAction } from "../_components/phone-nudge-actions";
-import { PAUSE_PASS_MINUTES, type PutOffTask } from "@/lib/phone-nudges";
+import type { PutOffTask } from "@/lib/phone-nudges";
+import { PASS_CHOICES, pauseTallyLine } from "@/lib/pause-screen";
+import { FaceRing } from "./pause-frame";
+
+/** Away this long, the question is stale: go to Today on return. */
+const STALE_MS = 5 * 60_000;
+/** A new pause loads its own page on return; let it win. */
+const STALE_DELAY_MS = 1500;
 
 export function PauseChoice({
   app,
   link,
+  headline,
+  facts,
+  mini,
+  face,
+  quote,
+  restPick,
   task,
+  late,
   waitSeconds,
+  opened,
+  turnedBack,
   chosenWatch = false,
 }: {
   app: string;
   link: string | null;
+  headline: string;
+  facts: string[];
+  mini: ReactNode;
+  face: ReactNode;
+  quote: ReactNode;
+  restPick: string | null;
   task: PutOffTask | null;
+  /** After 9 PM: bed, not a task. */
+  late: boolean;
   waitSeconds: number;
+  opened: number;
+  turnedBack: number;
   chosenWatch?: boolean;
 }) {
   const router = useRouter();
   const [left, setLeft] = useState(waitSeconds);
+  /** Set once the app stays shut: the closing screen's line. */
+  const [closed, setClosed] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<string | null>(null);
+  const hiddenAt = useRef<number | null>(null);
 
   // Being here means the app was left: end its session once.
   useEffect(() => {
@@ -39,116 +69,199 @@ export function PauseChoice({
     return () => window.clearTimeout(timer);
   }, [left]);
 
-  const doTask = () =>
-    startTransition(async () => {
-      if (!task) return;
-      const result = await startPutOffTaskAction(app, task.id);
-      if (!result.ok) {
-        setNote(result.error);
+  // Leaving starts the wait over, and an old question isn't asked again.
+  useEffect(() => {
+    let timer: number | undefined;
+    const onChange = () => {
+      window.clearTimeout(timer);
+      if (document.hidden) {
+        hiddenAt.current = Date.now();
         return;
       }
+      const away = hiddenAt.current === null ? 0 : Date.now() - hiddenAt.current;
+      hiddenAt.current = null;
+      if (away > STALE_MS) timer = window.setTimeout(() => router.replace("/app"), STALE_DELAY_MS);
+      else setLeft(waitSeconds);
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onChange);
+    };
+  }, [router, waitSeconds]);
+
+  const run = (work: () => Promise<void>) =>
+    startTransition(async () => {
+      setNote(null);
+      try {
+        await work();
+      } catch {
+        setNote("That didn't save. Try again.");
+      }
+    });
+
+  const doTask = () =>
+    run(async () => {
+      if (!task) return;
+      const result = await startPutOffTaskAction(app, task.id);
+      if (!result.ok) return setNote(result.error);
       router.replace("/app");
     });
 
   const skip = () =>
-    startTransition(async () => {
-      await answerPauseAction(app, "skip");
-      router.replace("/app");
+    run(async () => {
+      // Read before saving: the save refreshes the counts in the props.
+      const tally = pauseTallyLine({ opened, turnedBack: turnedBack + 1 });
+      const result = await answerPauseAction(app, "skip");
+      if (!result.ok) return setNote(result.error);
+      setClosed(`${tally}.`);
     });
 
-  const open = () =>
-    startTransition(async () => {
-      await answerPauseAction(app, "open");
+  const open = (options: { minutes?: number; chosen?: boolean }) =>
+    run(async () => {
+      const result = await answerPauseAction(app, "open", options);
+      if (!result.ok) return setNote(result.error);
       if (link) window.location.href = link;
-      else setNote(`OK. ${app} opens without this pause for ${PAUSE_PASS_MINUTES} minutes.`);
+      else setNote(options.minutes ? `OK. ${app} opens for ${options.minutes} minutes.` : `OK. ${app} opens now.`);
     });
 
-  // A video you picked is rest, not scrolling: open now, no growing wait.
-  const openChosen = () =>
-    startTransition(async () => {
-      await answerPauseAction(app, "open", { chosen: true });
-      if (link) window.location.href = link;
-      else setNote(`OK. Enjoy the one you picked. ${app} opens without this pause for ${PAUSE_PASS_MINUTES} minutes.`);
-    });
+  if (closed) {
+    return (
+      <div className="flex flex-1 flex-col" data-testid="pause-closed">
+        <div className="flex flex-1 flex-col items-center justify-center gap-6">
+          <FaceRing progress={1} tone="done" label={`${app} stayed shut`}>
+            {face}
+          </FaceRing>
+          <div role="status">
+            <p className="text-[1.875rem] font-semibold leading-tight" style={{ color: "var(--text)" }}>
+              {late ? "Good night" : `${app} stayed shut`}
+            </p>
+            <p className="mt-2 text-[0.9375rem]" style={{ color: "var(--text-muted)" }}>
+              {closed} You can lock your phone now.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn-ghost w-full justify-center py-3"
+          onClick={() => router.replace("/app")}
+          data-testid="pause-today"
+        >
+          Go to Today
+        </button>
+      </div>
+    );
+  }
 
   const waiting = left > 0;
   return (
-    <div className="space-y-5">
-      {task ? (
-        <div
-          className="rounded-lg border px-4 py-4 text-left"
-          style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
-          data-testid="pause-task"
-        >
-          <p className="text-[0.75rem] uppercase tracking-wide" style={{ color: "var(--text-faint)" }}>
-            {task.reason}
+    <div className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 pb-6">
+        <FaceRing progress={waitSeconds > 0 ? (waitSeconds - left) / waitSeconds : 1} label={waiting ? `${left} seconds left` : "The wait is over"}>
+          {face}
+        </FaceRing>
+        <div>
+          <h1 className="text-[1.875rem] font-semibold leading-tight tabular" style={{ color: "var(--text)" }} data-testid="pause-fact">
+            {headline}
+          </h1>
+          {facts.map((fact) => (
+            <p key={fact} className="mt-1.5 text-[0.9375rem] tabular" style={{ color: "var(--text-muted)" }} data-testid="pause-detail">
+              {fact}
+            </p>
+          ))}
+          <p className="mt-1.5 min-h-5 text-[0.8125rem] tabular" style={{ color: "var(--text-faint)" }}>
+            {mini}
           </p>
-          <p className="mt-1 text-[1.0625rem] font-semibold" style={{ color: "var(--text)" }}>
-            {task.title}
-          </p>
-          <button
-            type="button"
-            className="btn-ink mt-3 w-full justify-center py-3 text-[1rem]"
-            onClick={doTask}
-            disabled={pending}
-            data-testid="pause-do-task"
-          >
-            Do 5 min instead
-          </button>
         </div>
-      ) : null}
-      <div className="space-y-2">
+        {quote}
+      </div>
+
+      <div className="space-y-2.5">
+        {task ? (
+          <div
+            className="flex items-center gap-3 rounded-xl border py-3 pl-4 pr-3 text-left"
+            style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
+            data-testid="pause-task"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug" style={{ color: "var(--text)" }}>
+                {task.title}
+              </p>
+              <p className="mt-0.5 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+                {task.reason}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn-ghost shrink-0 justify-center border px-3"
+              style={{ borderColor: "var(--border)" }}
+              onClick={doTask}
+              disabled={pending}
+              data-testid="pause-do-task"
+            >
+              Do 5 min
+            </button>
+          </div>
+        ) : restPick ? (
+          <p className="pb-1 text-[0.875rem]" style={{ color: "var(--text-muted)" }} data-testid="pause-rest">
+            Want rest instead? {restPick}.
+          </p>
+        ) : null}
+
+        <button
+          type="button"
+          className="btn-ink h-auto w-full justify-center py-4 text-[1.125rem]"
+          onClick={skip}
+          disabled={pending}
+          data-testid="pause-skip"
+        >
+          {late ? "Go to bed instead" : `Don't open ${app}`}
+        </button>
+
         {chosenWatch ? (
           <button
             type="button"
-            className="btn-ghost w-full justify-center py-2.5 text-[0.9375rem]"
-            onClick={openChosen}
+            className="btn-ghost w-full justify-center py-2.5"
+            onClick={() => open({ chosen: true })}
             disabled={pending}
             data-testid="pause-chosen"
           >
             I picked a video, open it
           </button>
         ) : null}
-        <div
-          aria-hidden
-          className="mx-auto h-1.5 w-40 overflow-hidden rounded-full"
-          style={{ background: "var(--border-faint)" }}
-        >
-          <div
-            className="h-full rounded-full transition-[width] duration-1000 ease-linear"
-            style={{
-              width: `${((waitSeconds - left) / Math.max(1, waitSeconds)) * 100}%`,
-              background: "var(--text-faint)",
-            }}
-          />
+
+        <div className="flex min-h-12 items-center justify-center gap-1" data-testid="pause-open-row">
+          {waiting ? (
+            <p className="text-[0.8125rem] tabular" style={{ color: "var(--text-faint)" }} data-testid="pause-wait">
+              You can open {app} in {left}s
+            </p>
+          ) : (
+            <>
+              <span className="mr-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                Open for
+              </span>
+              {PASS_CHOICES.map((minutes) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  className="min-h-11 rounded-lg px-3 text-[0.875rem] underline underline-offset-4 tabular disabled:opacity-60"
+                  style={{ color: "var(--text-muted)" }}
+                  onClick={() => open({ minutes })}
+                  disabled={pending}
+                  data-testid={`pause-open-${minutes}`}
+                >
+                  {minutes} min
+                </button>
+              ))}
+            </>
+          )}
         </div>
-        {/* Closing it is the choice that works (one sec's field study, PNAS
-            2023), so it always gets a full-width button that says what it does. */}
-        <button
-          type="button"
-          className={`${task ? "btn-ghost" : "btn-ink"} w-full justify-center py-3 text-[1rem]`}
-          onClick={skip}
-          disabled={pending}
-          data-testid="pause-skip"
-        >
-          Don&apos;t open {app}
-        </button>
-        <button
-          type="button"
-          className="mx-auto block px-4 py-2.5 text-[0.8125rem] underline-offset-2 hover:underline disabled:opacity-60"
-          style={{ color: "var(--text-muted)" }}
-          onClick={open}
-          disabled={waiting || pending}
-          data-testid="pause-open"
-        >
-          {waiting ? `Open ${app} in ${left}s` : `Open ${app}`}
-        </button>
+        {note ? (
+          <p className="text-[0.8125rem]" role="status" style={{ color: "var(--text-muted)" }}>
+            {note}
+          </p>
+        ) : null}
       </div>
-      {note ? (
-        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          {note}
-        </p>
-      ) : null}
     </div>
   );
 }

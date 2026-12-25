@@ -1,7 +1,8 @@
 "use client";
 
-// The locked screen (src/lib/app-lock.ts): the tasks that unlock the app, or
-// the running timer, and no "Open" button. Once minutes are earned the same
+// The locked screen's choices (src/lib/app-lock.ts): the tasks that unlock the
+// app (tap the circle when it's done, again to undo; Start runs a timer on it),
+// or the running timer, and no "Open" button. Once minutes are earned the same
 // screen offers to open it. The emergency unlock waits a minute first; leaving
 // the screen starts that wait over.
 
@@ -9,7 +10,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { TaskCheck, TaskRow } from "@/components/ui";
 import { LOCK_EMERGENCY_MINUTES, LOCK_EMERGENCY_WAIT_SECONDS } from "@/lib/app-lock";
-import { completeDoItemAction, startDoItemTimerAction } from "../do/actions";
+import { completeDoItemAction, reopenDoItemAction, startDoItemTimerAction } from "../do/actions";
 import { stopEntry } from "../time/actions";
 import { emergencyUnlockAction, leftAppForPauseAction } from "../_components/phone-nudge-actions";
 
@@ -67,9 +68,10 @@ export function LockScreen({
     else setNote(`OK. ${app} opens now.`);
   };
 
-  const done = (task: Task) =>
+  const toggle = (task: Task) =>
     run(async () => {
-      await completeDoItemAction(taskForm(task.id));
+      if (task.done) await reopenDoItemAction(taskForm(task.id));
+      else await completeDoItemAction(taskForm(task.id));
       router.refresh();
     });
 
@@ -95,40 +97,42 @@ export function LockScreen({
       openApp();
     });
 
+  const next = tasks.find((task) => !task.done);
   return (
-    <div className="space-y-5">
+    <div className="space-y-2.5">
       {tasks.length > 0 ? (
-        <ul className="space-y-2 text-left" data-testid="lock-tasks">
+        <ul
+          className="divide-y overflow-hidden rounded-xl border text-left [&>li]:border-[var(--border-soft)]"
+          style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
+          data-testid="lock-tasks"
+        >
           {tasks.map((task) => (
-            <li
-              key={task.id}
-              className="rounded-lg border px-4 py-3"
-              style={{ borderColor: "var(--border-faint)", background: "var(--bg-page)" }}
-            >
+            <li key={task.id} className="flex items-center gap-3 py-3 pl-4 pr-3">
+              <TaskCheck
+                checked={task.done}
+                onClick={() => toggle(task)}
+                disabled={pending}
+                aria-label={task.done ? `${task.title}: done. Undo` : `Mark ${task.title} done`}
+                data-testid="lock-check"
+              />
               <TaskRow
+                className="min-w-0 flex-1"
                 done={task.done}
-                check={<TaskCheck as="span" checked={task.done} />}
-                title={<span className="whitespace-normal break-words font-semibold">{task.title}</span>}
+                clampTitle={2}
+                title={task.title}
               />
               {task.done ? null : (
-                <div className="mt-2 flex gap-2">
-                  <button
-                    type="button"
-                    className="btn-ink flex-1 justify-center py-2.5"
-                    onClick={() => start(task)}
-                    disabled={pending}
-                  >
-                    Start it
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost flex-1 justify-center py-2.5"
-                    onClick={() => done(task)}
-                    disabled={pending}
-                  >
-                    It&apos;s done
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className={`${task === next ? "btn-ink" : "btn-ghost border"} shrink-0 justify-center px-4`}
+                  style={task === next ? undefined : { borderColor: "var(--border)" }}
+                  onClick={() => start(task)}
+                  disabled={pending}
+                  aria-label={`Start ${task.title}`}
+                  data-testid="lock-start"
+                >
+                  Start
+                </button>
               )}
             </li>
           ))}
@@ -138,7 +142,7 @@ export function LockScreen({
       {locked ? null : (
         <button
           type="button"
-          className="btn-ink w-full justify-center py-3 text-[1rem]"
+          className="btn-ink h-auto w-full justify-center py-4 text-[1.125rem]"
           onClick={openApp}
           data-testid="lock-open"
         >
@@ -146,50 +150,50 @@ export function LockScreen({
         </button>
       )}
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className={`${focus ? "btn-ink py-3" : "btn-ghost"} flex-1 justify-center`}
-          onClick={() => router.replace("/app")}
-          disabled={pending}
-          data-testid="lock-leave"
-        >
-          {focus ? "Back to it" : "Go to Today"}
+      <button
+        type="button"
+        className={`${focus ? "btn-ink h-auto py-4 text-[1.125rem]" : "btn-ghost py-3"} w-full justify-center`}
+        onClick={() => router.replace("/app")}
+        disabled={pending}
+        data-testid="lock-leave"
+      >
+        {focus ? "Back to it" : "Go to Today"}
+      </button>
+      {focus ? (
+        <button type="button" className="btn-ghost w-full justify-center py-3" onClick={stopTimer} disabled={pending}>
+          Stop the timer
         </button>
-        {focus ? (
-          <button type="button" className="btn-ghost flex-1 justify-center" onClick={stopTimer} disabled={pending}>
-            Stop the timer
-          </button>
-        ) : null}
-      </div>
+      ) : null}
 
       {locked ? (
-        left === null ? (
-          <button
-            type="button"
-            className="text-[0.8125rem] underline underline-offset-2"
-            style={{ color: "var(--text-faint)" }}
-            onClick={() => setLeft(LOCK_EMERGENCY_WAIT_SECONDS)}
-            data-testid="lock-emergency"
-          >
-            Emergency unlock
-          </button>
-        ) : (
-          <div className="space-y-2">
+        <div className="flex min-h-12 flex-col items-center justify-center">
+          {left === null ? (
             <button
               type="button"
-              className="btn-ghost w-full justify-center text-[0.875rem]"
+              className="min-h-11 px-4 text-[0.75rem] underline underline-offset-4"
+              style={{ color: "var(--text-faint)" }}
+              onClick={() => setLeft(LOCK_EMERGENCY_WAIT_SECONDS)}
+              data-testid="lock-emergency"
+            >
+              Emergency unlock
+            </button>
+          ) : left > 0 ? (
+            <p className="text-[0.8125rem] tabular" style={{ color: "var(--text-faint)" }} data-testid="lock-emergency-wait">
+              Emergency unlock in {left}s. It shows up in tonight&apos;s check-in.
+            </p>
+          ) : (
+            <button
+              type="button"
+              className="min-h-11 px-4 text-[0.8125rem] underline underline-offset-4"
+              style={{ color: "var(--text-muted)" }}
               onClick={unlock}
-              disabled={left > 0 || pending}
+              disabled={pending}
               data-testid="lock-emergency-open"
             >
-              {left > 0 ? `Emergency unlock in ${left}s` : `Open ${app} for ${LOCK_EMERGENCY_MINUTES} min`}
+              Open {app} for {LOCK_EMERGENCY_MINUTES} min
             </button>
-            <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-              It shows up in tonight&apos;s check-in.
-            </p>
-          </div>
-        )
+          )}
+        </div>
       ) : null}
 
       {note ? (
