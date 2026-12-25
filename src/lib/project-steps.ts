@@ -2,17 +2,8 @@
 // it, and the open slots offered for its next step. Pure; tested in
 // tests/project-steps.test.ts. Data: project-steps-data.ts. Writes:
 // services/project-steps.ts.
-//
-// What the rules rest on:
-// - A set time for the step ("Pick a time"): deciding when and where you'll
-//   act raises follow-through (Sheeran, Listrom & Gollwitzer 2024, 642 tests).
-// - One project at a time on Today: planning the when of several goals at once
-//   lowers commitment to them (Dalton & Spiller 2012).
-// - A small next step rather than the whole project: close subgoals beat far
-//   ones (Bandura & Schunk 1981; children learning maths, later work is mixed).
-// - Hours shown plainly: monitoring progress helps goals (Harkin et al. 2016,
-//   138 studies).
-// Not from research, just defaults: 30 minutes, 21 days, three projects in Now.
+// The reasons behind these rules, and which numbers are only defaults, are in
+// research.ts (area "Projects").
 
 import { localDayKey } from "./plan-baseline";
 import { budgetPace, type NextStep, type StepOption } from "./projects";

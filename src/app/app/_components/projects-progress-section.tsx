@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SectionLabel } from "@/components/ui";
+import { Why } from "@/components/ui/why";
 import { progressLine } from "@/lib/project-steps";
 import type { ProjectStepRow } from "@/lib/project-steps-data";
 import { NextStepControl } from "../projects/_components/next-step";
@@ -69,6 +70,10 @@ export function ProjectPushRow({
           </div>
         </details>
       ) : null}
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        <Why id="one-project" label="Why one at a time?" />
+        <Why id="project-order" label="Why this one?" />
+      </div>
     </div>
   );
 }

@@ -37,6 +37,8 @@ import { BLOCK_MINUTES } from "@/lib/mini-me-focus";
 import { PLAN_BLOCK_CAP, WORK_BUFFER_MINUTES } from "@/lib/plan-load";
 import { CIRCLE_TARGET } from "@/lib/rolodex-circle";
 import { FIT_CHUNK_MINUTES, WORK_OVERRUN } from "@/lib/task-fit";
+import { STEP_DEADLINE_DAYS, STEP_MINUTES } from "@/lib/project-steps";
+import { NOW_LIMIT } from "@/lib/projects";
 import { PRIORITY_LIMIT } from "@/lib/weekly-review";
 
 /** How much weight the advice can carry. */
@@ -113,6 +115,7 @@ const S = {
   dates: { label: "The Date Night Opportunity, 2023", url: "https://wheatley.byu.edu/date-night-report" },
   dunbar: { label: "Lindenfors, Biology Letters, 2021", url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8103230/" },
   reachingOut: { label: "Liu, J. of Personality and Social Psychology, 2023", url: "https://doi.org/10.1037/pspi0000402" },
+  bandura: { label: "Bandura and Schunk, J. of Personality and Social Psychology, 1981", url: "https://doi.org/10.1037/0022-3514.41.3.586" },
   camuffo: { label: "Camuffo, Strategic Management Journal, 2024", url: "https://openaccess.city.ac.uk/id/eprint/32437" },
 } satisfies Record<string, ResearchSource>;
 
@@ -432,6 +435,51 @@ const LIST = [
     sources: [S.dunbar],
   },
   // ── Projects ─────────────────────────────────────────────────────────────
+  {
+    id: "step-time",
+    area: "Projects",
+    rule: "Give a project's next step a set time.",
+    basis: "strong",
+    found: "Across 642 tests, deciding in advance when and where you'll act helped people follow through.",
+    limits: `It works best for things you already want to do. The ${STEP_MINUTES}-minute slot is a rule of thumb, so stretch it if the step needs more.`,
+    sources: [S.sheeran],
+  },
+  {
+    id: "one-project",
+    area: "Projects",
+    rule: "Today asks about one project at a time.",
+    basis: "mixed",
+    found: "Planning when and how worked well for one goal. Planning several at once mostly stopped helping, because people saw how hard it would be to fit them all.",
+    limits: "The study was about everyday goals over a few days, not long projects.",
+    sources: [S.dalton],
+  },
+  {
+    id: "small-step",
+    area: "Projects",
+    rule: "Ask for the next small step, not the whole project.",
+    basis: "mixed",
+    found: "Children learning maths with a small goal for each session learned more, and grew more confident, than those given one far-off goal.",
+    limits: "That was a small study of children, and later studies of near goals disagree.",
+    sources: [S.bandura],
+  },
+  {
+    id: "project-order",
+    area: "Projects",
+    rule: `Lead with a project due within ${STEP_DEADLINE_DAYS} days, then the one left longest.`,
+    basis: "thumb",
+    found: `We have no study behind this order or the ${STEP_DEADLINE_DAYS} days. It keeps a close date from being missed and a quiet project from being forgotten.`,
+    limits: null,
+    sources: [],
+  },
+  {
+    id: "active-projects",
+    area: "Projects",
+    rule: `At most ${NOW_LIMIT} projects in Now.`,
+    basis: "thumb",
+    found: `We have no study that gives a best number of projects. ${NOW_LIMIT} is a default that keeps the list short enough to act on.`,
+    limits: "Projects outside Now are parked, not lost.",
+    sources: [],
+  },
   {
     id: "outside-talks",
     area: "Projects",

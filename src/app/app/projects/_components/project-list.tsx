@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   BOARD_SECTIONS,
@@ -45,12 +45,15 @@ export function ProjectList({
   areas,
   allocation,
   steps,
+  why,
 }: {
   projects: ProjectCardView[];
   areas: AreaView[];
   allocation: { totalLabel: string; segments: AllocationSegmentView[] };
   /** Next steps of the Now projects, the one that needs a push first. */
   steps: NextStepView[];
+  /** The reasons behind the Now rules, rendered on the server. */
+  why?: ReactNode;
 }) {
   const [areaFilter, setAreaFilter] = useState<string>("all");
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -201,6 +204,7 @@ export function ProjectList({
             ) : (
               sectionBody(section.key, list)
             )}
+            {section.key === "now" && list.length > 0 ? why : null}
           </section>
         );
       })}
