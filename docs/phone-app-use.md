@@ -81,15 +81,28 @@ Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.
 - **The pause** (the one sec approach): the reply's `pause: true` makes the
   intent bring Aucosto forward over the app (iOS 26+ `supportedModes` with
   `.foreground(.dynamic)` + `continueInForeground(alwaysConfirm: false)`) and
-  open `/app/pause?app=…`: one fact (today's minutes in that app), one task
-  that's been waiting (`pickPutOffTask`: overdue, due today, oldest Today,
-  longest-untouched Next) with **Do 5 min instead** (starts a timer on it),
-  **Not now**, and **Open anyway** after a wait of 5 s plus 5 s per open
-  today, up to 30 (`pauseWaitSeconds`). No guilt copy on purpose. Answers are
-  `phone.pause_answered { app, choice }`; "open" grants a 15-minute pass so
-  the automation doesn't bounce back. Each pause the server asks for is a
-  `phone.pause_shown` event. Signals older than 2 min (offline replays) get
-  neither.
+  open `/app/pause?app=…`, a full screen with no menus (`pause/pause-frame.tsx`):
+  Mini Josh's face in a ring that fills with the wait, today's minutes in that
+  app, how the last pick went, and one task that's been waiting
+  (`pickPutOffTask`) with **Do 5 min** (starts a timer on it). **Don't open**
+  is the big button and ends on a short closing screen. After a wait of 5 s
+  plus 5 s per open today, up to 30 (`pauseWaitSeconds`), opening means picking
+  **5, 10 or 15 minutes**: that is the pass, the "Your 5 minutes are up"
+  notification fires when it's over (sent with the next `opened` reply, no
+  phone change), and the next pause says "picked 5 min, stayed 22m". Rules in
+  `src/lib/pause-screen.ts`. From 9 PM to 4:30 AM the button is **Go to bed
+  instead** and no task is offered; a day off offers one only when it is due
+  that day. No guilt copy on purpose. Answers are
+  `phone.pause_answered { app, choice, minutes? }`; a chosen video keeps the
+  old 15-minute pass. Leaving the screen starts the wait over. Each pause the
+  server asks for is a `phone.pause_shown` event. Signals older than 2 min
+  (offline replays) get neither.
+- **The phone's day starts at 4 AM** (`phoneDayStart` in `src/lib/app-usage.ts`,
+  Josh 2026-12-25): scrolling past midnight belongs to the night before, so a
+  morning starts at zero. Used by every "today" figure for phone time (pause,
+  lock, Today, Time, the 7-day bars, alerts, widgets, the snapshot) and by Mini
+  Josh's mood, whose tracked time and tasks follow the same day. The day strip
+  and the calendar still draw sessions at their real times.
 - **The headline** on Today (top of the page), in the evening check-in and in
   the snapshot (`facts.today.phone.headline`, `topApp`, `opens`, `pauses`):
   the app with the most minutes, times opened (sessions started), and how that
@@ -97,6 +110,30 @@ Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.
   history). Opens are app opens from the automations, not iPhone pickups,
   which never leave Screen Time.
 - The Time page also shows the last 7 days as bars (minutes and opens).
+
+### What the pause rests on
+
+Josh (2026-12-25) wants advice and limits to come from research. Read as
+abstracts and summaries, not full papers:
+
+- **"Don't open" is the biggest button.** one sec, PNAS 2023 (280 people, 6
+  weeks; <https://pmc.ncbi.nlm.nih.gov/articles/PMC9974409/>): 36% of opens
+  were dismissed. In its follow-up experiment the dismiss option had the
+  strongest effect, the delay helped too, the message alone did nothing.
+- **A wait first.** LocknType, CHI 2019 (40 people, 3 weeks;
+  <https://doi.org/10.1145/3290605.3300927>): a pause with one button cut app
+  use 13%; more effort cut more, up to 47%.
+- **Pick minutes, then a reminder.** Wellspent, TU Delft
+  (<https://repository.tudelft.nl/record/uuid:73274ac2-cd88-446f-9657-5eaba8e2d7bc>):
+  reminders when a session passed the person's own limit cut the worst app by
+  about 29 min a day.
+- **Bed instead of a task at night.** PLOS ONE 2020 (38 people, 4 weeks;
+  <https://pmc.ncbi.nlm.nih.gov/articles/PMC7010281/>): no phone for 30 min
+  before bed helped people fall asleep faster and sleep longer. Small trials,
+  mixed results elsewhere.
+- **Not from research, just our choices:** 5 to 30 s of wait, the 5/10/15
+  options, the 20 earned minutes, 4 AM as the start of the day, Mini Josh's
+  mood steps. The quote is there because Josh likes it.
 
 ## The app lock: Earn it and Focus lock
 
@@ -122,7 +159,7 @@ sessions by `getAppLock` in `services/phone.ts`. Instagram only for now
   three, due ones first. Waiting and habit tasks are left out, and work tasks
   count only when due that very day. They are chosen once, at the first read
   after 4 AM, and kept for the day (`phone.lock_tasks_auto`), so closing one
-  doesn't pull the next one in. A pick always wins, and until 6 PM Today's
+  doesn't pull the next one in. Until 4 AM the evening's lock carries on. A pick always wins, and until 6 PM Today's
   lock row can swap them once. A rest day, or nothing on Today, means the
   normal pause. A failed read also falls back to the pause.
 - While minutes are earned or an emergency unlock runs, the app opens without

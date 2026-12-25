@@ -21,6 +21,7 @@ import { getRunningEntry, listEntriesBetween } from "@/lib/services/time";
 import { getTodayWakeStatus } from "@/lib/services/rhythms";
 import { listPlannedBlocks } from "@/lib/services/day-plan";
 import { listHabits } from "@/lib/services/habits";
+import { listRestDays } from "@/lib/services/streaks";
 import type { PushPayload } from "@/lib/services/push";
 import { TIMER_OVERRUN_CATEGORY } from "@/lib/timer-overrun";
 import { loadPeopleReminders } from "@/lib/services/rolodex-reminders";
@@ -109,6 +110,17 @@ export async function resolveNudge(
   slot: NudgeSlot,
   now: Date,
 ): Promise<PushPayload | null> {
+  // Days off (a trip, or marked as rest) stay quiet: birthdays and
+  // follow-ups still come through, and the last evening asks about tomorrow.
+  const restDays = await listRestDays(userId, startOfDay(now));
+  if (restDays.has(dayKey(now))) {
+    if (slot === "morning") {
+      const line = peopleNudgeLine(await loadPeopleReminders(userId, now).catch(() => []));
+      return line ? { title: "People today", body: line, url: "/app" } : null;
+    }
+    if (slot !== "evening" || restDays.has(dayKey(startOfDay(now, 1)))) return null;
+  }
+
   if (slot === "morning") {
     const [wake, blocks, habitCue, people] = await Promise.all([
       getTodayWakeStatus(userId),

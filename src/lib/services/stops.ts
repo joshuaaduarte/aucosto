@@ -161,6 +161,8 @@ async function readStopHistoryUncached(userId: string): Promise<StopHistory> {
       const category = typeof m.category === "string" && m.category ? m.category : null;
       answers.set(row.refId, { kind: "confirmed", name, label, category, entryId: typeof m.entryId === "string" ? m.entryId : null });
       const spot = { latitude: Number(m.latitude), longitude: Number(m.longitude) };
+      // Logged by itself from a likely guess: not your answer, so it teaches nothing.
+      if (m.unsure === true) continue;
       if (isValidPoint(spot)) memory.set(row.refId, { ...spot, name, label, category, at: row.at });
     }
   } catch (error) {
@@ -181,6 +183,8 @@ export async function recordStopConfirmed(
     entryId: string | null;
     /** Logged without a tap (the day ended with no answer): shown in "Filled in for you". */
     auto?: { start: string; end: string };
+    /** Automatic, from a likely rather than a sure guess: not remembered for the spot. */
+    unsure?: boolean;
   },
 ): Promise<void> {
   requireCan(userId, "location", "write");
