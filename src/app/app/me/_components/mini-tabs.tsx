@@ -1,8 +1,8 @@
 "use client";
 
-// The tabs under Mini Josh's room: Today (what helps and hurts him), Build
-// (parts, stations, room things), Closet, Unlocks. One Segmented switch,
-// so the page stays short and each part has one obvious place.
+// The tabs under Mini Josh's room: Today (what helps and hurts him), Builds
+// (what he makes from finished tasks), Shop (looks for parts), Journey (every
+// step, open and to come). One Segmented switch, so the page stays short.
 
 import { useState, type ReactNode } from "react";
 import { SegmentedButtons } from "@/components/ui";

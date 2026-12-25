@@ -449,7 +449,7 @@ export function deriveEarning(input: {
     ? { ...picked, done, left: picked.steps - done, pct: Math.round((done / picked.steps) * 100), finished: done >= picked.steps }
     : null;
   if (build?.finished) {
-    ready.push({ key: build.key, kind: "build", icon: build.icon, title: build.short, item: null, receipt: `Built from ${plural(build.steps, "step")} of finished tasks` });
+    ready.push({ key: build.key, kind: "build", icon: build.icon, title: build.short, item: null, receipt: `${plural(build.steps, "build step")} from finished tasks` });
   }
   const spare = Math.max(0, stepsTotal - (input.pick.base + picked.steps));
   const nextBuildBase = stepsTotal - Math.min(MAX_CARRY_STEPS, spare);

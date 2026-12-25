@@ -242,7 +242,7 @@ export default async function MiniMePage() {
             He goes where you are, too. Work at the office (your work place, or a work timer on a weekday between 8 and 5:30 that isn&apos;t Dash) puts him at an office desk, whiteboard and meetings. A commute or drive timer, or just leaving a place, puts him in his car. A run or a walk takes him to the park, with Arlo on a dog walk. PJs come on at 8:30 PM, workout clothes for a workout, and otherwise he wears what you picked in his closet.
           </p>
           <p>
-            He started with a folding table and moving boxes, and focus opens the rest. 25 minutes on a running timer without opening a watched app is one clean block. Blocks add up for good and are never spent. If you open a watched app, only that block is lost. Up to {MAX_BLOCKS_A_DAY} blocks a day count, your day job included. Time typed in afterwards doesn&apos;t, and neither does anything between 9:30 PM and 4:30 AM.
+            He started with a folding table and moving boxes, and focus opens the rest. 25 minutes on a running timer without opening a watched app is one clean block. Blocks add up for good and are never spent. If you open a watched app, only that block is lost. Up to {`${MAX_BLOCKS_A_DAY} blocks`} a day count, your day job included. Time typed in afterwards doesn&apos;t, and neither does anything between 9:30 PM and 4:30 AM.
           </p>
           <p>
             Tasks build things, one at a time, from the Builds tab. A clean block on five days of a week leaves a surprise, and each rest day takes one off that. Parts from all of it buy room things and clothes, never the big steps. Nothing you open is ever taken back.
