@@ -122,6 +122,7 @@ import { loadPeopleCardExtras } from "@/lib/services/rolodex-autolink";
 import { LowDayCard, LowDayOffer, LowDaySwitch } from "./_components/low-day-card";
 import { getLowDay, listRestDays } from "@/lib/services/streaks";
 import { lowDayOffer, restPickForDay } from "@/lib/low-day";
+import { Why } from "@/components/ui/why";
 import { streakDayKey } from "@/lib/app-streak";
 import { DeadlinesList } from "./_components/deadlines-list";
 import { ProjectNeedsList } from "./_components/project-needs-list";
@@ -791,7 +792,7 @@ export default async function HubPage() {
       title: "Short night. Low day?",
       detail: lowOffer.line,
       needsAnswer: true,
-      body: <LowDayOffer line={lowOffer.line} />,
+      body: <LowDayOffer line={lowOffer.line} why={<Why id="low-day" />} />,
     });
   }
   if (confirmCount > 0) {

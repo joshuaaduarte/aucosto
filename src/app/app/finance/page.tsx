@@ -75,6 +75,7 @@ import { shortDay, spendingGapLabel } from "@/lib/finance-freshness";
 import { WhereMoneyIs } from "./_components/where-money-is";
 import { EnoughCard } from "./_components/enough-card";
 import { MoneyLadderCard } from "./_components/money-ladder-card";
+import { Why } from "@/components/ui/why";
 import { deriveLadder } from "./_lib/derive-ladder";
 import { getEnough as financeGetEnough, getLadder } from "@/lib/services/finance";
 import type { LadderView } from "@/lib/finance-ladder";
@@ -421,6 +422,14 @@ export default async function FinancePage({
                 key={JSON.stringify(ladder.answers)}
                 view={ladder}
                 asOf={ladder.balancesAsOf ? shortDay(ladder.balancesAsOf, now) : null}
+                why={
+                  <Why
+                    id={ladder.current.id === "cushion" || ladder.current.id === "emergency" ? "emergency-fund" : "money-order"}
+                    label="Why this step?"
+                    list={false}
+                    className="mt-3"
+                  />
+                }
               />
             </SectionCard>
           </div>
@@ -429,6 +438,7 @@ export default async function FinancePage({
             subtitle="Two numbers instead of a vague goal: what security costs, and a year of runway for the company."
           >
             <EnoughCard
+              why={<Why id="enough" list={false} className="mt-1.5" />}
               view={
                 enough
                   ? enoughView(enough, tracking.netWorthPoints.at(-1)?.totalCents ?? 0)

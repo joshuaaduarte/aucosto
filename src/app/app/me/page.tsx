@@ -30,6 +30,8 @@ import { MiniMeFixButton } from "./_components/mini-me-fix-button";
 import { Card, PageHeader, SectionLabel, StatGrid, StatTile } from "@/components/ui";
 import { MiniRoom } from "./_components/mini-room";
 import { MiniTabs } from "./_components/mini-tabs";
+import { Why } from "@/components/ui/why";
+import type { AdviceId } from "@/lib/research";
 import { NextUp } from "./_components/next-up";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +56,15 @@ function StatusPill({ status }: { status: VitalStatus }) {
   );
 }
 
+/** The research behind a row, where there is any (src/lib/research.ts). */
+const WHY: Partial<Record<Vital["key"], AdviceId>> = {
+  phone: "phone-time",
+  sleep: "sleep-length",
+  move: "steps",
+  food: "meal-gap",
+  habits: "miss-twice",
+};
+
 function VitalRow({ vital }: { vital: Vital }) {
   return (
     <li className="flex gap-3 py-3" data-testid={`vital-${vital.key}`}>
@@ -73,6 +84,7 @@ function VitalRow({ vital }: { vital: Vital }) {
         <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
           On him: {vital.shows} · {vital.source}
         </p>
+        {WHY[vital.key] ? <Why id={WHY[vital.key]!} /> : null}
         {vital.fix ? (
           <div className="pt-1">
             <MiniMeFixButton fix={vital.fix} variant="ghost" testId={`vital-fix-${vital.key}`} />

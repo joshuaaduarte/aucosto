@@ -3,7 +3,8 @@
 // - The floor: what security costs. A home down payment, plus enough
 //   invested that ~4% a year covers yearly spending and family support
 //   (25 times the yearly total, the usual rule of thumb). Past it, money
-//   worry is optional.
+//   worry is optional. That rule was worked out for 30 years; money that has
+//   to last 40 needs about 29 times, so the floor shows both.
 // - The runway: a year of the startup without salaries from a job:
 //   12 months of each founder's needs plus the company's running costs.
 //   The quit condition, as a number.
@@ -14,6 +15,8 @@
 
 export const ENOUGH_SET_EVENT = "finance.enough_set";
 export const SPEND_MULTIPLE = 25;
+/** Money that has to last 40 years: a 3.5% first year (Morningstar), so 1 / 0.035. */
+export const LONG_SPEND_MULTIPLE = 29;
 
 export type EnoughInputs = {
   downPaymentCents: number;
@@ -51,6 +54,8 @@ export function parseEnough(meta: unknown): EnoughInputs | null {
 
 export type EnoughView = {
   floorCents: number;
+  /** The same floor if the invested part has to last about 40 years; null with no yearly cost. */
+  longFloorCents: number | null;
   runwayCents: number;
   netWorthCents: number;
   /** 0..1 */
@@ -68,8 +73,8 @@ function usd(c: number): string {
 }
 
 export function enoughView(inputs: EnoughInputs, netWorthCents: number): EnoughView {
-  const floorCents =
-    inputs.downPaymentCents + SPEND_MULTIPLE * (inputs.yearlySpendCents + inputs.familySupportYearlyCents);
+  const yearlyCents = inputs.yearlySpendCents + inputs.familySupportYearlyCents;
+  const floorCents = inputs.downPaymentCents + SPEND_MULTIPLE * yearlyCents;
   const runwayCents = 12 * (inputs.founderMonthlyCents + inputs.partnerMonthlyCents + inputs.companyMonthlyCents);
   const have = Math.max(0, netWorthCents);
   const share = (target: number) => (target > 0 ? Math.min(1, have / target) : 0);
@@ -80,6 +85,7 @@ export function enoughView(inputs: EnoughInputs, netWorthCents: number): EnoughV
   };
   return {
     floorCents,
+    longFloorCents: yearlyCents > 0 ? inputs.downPaymentCents + LONG_SPEND_MULTIPLE * yearlyCents : null,
     runwayCents,
     netWorthCents,
     floorShare: share(floorCents),

@@ -24,11 +24,14 @@ export function FoodToday({
   usual,
   water,
   coffee,
+  lastCoffee,
 }: {
   rows: FoodRow[];
   usual: UsualMeal[];
   water: DrinkCount;
   coffee: DrinkCount;
+  /** "12:00 PM": when a cup starts to cost sleep. */
+  lastCoffee: string;
 }) {
   const [toast, setToast] = useState<UndoToastState>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -124,7 +127,7 @@ export function FoodToday({
                 <span aria-hidden>{emoji}</span> {label} {count.count > 0 ? count.count : ""}
               </span>
               <span className="block truncate text-[0.6875rem]" style={{ color: "var(--text-faint)" }}>
-                {count.lastLabel ? `last ${count.lastLabel}` : "none today"}
+                {count.lastLabel ? `last ${count.lastLabel}` : kind === "coffee" ? `best before ${lastCoffee}` : "none today"}
               </span>
             </span>
             <span aria-hidden className="text-[1.125rem]" style={{ color: "var(--text-faint)" }}>

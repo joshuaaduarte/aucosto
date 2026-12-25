@@ -12,6 +12,7 @@ import { PageAddButton } from "../_components/page-add-button";
 import { DoneHabitChip, HabitCard } from "./habit-card";
 import { TemplatePicker } from "./_components/template-picker";
 import { FocusPicker } from "./_components/focus-picker";
+import { Why } from "@/components/ui/why";
 import { HabitTrimCard, HabitTrimNotice } from "./_components/trim-card";
 import { loadHabitTrim } from "@/lib/services/habits/trim";
 import { Card, FoldChevron, PageHeader, SectionLabel, sectionLabelClass, sectionLabelStyle } from "@/components/ui";
@@ -90,7 +91,7 @@ export default async function HabitsPage() {
       />
 
       {trim.offer ? (
-        <HabitTrimCard keep={trim.offer.keep} archive={trim.offer.archive} />
+        <HabitTrimCard keep={trim.offer.keep} archive={trim.offer.archive} why={<Why id="few-habits" className="mt-1" />} />
       ) : trim.notice ? (
         <HabitTrimNotice eventId={trim.notice.eventId} titles={trim.notice.titles} />
       ) : null}

@@ -4,7 +4,7 @@
 // the startup), each against today's net worth. Rules in
 // src/lib/finance-enough.ts. Amounts accept shorthand like 150k or 1.2M.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { formatEnoughCents, SPEND_MULTIPLE, type EnoughView } from "@/lib/finance-enough";
 import { saveEnough } from "../actions";
@@ -48,10 +48,13 @@ export function EnoughCard({
   view,
   initial,
   suggestedYearlySpend,
+  why,
 }: {
   view: EnoughView | null;
   initial: EnoughFields;
   suggestedYearlySpend: string | null;
+  /** The research behind the floor. */
+  why?: ReactNode;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -94,6 +97,12 @@ export function EnoughCard({
             <p className="mt-1.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
               {view.floorLine}
             </p>
+            {view.longFloorCents !== null ? (
+              <p className="mt-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }} data-testid="enough-long">
+                {SPEND_MULTIPLE}× is meant to last 30 years. For 40 or more, plan on {formatEnoughCents(view.longFloorCents)}.
+              </p>
+            ) : null}
+            {why}
           </div>
           <div>
             <SectionLabel>

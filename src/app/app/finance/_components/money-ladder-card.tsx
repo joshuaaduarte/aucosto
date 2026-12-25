@@ -5,7 +5,7 @@
 // debt, HSA, Roth IRAs, 401(k) max). Rules in src/lib/finance-ladder.ts.
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { SegmentedButtons } from "@/components/ui";
 import { enoughFieldText } from "@/lib/finance-enough";
@@ -82,7 +82,16 @@ function RungRow({ rung, current }: { rung: Rung; current: boolean }) {
   );
 }
 
-export function MoneyLadderCard({ view, asOf }: { view: LadderView; asOf: string | null }) {
+export function MoneyLadderCard({
+  view,
+  asOf,
+  why,
+}: {
+  view: LadderView;
+  asOf: string | null;
+  /** The reason behind the current step. */
+  why?: ReactNode;
+}) {
   const [editing, setEditing] = useState(false);
   return (
     <div data-testid="money-ladder">
@@ -114,6 +123,7 @@ export function MoneyLadderCard({ view, asOf }: { view: LadderView; asOf: string
           {view.answered ? "Change answers" : "Answer the questions"}
         </button>
       )}
+      {why}
       <p className="mt-3 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
         This is the usual order, not personal tax advice. Limits are for people under 50.
       </p>

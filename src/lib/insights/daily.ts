@@ -4,7 +4,7 @@
 import { clippedDurationMs } from "@/lib/time-insights";
 import { average, weekStartOf } from "./shared";
 import type { DayFacts } from "./patterns";
-import { bestDayOfWeek, WEEKDAY_NAMES } from "./patterns";
+import { bestDayOfWeek, clearGap } from "./patterns";
 import type { EstimatedTask, InsightEntry } from "./trends";
 import { deriveEstimationAccuracy } from "./trends";
 
@@ -135,16 +135,16 @@ export function deriveInsightOfTheDay(
     });
   }
 
-  // 3. Best weekday — nudges when today is that day.
+  // 3. Best weekday — nudges when today is that day, once it's more than luck.
   const weekday = bestDayOfWeek(input.days);
-  if (weekday) {
+  if (weekday?.sure) {
     const todayLabel = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][
       input.now.getDay()
     ]!;
     const best = [...weekday.bars].sort((a, b) => b.value - a.value)[0]!;
     if (best.label === todayLabel) {
       candidates.push({
-        text: `${WEEKDAY_NAMES[input.now.getDay()]}s tend to be your best days: a good day to tackle something hard.`,
+        text: `${weekday.finding} A good day to tackle something hard.`,
         href: "/app/insights",
       });
     }
@@ -172,6 +172,8 @@ function habitMoodCandidate(days: DayFacts[]): DailyInsight | null {
   if (full.length < 3 || rest.length < 3) return null;
   const delta = average(full.map((d) => d.mood!))! - average(rest.map((d) => d.mood!))!;
   if (delta < 0.4) return null;
+  // Today only repeats a pattern that has enough days behind it.
+  if (!clearGap(full.map((d) => d.mood!), rest.map((d) => d.mood!))) return null;
   return {
     text: "Your best days line up with finishing all your habits.",
     href: "/app/insights",

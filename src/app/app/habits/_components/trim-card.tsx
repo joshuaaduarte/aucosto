@@ -5,7 +5,7 @@
 // changed until "Keep N" is tapped. After a trim, a line with Undo stays for
 // a week. Rules in src/lib/habit-trim.ts.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { splitLeadingEmoji } from "@/lib/habit-templates";
 import { trimHeadline, type TrimRow } from "@/lib/habit-trim";
@@ -13,7 +13,7 @@ import { applyHabitTrimAction, snoozeHabitTrimAction, undoHabitTrimAction } from
 
 const cardStyle = { background: "var(--bg-page)", borderColor: "var(--border-faint)" } as const;
 
-export function HabitTrimCard({ keep, archive }: { keep: TrimRow[]; archive: TrimRow[] }) {
+export function HabitTrimCard({ keep, archive, why }: { keep: TrimRow[]; archive: TrimRow[]; why?: ReactNode }) {
   const router = useRouter();
   const rows = [...keep, ...archive];
   const [kept, setKept] = useState<Set<string>>(() => new Set(keep.map((row) => row.id)));
@@ -84,6 +84,7 @@ export function HabitTrimCard({ keep, archive }: { keep: TrimRow[]; archive: Tri
         Keep the few that fill themselves or that you still do. The rest are archived with their history, not
         deleted, and one Undo brings them all back. Tap a row to switch it.
       </p>
+      {why}
       <ul className="mt-2.5">
         {rows.map((row) => {
           const on = kept.has(row.id);

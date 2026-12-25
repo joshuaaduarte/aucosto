@@ -8,7 +8,7 @@
 // other rough day. No transition wraps the refresh (on the hub that left
 // buttons stuck).
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Quote, TaskMeta, TaskRow } from "@/components/ui";
 import type { ActionQuote } from "@/lib/action-quotes";
@@ -215,7 +215,7 @@ export function LowDayCard({ view }: { view: LowDayCardView }) {
 }
 
 /** The For you row's body after a short night: say yes or "full day". */
-export function LowDayOffer({ line }: { line: string }) {
+export function LowDayOffer({ line, why }: { line: string; why?: ReactNode }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -235,7 +235,7 @@ export function LowDayOffer({ line }: { line: string }) {
   return (
     <div className="space-y-2" data-testid="low-day-offer">
       <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-        {line} Shower, coffee, one 25-minute block, a walk, one must-do. That&apos;s the day.
+        {`${line} Shower, coffee, one 25-minute block, a walk, one must-do. That's the day.`}
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-ink h-8 px-3 text-[0.75rem]" onClick={() => choose(true)} disabled={busy}>
@@ -245,6 +245,7 @@ export function LowDayOffer({ line }: { line: string }) {
           I&apos;m good, full day
         </button>
       </div>
+      {why}
       {note ? (
         <p className="text-[0.75rem]" role="status" style={{ color: "var(--text-muted)" }}>
           {note}

@@ -12,6 +12,7 @@
 // picture choices src/lib/mini-me-look.ts, the 3D scene
 // src/app/app/me/_components/.
 
+import { SLEEP_MIN_MINUTES, STEPS_TARGET } from "@/lib/health-guide";
 import { PHONE_DAY_START_HOUR } from "@/lib/app-usage";
 import { MOOD_NAMES, moodKey, NO_SLIPS, type MiniMeSlips, type MoodKey } from "@/lib/mini-me-look";
 
@@ -122,7 +123,7 @@ export function stageLabel(stage: number): string {
 
 /** Steps expected by this hour: the day's target spread over 7 AM to 8 PM. */
 export function expectedSteps(hour: number, lowDay: boolean): number {
-  const target = lowDay ? 3000 : 7000;
+  const target = lowDay ? 3000 : STEPS_TARGET;
   const share = Math.max(0, Math.min(1, (hour - 7) / 13));
   return Math.round(target * share);
 }
@@ -204,14 +205,16 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
     });
   } else {
     const short = input.sleepMinutes < 6 * 60;
-    const light = input.sleepMinutes < 7 * 60;
+    const light = input.sleepMinutes < SLEEP_MIN_MINUTES;
     slips.tired = short ? 1 : light ? 0.5 : 0;
     vitals.push({
       key: "sleep",
       icon: "😴",
       label: "Sleep",
       status: short ? "slipping" : "ok",
-      value: `${fmtMinutes(input.sleepMinutes)} last night`,
+      value:
+        `${fmtMinutes(input.sleepMinutes)} last night` +
+        (light && !short ? `, ${fmtMinutes(SLEEP_MIN_MINUTES - input.sleepMinutes)} short of 7 hours` : ""),
       shows: "coffee cups on the windowsill",
       source: "Apple Health",
       fix: short ? { kind: "link", label: "In bed by 9 tonight", href: "/app/health" } : null,
