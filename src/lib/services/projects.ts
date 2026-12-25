@@ -24,7 +24,10 @@ import {
   normalizeProjectStatus,
   isNowStatus,
   nowSlotError,
-  pickNextStep,
+  otherSteps,
+  resolveNextStep,
+  type NextStep,
+  type StepOption,
   type BoardStatus,
   type LinkedDoTaskRow,
   type EnergyType,
@@ -807,6 +810,10 @@ export type BoardProjectCard = {
   timeBudgetMinutes: number | null;
   targetDate: Date | null;
   nextAction: string | null;
+  /** The task behind nextAction, so it can be ticked, started or booked. */
+  nextStep: NextStep | null;
+  /** Other open tasks that could come next. */
+  otherSteps: StepOption[];
   area: AreaRecord | null;
   updatedAt: Date;
   weekMinutes: number;
@@ -954,7 +961,9 @@ function buildCard(
   tasks: { open: number; done: number } | undefined,
   now: Date,
   linked: LinkedDoTaskRow[] = [],
+  board: StepOption[] = [],
 ): BoardProjectCard {
+  const nextStep = resolveNextStep(row.nextAction, linked, board);
   const status = normalizeBoardStatus(row.status);
   const totalMinutes = time?.totalMinutes ?? 0;
   const timeBudgetMinutes = row.timeBudgetMinutes ?? null;
@@ -978,7 +987,9 @@ function buildCard(
     energyType: normalizeEnergyType(row.energyType),
     timeBudgetMinutes,
     targetDate: row.targetDate,
-    nextAction: pickNextStep(row.nextAction, linked),
+    nextAction: nextStep?.title ?? null,
+    nextStep,
+    otherSteps: otherSteps(linked, nextStep),
     area: row.areaId
       ? { id: row.areaId, name: row.areaName ?? "Area", color: row.areaColor ?? "#6366f1" }
       : null,
@@ -1029,6 +1040,24 @@ async function loadTaskCounts(userId: string): Promise<Map<string, { open: numbe
   return mergeTaskCounts(map, await loadLinkedDoCounts(userId));
 }
 
+/** Open board tasks per project, in the board's order. Empty on failure. */
+async function loadOpenBoardTasks(userId: string): Promise<Map<string, StepOption[]>> {
+  const map = new Map<string, StepOption[]>();
+  try {
+    const rows = await prisma.$queryRaw<Array<StepOption & { projectId: string }>>(Prisma.sql`
+      SELECT "id", "title", "projectId" FROM "ProjectTask"
+      WHERE "userId" = ${userId} AND "done" = false
+      ORDER BY "isToday" DESC, "sortOrder" ASC, "createdAt" ASC
+    `);
+    for (const { projectId, ...task } of rows) {
+      map.set(projectId, [...(map.get(projectId) ?? []), task]);
+    }
+  } catch (error) {
+    if (!isMissingBoardSchema(error)) console.error("[projects] open board tasks failed", error);
+  }
+  return map;
+}
+
 /** Linked Do List tasks per project; a failure must not take the board down. */
 async function loadLinkedDoTasks(userId: string): Promise<Map<string, LinkedDoTaskRow[]>> {
   try {
@@ -1053,7 +1082,7 @@ async function listBoardProjectsUncached(userId: string): Promise<BoardProjectCa
   requireCan(userId, "projects", "read");
   const now = new Date();
   try {
-    const [projects, timeAgg, taskCounts, linkedTasks] = await Promise.all([
+    const [projects, timeAgg, taskCounts, linkedTasks, boardTasks] = await Promise.all([
       prisma.$queryRaw<ProjectRowRaw[]>(Prisma.sql`
         SELECT ${PROJECT_SELECT}
         FROM "Project" p
@@ -1064,9 +1093,10 @@ async function listBoardProjectsUncached(userId: string): Promise<BoardProjectCa
       loadTimeAggregates(userId, now),
       loadTaskCounts(userId),
       loadLinkedDoTasks(userId),
+      loadOpenBoardTasks(userId),
     ]);
     const cards = projects.map((row) =>
-      buildCard(row, timeAgg.get(row.id), taskCounts.get(row.id), now, linkedTasks.get(row.id)),
+      buildCard(row, timeAgg.get(row.id), taskCounts.get(row.id), now, linkedTasks.get(row.id), boardTasks.get(row.id)),
     );
     cards.sort((a, b) => {
       const rank = BOARD_STATUS_RANK[a.status] - BOARD_STATUS_RANK[b.status];
@@ -1246,34 +1276,6 @@ async function loadProjectTasks(userId: string, projectId: string): Promise<Proj
   return mergeProjectTasks(boardTasks, doTasks);
 }
 
-export async function createProjectTask(
-  userId: string,
-  projectId: string,
-  title: string,
-  options: { isToday?: boolean } = {},
-): Promise<void> {
-  requireCan(userId, "projects", "write");
-  const clean = title.trim();
-  if (!clean) throw new Error("Task title is required.");
-  const id = randomUUID();
-  try {
-    const next = await prisma.$queryRaw<Array<{ next: number }>>(Prisma.sql`
-      SELECT COALESCE(MAX("sortOrder"), 0) + 1 AS "next" FROM "ProjectTask"
-      WHERE "userId" = ${userId} AND "projectId" = ${projectId}
-    `);
-    const sortOrder = next[0]?.next ?? 1;
-    await prisma.$executeRaw(Prisma.sql`
-      INSERT INTO "ProjectTask" ("id", "projectId", "userId", "title", "isToday", "sortOrder", "createdAt")
-      VALUES (${id}, ${projectId}, ${userId}, ${clean}, ${options.isToday ?? false}, ${sortOrder}, now())
-    `);
-    await syncNextAction(userId, projectId);
-  } catch (error) {
-    if (isMissingBoardSchema(error)) notMigrated();
-    throw error;
-  }
-  await recordEvent({ userId, tool: "projects", type: "project.task_created", refId: projectId, meta: { title: clean } });
-}
-
 export async function updateProjectTask(
   userId: string,
   id: string,
@@ -1306,25 +1308,6 @@ export async function updateProjectTask(
 
 export async function completeProjectTask(userId: string, id: string): Promise<void> {
   return updateProjectTask(userId, id, { done: true });
-}
-
-/** Complete the current top open task (the one surfaced as nextAction). */
-export async function completeTopOpenTask(userId: string, projectId: string): Promise<void> {
-  requireCan(userId, "projects", "write");
-  let taskId: string | undefined;
-  try {
-    const rows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-      SELECT "id" FROM "ProjectTask"
-      WHERE "userId" = ${userId} AND "projectId" = ${projectId} AND "done" = false
-      ORDER BY "isToday" DESC, "sortOrder" ASC, "createdAt" ASC
-      LIMIT 1
-    `);
-    taskId = rows[0]?.id;
-  } catch (error) {
-    if (isMissingBoardSchema(error)) notMigrated();
-    throw error;
-  }
-  if (taskId) await updateProjectTask(userId, taskId, { done: true });
 }
 
 export async function reorderProjectTasks(
@@ -1454,12 +1437,13 @@ export async function getBoardProject(
     const row = rows[0];
     if (!row) return null;
 
-    const [timeAgg, taskCounts, linkedTasks] = await Promise.all([
+    const [timeAgg, taskCounts, linkedTasks, boardTasks] = await Promise.all([
       loadTimeAggregates(userId, now),
       loadTaskCounts(userId),
       loadLinkedDoTasks(userId),
+      loadOpenBoardTasks(userId),
     ]);
-    const project = buildCard(row, timeAgg.get(id), taskCounts.get(id), now, linkedTasks.get(id));
+    const project = buildCard(row, timeAgg.get(id), taskCounts.get(id), now, linkedTasks.get(id), boardTasks.get(id));
 
     const [tasks, timeRows, lastDeep, habitAgg, calendarBlocksThisWeek] = await Promise.all([
       loadProjectTasks(userId, id),

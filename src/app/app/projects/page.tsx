@@ -7,6 +7,9 @@ import {
   lookAgainLabel,
 } from "@/lib/projects";
 import Link from "next/link";
+import { weekStart } from "@/lib/life-budget";
+import { loadNextSteps } from "@/lib/project-steps-data";
+import { progressLine } from "@/lib/project-steps";
 import { seasonStatus } from "@/lib/project-season";
 import {
   getSeason,
@@ -14,6 +17,7 @@ import {
   listAreas,
   listBoardProjects,
 } from "@/lib/services/projects";
+import { listRestDays } from "@/lib/services/streaks";
 import { getWorkspaceNamesByProjectId } from "@/lib/services/work";
 import { NewProjectSheet } from "./_components/new-project-sheet";
 import { PageAddButton } from "../_components/page-add-button";
@@ -35,12 +39,14 @@ export default async function ProjectsPage() {
   const userId = await resolveActiveUserId();
   const now = new Date();
 
-  const [cards, areas, allocation, workNames, season] = await Promise.all([
+  const [cards, areas, allocation, workNames, season, steps, restDays] = await Promise.all([
     listBoardProjects(userId),
     listAreas(userId),
     getWeekAllocation(userId),
     getWorkspaceNamesByProjectId(userId),
     getSeason(userId),
+    loadNextSteps(userId, now),
+    listRestDays(userId, weekStart(now)).catch(() => new Set<string>()),
   ]);
   const season_ = season ? seasonStatus(season, now) : null;
 
@@ -49,6 +55,12 @@ export default async function ProjectsPage() {
     name: card.name,
     stripColor: card.area?.color ?? defaultProjectColor(index),
     momentum: card.momentum,
+    statusLine: [
+      progressLine(card, now, restDays) ?? `${formatBudgetMinutes(card.weekMinutes)} this week`,
+      card.daysUntilTarget !== null && card.daysUntilTarget >= 0 ? `${card.daysUntilTarget} days left` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     weekMinutes: card.weekMinutes,
     weekMinutesLabel: formatBudgetMinutes(card.weekMinutes),
     lastWorkedShort: formatLastWorkedShort(card.lastWorkedAt, now),
@@ -94,6 +106,7 @@ export default async function ProjectsPage() {
               {season_ ? (
                 <>
                   <span className="hidden sm:inline">{season_.season.name} · </span>
+                  <span className="sm:hidden">Season: </span>
                   {season_.timing}
                 </>
               ) : (
@@ -109,6 +122,7 @@ export default async function ProjectsPage() {
         <ProjectList
           projects={views}
           areas={areas}
+          steps={steps.map((row) => row.view)}
           allocation={{ totalLabel: weekTotalLabel, segments: allocationSegments }}
         />
       </div>

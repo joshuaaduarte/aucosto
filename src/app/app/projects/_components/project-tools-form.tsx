@@ -16,11 +16,11 @@ const PLACEHOLDERS: Record<ToolKind, string> = {
 export function ProjectToolsForm({
   projectId,
   meta,
-  startOpen,
+  empty,
 }: {
   projectId: string;
   meta: ProjectLinksMeta;
-  startOpen: boolean;
+  empty: boolean;
 }) {
   const router = useRouter();
   const [values, setValues] = useState<ProjectLinksMeta>(meta);
@@ -47,12 +47,12 @@ export function ProjectToolsForm({
   }
 
   return (
-    <details open={startOpen || undefined} className="group">
+    <details className="group">
       <summary
         className="cursor-pointer list-none text-[0.8125rem] font-medium hover:underline"
         style={{ color: "var(--text-muted)" }}
       >
-        {startOpen ? "Link tools" : "Edit links"}
+        {empty ? "Link tools" : "Edit links"}
       </summary>
       <form onSubmit={save} className="mt-2 space-y-2" data-testid="project-tools-form">
         {TOOL_KINDS.map((kind) => (

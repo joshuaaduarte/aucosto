@@ -9,9 +9,10 @@ import {
   addProjectBlockerAction,
   removeProjectQuestionAction,
   removeProjectBlockerAction,
-  setNextActionAction,
 } from "../plan-actions";
-import { SectionLabel } from "@/components/ui";
+import { Card, SectionLabel } from "@/components/ui";
+import type { NextStepView } from "@/lib/project-steps";
+import { NextStepControl } from "./next-step";
 
 // ── Inline text edit ──────────────────────────────────────────────────────
 
@@ -216,13 +217,13 @@ function PlanRow({
 export function ProjectPlanSection({
   projectId,
   plan,
+  step,
 }: {
   projectId: string;
   plan: ProjectPlan;
+  step: NextStepView | null;
 }) {
-  const missingNextAction = !plan.nextAction;
-  // The next action is the one field that changes what happens today. The
-  // rest is reference: shown open once anything is written, folded to one
+  // The rest is reference: shown open once anything is written, folded to one
   // line while it is all empty so the tasks are not pushed down by blanks.
   const filled =
     [plan.goal, plan.whyItMatters, plan.nextMilestone, plan.planNotes].filter(Boolean).length +
@@ -232,35 +233,15 @@ export function ProjectPlanSection({
   return (
     <section className="space-y-3">
       <SectionLabel as="h2">
-        Planning
+        Next step
       </SectionLabel>
 
-      {/* Next Action — prominent */}
-      <div
-        className="rounded-lg px-3 py-3"
-        style={{
-          background: missingNextAction ? "var(--accent-tint)" : "var(--bg-tint)",
-          border: `1px solid ${missingNextAction ? "var(--accent-soft)" : "var(--border-faint)"}`,
-        }}
-      >
-        <p
-          className="mb-1 flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-wider"
-          style={{ color: missingNextAction ? "var(--accent-strong)" : "var(--text-faint)" }}
-        >
-          <span aria-hidden>▶</span>
-          Next Action
-          {missingNextAction && (
-            <span className="ml-auto normal-case text-[0.75rem] font-normal" style={{ color: "var(--accent-strong)" }}>
-              — No next action defined · this project may stall
-            </span>
-          )}
-        </p>
-        <InlineEdit
-          value={plan.nextAction}
-          placeholder="What's the very next step?"
-          onSave={(val) => setNextActionAction({ projectId, nextAction: val }).then(() => {})}
-        />
-      </div>
+      {/* The next step is the one part that changes what happens today. */}
+      {step ? (
+        <Card padding="sm">
+          <NextStepControl view={step} />
+        </Card>
+      ) : null}
 
       <details open={filled > 0} className="group" data-testid="project-plan-more">
         <summary
