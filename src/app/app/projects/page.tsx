@@ -1,5 +1,6 @@
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import {
+  NOW_LIMIT,
   boardStatusMeta,
   defaultProjectColor,
   formatBudgetMinutes,
@@ -22,6 +23,7 @@ import { getWorkspaceNamesByProjectId } from "@/lib/services/work";
 import { NewProjectSheet } from "./_components/new-project-sheet";
 import { PageAddButton } from "../_components/page-add-button";
 import { PageHeader } from "@/components/ui";
+import { Why } from "@/components/ui/why";
 import { ProjectList } from "./_components/project-list";
 import type { ProjectCardView } from "./_components/project-card";
 import type { AllocationSegmentView } from "./_components/time-allocation-bar";
@@ -123,6 +125,13 @@ export default async function ProjectsPage() {
           projects={views}
           areas={areas}
           steps={steps.map((row) => row.view)}
+          why={
+            <div className="flex flex-wrap gap-x-4 gap-y-1 px-0.5">
+              <Why id="step-time" label="Why pick a time?" />
+              <Why id="small-step" label="Why small steps?" />
+              <Why id="active-projects" label={`Why only ${NOW_LIMIT}?`} />
+            </div>
+          }
           allocation={{ totalLabel: weekTotalLabel, segments: allocationSegments }}
         />
       </div>

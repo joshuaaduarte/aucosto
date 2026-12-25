@@ -26,6 +26,7 @@ describe("the reasons behind Aucosto's advice", () => {
     expect(adviceFor("block-cap").rule).toBe("At most 8 blocks a day.");
     expect(adviceFor("money-order").rule).toContain("debt above 8%");
     expect(adviceFor("enough").rule).toBe("25 times a year of spending, or about 29 times if it has to last 40 years.");
+    expect(adviceFor("project-order").rule).toContain("21 days");
     expect(adviceFor("date-night").rule).toBe("Plan a date every 2 weeks.");
   });
 
