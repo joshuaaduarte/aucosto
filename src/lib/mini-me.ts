@@ -6,38 +6,16 @@
 // adds its own sign so you can tell which one it is: short sleep, not
 // moving, nothing eaten, teeth not brushed, focus habits missed twice in a
 // row, money waiting in Needs you. Each comes with one fact and one way
-// back, never a lecture. Levels come from things done and never go down.
+// back, never a lecture. What he earns is in mini-me-earning.ts.
 //
 // Pure rules only. The loader is src/lib/mini-me-data.ts, the room and
 // picture choices src/lib/mini-me-look.ts, the 3D scene
 // src/app/app/me/_components/.
 
 import { PHONE_DAY_START_HOUR } from "@/lib/app-usage";
-import { MOOD_NAMES, moodKey, NO_SLIPS, type MiniMeSlips, type MiniMeUnlocks, type MoodKey } from "@/lib/mini-me-look";
+import { MOOD_NAMES, moodKey, NO_SLIPS, type MiniMeSlips, type MoodKey } from "@/lib/mini-me-look";
 
 export const MEAL_LOGGED_EVENT = "health.meal_logged";
-
-/** Event types that earn points: one per type per day, 10 points each. */
-export const POINT_EVENT_TYPES = [
-  "time.stopped",
-  "time.logged",
-  "habit.logged",
-  "do.completed",
-  "reflect.saved",
-  "rhythm.ended",
-  "health.block_logged",
-  "health.meal_logged",
-  "health.weight_logged",
-  "finance.entry_added",
-  "finance.purchase_suggestion_approved",
-  "finance.caught_up",
-  "finance.statement_checked",
-  "finance.money_date_done",
-  "review.saved",
-  "streak.low_day_step",
-] as const;
-
-export const POINTS_PER_ROW = 10;
 
 /** The day he walks into Skydio for the first time: the hoodie appears. */
 export const SKYDIO_START_DAY = "2027-01-12";
@@ -83,7 +61,6 @@ export type MiniMeInput = {
   /** Open suggestions in Money → Needs you; null when money is hidden. */
   moneyWaiting: number | null;
   lowDay: boolean;
-  points: number;
 };
 
 export type MiniMeView = {
@@ -98,9 +75,8 @@ export type MiniMeView = {
   fact: string;
   fix: VitalFix | null;
   slipping: number;
-  level: LevelView;
-  unlocks: MiniMeUnlocks;
-  unlockList: Array<{ key: keyof MiniMeUnlocks; icon: string; name: string; when: string; unlocked: boolean }>;
+  /** The Skydio hoodie is on its hook (from the first day there). */
+  hoodie: boolean;
   lowDay: boolean;
   /** Phone time and how far he is from the next mood down (the pause page shows it). */
   phoneMood: PhoneMood | null;
@@ -114,29 +90,12 @@ export type PhoneMood = {
   next: { name: string; inMinutes: number } | null;
 };
 
-export type LevelView = { level: number; points: number; into: number; span: number; toNext: number };
-
-
 export function fmtMinutes(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
   const rest = m % 60;
   return rest ? `${h}h ${rest}m` : `${h}h`;
-}
-
-/** Points needed to reach a level: 0, 100, 300, 600, 1000, 1500, … */
-export function levelThreshold(level: number): number {
-  return 50 * level * (level - 1);
-}
-
-export function levelFor(points: number): LevelView {
-  const p = Math.max(0, Math.floor(points));
-  let level = 1;
-  while (levelThreshold(level + 1) <= p) level += 1;
-  const start = levelThreshold(level);
-  const span = levelThreshold(level + 1) - start;
-  return { level, points: p, into: p - start, span, toNext: start + span - p };
 }
 
 /** Mood score from phone time, minus real time and done tasks. Never below 0. */
@@ -364,7 +323,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       missed.length === 0
         ? "No focus habit missed twice in a row"
         : `${listNames(missed)} missed twice in a row`,
-    shows: "shelf plants droop (only after two misses in a row)",
+    shows: "the plants on his shelf droop, once he has built it (only after two misses in a row)",
     source: "Habits",
     fix: missed.length > 0 ? { kind: "link", label: "Open habits", href: "/app/habits" } : null,
   });
@@ -400,25 +359,6 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
       ? "Nothing slipping. He looks like you on a good day."
       : "Nothing slipping that he can see yet.";
 
-  const level = levelFor(input.points);
-  const dayKey = localDayKey(input.now);
-  const unlocks: MiniMeUnlocks = {
-    lamp: level.level >= 2,
-    arlo: level.level >= 3,
-    bed: level.level >= 4,
-    shoes: level.level >= 5,
-    poster: level.level >= 7,
-    hoodie: dayKey >= SKYDIO_START_DAY,
-  };
-  const unlockList: MiniMeView["unlockList"] = [
-    { key: "lamp", icon: "💡", name: "A warm lamp", when: "Level 2", unlocked: unlocks.lamp },
-    { key: "arlo", icon: "🐕", name: "Arlo on his cushion", when: "Level 3", unlocked: unlocks.arlo },
-    { key: "bed", icon: "🛏️", name: "A throw and cushions for your bed", when: "Level 4", unlocked: unlocks.bed },
-    { key: "shoes", icon: "👟", name: "Running shoes by the door", when: "Level 5", unlocked: unlocks.shoes },
-    { key: "poster", icon: "🚀", name: "Dash poster on the wall", when: "Level 7", unlocked: unlocks.poster },
-    { key: "hoodie", icon: "🧥", name: "Skydio hoodie", when: "Your first day at Skydio", unlocked: unlocks.hoodie },
-  ];
-
   return {
     stage,
     stageName: stageLabel(stage),
@@ -428,9 +368,7 @@ export function deriveMiniMe(input: MiniMeInput): MiniMeView {
     fact,
     fix: first?.fix ?? null,
     slipping: slippingVitals.length,
-    level,
-    unlocks,
-    unlockList,
+    hoodie: localDayKey(input.now) >= SKYDIO_START_DAY,
     lowDay: input.lowDay,
     phoneMood: input.phone
       ? { minutes: input.phone.minutes, topApp: input.phone.topApp, next: nextPhoneMood(input, others) }
@@ -471,12 +409,6 @@ export function missedTwiceInARow(
     .sort((a, b) => (a.dateKey < b.dateKey ? 1 : -1))
     .slice(0, 2);
   return due.length === 2 && due.every((day) => !day.completed && !day.keptAlive);
-}
-
-/** Points from grouped event rows (one per type per day). */
-export function pointsFromRows(rows: Array<{ type: string }>): number {
-  const allowed = new Set<string>(POINT_EVENT_TYPES);
-  return rows.filter((row) => allowed.has(row.type)).length * POINTS_PER_ROW;
 }
 
 /** Is this the "Brush teeth" habit? Matches 🪥, "brush" or "teeth". */
