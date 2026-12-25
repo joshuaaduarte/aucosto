@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { listSavedPlaces } from "@/lib/services/places";
+import { PhonePlacesPanel } from "./_components/phone-places-panel";
 import { PlacesBoard } from "./_components/places-board";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export default async function PlacesPage() {
         title="Places"
         subtitle="Where Aucosto notices you arrive and leave. Tap the map, search an address, or use where you are."
       />
+      <PhonePlacesPanel />
       <PlacesBoard places={places} />
     </div>
   );

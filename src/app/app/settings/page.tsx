@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { headers } from "next/headers";
 import { getViewerContext } from "@/lib/viewer-context";
 import {
@@ -8,21 +7,20 @@ import {
 } from "@/lib/household";
 import { isHomeReady } from "@/lib/services/home";
 import { summarizeMovableFinance } from "@/lib/services/finance";
+import { getPushConfig } from "@/lib/services/push";
 import { hasPassword } from "@/lib/services/user";
 import { HouseholdPanel, type HouseholdPanelData } from "./household-panel";
 import { PasswordPanel } from "./password-panel";
 import { getWhoopConfig } from "@/lib/whoop";
 import { getWhoopStatus } from "@/lib/services/whoop";
 import { PrivacyPanel } from "../privacy-panel";
-import { LocationPanel } from "./location-panel";
-import { PhoneAppUsePanel } from "./phone-app-use-panel";
-import { summarizeAppUse } from "@/lib/services/phone";
 import { NotificationsPanel } from "./notifications-panel";
 import { WhoopPanel } from "./whoop-panel";
 import { CalendarFeedsPanel } from "./calendar-feeds-panel";
 import { RestDaysPanel } from "./rest-days-panel";
 import { IphonePanel } from "./iphone-panel";
-import { SettingsGroup, SettingsRow } from "./settings-row";
+import { LinkedPhonesRow } from "./linked-phones-row";
+import { SettingsGroup, SettingsLinkRow, SettingsRow } from "./settings-row";
 import { SettingsHashOpener } from "./settings-hash-opener";
 import { REST_DAYS_MAX_AHEAD, streakDayKey, upcomingRestDays } from "@/lib/app-streak";
 import { listRestDays } from "@/lib/services/streaks";
@@ -32,23 +30,25 @@ import {
   calendarsStatus,
   householdStatus,
   passwordStatus,
-  phoneAppUseStatus,
   privacyStatus,
   restDaysStatus,
   whoopStatus,
 } from "@/lib/settings-status";
 import { PageHeader } from "@/components/ui";
 
-// Settings: a short list of things you can change, in four groups (You, This
-// iPhone, Connections, Advanced). Every row is collapsed to its name and a
+// Settings: a short list of things you can change, in up to three groups
+// (This iPhone, You, Connections). Every row is collapsed to its name and a
 // one-line status and opens in place; /app/settings#<anchor> opens the row it
-// names (SettingsHashOpener). Inside the iPhone app the phone's group comes
-// first and the browser-only panels (web push, browser check-ins) are hidden.
+// names (SettingsHashOpener, which also forwards anchors that moved away).
 //
-// Anchors: #household #rest-days #password | #iphone #phone-notifications
-// #lock-screen-timer #phone-calendars #phone-contacts #motion #places
-// #phone-apps #linked-phones | #calendars #whoop | #finance #notifications
-// #location #assistant
+// What belongs here: a switch with no tool page of its own. Places live on
+// /app/places, phone app use under Time → Phone, contacts on Rolodex. A row
+// that can't do anything yet (Whoop or browser push without server keys, no
+// linked phones) is left out instead of explaining itself.
+//
+// Anchors: #phone-notifications #phone-calendars #motion | #household
+// #rest-days #notifications #finance #password #linked-phones | #calendars
+// #whoop #assistant
 
 export const dynamic = "force-dynamic";
 
@@ -57,31 +57,30 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<{ whoop?: string }>;
 }) {
-  const context = await getViewerContext();
-  const { whoop: whoopFlag } = await searchParams;
+  const [context, { whoop: whoopFlag }, requestHeaders] = await Promise.all([
+    getViewerContext(),
+    searchParams,
+    headers(),
+  ]);
 
   const isPartner = context?.role === "partner";
-  const whoopConfigured = !isPartner && getWhoopConfig().enabled;
-  const whoopState =
-    context && whoopConfigured
-      ? await getWhoopStatus(context.effectiveUserId)
-      : { connected: false, lastSyncedAt: null, since: null };
-
-  const household = context ? await loadHouseholdPanel(context) : null;
-  const passwordSet = context ? await hasPassword(context.ownerUserId) : true;
-  const calendarFeeds =
-    context && !isPartner ? await listCalendarFeeds(context.effectiveUserId) : [];
-  const now = new Date();
-  const appUse = context && !isPartner ? await summarizeAppUse(context.effectiveUserId, now) : null;
-  const requestHeaders = await headers();
   const native = isNativeAppUserAgent(requestHeaders.get("user-agent"));
-  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "aucosto.com";
-  const proto = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  const appUseEndpoint = `${proto}://${host}/api/phone/app-use`;
-  const restDays = context ? await listRestDays(context.effectiveUserId, now) : new Set<string>();
+  const whoopConfigured = !isPartner && getWhoopConfig().enabled;
+  const now = new Date();
+  const [household, passwordSet, calendarFeeds, restDays, whoopState] = await Promise.all([
+    context ? loadHouseholdPanel(context) : null,
+    context ? hasPassword(context.ownerUserId) : true,
+    context && !isPartner ? listCalendarFeeds(context.effectiveUserId) : [],
+    context ? listRestDays(context.effectiveUserId, now) : new Set<string>(),
+    context && whoopConfigured
+      ? getWhoopStatus(context.effectiveUserId)
+      : { connected: false, lastSyncedAt: null, since: null },
+  ]);
   const upcoming = upcomingRestDays(restDays, now);
   const maxRestDay = new Date(now);
   maxRestDay.setDate(maxRestDay.getDate() + REST_DAYS_MAX_AHEAD);
+  // Inside the app the phone's own notifications replace the browser's.
+  const browserPush = !native && getPushConfig().enabled;
 
   const you = (
     <SettingsGroup title="You">
@@ -111,45 +110,36 @@ export default async function SettingsPage({
           upcoming={upcoming}
         />
       </SettingsRow>
+      {browserPush ? (
+        <SettingsRow id="notifications" title="Notifications" status="In this browser">
+          <NotificationsPanel />
+        </SettingsRow>
+      ) : null}
+      {isPartner ? null : (
+        <SettingsRow
+          id="finance"
+          title="Privacy"
+          status={privacyStatus({
+            financeVisible: context?.financeVisible ?? false,
+            isDemoMode: context?.isDemoMode ?? false,
+          })}
+        >
+          <PrivacyPanel
+            financeVisible={context?.financeVisible ?? false}
+            isDemoMode={context?.isDemoMode ?? false}
+          />
+        </SettingsRow>
+      )}
       <SettingsRow id="password" title="Sign-in" status={passwordStatus(passwordSet)}>
         <PasswordPanel hasPassword={passwordSet} />
       </SettingsRow>
-    </SettingsGroup>
-  );
-
-  const iphone = (
-    <SettingsGroup
-      id="iphone"
-      title="This iPhone"
-      intro={
-        native
-          ? null
-          : isPartner
-            ? "Open Aucosto on your iPhone to turn on its notifications and the lock-screen timer."
-            : "Open Aucosto on your iPhone for its notifications, calendars, contacts, drives and places."
-      }
-    >
-      <IphonePanel
-        isPartner={isPartner}
-        nativeHint={native}
-        phoneAppUse={
-          appUse
-            ? {
-                status: phoneAppUseStatus(
-                  appUse.lastReceivedAt ? new Date(appUse.lastReceivedAt) : null,
-                  now,
-                ),
-                content: <PhoneAppUsePanel initial={appUse} endpoint={appUseEndpoint} />,
-              }
-            : null
-        }
-      />
+      <LinkedPhonesRow />
     </SettingsGroup>
   );
 
   const connections = isPartner ? null : (
     <SettingsGroup title="Connections">
-      <SettingsRow id="calendars" title="Calendars" status={calendarsStatus(calendarFeeds)}>
+      <SettingsRow id="calendars" title="Calendar links" status={calendarsStatus(calendarFeeds)}>
         <p className="mb-4 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
           Show your Google or Outlook calendar here with its private iCal link.
         </p>
@@ -168,104 +158,47 @@ export default async function SettingsPage({
           }
         />
       </SettingsRow>
-      <SettingsRow
-        id="whoop"
-        title="Whoop"
-        status={whoopStatus({ configured: whoopConfigured, connected: whoopState.connected })}
-      >
-        <WhoopPanel
-          configured={whoopConfigured}
-          connected={whoopState.connected}
-          lastSyncedAt={whoopState.lastSyncedAt?.toISOString() ?? null}
-          flag={whoopFlag ?? null}
-        />
-      </SettingsRow>
+      {whoopConfigured ? (
+        <SettingsRow
+          id="whoop"
+          title="Whoop"
+          status={whoopStatus(whoopState.connected)}
+        >
+          <WhoopPanel
+            connected={whoopState.connected}
+            lastSyncedAt={whoopState.lastSyncedAt?.toISOString() ?? null}
+            flag={whoopFlag ?? null}
+          />
+        </SettingsRow>
+      ) : null}
+      <SettingsLinkRow
+        id="assistant"
+        href="/app/assistant"
+        title="Assistant"
+        status="What connected agents did and can see"
+      />
     </SettingsGroup>
   );
-
-  // Inside the app the phone's own notifications and places replace the
-  // browser's, so a partner in the app has nothing here.
-  const advancedRows = [
-    isPartner ? null : (
-      <SettingsRow
-        key="finance"
-        id="finance"
-        title="Privacy and demo workspace"
-        status={privacyStatus({
-          financeVisible: context?.financeVisible ?? false,
-          isDemoMode: context?.isDemoMode ?? false,
-        })}
-      >
-        <PrivacyPanel
-          financeVisible={context?.financeVisible ?? false}
-          isDemoMode={context?.isDemoMode ?? false}
-        />
-      </SettingsRow>
-    ),
-    native ? null : (
-      <SettingsRow
-        key="notifications"
-        id="notifications"
-        title="Browser notifications"
-        status="Nudges in this browser"
-      >
-        <p className="mb-4 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          Morning plan, two quick time check-ins and an evening wrap-up, on this device.
-        </p>
-        <NotificationsPanel />
-      </SettingsRow>
-    ),
-    native || isPartner ? null : (
-      <SettingsRow
-        key="location"
-        id="location"
-        title="Browser location check-ins"
-        status="Check in from this browser"
-      >
-        <LocationPanel />
-      </SettingsRow>
-    ),
-    isPartner ? null : (
-      <SettingsRow
-        key="assistant"
-        id="assistant"
-        title="Assistant"
-        status="What connected agents can see and do"
-      >
-        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          The snapshot agents read, the actions they can take, and a log of everything they did.
-        </p>
-        <Link href="/app/assistant" className="btn-ghost mt-3 inline-flex">
-          Open the assistant panel →
-        </Link>
-      </SettingsRow>
-    ),
-  ].filter(Boolean);
-
-  const advanced =
-    advancedRows.length > 0 ? <SettingsGroup title="Advanced">{advancedRows}</SettingsGroup> : null;
 
   return (
     <div className="space-y-8">
       <SettingsHashOpener />
-      <PageHeader
-        title="Settings"
-        subtitle="Change how things work here. Anything you need day to day is also offered where you use it."
-      />
+      <PageHeader title="Settings" />
 
       {native ? (
-        <>
-          {iphone}
-          {you}
-        </>
-      ) : (
-        <>
-          {you}
-          {iphone}
-        </>
-      )}
+        <SettingsGroup id="iphone" title="This iPhone">
+          <IphonePanel isPartner={isPartner} />
+        </SettingsGroup>
+      ) : null}
+      {you}
       {connections}
-      {advanced}
+      {native ? null : (
+        <p className="px-1 text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
+          {isPartner
+            ? "Phone notifications are in Settings in the iPhone app."
+            : "Phone notifications, phone calendars and drives are in Settings in the iPhone app."}
+        </p>
+      )}
     </div>
   );
 }

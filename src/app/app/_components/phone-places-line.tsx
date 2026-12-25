@@ -61,7 +61,7 @@ export function PhonePlacesLine() {
         <p style={{ color: "var(--text-muted)" }}>
           {placesLine(places.places.map((place) => place.name))}
           {" · "}
-          <Link href="/app/settings#places" style={{ color: "var(--text-faint)" }}>
+          <Link href="/app/places" style={{ color: "var(--text-faint)" }}>
             Manage
           </Link>
         </p>

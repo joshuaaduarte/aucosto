@@ -1,21 +1,17 @@
 "use client";
 
 // Settings → Whoop: connect/disconnect the Whoop account that auto-fills the
-// morning check-in (wake time, sleep duration, recovery). The server decides
-// whether the integration is configured at all; this panel just renders the
-// state it's given.
+// morning check-in (wake time, sleep duration, recovery). The page leaves the
+// row out until the server has Whoop credentials (WHOOP_CLIENT_ID / _SECRET).
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 export function WhoopPanel({
-  configured,
   connected,
   lastSyncedAt,
   flag,
 }: {
-  /** WHOOP_CLIENT_ID / WHOOP_CLIENT_SECRET are present server-side. */
-  configured: boolean;
   connected: boolean;
   /** ISO string — serialized across the RSC boundary. */
   lastSyncedAt: string | null;
@@ -24,26 +20,6 @@ export function WhoopPanel({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-
-  if (!configured) {
-    return (
-      <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-        Whoop isn&apos;t switched on for this server yet. To switch it on, create an app at{" "}
-        <a
-          href="https://developer.whoop.com"
-          target="_blank"
-          rel="noreferrer"
-          className="underline underline-offset-2"
-        >
-          developer.whoop.com
-        </a>{" "}
-        (redirect URL: <code className="font-mono text-[0.75rem]">/api/whoop/callback</code>),
-        then set <code className="font-mono text-[0.75rem]">WHOOP_CLIENT_ID</code> and{" "}
-        <code className="font-mono text-[0.75rem]">WHOOP_CLIENT_SECRET</code> to enable
-        this.
-      </p>
-    );
-  }
 
   async function disconnect() {
     if (busy) return;

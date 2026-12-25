@@ -83,8 +83,21 @@ function SnapshotView({
         </div>
       )}
 
+      {/* ━━ ASSISTANT ACTIONS ━━━━━━━━━━━━━━━ */}
+      <Section title="What agents did" open>
+        {recentAudits.length === 0 ? (
+          <EmptyLine text="no actions recorded yet" />
+        ) : (
+          <div className="space-y-2">
+            {recentAudits.map((audit) => (
+              <AuditRow key={audit.id} audit={audit} timezone={user.timezone} />
+            ))}
+          </div>
+        )}
+      </Section>
+
       {/* ━━ BRIEFING ━━━━━━━━━━━━━━━━━━━━━━━━ */}
-      <Section title="Briefing" open>
+      <Section title="Briefing">
         <div className="space-y-3">
           <div className="space-y-1">
             <Row label="State" value={briefing.currentState} />
@@ -168,7 +181,7 @@ function SnapshotView({
         )}
       </Section>
 
-      <Section title="Now" open>
+      <Section title="Now">
         {facts.today.time.runningTimer ? (
           <Row
             label="Timer"
@@ -506,18 +519,6 @@ function SnapshotView({
           </div>
         </div>
       </Section>
-      {/* ━━ ASSISTANT ACTIONS ━━━━━━━━━━━━━━━ */}
-      <Section title="Assistant actions">
-        {recentAudits.length === 0 ? (
-          <EmptyLine text="no actions recorded yet" />
-        ) : (
-          <div className="space-y-2">
-            {recentAudits.map((audit) => (
-              <AuditRow key={audit.id} audit={audit} timezone={user.timezone} />
-            ))}
-          </div>
-        )}
-      </Section>
       </div>
     </div>
   );
@@ -605,8 +606,8 @@ function AuditRow({
   );
 }
 
-// Each section folds. Only the first two start open, so the page is a
-// table of contents first and a 15-screen dump only if you ask for it.
+// Each section folds. Only what agents did starts open; the rest is a
+// table of contents and a 15-screen dump only if you ask for it.
 function Section({
   title,
   open = false,
