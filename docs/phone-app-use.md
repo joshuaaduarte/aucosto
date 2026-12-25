@@ -111,6 +111,30 @@ Josh asked for blunter nudges (2026-12-13). Pure rules in `src/lib/phone-nudges.
   which never leave Screen Time.
 - The Time page also shows the last 7 days as bars (minutes and opens).
 
+### What the pause rests on
+
+Josh (2026-12-25) wants advice and limits to come from research. Read as
+abstracts and summaries, not full papers:
+
+- **"Don't open" is the biggest button.** one sec, PNAS 2023 (280 people, 6
+  weeks; <https://pmc.ncbi.nlm.nih.gov/articles/PMC9974409/>): 36% of opens
+  were dismissed. In its follow-up experiment the dismiss option had the
+  strongest effect, the delay helped too, the message alone did nothing.
+- **A wait first.** LocknType, CHI 2019 (40 people, 3 weeks;
+  <https://doi.org/10.1145/3290605.3300927>): a pause with one button cut app
+  use 13%; more effort cut more, up to 47%.
+- **Pick minutes, then a reminder.** Wellspent, TU Delft
+  (<https://repository.tudelft.nl/record/uuid:73274ac2-cd88-446f-9657-5eaba8e2d7bc>):
+  reminders when a session passed the person's own limit cut the worst app by
+  about 29 min a day.
+- **Bed instead of a task at night.** PLOS ONE 2020 (38 people, 4 weeks;
+  <https://pmc.ncbi.nlm.nih.gov/articles/PMC7010281/>): no phone for 30 min
+  before bed helped people fall asleep faster and sleep longer. Small trials,
+  mixed results elsewhere.
+- **Not from research, just our choices:** 5 to 30 s of wait, the 5/10/15
+  options, the 20 earned minutes, 4 AM as the start of the day, Mini Josh's
+  mood steps. The quote is there because Josh likes it.
+
 ## The app lock: Earn it and Focus lock
 
 Josh asked for Instagram to stay shut until tasks are closed (2026-12-14).
