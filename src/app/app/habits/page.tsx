@@ -15,7 +15,7 @@ import { FocusPicker } from "./_components/focus-picker";
 import { Why } from "@/components/ui/why";
 import { HabitTrimCard, HabitTrimNotice } from "./_components/trim-card";
 import { loadHabitTrim } from "@/lib/services/habits/trim";
-import { Card, PageHeader, SectionLabel, sectionLabelClass, sectionLabelStyle } from "@/components/ui";
+import { Card, FoldChevron, PageHeader, SectionLabel, sectionLabelClass, sectionLabelStyle } from "@/components/ui";
 
 /** More active habits than this and none marked → offer the focus picker. */
 const FOCUS_PICKER_THRESHOLD = 5;
@@ -180,7 +180,7 @@ export default async function HabitsPage() {
                 style={sectionLabelStyle}
               >
                 Not due today · {notDueToday.length}{" "}
-                <span className="inline-block transition-transform group-open:rotate-180">v</span>
+                <FoldChevron />
               </summary>
               <ol className="mt-3 space-y-2.5">
                 {notDueToday.map((habit) => (
@@ -197,7 +197,7 @@ export default async function HabitsPage() {
                 style={sectionLabelStyle}
               >
                 Later · {laterHabits.length}{" "}
-                <span className="inline-block transition-transform group-open:rotate-180">v</span>
+                <FoldChevron />
               </summary>
               <p className="mt-2 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
                 Parked while you focus on the others. Still loggable; left out of the evening
@@ -234,7 +234,7 @@ export default async function HabitsPage() {
             style={sectionLabelStyle}
           >
             Archived · {archivedHabits.length}{" "}
-            <span className="inline-block transition-transform group-open:rotate-180">v</span>
+            <FoldChevron />
           </summary>
           <ol className="mt-3 space-y-2.5">
             {archivedHabits.map((habit) => (

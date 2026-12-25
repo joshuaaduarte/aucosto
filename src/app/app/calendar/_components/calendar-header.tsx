@@ -39,6 +39,8 @@ export function CalendarHeader({
   weekPct: number | null;
 }) {
   const parts: string[] = [];
+  // Extra detail for wide screens; on a phone the grid below shows it.
+  const wide: string[] = [];
   if (summary.plannedCount > 0) {
     parts.push(
       summary.doneCount > 0
@@ -54,12 +56,13 @@ export function CalendarHeader({
   }
   if ((summary.phoneMinutes ?? 0) > 0) {
     const during = summary.phoneDuringTrackedMinutes ?? 0;
-    parts.push(
+    wide.push(
       during > 0
         ? `${formatMinutes(summary.phoneMinutes!)} on phone apps (${formatMinutes(during)} inside tracked time)`
         : `${formatMinutes(summary.phoneMinutes!)} on phone apps`,
     );
   }
+  if (weekPct !== null) wide.push(`last 7 days ${weekPct}% of plan tracked`);
   if (parts.length === 0) parts.push("Nothing planned yet");
 
   return (
@@ -71,10 +74,10 @@ export function CalendarHeader({
           <>
           <span className="tabular">
             {parts.join(" · ")}
-            {weekPct !== null ? (
+            {wide.length > 0 ? (
               <span className="hidden sm:inline" style={{ color: "var(--text-faint)" }}>
-                {" "}
-                · last 7 days {weekPct}% of plan tracked
+                {" · "}
+                {wide.join(" · ")}
               </span>
             ) : null}
           </span>

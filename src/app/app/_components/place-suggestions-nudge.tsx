@@ -4,7 +4,7 @@
 // night, Work after a workday, spots you keep going back to. Worked out on
 // the phone from the stays iOS noticed (src/lib/place-suggestions.ts);
 // nothing is sent to the server. Each one is added or put off right here;
-// renaming and removing stay in Settings → This iPhone → Places.
+// renaming and removing stay on the Places page.
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -86,7 +86,7 @@ export function PlaceSuggestionsNudge() {
         <p className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
           Places your phone found
         </p>
-        <Link href="/app/settings#places" className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+        <Link href="/app/places" className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
           Rename or manage
         </Link>
       </div>

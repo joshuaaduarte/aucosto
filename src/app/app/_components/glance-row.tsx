@@ -22,7 +22,7 @@ import {
 // Oura's Today tab and Apple Fitness both open on a short row of numbers
 // before anything else; the hub had the same facts spread over a sentence,
 // three stacked streak lines, a phone line and a Time/Habits card near the
-// bottom. Here they are one row of tiles (two by two on a phone): time
+// bottom. Here they are one row of tiles (three across on a phone): time
 // tracked, habits, this week's streak, then phone time on days the phone
 // reported it, and money when it's visible. Each tile links to its page.
 
@@ -105,8 +105,9 @@ function PhoneTile({ headline, summary }: { headline: PhoneHeadline; summary: Ph
   return (
     // #phone-today is linked from the phone setup flow; keep the anchor here.
     <TileLink href="/app/time#phone" id="phone-today" testId="phone-today-line">
-      <span className={labelClass} style={{ color: "var(--text-faint)" }}>
-        Phone · {headline.app}
+      <span className={`${labelClass} truncate`} style={{ color: "var(--text-faint)" }}>
+        <span className="hidden sm:inline">Phone · </span>
+        {headline.app}
       </span>
       <span className="mt-1 block">
         <span
@@ -146,7 +147,7 @@ function HealthTile({ health }: { health: HealthGlance }) {
   return (
     <TileLink href="/app/health" testId="glance-health">
       <span className={labelClass} style={{ color: "var(--text-faint)" }}>
-        {sleep ? "Health · slept" : steps ? "Health · steps" : "Health · food"}
+        {sleep ? "Slept" : steps ? "Steps" : "Food"}
       </span>
       <span className="mt-1 block">
         <span className={valueClass} style={{ color: "var(--text)", letterSpacing: "-0.02em" }}>
@@ -167,7 +168,6 @@ export function GlanceRow({
   streak,
   phone,
   health = null,
-  caption = null,
 }: {
   /** Time, habits and (when visible) money, from the daily digest. */
   lines: DailyDigestLine[];
@@ -175,8 +175,6 @@ export function GlanceRow({
   phone: { headline: PhoneHeadline | null; summary: PhoneDaySummary | null } | null;
   /** Last night's sleep and steps so far; links to the Health page. */
   health?: HealthGlance | null;
-  /** One wrapping line under the tiles: wins, the 7-day challenge, milestones. */
-  caption?: ReactNode;
 }) {
   const time = lines.find((line) => line.key === "time");
   const habits = lines.find((line) => line.key === "habits");
@@ -193,7 +191,7 @@ export function GlanceRow({
   }
   if (finance) tiles.push({ key: "finance", node: <DigestTile line={finance} /> });
 
-  if (tiles.length === 0 && !caption) return null;
+  if (tiles.length === 0) return null;
 
   const wide =
     tiles.length >= 6
@@ -206,29 +204,26 @@ export function GlanceRow({
             ? "sm:grid-cols-3"
             : "";
   return (
-    <section className="fade-in-delay-1 space-y-2.5" aria-label="Today at a glance" data-testid="glance-row">
-      {tiles.length > 0 ? (
-        <div
-          className={`${statGridClass} ${tiles.length === 3 ? "grid-cols-3" : "grid-cols-2"} ${wide}`}
-          style={statGridStyle}
-        >
-          {tiles.map((tile, index) => (
-            <div
-              key={tile.key}
-              className={
-                // An odd tile out on a phone takes the full last row.
-                tiles.length % 2 === 1 && tiles.length >= 5 && index === tiles.length - 1
-                  ? "col-span-2 sm:col-span-1"
-                  : undefined
-              }
-              style={statCellStyle}
-            >
-              {tile.node}
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {caption ? <div className="px-1">{caption}</div> : null}
+    <section className="fade-in-delay-1" aria-label="Today at a glance" data-testid="glance-row">
+      <div
+        className={`${statGridClass} ${tiles.length === 3 || tiles.length >= 5 ? "grid-cols-3" : "grid-cols-2"} ${wide}`}
+        style={statGridStyle}
+      >
+        {tiles.map((tile, index) => (
+          <div
+            key={tile.key}
+            className={
+              // Three across on a phone; the last of five fills its row.
+              tiles.length === 5 && index === tiles.length - 1
+                ? "col-span-2 sm:col-span-1"
+                : undefined
+            }
+            style={statCellStyle}
+          >
+            {tile.node}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

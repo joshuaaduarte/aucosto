@@ -32,8 +32,6 @@ const RELATIONSHIP_FILTERS = [
   { value: "coworker", label: "Coworkers" },
   { value: "vendor", label: "Vendors" },
   { value: "acquaintance", label: "Acquaintances" },
-  { value: "pet", label: "Pet" },
-  { value: "organization", label: "Organization" },
 ];
 
 function upcomingBirthdayLabel(birthday: string | null): string | null {
@@ -191,10 +189,7 @@ export default async function RolodexPage({
                           )}
                         </p>
                         <p className="truncate text-[0.75rem] sm:text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-                          {[person.relationshipType, person.organization].filter(Boolean).join(" · ") || " "}
-                          {contactAgo ? (
-                            <span style={{ color: "var(--text-faint)" }}> · {contactAgo}</span>
-                          ) : null}
+                          {[person.relationshipType, person.organization, contactAgo].filter(Boolean).join(" · ") || " "}
                         </p>
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
@@ -345,7 +340,7 @@ export default async function RolodexPage({
       )}
 
       {/* Desktop two-column layout: contact list left, attention panel right */}
-      <div className="lg:grid lg:grid-cols-[1fr_280px] lg:gap-8">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-8">
         {/* Left column: search + filter + list */}
         <div className="space-y-4">
           {/* Search + filter */}

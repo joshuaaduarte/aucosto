@@ -2,7 +2,7 @@
 // closed) or the iPhone app's "Log app use" intent. See docs/phone-app-use.md.
 //
 // Auth: the iPhone app's signed device token (its "Log app use" intent), a
-// signed-in session (the app's own web view, the Settings panel), or
+// signed-in session (the app's own web view, the setup panel on Time), or
 // for Shortcuts the same bearer token as location ingest
 // (LOCATION_WEBHOOK_SECRET), which resolves to the owner.
 //

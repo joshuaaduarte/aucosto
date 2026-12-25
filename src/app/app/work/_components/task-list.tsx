@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { dueLabel, taskKindLabel, type WorkTaskSummary } from "@/lib/work";
-import { deleteTaskAction, toggleTaskDoneAction, updateTaskAction } from "../actions";
+import { toggleTaskDoneAction, updateTaskAction } from "../actions";
+import { DeleteWorkTaskButton } from "./delete-task-button";
 import { WorkForm } from "./work-form";
 import { DueChip, TaskCheck, TaskMeta, TaskRow } from "@/components/ui";
 import { Disclosure, FieldLabel, LinkRefs, LinkSelects, Meta, type WorkNameMaps } from "./ui";
@@ -100,14 +101,7 @@ function WorkTaskRow({
           </TaskMeta>
         }
         trailing={
-          <form action={deleteTaskAction} className="shrink-0">
-            <input type="hidden" name="id" value={task.id} />
-            <button type="submit" aria-label="Delete task" className="btn-icon" style={{ color: "var(--text-ghost)" }}>
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" aria-hidden>
-                <path d="M2 2l8 8M10 2l-8 8" />
-              </svg>
-            </button>
-          </form>
+          <DeleteWorkTaskButton id={task.id} title={task.title} />
         }
       />
       {!done && (

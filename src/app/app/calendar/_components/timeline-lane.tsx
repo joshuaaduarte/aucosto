@@ -77,6 +77,7 @@ export function TimelineLane({
   enableCreate = false,
   seeThrough = false,
   underPlan = false,
+  quietIds,
   tapCreate = false,
 }: {
   blocks: TimelineBlock[];
@@ -105,6 +106,8 @@ export function TimelineLane({
   seeThrough?: boolean;
   /** One-column phone view: the tracked lane drawn under the plan. */
   underPlan?: boolean;
+  /** Tracked blocks whose label the plan above already shows or covers. */
+  quietIds?: Set<string>;
   /**
    * Phone: a tap on empty time opens a 30-minute block there. From now on it
    * plans a block; earlier it logs time. Scrolling and swiping stay native.
@@ -383,6 +386,7 @@ export function TimelineLane({
               minutesPerPx={variant === "planned" && height > 0 ? totalMinutes / height : 0}
               seeThrough={seeThrough}
               underPlan={underPlan}
+              quiet={quietIds?.has(block.id) ?? false}
             />
           );
         })}

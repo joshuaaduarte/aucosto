@@ -35,7 +35,7 @@ import {
 import { WeekLedgerCard, WeekLedgerFallback } from "./_components/week-ledger-card";
 import { WellbeingChart } from "./_components/wellbeing-chart";
 import { daysEnding } from "@/lib/week-ledger";
-import { Card, PageHeader, Segmented, SectionLabel } from "@/components/ui";
+import { PageHeader, Segmented, SectionLabel } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -120,19 +120,60 @@ export default async function InsightsPage({
     { from, to },
   );
 
+  const renderHabit = (habit: (typeof habitWeekly.perHabit)[number]) => (
+    <div
+      key={habit.id}
+      className="rounded-md border px-3 py-2.5"
+      style={{ borderColor: "var(--border-faint)" }}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <p
+          className="truncate text-[0.85rem] font-medium"
+          style={{ color: "var(--text)" }}
+        >
+          {habit.title}
+        </p>
+        <p className="tabular text-[0.72rem]" style={{ color: "var(--text-muted)" }}>
+          {Math.min(100, Math.round(habit.completionRate30d))}% · 30d
+        </p>
+      </div>
+      <div
+        className="mt-1.5 h-[4px] rounded-full"
+        style={{ background: "var(--bg-tint-strong)" }}
+      >
+        <div
+          className="h-[4px] rounded-full"
+          style={{
+            width: `${Math.min(100, Math.max(2, Math.round(habit.completionRate30d)))}%`,
+            background: "#14b8a6",
+          }}
+        />
+      </div>
+      <p className="mt-1 text-[0.7rem]" style={{ color: "var(--text-faint)" }}>
+        streak {habit.currentStreak} · longest {habit.longestStreak}
+      </p>
+    </div>
+  );
+  // Charts with nothing to draw are left out and named in one line at the end.
+  const waiting = [
+    allocation.totalMs === 0 ? "tracked time" : null,
+    wellbeing.sampleCount < 3 ? "mood (three reflections)" : null,
+    estimation.sampleCount < 3 ? "estimates (three finished tasks with one)" : null,
+    plan.days.length === 0 ? "plan against actual (a planned day)" : null,
+  ].filter((line): line is string => line !== null);
+
   return (
     <div className="space-y-8">
       <PageHeader
         title="Insights"
         subtitle={
           <>
-            Trends ·{" "}
             <Link
               href="/app/insights/usage"
               className="font-medium underline-offset-2 hover:underline"
               style={{ color: "var(--text-muted)" }}
             >
-              Is the app being used? See usage →
+              How much you use the app →
             </Link>{" "}
             <Link
               href="/app/insights/research"
@@ -204,24 +245,22 @@ export default async function InsightsPage({
       ) : null}
 
       <div className="fade-in-delay-2 grid gap-4">
-        <SectionCard
-          eyebrow="Time allocation"
-          title="What you tracked, by week"
-          aside={
-            allocation.topCategory ? (
-              <p className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
-                Most: <strong style={{ color: allocation.topCategory.color }}>{allocation.topCategory.label}</strong>{" "}
-                ({formatHM(allocation.topCategory.ms)})
-                {allocation.leastCategory
-                  ? ` · least: ${allocation.leastCategory.label} (${formatHM(allocation.leastCategory.ms)})`
-                  : ""}
-              </p>
-            ) : undefined
-          }
-        >
-          {allocation.totalMs === 0 ? (
-            <EmptyNote>No tracked time in this range yet.</EmptyNote>
-          ) : (
+        {allocation.totalMs > 0 ? (
+          <SectionCard
+            eyebrow="Time allocation"
+            title="What you tracked, by week"
+            aside={
+              allocation.topCategory ? (
+                <p className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
+                  Most: <strong style={{ color: allocation.topCategory.color }}>{allocation.topCategory.label}</strong>{" "}
+                  ({formatHM(allocation.topCategory.ms)})
+                  {allocation.leastCategory
+                    ? ` · least: ${allocation.leastCategory.label} (${formatHM(allocation.leastCategory.ms)})`
+                    : ""}
+                </p>
+              ) : undefined
+            }
+          >
             <StackedColumns
               columns={allocation.weeks.map((week) => ({
                 key: week.weekKey,
@@ -235,35 +274,28 @@ export default async function InsightsPage({
               }))}
               formatTotal={(total) => formatHM(total)}
             />
-          )}
-        </SectionCard>
+          </SectionCard>
+        ) : null}
 
-        <SectionCard
-          eyebrow="Mood & wellbeing"
-          title="How the days have felt"
-          aside={
-            wellbeing.bestWeek && wellbeing.worstWeek ? (
-              <p className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
-                Best week of {wellbeing.bestWeek.label} ({wellbeing.bestWeek.avg.toFixed(1)}) · toughest{" "}
-                {wellbeing.worstWeek.label} ({wellbeing.worstWeek.avg.toFixed(1)})
-              </p>
-            ) : undefined
-          }
-        >
-          {wellbeing.sampleCount < 3 ? (
-            <EmptyNote>
-              Not enough reflections yet — save a few evening reflections and
-              the trend lines appear here.
-            </EmptyNote>
-          ) : (
+        {wellbeing.sampleCount >= 3 ? (
+          <SectionCard
+            eyebrow="Mood & wellbeing"
+            title="How the days have felt"
+            aside={
+              wellbeing.bestWeek && wellbeing.worstWeek ? (
+                <p className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
+                  Best week of {wellbeing.bestWeek.label} ({wellbeing.bestWeek.avg.toFixed(1)}) · toughest{" "}
+                  {wellbeing.worstWeek.label} ({wellbeing.worstWeek.avg.toFixed(1)})
+                </p>
+              ) : undefined
+            }
+          >
             <WellbeingChart series={wellbeing.series} />
-          )}
-        </SectionCard>
+          </SectionCard>
+        ) : null}
 
-        <SectionCard eyebrow="Habits" title="Consistency over time">
-          {habitLites.length === 0 ? (
-            <EmptyNote>No habits set up yet.</EmptyNote>
-          ) : (
+        {habitLites.length > 0 ? (
+          <SectionCard eyebrow="Habits" title="Consistency over time">
             <div className="space-y-5">
               {habitWeekly.weekly.length > 1 ? (
                 <SimpleColumns
@@ -277,65 +309,38 @@ export default async function InsightsPage({
                 />
               ) : null}
               <div className="grid gap-2 sm:grid-cols-2">
-                {habitWeekly.perHabit.map((habit) => (
-                  <div
-                    key={habit.id}
-                    className="rounded-md border px-3 py-2.5"
-                    style={{ borderColor: "var(--border-faint)" }}
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p
-                        className="truncate text-[0.85rem] font-medium"
-                        style={{ color: "var(--text)" }}
-                      >
-                        {habit.title}
-                      </p>
-                      <p className="tabular text-[0.72rem]" style={{ color: "var(--text-muted)" }}>
-                        {Math.min(100, Math.round(habit.completionRate30d))}% · 30d
-                      </p>
-                    </div>
-                    <div
-                      className="mt-1.5 h-[4px] rounded-full"
-                      style={{ background: "var(--bg-tint-strong)" }}
-                    >
-                      <div
-                        className="h-[4px] rounded-full"
-                        style={{
-                          width: `${Math.min(100, Math.max(2, Math.round(habit.completionRate30d)))}%`,
-                          background: "#14b8a6",
-                        }}
-                      />
-                    </div>
-                    <p className="mt-1 text-[0.7rem]" style={{ color: "var(--text-faint)" }}>
-                      streak {habit.currentStreak} · longest {habit.longestStreak}
-                    </p>
-                  </div>
-                ))}
+                {habitWeekly.perHabit.slice(0, 6).map(renderHabit)}
               </div>
+              {habitWeekly.perHabit.length > 6 ? (
+                <details>
+                  <summary
+                    className="cursor-pointer list-none text-[0.8125rem] font-medium"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Show {habitWeekly.perHabit.length - 6} more
+                  </summary>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">{habitWeekly.perHabit.slice(6).map(renderHabit)}</div>
+                </details>
+              ) : null}
             </div>
-          )}
-        </SectionCard>
+          </SectionCard>
+        ) : null}
 
-        <SectionCard
-          eyebrow="Rhythms"
-          title="Daily rhythm consistency"
-          aside={
-            rhythmConsistency.totalSessions > 0 ? (
-              <p className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
-                {rhythmConsistency.activeDays} of {rhythmConsistency.rangeDays} days had a rhythm
-                {rhythmConsistency.busiestType
-                  ? ` · most run: ${rhythmConsistency.busiestType.name}`
-                  : ""}
-              </p>
-            ) : undefined
-          }
-        >
-          {rhythmConsistency.totalSessions === 0 ? (
-            <EmptyNote>
-              No rhythm sessions in this range yet — start a wake-up, work, or
-              wind-down flow on the Rhythms page and consistency shows up here.
-            </EmptyNote>
-          ) : (
+        {rhythmConsistency.totalSessions > 0 ? (
+          <SectionCard
+            eyebrow="Rhythms"
+            title="Daily rhythm consistency"
+            aside={
+              rhythmConsistency.totalSessions > 0 ? (
+                <p className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
+                  {rhythmConsistency.activeDays} of {rhythmConsistency.rangeDays} days had a rhythm
+                  {rhythmConsistency.busiestType
+                    ? ` · most run: ${rhythmConsistency.busiestType.name}`
+                    : ""}
+                </p>
+              ) : undefined
+            }
+          >
             <div className="space-y-4">
               {rhythmConsistency.weekly.length > 1 ? (
                 <SimpleColumns
@@ -369,37 +374,32 @@ export default async function InsightsPage({
                   ))}
               </div>
             </div>
-          )}
-        </SectionCard>
+          </SectionCard>
+        ) : null}
 
-        <SectionCard
-          eyebrow="Estimation accuracy"
-          title="Is the gap between estimate and actual closing?"
-          aside={
-            estimation.trend ? (
-              <span
-                className="rounded px-2 py-0.5 text-[0.72rem] font-semibold uppercase tracking-wider"
-                style={{
-                  background: "var(--bg-tint)",
-                  color:
-                    estimation.trend === "improving"
-                      ? "#10b981"
-                      : estimation.trend === "getting worse"
-                        ? "var(--accent-strong)"
-                        : "var(--text-muted)",
-                }}
-              >
-                {estimation.trend}
-              </span>
-            ) : undefined
-          }
-        >
-          {estimation.sampleCount < 3 ? (
-            <EmptyNote>
-              Complete a few estimated tasks (with actual minutes) and accuracy
-              trends show up here.
-            </EmptyNote>
-          ) : (
+        {estimation.sampleCount >= 3 ? (
+          <SectionCard
+            eyebrow="Estimation accuracy"
+            title="Is the gap between estimate and actual closing?"
+            aside={
+              estimation.trend ? (
+                <span
+                  className="rounded px-2 py-0.5 text-[0.72rem] font-semibold uppercase tracking-wider"
+                  style={{
+                    background: "var(--bg-tint)",
+                    color:
+                      estimation.trend === "improving"
+                        ? "#10b981"
+                        : estimation.trend === "getting worse"
+                          ? "var(--accent-strong)"
+                          : "var(--text-muted)",
+                  }}
+                >
+                  {estimation.trend}
+                </span>
+              ) : undefined
+            }
+          >
             <div className="space-y-4">
               <SimpleColumns
                 columns={estimation.weekly.map((week) => ({
@@ -419,36 +419,32 @@ export default async function InsightsPage({
                 </p>
               ) : null}
             </div>
-          )}
-        </SectionCard>
+          </SectionCard>
+        ) : null}
 
-        <SectionCard
-          eyebrow="Plan vs actual"
-          title="How much planned time becomes tracked time"
-          aside={
-            plan.trend ? (
-              <span
-                className="rounded px-2 py-0.5 text-[0.72rem] font-semibold uppercase tracking-wider"
-                style={{
-                  background: "var(--bg-tint)",
-                  color:
-                    plan.trend === "improving"
-                      ? "#10b981"
-                      : plan.trend === "getting worse"
-                        ? "var(--accent-strong)"
-                        : "var(--text-muted)",
-                }}
-              >
-                {plan.trend}
-              </span>
-            ) : undefined
-          }
-        >
-          {plan.days.length === 0 ? (
-            <EmptyNote>
-              No days with planned calendar blocks in this range yet.
-            </EmptyNote>
-          ) : (
+        {plan.days.length > 0 ? (
+          <SectionCard
+            eyebrow="Plan vs actual"
+            title="How much planned time becomes tracked time"
+            aside={
+              plan.trend ? (
+                <span
+                  className="rounded px-2 py-0.5 text-[0.72rem] font-semibold uppercase tracking-wider"
+                  style={{
+                    background: "var(--bg-tint)",
+                    color:
+                      plan.trend === "improving"
+                        ? "#10b981"
+                        : plan.trend === "getting worse"
+                          ? "var(--accent-strong)"
+                          : "var(--text-muted)",
+                  }}
+                >
+                  {plan.trend}
+                </span>
+              ) : undefined
+            }
+          >
             <div className="space-y-2">
               <SimpleColumns
                 columns={plan.weekly.map((week) => ({
@@ -466,18 +462,17 @@ export default async function InsightsPage({
                 </p>
               ) : null}
             </div>
-          )}
-        </SectionCard>
+          </SectionCard>
+        ) : null}
 
         {context.financeVisible ? (
           <SectionCard
             eyebrow="Spending"
             title="Monthly spend"
             aside={
-              spend.momChangePct !== null ? (
+              spend.months.length > 0 ? (
                 <p className="text-[0.78rem]" style={{ color: "var(--text-muted)" }}>
-                  {spend.momChangePct > 0 ? "+" : ""}
-                  {Math.round(spend.momChangePct)}% vs previous month
+                  This month is so far
                 </p>
               ) : undefined
             }
@@ -499,12 +494,10 @@ export default async function InsightsPage({
         ) : null}
       </div>
 
-      {patterns.length === 0 ? (
-        <Card padding="sm" className="fade-in-delay-2 text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
-          Keep tracking and reflecting — cross-tool patterns (mood × habits,
-          focus × productivity, best days) appear here once there&apos;s enough
-          data to be meaningful.
-        </Card>
+      {waiting.length > 0 ? (
+        <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          Still waiting for enough data: {waiting.join(", ")}.
+        </p>
       ) : null}
     </div>
   );

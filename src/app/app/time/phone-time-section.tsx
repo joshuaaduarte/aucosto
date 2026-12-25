@@ -2,12 +2,12 @@
 // much of it happened while a timer was running. The second number is the
 // point: tracked time with Instagram open is time that wasn't really focus.
 // Also the home for phone tracking: setting up app use opens in place (the
-// same panel as Settings), and inside the iPhone app a line shows the places
+// one place it is set up), and inside the iPhone app a line shows the places
 // that start and stop timers.
 
 import type { PhoneDaySummary } from "@/lib/app-usage";
 import { categoryColor } from "@/lib/time-categories";
-import { PhoneAppUsePanel, type PhoneAppUseSummary } from "../settings/phone-app-use-panel";
+import { PhoneAppUsePanel, type PhoneAppUseSummary } from "./phone-app-use-panel";
 import { PhoneAppUseExpander } from "../_components/phone-app-use-expander";
 import { PhonePlacesLine } from "../_components/phone-places-line";
 import type { PhoneNudgeView } from "@/lib/services/phone";

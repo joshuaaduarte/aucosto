@@ -20,7 +20,9 @@ import {
   quickLogHabitAction,
   salvageHabitAction,
   startHabitTimerAction,
+  undoQuickLogHabitAction,
 } from "./actions";
+import { NOT_SAVED, showToast } from "../_components/app-toast";
 import { HabitDetailModal } from "./_components/habit-detail-modal";
 import { LogProgressModal } from "./_components/log-progress-modal";
 
@@ -76,7 +78,7 @@ export function HabitCard({ habit }: { habit: HabitSummary }) {
   } else if (habit.longestStreak > 0) {
     statusParts.push(`${habitStrengthLabel(habit.strength)} ${habit.strength}%`);
   }
-  if (adherence.dueDays > 0) statusParts.push(`${adherence.ranDays}/${adherence.dueDays} this week`);
+  if (adherence.dueDays > 0) statusParts.push(`${adherence.ranDays} of ${adherence.dueDays}`);
   if (!done && goalUnit === "minutes" && progress > 0) {
     statusParts.push(`${formatHabitQuantity(progress, goalUnit)} so far`);
   } else if (goalUnit === "minutes" && done) {
@@ -91,7 +93,17 @@ export function HabitCard({ habit }: { habit: HabitSummary }) {
       const formData = new FormData();
       formData.set("id", habit.id);
       if (quantity) formData.set("quantity", String(quantity));
-      await quickLogHabitAction(formData);
+      try {
+        const logged = await quickLogHabitAction(formData);
+        if (logged) {
+          showToast({
+            message: goalUnit === "count" ? `${rest}: +${quantity ?? 1}` : `Done: ${rest}`,
+            onUndo: () => undoQuickLogHabitAction({ id: habit.id, loggedAt: logged.loggedAt }),
+          });
+        }
+      } catch {
+        showToast({ message: NOT_SAVED });
+      }
     });
   };
 
@@ -205,7 +217,11 @@ export function HabitCard({ habit }: { habit: HabitSummary }) {
                     startTimerTransition(async () => {
                       const formData = new FormData();
                       formData.set("id", habit.id);
-                      await startHabitTimerAction(formData);
+                      try {
+                        await startHabitTimerAction(formData);
+                      } catch {
+                        showToast({ message: NOT_SAVED });
+                      }
                     })
                   }
                   className="btn-ink h-9 rounded-full px-4 text-[0.8125rem]"
@@ -244,7 +260,7 @@ export function HabitCard({ habit }: { habit: HabitSummary }) {
               <p className="text-[0.72rem] font-medium" style={{ color: "var(--accent-strong)" }} data-testid="streak-at-risk">
                 {isWeekly
                   ? `Missed last week. Do it this week to keep ${streak}.`
-                  : `Missed last time. Do it today to keep ${streak} ${streak === 1 ? "day" : "days"}.`}
+                  : `Missed last time. Do it today to keep ${streak === 1 ? "going" : `${streak} days`}.`}
               </p>
             ) : null}
             {canSave ? (

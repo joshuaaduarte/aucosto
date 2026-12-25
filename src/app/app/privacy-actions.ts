@@ -50,7 +50,7 @@ export async function savePrivacySettings(
   await updatePrivacySettings(ownerUserId, { financeVisible });
 
   revalidateApp();
-  return { ok: true, message: "Privacy settings saved." };
+  return { ok: true, message: financeVisible ? "Money is shown." : "Money is hidden." };
 }
 
 export async function enableDemoMode(): Promise<PrivacyState> {

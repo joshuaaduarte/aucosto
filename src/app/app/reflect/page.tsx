@@ -52,6 +52,9 @@ export default async function ReflectPage({
     listRecentMoods(userId, { days: 7 }),
   ]);
 
+  // "(est.) from iPhone" marks where an entry came from; it isn't a note.
+  const ownNotes = context.entryNotes.filter((note) => !note.note.startsWith("(est.)"));
+
   // Last 7 day keys (oldest → today) for the mood-dot strip.
   const moodsByDay = Object.fromEntries(
     recentMoods.map((row) => [row.dateKey, row.mood]),
@@ -131,9 +134,9 @@ export default async function ReflectPage({
         >
           {summarizeSnapshot(context)}
         </p>
-        {context.entryNotes.length > 0 ? (
+        {ownNotes.length > 0 ? (
           <div className="mt-3 max-h-44 space-y-2 overflow-y-auto pr-1">
-            {context.entryNotes.map((note, index) => (
+            {ownNotes.map((note, index) => (
               <div
                 key={`${note.label}-${index}`}
                 className="rounded-md px-3 py-2"

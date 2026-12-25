@@ -74,12 +74,30 @@ export function HouseholdPanel({ data }: { data: HouseholdPanelData }) {
   }
   if (!data.household) return <SetUp />;
   return (
-    <div className="space-y-8">
-      {data.role === "owner" ? <Rename name={data.household.name} /> : null}
+    <div className="space-y-6">
       <Members data={data} />
       {data.role === "owner" ? <Invite invites={data.invites} /> : null}
-      <ShareFinance data={data} />
+      <Fold title="Choose which money is shared">
+        <ShareFinance data={data} />
+      </Fold>
+      {data.role === "owner" ? (
+        <Fold title="Rename the household">
+          <Rename name={data.household.name} />
+        </Fold>
+      ) : null}
     </div>
+  );
+}
+
+/** Rarely needed parts stay closed until asked for. */
+function Fold({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details>
+      <summary className="cursor-pointer text-[0.8125rem]" style={muted}>
+        {title}
+      </summary>
+      <div className="pt-3">{children}</div>
+    </details>
   );
 }
 
@@ -259,9 +277,6 @@ function ShareFinance({ data }: { data: HouseholdPanelData }) {
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <p className="text-[0.75rem] font-medium" style={muted}>
-          Share finance with the household
-        </p>
         <p className="text-[0.75rem]" style={faint}>
           Finance has two spaces: the household (everyone sees it) and Just me (only you).
           Switch between them at the top of the Finance page. Linked bank accounts move

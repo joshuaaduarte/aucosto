@@ -21,7 +21,7 @@ import {
 } from "@/lib/services/projects";
 import { listTimeCategories } from "@/lib/services/time-categories";
 import { getTodayMorning, listSleepSessions } from "@/lib/services/rhythms";
-import { formatDuration, formatHM, startOfToday, startOfWeek } from "@/lib/time";
+import { formatHM, startOfToday, startOfWeek } from "@/lib/time";
 import { formatRhythmDuration, rhythmDurationMinutes } from "@/lib/rhythms";
 import {
   buildDailyStacks,
@@ -52,7 +52,7 @@ import { ConfirmEventsCard } from "../_components/confirm-events-card";
 import { PhoneChangesCard } from "../_components/phone-changes-card";
 import { loadPhoneChangeRows } from "../_components/phone-changes-data";
 import { loadConfirmRows } from "../_components/confirm-events-data";
-import { TagProjectButton } from "./tag-project-button";
+import { TagProjectButton, TagProjectField } from "./tag-project-button";
 import { GapSlotRow } from "./gap-slot";
 import { SleepWakeMarker } from "./sleep-wake-marker";
 import { InsightsSection } from "./insights-section";
@@ -240,6 +240,14 @@ function SleepMarkerRow({
       </div>
     </li>
   );
+}
+
+/** "1:00 – 1:35 PM": the day is already in the heading above the row. */
+function clockRange(start: Date, end: Date): string {
+  const time = (date: Date) => date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const from = time(start);
+  const to = time(end);
+  return from.slice(-2) === to.slice(-2) ? `${from.replace(/\s?[AP]M$/, "")} – ${to}` : `${from} – ${to}`;
 }
 
 export default async function TimePage({ searchParams }: { searchParams: Promise<{ strip?: string }> }) {
@@ -805,14 +813,162 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     }
   }
 
+  const renderDay = (group: (typeof groupedDays)[number]) => (
+    <div key={group.label}>
+      <SectionLabel as="h3" className="px-1 pb-1">
+        {group.label}
+      </SectionLabel>
+      <ul>
+        {/* Bedtime sits at the top: it's the latest event of this
+            day, and the list is newest-first. */}
+        {group.bed.map((sleep) => (
+          <SleepMarkerRow
+            key={`bed-${sleep.id}`}
+            variant="bed"
+            sleep={sleep}
+          />
+        ))}
+        {group.entries.map((entry) => {
+          const duration =
+            entry.endedAt!.getTime() - entry.startedAt.getTime();
+          const gap = gapsByEntryId.get(entry.id);
+          const isUncategorized =
+            !entry.category || !entry.category.trim();
+          const projectTag = projectTagByEntry.get(entry.id);
+          return (
+            <Fragment key={entry.id}>
+            <li
+              className="group grid grid-cols-[1fr_auto_auto_auto] items-center gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-bg-hover sm:gap-3"
+              style={{ borderTop: "1px solid var(--border-faint)" }}
+            >
+              <div className="min-w-0">
+                <p
+                  className="min-w-0 text-[0.9375rem] font-medium leading-snug [overflow-wrap:anywhere]"
+                  style={{ color: "var(--text)" }}
+                >
+                  {entry.label}
+                </p>
+                {/* When, what kind, and what it belongs to: one quiet line. */}
+                <div
+                  className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.75rem]"
+                  style={{ color: "var(--text-faint)" }}
+                >
+                  <span className="tabular">
+                    {clockRange(entry.startedAt, entry.endedAt!)}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1"
+                    title={isUncategorized ? "No category yet. Tap the pencil to set one." : undefined}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{
+                        background: isUncategorized ? categoryColor(null) : colorFor(entry.category),
+                      }}
+                      aria-hidden
+                    />
+                    {isUncategorized ? "no category" : entry.category}
+                  </span>
+                  {entry.doItem ? (
+                    <a
+                      href="/app/do"
+                      className="max-w-[12rem] truncate hover:underline"
+                      title={`Linked task: ${entry.doItem.title}`}
+                    >
+                      ↗ {entry.doItem.title}
+                    </a>
+                  ) : entry.habit ? (
+                    <a
+                      href="/app/habits"
+                      className="max-w-[12rem] truncate hover:underline"
+                      title={`Linked habit: ${entry.habit.title}`}
+                    >
+                      ↗ {entry.habit.title}
+                    </a>
+                  ) : null}
+                  {projectTag ? (
+                    <ProjectChip
+                      name={projectTag.name}
+                      id={projectTag.projectId}
+                      color={projectTag.color}
+                      className="!max-w-[12rem]"
+                      title={`Project: ${projectTag.name}`}
+                    />
+                  ) : (
+                    <TagProjectButton entryId={entry.id} options={projectOptions} />
+                  )}
+                  {entry.notes ? <EntryNoteIndicator note={entry.notes} /> : null}
+                </div>
+              </div>
+              <span
+                className="text-[0.8125rem] tabular font-medium"
+                style={{ color: "var(--text)" }}
+              >
+                {duration < 60_000 ? "under 1m" : formatHM(duration)}
+              </span>
+              <EntryEditButton
+                entry={{
+                  id: entry.id,
+                  label: entry.label,
+                  category: entry.category,
+                  doItemId: entry.doItemId,
+                  notes: entry.notes,
+                  startedAtIso: entry.startedAt.toISOString(),
+                  endedAtIso: entry.endedAt!.toISOString(),
+                }}
+                tasks={
+                  entry.doItem &&
+                  !linkableTasks.some((t) => t.id === entry.doItem!.id)
+                    ? [
+                        { id: entry.doItem.id, title: entry.doItem.title },
+                        ...linkableTasks,
+                      ]
+                    : linkableTasks
+                }
+                projectField={
+                  projectTag ? null : <TagProjectField entryId={entry.id} options={projectOptions} />
+                }
+                deleteButton={<EntryDeleteButton id={entry.id} label="Delete" />}
+              />
+              <span className="contents [@media(pointer:coarse)]:hidden">
+                <EntryDeleteButton id={entry.id} />
+              </span>
+            </li>
+            {/* Gap slot sits below the entry it precedes — the list
+                is newest-first, so "earlier in the day" is "lower". */}
+            {gap ? (
+              <GapSlotRow
+                gapStartIso={gap.start.toISOString()}
+                gapEndIso={gap.end.toISOString()}
+                gapMinutes={gap.minutes}
+                categories={quickStartCategories}
+              />
+            ) : null}
+            </Fragment>
+          );
+        })}
+        {/* Wake-up sits at the bottom: it's the earliest event of
+            this day. */}
+        {group.wake.map((sleep) => (
+          <SleepWakeMarker
+            key={`wake-${sleep.id}`}
+            sessionId={sleep.id}
+            startedAtMs={sleep.startedAt.getTime()}
+            endedAtMs={sleep.endedAt ? sleep.endedAt.getTime() : null}
+            durationMinutes={sleep.durationMinutes}
+            wakeTime={sleep.wakeTime}
+          />
+        ))}
+      </ul>
+    </div>
+  );
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6 sm:space-y-8">
       <PageHeader
         title="Time"
         subtitle={
           <>
-            Sessions ·{" "}
             {running
               ? `1 running now · ${formatHM(weekTotalMs)} logged this week`
               : hasArchive
@@ -919,7 +1075,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
                       running.habit.goalUnit === "minutes"
                         ? `${running.habit.targetCount}m target`
                         : running.habit.goalUnit === "count"
-                          ? `${running.habit.targetCount}x target`
+                          ? `${running.habit.targetCount.toLocaleString()} a day`
                           : running.habit.targetCount === 1
                             ? "Complete once"
                             : `${running.habit.targetCount} checks`
@@ -963,190 +1119,18 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
           </p>
         ) : (
           <div className="space-y-5">
-            {groupedDays.map((group) => (
-              <div key={group.label}>
-                <SectionLabel as="h3" className="px-1 pb-1">
-                  {group.label}
-                </SectionLabel>
-                <ul>
-                  {/* Bedtime sits at the top: it's the latest event of this
-                      day, and the list is newest-first. */}
-                  {group.bed.map((sleep) => (
-                    <SleepMarkerRow
-                      key={`bed-${sleep.id}`}
-                      variant="bed"
-                      sleep={sleep}
-                    />
-                  ))}
-                  {group.entries.map((entry) => {
-                    const duration =
-                      entry.endedAt!.getTime() - entry.startedAt.getTime();
-                    const gap = gapsByEntryId.get(entry.id);
-                    const isUncategorized =
-                      !entry.category || !entry.category.trim();
-                    const projectTag = projectTagByEntry.get(entry.id);
-                    return (
-                      <Fragment key={entry.id}>
-                      <li
-                        className="group grid grid-cols-[1fr_auto_auto_auto] items-baseline gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-bg-hover sm:gap-3 sm:py-2"
-                        style={{
-                          borderTop: "1px solid var(--border-faint)",
-                        }}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-baseline gap-2">
-                            <p
-                              className="min-w-0 truncate text-[0.9375rem] font-medium"
-                              style={{ color: "var(--text)" }}
-                            >
-                              {entry.label}
-                            </p>
-                            {isUncategorized ? (
-                              <span
-                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem] font-medium"
-                                style={{
-                                  background: "var(--bg-tint)",
-                                  color: "var(--text-faint)",
-                                }}
-                                title="No category yet — tap the pencil to set one"
-                              >
-                                <span
-                                  className="h-1.5 w-1.5 rounded-full"
-                                  style={{ background: categoryColor(null) }}
-                                  aria-hidden
-                                />
-                                uncategorized
-                              </span>
-                            ) : (
-                              <span
-                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem] font-medium"
-                                style={{
-                                  background: "var(--bg-tint)",
-                                  color: "var(--text-muted)",
-                                }}
-                              >
-                                <span
-                                  className="h-1.5 w-1.5 rounded-full"
-                                  style={{
-                                    background: colorFor(entry.category),
-                                  }}
-                                  aria-hidden
-                                />
-                                {entry.category}
-                              </span>
-                            )}
-                            {entry.doItem && (
-                              <a
-                                href="/app/do"
-                                className="inline-flex max-w-[12rem] items-center gap-1 truncate rounded px-1.5 py-0.5 text-[0.625rem] font-medium"
-                                style={{
-                                  background: "var(--bg-tint)",
-                                  color: "var(--text-muted)",
-                                }}
-                                title={`Linked task: ${entry.doItem.title}`}
-                              >
-                                ↗ {entry.doItem.title}
-                              </a>
-                            )}
-                            {!entry.doItem && entry.habit && (
-                              <a
-                                href="/app/habits"
-                                className="inline-flex max-w-[12rem] items-center gap-1 truncate rounded px-1.5 py-0.5 text-[0.625rem] font-medium"
-                                style={{
-                                  background: "var(--bg-tint)",
-                                  color: "var(--text-muted)",
-                                }}
-                                title={`Linked habit: ${entry.habit.title}`}
-                              >
-                                ↗ {entry.habit.title}
-                              </a>
-                            )}
-                            {projectTag ? (
-                              <ProjectChip
-                                name={projectTag.name}
-                                id={projectTag.projectId}
-                                color={projectTag.color}
-                                className="!max-w-[12rem]"
-                                title={`Project: ${projectTag.name}`}
-                              />
-                            ) : (
-                              <TagProjectButton
-                                entryId={entry.id}
-                                options={projectOptions}
-                              />
-                            )}
-                            {entry.notes ? (
-                              <EntryNoteIndicator note={entry.notes} />
-                            ) : null}
-                          </div>
-                          <p
-                            className="mt-0.5 text-[0.625rem] sm:text-[0.75rem]"
-                            style={{ color: "var(--text-faint)" }}
-                          >
-                            {entry.startedAt.toLocaleString([], {
-                              month: "short",
-                              day: "numeric",
-                              hour: "numeric",
-                              minute: "2-digit",
-                            })}
-                          </p>
-                        </div>
-                        <span
-                          className="text-[0.6875rem] tabular font-medium sm:text-[0.8125rem]"
-                          style={{ color: "var(--text)" }}
-                        >
-                          {formatDuration(duration)}
-                        </span>
-                        <EntryEditButton
-                          entry={{
-                            id: entry.id,
-                            label: entry.label,
-                            category: entry.category,
-                            doItemId: entry.doItemId,
-                            notes: entry.notes,
-                            startedAtIso: entry.startedAt.toISOString(),
-                            endedAtIso: entry.endedAt!.toISOString(),
-                          }}
-                          tasks={
-                            entry.doItem &&
-                            !linkableTasks.some((t) => t.id === entry.doItem!.id)
-                              ? [
-                                  { id: entry.doItem.id, title: entry.doItem.title },
-                                  ...linkableTasks,
-                                ]
-                              : linkableTasks
-                          }
-                        />
-                        <EntryDeleteButton id={entry.id} />
-                      </li>
-                      {/* Gap slot sits below the entry it precedes — the list
-                          is newest-first, so "earlier in the day" is "lower". */}
-                      {gap ? (
-                        <GapSlotRow
-                          gapStartIso={gap.start.toISOString()}
-                          gapEndIso={gap.end.toISOString()}
-                          gapMinutes={gap.minutes}
-                          categories={quickStartCategories}
-                        />
-                      ) : null}
-                      </Fragment>
-                    );
-                  })}
-                  {/* Wake-up sits at the bottom: it's the earliest event of
-                      this day. */}
-                  {group.wake.map((sleep) => (
-                    <SleepWakeMarker
-                      key={`wake-${sleep.id}`}
-                      sessionId={sleep.id}
-                      startedAtMs={sleep.startedAt.getTime()}
-                      endedAtMs={sleep.endedAt ? sleep.endedAt.getTime() : null}
-                      durationMinutes={sleep.durationMinutes}
-                      wakeTime={sleep.wakeTime}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))}
+            {groupedDays.slice(0, 2).map(renderDay)}
+            {groupedDays.length > 2 ? (
+              <details>
+                <summary
+                  className="cursor-pointer list-none px-1 text-[0.8125rem] font-medium"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Show {groupedDays.length - 2} earlier {groupedDays.length === 3 ? "day" : "days"}
+                </summary>
+                <div className="mt-4 space-y-5">{groupedDays.slice(2).map(renderDay)}</div>
+              </details>
+            ) : null}
           </div>
         )}
       </section>

@@ -30,6 +30,8 @@ import {
   deleteCalendarItemAction,
   updateCalendarBlockAction,
 } from "../actions";
+import { NOT_SAVED, showToast } from "../../_components/app-toast";
+import { announcePlanned } from "./block-toasts";
 import { CategoryPicker, type PickableCategory } from "./category-picker";
 import type { TimelineBlock } from "../_lib/timeline";
 import { SectionLabel } from "@/components/ui";
@@ -75,6 +77,7 @@ export function TimelineBlockButton({
   minutesPerPx = 0,
   seeThrough = false,
   underPlan = false,
+  quiet = false,
 }: {
   block: TimelineBlock;
   variant: "planned" | "actual";
@@ -92,6 +95,8 @@ export function TimelineBlockButton({
   seeThrough?: boolean;
   /** Tracked block drawn under the plan: label at the bottom right. */
   underPlan?: boolean;
+  /** Colour only: the plan drawn over it carries the name. */
+  quiet?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -154,13 +159,13 @@ export function TimelineBlockButton({
 
   // Detail tiers for full (1D) blocks: tiny (label only) under ~30px, time on a
   // second line under ~62px, category chip once there's real room.
-  const showTime = !narrow && heightPx >= 30;
-  const showCategory = !narrow && heightPx >= 62;
+  const showTime = !narrow && !quiet && heightPx >= 30;
+  const showCategory = !narrow && !underPlan && heightPx >= 62;
   // Below ~18px the 11px title line can't render without being clipped to an
   // unreadable sliver, so hide it entirely and leave just the colour strip
   // (hover/tap still surfaces the detail). Narrow columns are a designed
   // single-line strip affordance, so they always keep their label.
-  const showTitle = narrow || heightPx >= 18;
+  const showTitle = narrow || (!quiet && heightPx >= 18);
   // No taller minimum on touch: the layout already draws every block at least
   // 22 minutes tall and packs neighbours by that height, so a bigger CSS
   // minimum would spill one short block over the next. The phone pager gets
@@ -247,6 +252,7 @@ export function TimelineBlockButton({
           borderLeftColor: block.color,
           opacity: variant === "planned" && block.muted ? 0.8 : 1,
         }}
+        aria-label={quiet ? `${block.title} · ${block.detail}` : undefined}
         title={`${block.title} · ${block.detail}${block.note ? ` · ${block.note}` : ""}`}
       >
         {(
@@ -472,6 +478,7 @@ export function CalendarBlockModal({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [deleteArmed, setDeleteArmed] = useState(false);
+  const [seriesArmed, setSeriesArmed] = useState(false);
   const [categoryId, setCategoryId] = useState(item?.categoryId ?? "");
   const [repeat, setRepeat] = useState(() => repeatValue(item?.recurrenceRule ?? null));
   const titleRef = useRef<HTMLInputElement>(null);
@@ -482,18 +489,30 @@ export function CalendarBlockModal({
     return () => window.clearTimeout(timer);
   }, [deleteArmed]);
 
+  useEffect(() => {
+    if (!seriesArmed) return;
+    const timer = window.setTimeout(() => setSeriesArmed(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [seriesArmed]);
+
   // Dragging out a window prefills the times — drop the cursor on the title so
   // the block can be named and saved without reaching for the mouse.
   useEffect(() => {
     if (mode === "create") titleRef.current?.focus();
   }, [mode]);
 
-  const run = (action: (formData: FormData) => Promise<unknown>) => {
+  const run = (action: (formData: FormData) => Promise<unknown>, said: string) => {
     if (!item) return;
     startTransition(async () => {
       const formData = new FormData();
       formData.set("id", item.id);
-      await action(formData);
+      try {
+        await action(formData);
+      } catch {
+        showToast({ message: NOT_SAVED });
+        return;
+      }
+      showToast({ message: said });
       router.refresh();
       onClose();
     });
@@ -536,10 +555,17 @@ export function CalendarBlockModal({
 
         <form
           action={async (formData) => {
-            if (mode === "create") {
-              await createCalendarBlockAction(formData);
-            } else {
-              await updateCalendarBlockAction(formData);
+            try {
+              if (mode === "create") {
+                announcePlanned(await createCalendarBlockAction(formData), Boolean(taskId));
+              } else {
+                await updateCalendarBlockAction(formData);
+                showToast({ message: `Saved ${String(formData.get("title") ?? "")}` });
+              }
+            } catch {
+              // Stay open so nothing typed is lost.
+              showToast({ message: NOT_SAVED });
+              return;
             }
             router.refresh();
             onClose();
@@ -755,7 +781,7 @@ export function CalendarBlockModal({
                         setDeleteArmed(true);
                         return;
                       }
-                      run(deleteCalendarItemAction);
+                      run(deleteCalendarItemAction, `Deleted ${item.title}`);
                     }}
                     className="btn-ghost"
                     style={
@@ -774,6 +800,11 @@ export function CalendarBlockModal({
                       type="button"
                       disabled={pending}
                       onClick={() => {
+                        // Every repeat goes, and there's no way back.
+                        if (!seriesArmed) {
+                          setSeriesArmed(true);
+                          return;
+                        }
                         const formData = new FormData();
                         formData.set("id", item.id);
                         formData.set("scope", "series");
@@ -784,15 +815,20 @@ export function CalendarBlockModal({
                         });
                       }}
                       className="btn-ghost"
+                      style={
+                        seriesArmed
+                          ? { color: "var(--accent-strong)", background: "var(--accent-tint)" }
+                          : undefined
+                      }
                     >
-                      Delete series
+                      {seriesArmed ? "Sure? Every repeat" : "Delete series"}
                     </button>
                   ) : null}
                   {item.status !== "done" ? (
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() => run(completeCalendarItemAction)}
+                      onClick={() => run(completeCalendarItemAction, `Done: ${item.title}`)}
                       className="btn-ghost"
                     >
                       Done

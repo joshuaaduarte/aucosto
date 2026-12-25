@@ -11,43 +11,16 @@ export function OpenTimeSection({
 
   return (
     <Card as="section" padding="none" className="p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <SectionLabel>Open time</SectionLabel>
-          <h2
-            className="mt-1 text-[1rem] font-semibold tracking-tight"
-            style={{ color: "var(--text)" }}
-          >
-            Tasks that fit the day you already have
-          </h2>
-        </div>
-        <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-          {gapSuggestions.length} suggestion{gapSuggestions.length === 1 ? "" : "s"}
-        </p>
-      </div>
-      <ol className="mt-4 space-y-3">
+      <SectionLabel as="h2">Tasks that fit your open time</SectionLabel>
+      <ol className="mt-1.5 divide-y" style={{ borderColor: "var(--border-faint)" }}>
         {gapSuggestions.map((suggestion) => (
-          <li
-            key={`${suggestion.taskId}-${suggestion.gapStart.toISOString()}`}
-            className="rounded-md border p-3"
-            style={{ borderColor: "var(--border-faint)" }}
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[0.9375rem] font-medium" style={{ color: "var(--text)" }}>
-                {suggestion.title}
-              </p>
-              <span className="pill">
-                {suggestion.fit === "tight" ? "tight fit" : "comfortable fit"}
-              </span>
-            </div>
-            <p className="mt-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
-              {`${formatShortTime(suggestion.gapStart)}-${formatShortTime(suggestion.gapEnd)} open`}
-              {suggestion.estimateMinutes
-                ? ` · estimate ${suggestion.estimateMinutes}m`
-                : ""}
+          <li key={`${suggestion.taskId}-${suggestion.gapStart.toISOString()}`} className="py-2.5">
+            <p className="text-[0.9375rem] font-medium" style={{ color: "var(--text)" }}>
+              {suggestion.title}
             </p>
-            <p className="mt-1.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-              {suggestion.reason}
+            <p className="mt-0.5 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+              Open {formatShortTime(suggestion.gapStart)} to {formatShortTime(suggestion.gapEnd)}
+              {suggestion.estimateMinutes ? ` · takes about ${suggestion.estimateMinutes}m` : ""}
             </p>
           </li>
         ))}

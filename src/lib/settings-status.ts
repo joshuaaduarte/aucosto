@@ -53,7 +53,7 @@ export function passwordStatus(hasPassword: boolean): string {
 
 export function privacyStatus(input: { financeVisible: boolean; isDemoMode: boolean }): string {
   const money = input.financeVisible ? "Money shown" : "Money hidden";
-  return input.isDemoMode ? `${money}, demo workspace on` : money;
+  return input.isDemoMode ? `${money}, sample data on` : money;
 }
 
 /** `feeds` is null when the feeds table is missing on this database. */
@@ -66,29 +66,8 @@ export function calendarsStatus(feeds: Array<{ lastError: string | null }> | nul
   return `${linked}, ${failing} ${failing === 1 ? "needs" : "need"} a look`;
 }
 
-export function whoopStatus(input: { configured: boolean; connected: boolean }): string {
-  if (!input.configured) return "Needs setup on the server";
-  return input.connected ? "Connected" : "Not connected";
-}
-
-function clockLabel(at: Date): string {
-  return at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-}
-
-function sameLocalDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-  );
-}
-
-/** Phone app use (iOS Shortcuts automations): when Aucosto last heard from one. */
-export function phoneAppUseStatus(lastReceivedAt: Date | null, now: Date): string {
-  if (!lastReceivedAt) return "Not set up";
-  if (sameLocalDay(lastReceivedAt, now)) return `Last heard ${clockLabel(lastReceivedAt)}`;
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (sameLocalDay(lastReceivedAt, yesterday)) return "Last heard yesterday";
-  return `Last heard ${lastReceivedAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+export function whoopStatus(connected: boolean): string {
+  return connected ? "Connected" : "Not connected";
 }
 
 // ── Phone-known rows (filled from the native bridge) ────────────────────────
@@ -99,10 +78,6 @@ export function phoneNotificationsStatus(push: "granted" | "denied" | "notDeterm
   return "Not on yet";
 }
 
-export function lockScreenTimerStatus(liveActivities: boolean): string {
-  return liveActivities ? "On" : "Off in iPhone Settings";
-}
-
 export function phoneCalendarsStatus(input: {
   access: "fullAccess" | "writeOnly" | "denied" | "notDetermined";
   settings: { read: boolean; write: boolean } | null;
@@ -110,13 +85,6 @@ export function phoneCalendarsStatus(input: {
   if (input.access !== "fullAccess" || !input.settings) return "Off";
   if (!input.settings.read && !input.settings.write) return "Off";
   return "On";
-}
-
-export function contactsStatus(access: "authorized" | "limited" | "denied" | "notDetermined"): string {
-  if (access === "authorized") return "Allowed";
-  if (access === "limited") return "Some contacts allowed";
-  if (access === "denied") return "Off in iPhone Settings";
-  return "Not checked yet";
 }
 
 export function motionStatus(status: "authorized" | "denied" | "notDetermined" | "unavailable"): string {

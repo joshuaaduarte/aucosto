@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, PageHeader, SectionLabel } from "@/components/ui";
 import {
   defaultSlotsForDay,
   resolvePlanMode,
@@ -92,6 +92,12 @@ export default async function PlanPage() {
     placesOnDay(savedPlaces, jobSwitch, localDayKey(targetDay)),
   );
   travel.forEach((note, index) => loadNotes.push({ key: `travel-${index}`, line: note.line }));
+  // What's there already, so the form never looks like an empty day.
+  // Blocks planned on this screen are left out: the form below edits them.
+  const editable = new Set(targetBlocks.map((block) => block.id));
+  const onTheDay = dayItems
+    .filter((item) => !editable.has(item.id))
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
   const draft = mode.kind === "plan" ? await getDayDraft(userId, targetDay) : null;
   const usualRows: UsualDayRow[] = (draft?.blocks ?? []).map((block) => ({
     title: block.title,
@@ -123,6 +129,27 @@ export default async function PlanPage() {
     mode.kind === "confirm"
       ? "You set these already. Confirm them, or start one now."
       : "Two or three blocks is enough. Naming when you'll do something is most of what makes it happen.";
+
+  const planForm = (
+    <PlanForm
+      knownNames={knownNames}
+      target={mode.dayOffset === 0 ? "today" : "tomorrow"}
+      slots={defaultSlotsForDay({ now, dayOffset: mode.dayOffset })}
+      initial={targetBlocks
+        .slice()
+        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+        .map((block) => ({
+          title: block.title,
+          startHour: block.startsAt.getHours(),
+          durationMinutes: Math.max(
+            5,
+            Math.round(
+              (block.endsAt.getTime() - block.startsAt.getTime()) / 60000,
+            ),
+          ),
+        }))}
+    />
+  );
 
   return (
     <div className="space-y-6">
@@ -189,24 +216,40 @@ export default async function PlanPage() {
               }))}
             />
           ) : null}
-          <PlanForm
-            knownNames={knownNames}
-            target={mode.dayOffset === 0 ? "today" : "tomorrow"}
-            slots={defaultSlotsForDay({ now, dayOffset: mode.dayOffset })}
-            initial={targetBlocks
-              .slice()
-              .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-              .map((block) => ({
-                title: block.title,
-                startHour: block.startsAt.getHours(),
-                durationMinutes: Math.max(
-                  5,
-                  Math.round(
-                    (block.endsAt.getTime() - block.startsAt.getTime()) / 60000,
-                  ),
-                ),
-              }))}
-          />
+          {onTheDay.length > 0 ? (
+            <Card as="section" padding="sm" data-testid="plan-on-the-day">
+              <div className="flex items-baseline justify-between gap-3">
+                <SectionLabel as="h2">Already on {dayName}</SectionLabel>
+                <Link
+                  href={`/app/calendar?view=1d&day=${localDayKey(targetDay)}`}
+                  className="text-[0.8125rem] hover:underline"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Open in Calendar
+                </Link>
+              </div>
+              <ul className="mt-1 divide-y" style={{ borderColor: "var(--border-faint)" }}>
+                {onTheDay.map((item) => (
+                  <li key={item.id} className="flex gap-3 py-1.5 text-[0.875rem]">
+                    <span className="tabular w-[4.75rem] shrink-0" style={{ color: "var(--text-faint)" }}>
+                      {timeLabel(item.startsAt)}
+                    </span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]" style={{ color: "var(--text)" }}>
+                      {item.title}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+          {onTheDay.length >= 4 && targetBlocks.length === 0 ? (
+            <details>
+              <summary className="btn-ghost inline-flex cursor-pointer list-none">Add blocks</summary>
+              <div className="mt-3">{planForm}</div>
+            </details>
+          ) : (
+            planForm
+          )}
           </>
         )}
 

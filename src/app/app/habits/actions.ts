@@ -11,6 +11,7 @@ import {
   deleteHabit,
   listHabits,
   logHabitProgress,
+  removeHabitEntryAt,
   removeTodayHabitEntries,
   startTimerForHabit,
   updateHabit,
@@ -327,7 +328,8 @@ export async function addHabitFromTemplateAction(formData: FormData) {
 
 // One tap from the card: check habits complete, count habits add +1,
 // minutes habits log the remaining target. No modal in the way.
-export async function quickLogHabitAction(formData: FormData) {
+// Returns when it was logged, so the card can take back just that tap.
+export async function quickLogHabitAction(formData: FormData): Promise<{ loggedAt: string } | undefined> {
   const userId = await resolveActiveUserId();
   const id = String(formData.get("id") ?? "");
   const quantityRaw = Number(formData.get("quantity") ?? "");
@@ -346,7 +348,18 @@ export async function quickLogHabitAction(formData: FormData) {
         ? 1
         : remaining;
 
-  await logHabitProgress(userId, id, { quantity, notes: null, mode: "full" });
+  const loggedAt = new Date();
+  await logHabitProgress(userId, id, { quantity, notes: null, mode: "full", loggedAt });
+  revalidateHabits();
+  return { loggedAt: loggedAt.toISOString() };
+}
+
+/** Undo one tap from the card: only that log goes, earlier ones today stay. */
+export async function undoQuickLogHabitAction(input: { id: string; loggedAt: string }) {
+  const userId = await resolveActiveUserId();
+  const loggedAt = new Date(input.loggedAt);
+  if (!input.id || Number.isNaN(loggedAt.getTime())) return;
+  await removeHabitEntryAt(userId, input.id, loggedAt, null);
   revalidateHabits();
 }
 

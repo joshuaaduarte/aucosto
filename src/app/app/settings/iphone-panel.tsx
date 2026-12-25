@@ -1,19 +1,17 @@
 "use client";
 
-// Settings → This iPhone, as separately collapsible rows (SettingsRow), each
-// with a one-line status read from the phone. Inside the app: notifications,
-// the lock-screen timer, phone calendars (which ones come in, and whether
-// Aucosto's plan goes out to an "Aucosto" calendar), contacts import, drives
-// and walks, places, phone app use and linked phones. In a browser: phone app
-// use and the list of linked phones, so one can be signed out from anywhere.
-// A partner gets notifications, the lock-screen timer and linked phones.
+// Settings → This iPhone, inside the app only: what this phone lets Aucosto
+// do, one collapsible row each with a status read from the phone.
+// Notifications (with the lock-screen timer), phone calendars (which ones
+// come in, and whether the plan goes out), drives and walks, and a link to
+// Places. A partner gets notifications only. Contacts are imported on the
+// Rolodex page and phone app use is set up under Time → Phone.
 //
 // Renders rows only; the page wraps them in the "This iPhone" group.
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PlacesPanel } from "./places-panel";
-import { SettingsRow } from "./settings-row";
+import { SettingsLinkRow, SettingsRow } from "./settings-row";
 import type {
   BridgeStatus,
   MotionStatus,
@@ -22,24 +20,11 @@ import type {
   PlacesState,
 } from "@/lib/native/bridge";
 import {
-  contactsStatus,
-  linkedPhonesStatus,
-  lockScreenTimerStatus,
   motionStatus as motionStatusLine,
   phoneCalendarsStatus,
   phoneNotificationsStatus,
   placesStatus,
 } from "@/lib/settings-status";
-
-type LinkedDevice = {
-  deviceId: string;
-  name: string;
-  linkedAt: string;
-  hasPush: boolean;
-};
-type NativeWindow = Window & {
-  Capacitor?: { isNativePlatform?: () => boolean };
-};
 
 const bridgeModule = () => import("@/lib/native/bridge");
 
@@ -79,53 +64,22 @@ function Row({
   );
 }
 
-type RowKey = "notifications" | "calendars" | "contacts" | "motion" | "linked";
+type RowKey = "notifications" | "calendars" | "motion";
 
 const CHECKING = "Checking this phone…";
 
-export function IphonePanel({
-  isPartner = false,
-  nativeHint,
-  phoneAppUse,
-}: {
-  isPartner?: boolean;
-  /** From the request's user agent, so rows render before the phone answers. */
-  nativeHint?: boolean;
-  /** The Phone app use row (server-loaded), placed among the phone rows. */
-  phoneAppUse?: { status: string; content: React.ReactNode } | null;
-}) {
+export function IphonePanel({ isPartner = false }: { isPartner?: boolean }) {
   const router = useRouter();
-  const [native, setNative] = useState<boolean | null>(null);
-  const [devicesLoaded, setDevicesLoaded] = useState(false);
   const [places, setPlaces] = useState<PlacesState | null>(null);
   const [tooOld, setTooOld] = useState(false);
   const [status, setStatus] = useState<BridgeStatus | null>(null);
-  const [devices, setDevices] = useState<LinkedDevice[]>([]);
   const [calendars, setCalendars] = useState<PhoneCalendarInfo[]>([]);
   const [settings, setSettings] = useState<PhoneCalendarSettings | null>(null);
-  const [contactsPlan, setContactsPlan] = useState<{
-    contacts: unknown[];
-    create: number;
-    update: number;
-  } | null>(null);
   const [motion, setMotion] = useState<MotionStatus | null>(null);
   const [message, setMessageState] = useState<{ row: RowKey; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const response = await fetch("/api/device/devices", {
-      credentials: "same-origin",
-    }).catch(() => null);
-    if (response?.ok)
-      setDevices(
-        ((await response.json()) as { devices: LinkedDevice[] }).devices,
-      );
-    setDevicesLoaded(true);
-    const isNative = Boolean(
-      (window as NativeWindow).Capacitor?.isNativePlatform?.(),
-    );
-    setNative(isNative);
-    if (!isNative) return;
     const { getBridge, loadCalendarSettings } = await bridgeModule();
     const bridge = getBridge();
     if (!bridge) return;
@@ -136,6 +90,7 @@ export function IphonePanel({
         .then((result) => result.status)
         .catch(() => null),
     );
+    setPlaces(await bridge.placesStatus().catch(() => null));
     try {
       const next = await bridge.status();
       setStatus(next);
@@ -241,38 +196,6 @@ export function IphonePanel({
     });
   };
 
-  const checkContacts = () =>
-    step("contacts", async () => {
-      const { getBridge } = await bridgeModule();
-      const bridge = getBridge();
-      if (!bridge) return null;
-      const access = await bridge.requestContactsAccess();
-      if (!access.granted)
-        return "Allow contacts in iPhone Settings → Aucosto → Contacts.";
-      const { contacts } = await bridge.readContacts();
-      const response = await fetch("/api/device/contacts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ contacts, dryRun: true }),
-      });
-      if (!response.ok)
-        throw new Error(`Couldn't check contacts (${response.status}).`);
-      const counts = (await response.json()) as {
-        create: number;
-        update: number;
-        unchanged: number;
-      };
-      setContactsPlan({
-        contacts,
-        create: counts.create,
-        update: counts.update,
-      });
-      return counts.create + counts.update === 0
-        ? `All ${contacts.length} contacts are already in your Rolodex.`
-        : `${counts.create} new people and ${counts.update} with new details (emails, phones, birthdays). Nothing is overwritten.`;
-    });
-
   const checkMotion = () =>
     step("motion", async () => {
       const { getBridge, syncPhoneMotion } = await bridgeModule();
@@ -290,43 +213,6 @@ export function IphonePanel({
         : "Checked. Nothing new since the last look.";
     });
 
-  const importContacts = () =>
-    step("contacts", async () => {
-      if (!contactsPlan) return null;
-      const response = await fetch("/api/device/contacts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          contacts: contactsPlan.contacts,
-          dryRun: false,
-        }),
-      });
-      if (!response.ok) throw new Error(`Import failed (${response.status}).`);
-      const result = (await response.json()) as {
-        created: number;
-        updated: number;
-      };
-      setContactsPlan(null);
-      return `Added ${result.created} people and updated ${result.updated}. Meetings with them now show on their Rolodex page when you confirm them.`;
-    });
-
-  const signOut = (device: LinkedDevice) =>
-    step("linked", async () => {
-      await fetch("/api/device/devices", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ deviceId: device.deviceId }),
-      });
-      if (status?.deviceId === device.deviceId) {
-        const { getBridge } = await bridgeModule();
-        await getBridge()?.unlink();
-      }
-      return `${device.name} is signed out of widgets, the lock screen and notifications.`;
-    });
-
-
   const note = (row: RowKey) =>
     message?.row === row ? (
       <p
@@ -338,7 +224,6 @@ export function IphonePanel({
       </p>
     ) : null;
 
-  const isNative = native ?? nativeHint ?? false;
   const selected = new Set(
     settings?.calendarIds.length
       ? settings.calendarIds
@@ -346,14 +231,11 @@ export function IphonePanel({
   );
   const phoneStatus = (text: (s: BridgeStatus) => string) =>
     tooOld ? "Needs a newer app" : status ? text(status) : "Checking…";
-  const thisPhoneLinked = devices.some(
-    (device) => status?.deviceId === device.deviceId,
-  );
   const placesVisible = Boolean(places && places.status !== "unavailable");
 
   return (
     <>
-      {isNative && tooOld ? (
+      {tooOld ? (
         <p
           className="px-4 py-3 text-[0.8125rem]"
           style={{ color: "var(--text-muted)" }}
@@ -362,7 +244,7 @@ export function IphonePanel({
           TestFlight.
         </p>
       ) : null}
-      {isNative && status && status.pendingTaps > 0 ? (
+      {status && status.pendingTaps > 0 ? (
         <p
           className="px-4 py-3 text-[0.8125rem]"
           style={{ color: "var(--text-muted)" }}
@@ -372,7 +254,7 @@ export function IphonePanel({
         </p>
       ) : null}
 
-      {isNative && !tooOld ? (
+      {!tooOld ? (
         <>
           <SettingsRow
             id="phone-notifications"
@@ -405,25 +287,16 @@ export function IphonePanel({
               <Checking />
             )}
             {note("notifications")}
-          </SettingsRow>
-
-          <SettingsRow
-            id="lock-screen-timer"
-            title="Lock-screen timer"
-            status={phoneStatus((s) => lockScreenTimerStatus(s.liveActivities))}
-          >
             {status ? (
               <Row
-                title="Live Activities"
+                title="Timer on the lock screen"
                 detail={
                   status.liveActivities
-                    ? "On. A running timer shows on the lock screen and in the Dynamic Island."
+                    ? "On. A running timer also shows in the Dynamic Island."
                     : "Off. Turn on Live Activities in iPhone Settings → Aucosto."
                 }
               />
-            ) : (
-              <Checking />
-            )}
+            ) : null}
           </SettingsRow>
 
           {isPartner ? null : (
@@ -550,39 +423,6 @@ export function IphonePanel({
                 {note("calendars")}
               </SettingsRow>
 
-              <SettingsRow
-                id="phone-contacts"
-                title="Contacts"
-                status={phoneStatus((s) => contactsStatus(s.contacts))}
-              >
-                <Row
-                  title="Add your phone's contacts"
-                  detail="Add the people in your phone to the Rolodex (names, emails, phones, birthdays), so meetings and shared notes land on the right person. Nothing is overwritten."
-                >
-                  {contactsPlan &&
-                  contactsPlan.create + contactsPlan.update > 0 ? (
-                    <button
-                      type="button"
-                      className="btn-ink"
-                      disabled={busy}
-                      onClick={importContacts}
-                    >
-                      Import {contactsPlan.create + contactsPlan.update}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      disabled={busy || !status}
-                      onClick={checkContacts}
-                    >
-                      Check contacts
-                    </button>
-                  )}
-                </Row>
-                {note("contacts")}
-              </SettingsRow>
-
               {motion && motion !== "unavailable" ? (
                 <SettingsRow
                   id="motion"
@@ -614,66 +454,19 @@ export function IphonePanel({
                 </SettingsRow>
               ) : null}
 
-              {/* Mounted while hidden: PlacesPanel reads the phone itself and
-                  reports back, and the row shows only on builds with places. */}
-              <SettingsRow
-                id="places"
-                title="Places"
-                status={places ? placesStatus(places) : "Checking…"}
-                hidden={!placesVisible}
-              >
-                <PlacesPanel bare onStateChange={setPlaces} />
-              </SettingsRow>
+              {places && placesVisible ? (
+                <SettingsLinkRow
+                  id="places"
+                  href="/app/places"
+                  title="Places"
+                  status={placesStatus(places)}
+                />
+              ) : null}
             </>
           )}
         </>
       ) : null}
 
-      {phoneAppUse ? (
-        <SettingsRow id="phone-apps" title="Phone app use" status={phoneAppUse.status}>
-          {phoneAppUse.content}
-        </SettingsRow>
-      ) : null}
-
-      <SettingsRow
-        id="linked-phones"
-        title="Linked phones"
-        status={
-          devicesLoaded
-            ? linkedPhonesStatus({ count: devices.length, thisPhoneLinked })
-            : "Checking…"
-        }
-      >
-        <p
-          className="pb-1 text-[0.8125rem]"
-          style={{ color: "var(--text-muted)" }}
-        >
-          Phones signed in to widgets, the lock screen and notifications. Sign
-          one out from anywhere.
-        </p>
-        {devicesLoaded && devices.length === 0 ? (
-          <p className="text-[0.8125rem]" style={{ color: "var(--text-faint)" }}>
-            No phones yet.
-          </p>
-        ) : null}
-        {devices.map((device) => (
-          <Row
-            key={device.deviceId}
-            title={`${device.name}${status?.deviceId === device.deviceId ? " (this phone)" : ""}`}
-            detail={`Since ${new Date(device.linkedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}${device.hasPush ? " · notifications on" : ""}`}
-          >
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={busy}
-              onClick={() => signOut(device)}
-            >
-              Sign out
-            </button>
-          </Row>
-        ))}
-        {note("linked")}
-      </SettingsRow>
     </>
   );
 }

@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   calendarsStatus,
-  contactsStatus,
   householdStatus,
   linkedPhonesStatus,
-  lockScreenTimerStatus,
   motionStatus,
   passwordStatus,
-  phoneAppUseStatus,
   phoneCalendarsStatus,
   phoneNotificationsStatus,
   placesStatus,
@@ -79,33 +76,22 @@ describe("server-known rows", () => {
   });
 
   it("whoop", () => {
-    expect(whoopStatus({ configured: false, connected: false })).toBe("Needs setup on the server");
-    expect(whoopStatus({ configured: true, connected: true })).toBe("Connected");
-    expect(whoopStatus({ configured: true, connected: false })).toBe("Not connected");
+    expect(whoopStatus(true)).toBe("Connected");
+    expect(whoopStatus(false)).toBe("Not connected");
   });
 
   it("password and privacy", () => {
     expect(passwordStatus(true)).toBe("Email and password");
     expect(passwordStatus(false)).toMatch(/Google/);
     expect(privacyStatus({ financeVisible: true, isDemoMode: false })).toBe("Money shown");
-    expect(privacyStatus({ financeVisible: false, isDemoMode: true })).toBe("Money hidden, demo workspace on");
-  });
-
-  it("phone app use: time today, yesterday, or a date", () => {
-    const now = new Date(2026, 11, 9, 16, 0);
-    expect(phoneAppUseStatus(null, now)).toBe("Not set up");
-    expect(phoneAppUseStatus(new Date(2026, 11, 9, 14, 14), now)).toBe("Last heard 2:14 PM");
-    expect(phoneAppUseStatus(new Date(2026, 11, 8, 23, 0), now)).toBe("Last heard yesterday");
-    expect(phoneAppUseStatus(new Date(2026, 11, 1, 9, 0), now)).toBe("Last heard Dec 1");
+    expect(privacyStatus({ financeVisible: false, isDemoMode: true })).toBe("Money hidden, sample data on");
   });
 });
 
 describe("phone-known rows", () => {
-  it("notifications, lock screen, contacts, motion", () => {
+  it("notifications, motion", () => {
     expect(phoneNotificationsStatus("granted")).toBe("On");
     expect(phoneNotificationsStatus("notDetermined")).toBe("Not on yet");
-    expect(lockScreenTimerStatus(true)).toBe("On");
-    expect(contactsStatus("authorized")).toBe("Allowed");
     expect(motionStatus("authorized")).toBe("On");
     expect(motionStatus("denied")).toBe("Off");
   });

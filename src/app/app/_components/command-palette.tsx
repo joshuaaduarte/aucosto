@@ -1,10 +1,9 @@
 "use client";
 
-// Global ⌘K / Ctrl+K command palette. Fuzzy-filters a flat list of nav
-// destinations and quick actions (which, for now, are just navigation too —
-// see AGENTS.md task notes). Opens via the global keydown listener below or
-// by calling `openCommandPalette()` from anywhere (the sidebar's Search
-// button uses this). A single module-level trigger ref stands in for a
+// Search: every page, quick actions, and your open tasks, projects and people
+// (read when it opens; ranking in src/lib/search-rank.ts). Opens with ⌘K /
+// Ctrl+K, the sidebar's Search button or the phone's top bar, all through
+// `openCommandPalette()`. A single module-level trigger ref stands in for a
 // lifted-state/event-emitter — there's only ever one <CommandPalette/> in the
 // tree (mounted from the app layout), so this is simpler than plumbing
 // context through the sidebar.
@@ -12,63 +11,70 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { rankSearch } from "@/lib/search-rank";
+import { SectionLabel } from "@/components/ui";
+import { visibleTools } from "./nav-model";
+import type { CaptureMode } from "@/lib/quick-capture";
+import { openQuickCapture } from "./quick-capture";
+import { loadSearchRecordsAction, type SearchRecords } from "./search-actions";
 import { useBodyScrollLock } from "./use-body-scroll-lock";
-
-type PaletteSection = "Navigate" | "Quick actions";
 
 type PaletteItem = {
   id: string;
   label: string;
-  section: PaletteSection;
+  section: string;
   href: string;
   /** Extra words that should find this item (old names, synonyms). */
   keywords?: string;
+  /** Opens the "+" sheet on this kind instead of a page. */
+  capture?: CaptureMode;
 };
 
-const NAVIGATE_ITEMS: Array<{ label: string; href: string; keywords?: string }> = [
-  { label: "Today", href: "/app", keywords: "hub home dashboard" },
-  { label: "Plan the day", href: "/app/plan" },
-  { label: "Time", href: "/app/time" },
-  { label: "Money", href: "/app/finance", keywords: "finance budget spending accounts" },
-  { label: "Home", href: "/app/home", keywords: "household chores lists groceries" },
-  { label: "Calendar", href: "/app/calendar" },
-  { label: "Tasks", href: "/app/do" },
-  { label: "Habits", href: "/app/habits" },
-  { label: "Projects", href: "/app/projects" },
-  { label: "Work", href: "/app/work" },
-  { label: "Reflect", href: "/app/reflect" },
-  { label: "Insights", href: "/app/insights" },
-  { label: "Rolodex", href: "/app/rolodex", keywords: "people contacts" },
-  { label: "Settings", href: "/app/settings" },
+/** Other words people reach for, by page. The page list itself is the nav. */
+const PAGE_KEYWORDS: Record<string, string> = {
+  "/app": "hub home dashboard",
+  "/app/plan": "schedule tomorrow",
+  "/app/review": "week recap",
+  "/app/goals": "hours budget",
+  "/app/calendar": "events schedule blocks",
+  "/app/do": "tasks todo list",
+  "/app/time": "timer sessions tracked",
+  "/app/day": "stops places visited",
+  "/app/health": "sleep steps weight meals water coffee",
+  "/app/places": "map locations",
+  "/app/trips": "travel packing",
+  "/app/me": "room closet character",
+  "/app/reflect": "journal mood",
+  "/app/insights": "trends patterns charts",
+  "/app/home": "household chores lists groceries",
+  "/app/finance": "finance budget spending accounts bills",
+  "/app/work": "job meetings",
+  "/app/rolodex": "people contacts",
+};
+
+/** Pages that sit under another one, so the menu doesn't list them. */
+const SUBPAGES: Array<{ label: string; href: string; keywords?: string; finance?: boolean }> = [
+  { label: "Month calendar", href: "/app/calendar/month", keywords: "agenda" },
+  { label: "Spending", href: "/app/finance?tab=spending", keywords: "transactions categories", finance: true },
+  { label: "Accounts", href: "/app/finance?tab=accounts", keywords: "balances bank cards", finance: true },
+  { label: "Money plan", href: "/app/finance?tab=plan", keywords: "salary pots bills enough", finance: true },
+  { label: "Apartments", href: "/app/home/apartments", keywords: "move rent lease tour" },
+  { label: "Gifts", href: "/app/rolodex/gifts", keywords: "presents birthday" },
+  { label: "Your people", href: "/app/rolodex/circle", keywords: "inner circle keep in touch" },
+  { label: "Reflection history", href: "/app/reflect/history", keywords: "journal mood past" },
+  { label: "App usage", href: "/app/insights/usage", keywords: "streak year challenge" },
+  { label: "Settings", href: "/app/settings", keywords: "theme password notifications" },
   { label: "Assistant", href: "/app/assistant", keywords: "agent api mcp" },
 ];
 
-const QUICK_ACTION_ITEMS: Array<{ label: string; href: string; keywords?: string }> = [
-  { label: "Plan tomorrow", href: "/app/plan" },
-  { label: "Log a purchase", href: "/app/finance?add=1", keywords: "spend expense money" },
-  { label: "New task", href: "/app/do" },
-  { label: "Start timer", href: "/app/time" },
-  { label: "Log habit", href: "/app/habits" },
-  { label: "New calendar event", href: "/app/calendar" },
-  { label: "New reflection", href: "/app/reflect" },
+const ACTIONS: Array<{ label: string; capture: CaptureMode; keywords?: string; finance?: boolean }> = [
+  { label: "New task", capture: "task", keywords: "add todo" },
+  { label: "New calendar event", capture: "event", keywords: "add block" },
+  { label: "Start a timer", capture: "timer", keywords: "track" },
+  { label: "Log a purchase", capture: "spend", keywords: "spend expense money", finance: true },
 ];
 
-const ALL_ITEMS: PaletteItem[] = [
-  ...NAVIGATE_ITEMS.map((item) => ({ id: `nav:${item.href}`, section: "Navigate" as const, ...item })),
-  ...QUICK_ACTION_ITEMS.map((item) => ({ id: `action:${item.label}`, section: "Quick actions" as const, ...item })),
-];
-
-function fuzzyMatch(query: string, target: string) {
-  if (!query) return true;
-  const q = query.toLowerCase();
-  const t = target.toLowerCase();
-  if (t.includes(q)) return true;
-  let qi = 0;
-  for (let i = 0; i < t.length && qi < q.length; i += 1) {
-    if (t[i] === q[qi]) qi += 1;
-  }
-  return qi === q.length;
-}
+const PER_SECTION = 6;
 
 let triggerOpen: (() => void) | null = null;
 
@@ -76,11 +82,12 @@ export function openCommandPalette() {
   triggerOpen?.();
 }
 
-export function CommandPalette() {
+export function CommandPalette({ showFinance }: { showFinance: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [records, setRecords] = useState<SearchRecords | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useBodyScrollLock(open);
@@ -109,21 +116,64 @@ export function CommandPalette() {
     }
   }, [open]);
 
-  const filtered = useMemo(
-    () => ALL_ITEMS.filter(
-        (item) =>
-          fuzzyMatch(query, item.label) ||
-          (query.length > 1 && (item.keywords ?? "").split(" ").some((word) => word.startsWith(query.toLowerCase()))),
-      ),
-    [query],
-  );
+  // Your own things are read each time it opens; the last copy shows meanwhile.
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    loadSearchRecordsAction()
+      .then((next) => {
+        if (live) setRecords(next);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const pages: PaletteItem[] = [
+      ...visibleTools({ showFinance, isPartner: false }).map((tool) => ({
+        id: `page:${tool.href}`,
+        label: tool.label,
+        section: "Pages",
+        href: tool.href,
+        keywords: PAGE_KEYWORDS[tool.href],
+      })),
+      ...SUBPAGES.filter((page) => showFinance || !page.finance).map((page) => ({
+        id: `page:${page.href}`,
+        section: "Pages",
+        ...page,
+      })),
+    ];
+    const actions: PaletteItem[] = ACTIONS.filter((action) => showFinance || !action.finance).map((action) => ({
+      id: `action:${action.capture}`,
+      section: "Quick actions",
+      href: "",
+      ...action,
+    }));
+    if (!query.trim()) return [...actions, ...pages];
+    const own = (section: string, rows: Array<{ id: string; label: string }>, href: (id: string) => string) =>
+      rankSearch(
+        query,
+        rows.map((row): PaletteItem => ({ id: `${section}:${row.id}`, label: row.label, section, href: href(row.id) })),
+        PER_SECTION,
+      );
+    return [
+      ...rankSearch(query, pages, PER_SECTION),
+      ...own("Tasks", records?.tasks ?? [], (id) => `/app/do?task=${id}`),
+      ...own("Projects", records?.projects ?? [], (id) => `/app/projects/${id}`),
+      ...own("People", records?.people ?? [], (id) => `/app/rolodex/${id}`),
+      ...rankSearch(query, actions),
+    ];
+  }, [query, records, showFinance]);
 
   const close = useCallback(() => setOpen(false), []);
 
   const activate = useCallback(
     (item: PaletteItem) => {
-      router.push(item.href);
       setOpen(false);
+      if (item.capture) openQuickCapture(item.capture);
+      else router.push(item.href);
     },
     [router],
   );
@@ -158,8 +208,7 @@ export function CommandPalette() {
 
   if (!open) return null;
 
-  const navigateResults = filtered.filter((item) => item.section === "Navigate");
-  const quickResults = filtered.filter((item) => item.section === "Quick actions");
+  const sections = [...new Set(filtered.map((item) => item.section))];
 
   function renderRow(item: PaletteItem) {
     const index = filtered.indexOf(item);
@@ -172,20 +221,20 @@ export function CommandPalette() {
         aria-selected={active}
         onMouseEnter={() => setActiveIndex(index)}
         onClick={() => activate(item)}
-        className="flex w-full items-center px-4 py-2 text-left text-[0.8125rem] transition-colors"
+        className="flex w-full items-center min-h-[2.75rem] px-4 py-2 text-left text-[0.875rem] transition-colors sm:min-h-0"
         style={{
           background: active ? "var(--bg-hover)" : "transparent",
           color: "var(--text)",
         }}
       >
-        {item.label}
+        <span className="truncate">{item.label}</span>
       </button>
     );
   }
 
   return createPortal(
     <div
-      className="z-50 flex items-start justify-center px-4 pt-[12vh]"
+      className="z-50 flex items-start justify-center px-4 pt-[calc(var(--safe-area-top)+0.75rem)] sm:pt-[12vh]"
       style={{
         position: "fixed",
         inset: 0,
@@ -198,7 +247,7 @@ export function CommandPalette() {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        aria-label="Search"
         className="w-full max-w-[560px] overflow-hidden rounded-xl border"
         style={{
           background: "var(--bg-page)",
@@ -232,45 +281,37 @@ export function CommandPalette() {
               setQuery(event.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Jump to a tool or action…"
-            className="w-full bg-transparent text-[0.9375rem] outline-none"
+            placeholder="Search pages, tasks, people…"
+            className="w-full bg-transparent text-[1rem] outline-none"
             style={{ color: "var(--text)" }}
-            aria-label="Command palette search"
+            aria-label="Search"
           />
-          <span className="font-mono text-[0.6875rem]" style={{ color: "var(--text-ghost)" }}>
+          <span className="hidden font-mono text-[0.6875rem] sm:inline" style={{ color: "var(--text-ghost)" }}>
             Esc
           </span>
+          <button
+            type="button"
+            className="shrink-0 px-1 text-[0.8125rem] sm:hidden"
+            style={{ color: "var(--text-muted)" }}
+            onClick={close}
+          >
+            Close
+          </button>
         </div>
 
         <div role="listbox" className="max-h-[60vh] overflow-y-auto py-1.5">
-          {navigateResults.length > 0 && (
-            <div>
-              <p
-                className="px-4 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-faint)" }}
-              >
-                Navigate
-              </p>
-              {navigateResults.map(renderRow)}
+          {sections.map((section) => (
+            <div key={section}>
+              <SectionLabel className="px-4 pb-1 pt-2">{section}</SectionLabel>
+              {filtered.filter((item) => item.section === section).map(renderRow)}
             </div>
-          )}
-          {quickResults.length > 0 && (
-            <div>
-              <p
-                className="px-4 pb-1 pt-3 text-[0.6875rem] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-faint)" }}
-              >
-                Quick actions
-              </p>
-              {quickResults.map(renderRow)}
-            </div>
-          )}
+          ))}
           {filtered.length === 0 && (
             <p
               className="px-4 py-8 text-center text-[0.8125rem]"
               style={{ color: "var(--text-faint)" }}
             >
-              No matching commands
+              {records ? "Nothing matches that." : "Looking…"}
             </p>
           )}
         </div>

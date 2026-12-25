@@ -87,7 +87,7 @@ desk, bed), put an NFC sticker there and make a Shortcuts personal automation
 
 `/app/day` draws the day from the stays iOS notices (CLVisit), saved place or
 not, and turns each into a time entry with one tap. Off until it's turned on in
-the iPhone app (Today, `/app/day`, or Settings → This iPhone → Places);
+the iPhone app (Today, `/app/day`, or the Places page);
 while off, unsaved stays never leave the phone.
 
 1. **Phone** (`PhonePlaces.swift`): for each stay outside a saved place, asks

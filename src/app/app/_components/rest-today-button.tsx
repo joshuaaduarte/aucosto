@@ -11,11 +11,8 @@ import { setRestTodayAction } from "../streak-actions";
 export function RestTodayButton({
   resting,
   onSaved,
-  short = false,
 }: {
   resting: boolean;
-  /** Fewer words, for a narrow tile. */
-  short?: boolean;
   /** Called with the saved state, before the page refreshes. */
   onSaved?: (rest: boolean) => void;
 }) {
@@ -49,7 +46,7 @@ export function RestTodayButton({
         style={{ color: "var(--text-muted)" }}
         data-testid="rest-today"
       >
-        {pending ? "…" : resting ? (short ? "Resting · undo" : "Resting today · undo") : short ? "Day off" : "Taking today off"}
+        {pending ? "…" : resting ? "Resting today · undo" : "Taking today off"}
       </button>
       {error ? (
         <span className="text-[0.75rem]" style={{ color: "var(--attention)" }}>

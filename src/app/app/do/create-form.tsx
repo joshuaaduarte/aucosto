@@ -11,13 +11,6 @@ import { TaskDateChips, TaskDateFields, useTaskDateParse } from "./task-date-pre
 
 const initialState: DoState = undefined;
 
-const QUICK_TEMPLATES = [
-  { title: "Business outreach", lane: "today", estimatedMinutes: 30 },
-  { title: "Wedding follow-up", lane: "next", estimatedMinutes: 20 },
-  { title: "Weekly planning", lane: "today", estimatedMinutes: 45 },
-  { title: "Long run planning", lane: "later", estimatedMinutes: 25 },
-] as const;
-
 export function DoCreateForm({
   projects,
 }: {
@@ -66,12 +59,6 @@ export function DoCreateForm({
     setNotes("");
   }
 
-  function applyTemplate(template: (typeof QUICK_TEMPLATES)[number]) {
-    setTitle(template.title);
-    setLane(template.lane);
-    setEstimatedMinutes(String(template.estimatedMinutes));
-  }
-
   return (
     <>
       {/* Lives in the page header; on phones the tab bar's "+" also adds a task. */}
@@ -101,18 +88,12 @@ export function DoCreateForm({
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p
-                  className="text-[0.6875rem] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--text-faint)" }}
-                >
-                  Add a task
-                </p>
                 <h2
                   id="do-quick-add-title"
-                  className="mt-1 text-[1.125rem] font-semibold tracking-tight"
+                  className="text-[1.125rem] font-semibold tracking-tight"
                   style={{ color: "var(--text)" }}
                 >
-                  Capture the next thing worth doing
+                  New task
                 </h2>
               </div>
 
@@ -121,29 +102,16 @@ export function DoCreateForm({
                 className="btn-icon h-8 w-8 rounded-full border"
                 style={{ borderColor: "var(--border-faint)" }}
                 onClick={() => setOpen(false)}
-                aria-label="Close add task modal"
+                aria-label="Close"
               >
-                x
+                ×
               </button>
-            </div>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              {QUICK_TEMPLATES.map((template) => (
-                <button
-                  key={template.title}
-                  type="button"
-                  className="pill cursor-pointer"
-                  onClick={() => applyTemplate(template)}
-                >
-                  {template.title}
-                </button>
-              ))}
             </div>
 
             <form
               ref={formRef}
               action={formAction}
-              className="mt-5 space-y-4"
+              className="mt-4 space-y-4"
               onSubmit={() => {
                 submittedRef.current = true;
               }}
@@ -168,123 +136,132 @@ export function DoCreateForm({
                 <TaskDateChips parsed={dates.parsed} onTurnOff={dates.turnOff} />
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
-                <div className="space-y-1.5">
-                  <p
-                    id="do-lane-label"
-                    className="block text-[0.75rem] font-medium"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    When
-                  </p>
-                  <input type="hidden" name="lane" value={lane} />
-                  <div className="seg" role="radiogroup" aria-labelledby="do-lane-label">
-                    {DO_LANES.map((laneOption) => (
-                      <button
-                        key={laneOption}
-                        type="button"
-                        role="radio"
-                        aria-checked={lane === laneOption}
-                        className="seg-item"
-                        onClick={() => setLane(laneOption)}
-                      >
-                        {DO_LANE_LABELS[laneOption]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="do-estimatedMinutes"
-                    className="block text-[0.75rem] font-medium"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    Estimate
-                  </label>
-                  <input
-                    id="do-estimatedMinutes"
-                    name="estimatedMinutes"
-                    type="number"
-                    inputMode="numeric"
-                    min={5}
-                    step={5}
-                    placeholder="45"
-                    className="field"
-                    value={estimatedMinutes}
-                    onChange={(event) => setEstimatedMinutes(event.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="do-bucket"
-                    className="block text-[0.75rem] font-medium"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    Bucket
-                  </label>
-                  <input
-                    id="do-bucket"
-                    name="bucket"
-                    list="do-bucket-suggestions"
-                    className="field"
-                    placeholder="work, wedding, health"
-                    value={bucket}
-                    onChange={(event) => setBucket(event.target.value)}
-                  />
-                  <datalist id="do-bucket-suggestions">
-                    {DO_BUCKET_SUGGESTIONS.map((suggestion) => (
-                      <option key={suggestion} value={suggestion} />
-                    ))}
-                  </datalist>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="do-projectId"
-                    className="block text-[0.75rem] font-medium"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    Project <span style={{ color: "var(--text-faint)" }}>(optional)</span>
-                  </label>
-                  <select
-                    id="do-projectId"
-                    name="projectId"
-                    className="field"
-                    value={projectId}
-                    onChange={(event) => setProjectId(event.target.value)}
-                  >
-                    <option value="">No project</option>
-                    {projects.map((project) => (
-                      <option key={project.id} value={project.id}>
-                        {project.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
               <div className="space-y-1.5">
-                <label
-                  htmlFor="do-notes"
+                <p
+                  id="do-lane-label"
                   className="block text-[0.75rem] font-medium"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  Notes <span style={{ color: "var(--text-faint)" }}>(optional)</span>
-                </label>
-                <MentionTextarea
-                  id="do-notes"
-                  name="notes"
-                  rows={2}
-                  className="field min-h-[64px] resize-y"
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  helperText="Type @ to link a Rolodex person."
-                />
+                  When
+                </p>
+                <input type="hidden" name="lane" value={lane} />
+                <div className="seg" role="radiogroup" aria-labelledby="do-lane-label">
+                  {DO_LANES.map((laneOption) => (
+                    <button
+                      key={laneOption}
+                      type="button"
+                      role="radio"
+                      aria-checked={lane === laneOption}
+                      className="seg-item"
+                      onClick={() => setLane(laneOption)}
+                    >
+                      {DO_LANE_LABELS[laneOption]}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {/* Everything else can wait: a task needs a name and a when. */}
+              <details className="group">
+                <summary
+                  className="cursor-pointer list-none text-[0.8125rem] font-medium"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <span className="group-open:hidden">＋ Project, estimate, notes</span>
+                  <span className="hidden group-open:inline">Project, estimate, notes</span>
+                </summary>
+                <div className="mt-3 space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="do-estimatedMinutes"
+                        className="block text-[0.75rem] font-medium"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Estimate
+                      </label>
+                      <input
+                        id="do-estimatedMinutes"
+                        name="estimatedMinutes"
+                        type="number"
+                        inputMode="numeric"
+                        min={5}
+                        step={5}
+                        placeholder="45"
+                        className="field"
+                        value={estimatedMinutes}
+                        onChange={(event) => setEstimatedMinutes(event.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="do-bucket"
+                        className="block text-[0.75rem] font-medium"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Bucket
+                      </label>
+                      <input
+                        id="do-bucket"
+                        name="bucket"
+                        list="do-bucket-suggestions"
+                        className="field"
+                        placeholder="work, wedding, health"
+                        value={bucket}
+                        onChange={(event) => setBucket(event.target.value)}
+                      />
+                      <datalist id="do-bucket-suggestions">
+                        {DO_BUCKET_SUGGESTIONS.map((suggestion) => (
+                          <option key={suggestion} value={suggestion} />
+                        ))}
+                      </datalist>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="do-projectId"
+                        className="block text-[0.75rem] font-medium"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Project <span style={{ color: "var(--text-faint)" }}>(optional)</span>
+                      </label>
+                      <select
+                        id="do-projectId"
+                        name="projectId"
+                        className="field"
+                        value={projectId}
+                        onChange={(event) => setProjectId(event.target.value)}
+                      >
+                        <option value="">No project</option>
+                        {projects.map((project) => (
+                          <option key={project.id} value={project.id}>
+                            {project.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="do-notes"
+                      className="block text-[0.75rem] font-medium"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      Notes <span style={{ color: "var(--text-faint)" }}>(optional)</span>
+                    </label>
+                    <MentionTextarea
+                      id="do-notes"
+                      name="notes"
+                      rows={2}
+                      className="field min-h-[64px] resize-y"
+                      value={notes}
+                      onChange={(event) => setNotes(event.target.value)}
+                      helperText="Type @ to link a Rolodex person."
+                    />
+                  </div>
+                </div>
+              </details>
 
               {state?.error ? (
                 <p

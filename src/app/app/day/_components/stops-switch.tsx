@@ -3,7 +3,7 @@
 // The phone's side of "Your day": may it send the places you stop at? The
 // choice lives on the phone (AucostoBridge stopsStatus / setStopsSharing).
 // `offer` is the one-time ask (Today, the empty page); `setting` is the
-// switch in Settings, with "Erase". An older app build shows nothing.
+// switch on the Places page, with "Erase". An older app build shows nothing.
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
