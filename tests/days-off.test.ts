@@ -46,6 +46,7 @@ describe("signals on a day off", () => {
     expect(briefing.currentState).toBe("rest_day_midday");
     expect(briefing.suggestedFocus).toEqual(["It's a day off: nothing here needs doing today"]);
     expect(briefing.morningMessageInputs.tone).toBe("gentle_nudge");
+    expect(briefing.morningMessageInputs).toMatchObject({ prioritySeeds: [], prioritySeedLabels: [], reminderSeeds: [] });
     expect(computeSignals(facts(false), 13 * 60)).toMatchObject({ habitRecovery: true, unfinishedPriority: true });
   });
 });

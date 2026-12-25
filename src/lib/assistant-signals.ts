@@ -400,9 +400,12 @@ export function computeBriefing(
   }
 
   // ── structured prioritySeeds ─────────────────────────────────────────────
+  // A day off seeds nothing: the message shouldn't ask for tasks or habits.
+  const seedTasks = signals.restDay ? [] : facts.today.tasks.open;
+  const seedHabits = signals.restDay ? [] : facts.today.habits.items;
   const prioritySeeds: PrioritySeed[] = [];
 
-  for (const task of facts.today.tasks.open) {
+  for (const task of seedTasks) {
     if ((task.effectiveLane ?? task.lane) === "today" && prioritySeeds.length < 3) {
       prioritySeeds.push({
         label: task.title,
@@ -420,7 +423,7 @@ export function computeBriefing(
       });
     }
   }
-  for (const habit of facts.today.habits.items) {
+  for (const habit of seedHabits) {
     if (!habit.done && habit.scheduledToday && prioritySeeds.length < 3) {
       prioritySeeds.push({
         label: habit.name,
@@ -434,10 +437,10 @@ export function computeBriefing(
 
   // ── reminderSeeds ─────────────────────────────────────────────────────────
   const reminderSeeds: string[] = [];
-  for (const task of facts.today.tasks.open) {
+  for (const task of seedTasks) {
     if ((task.effectiveLane ?? task.lane) === "today" && reminderSeeds.length < 2) reminderSeeds.push(task.title);
   }
-  for (const habit of facts.today.habits.items) {
+  for (const habit of seedHabits) {
     if (!habit.done && habit.scheduledToday && habit.streak > 3 && reminderSeeds.length < 2) {
       reminderSeeds.push(`${habit.name} (streak ${habit.streak} at risk)`);
     }
