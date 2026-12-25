@@ -8,7 +8,7 @@ import { loadBudgetWeek } from "@/lib/life-budget-data";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { weekKey } from "@/lib/weekly-review";
-import { Card, PageHeader, SectionLabel, Segmented } from "@/components/ui";
+import { Card, FoldChevron, PageHeader, SectionLabel, Segmented } from "@/components/ui";
 import { BookHour } from "./_components/book-hour";
 import { loadBookHour } from "./_components/book-hour-data";
 import { GoalEditor } from "./_components/goal-editor";
@@ -101,11 +101,16 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
 
           {week.other.length > 0 ? (
             <Card as="section" aria-label="Not toward a goal">
-              <SectionLabel>Not toward a goal · {formatMinutes(week.otherMinutes)}</SectionLabel>
-              <p className="mb-3 mt-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-                Fine for most of it. If something here is really for a goal, say so once and it always counts.
-              </p>
-              <ActivityList rows={week.other.slice(0, OTHER_SHOWN)} choices={choices} current={null} />
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
+                  <SectionLabel>Not toward a goal · {formatMinutes(week.otherMinutes)}</SectionLabel>
+                  <FoldChevron />
+                </summary>
+                <p className="mb-3 mt-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+                  Fine for most of it. If something here is really for a goal, say so once and it always counts.
+                </p>
+                <ActivityList rows={week.other.slice(0, OTHER_SHOWN)} choices={choices} current={null} />
+              </details>
             </Card>
           ) : null}
         </>

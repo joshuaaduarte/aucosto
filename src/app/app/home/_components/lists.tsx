@@ -60,7 +60,7 @@ export function HomeLists({ lists, showAttribution }: { lists: ListView[]; showA
   return (
     <div className="space-y-3">
       {lists.length ? (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SegmentedButtons
             className="min-w-0"
             aria-label="Lists"
