@@ -75,7 +75,7 @@ export function ProjectToolsSection({ projectId, view }: { projectId: string; vi
         </ul>
       ) : null}
 
-      <ProjectToolsForm projectId={projectId} meta={view.meta} startOpen={empty} />
+      <ProjectToolsForm projectId={projectId} meta={view.meta} empty={empty} />
     </section>
   );
 }

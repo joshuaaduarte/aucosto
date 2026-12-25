@@ -6,7 +6,7 @@ import {
   inferEntryProjectId,
   projectForCategory,
 } from "@/lib/project-link";
-import { pickNextStep, type LinkedDoTaskRow } from "@/lib/projects";
+import { otherSteps, pickNextStep, resolveNextStep, type LinkedDoTaskRow } from "@/lib/projects";
 
 const projects = [
   { id: "dash", name: "Dash", status: "active" },
@@ -57,9 +57,14 @@ function task(title: string, lane: string, status = "ready", day = 1): LinkedDoT
 }
 
 describe("pickNextStep", () => {
-  it("keeps a stored step that is still open or not a Do task", () => {
-    expect(pickNextStep("Call Troy", [task("Other", "next")])).toBe("Call Troy");
-    expect(pickNextStep("Call Troy", [task("Call Troy", "next")])).toBe("Call Troy");
+  it("keeps a stored step that names an open task", () => {
+    expect(pickNextStep("call troy", [task("Other", "today"), task("Call Troy", "later")])).toBe("Call Troy");
+  });
+  it("puts a lined-up task ahead of leftover words with no task behind them", () => {
+    expect(pickNextStep("Weigh in tomorrow", [task("Go through Linear", "next")])).toBe("Go through Linear");
+    // Nothing lined up: the words still beat a backlog task.
+    expect(pickNextStep("Call Troy", [task("Someday thing", "later")])).toBe("Call Troy");
+    expect(pickNextStep("Call Troy", [])).toBe("Call Troy");
   });
   it("falls back to the first open Do task when the stored one is done or empty", () => {
     const linked = [
@@ -74,6 +79,24 @@ describe("pickNextStep", () => {
   });
   it("is null with nothing open", () => {
     expect(pickNextStep(null, [task("Done", "today", "done")])).toBeNull();
+  });
+});
+
+describe("resolveNextStep", () => {
+  it("says which list the step lives in", () => {
+    expect(resolveNextStep("A", [task("A", "next")])).toEqual({ title: "A", kind: "do", id: "A" });
+    expect(resolveNextStep("B", [], [{ id: "b1", title: "B" }])).toEqual({ title: "B", kind: "project", id: "b1" });
+    expect(resolveNextStep("Words", [])).toEqual({ title: "Words", kind: "text", id: null });
+    expect(resolveNextStep(null, [])).toBeNull();
+  });
+  it("skips a step that is waiting on someone when another is ready", () => {
+    const linked = [task("Hear back", "today", "waiting"), task("Draft it", "next")];
+    expect(resolveNextStep("Hear back", linked)?.title).toBe("Draft it");
+    expect(resolveNextStep("Hear back", linked.slice(0, 1))?.title).toBe("Hear back");
+  });
+  it("offers the other open tasks, not the current or finished ones", () => {
+    const linked = [task("A", "next"), task("B", "later"), task("C", "today"), task("D", "today", "done")];
+    expect(otherSteps(linked, resolveNextStep("A", linked)).map((step) => step.title)).toEqual(["C", "B"]);
   });
 });
 
