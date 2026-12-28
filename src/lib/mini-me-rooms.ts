@@ -106,8 +106,8 @@ export const ROOM_ITEMS: Array<RoomItem & { room: HomeRoom }> = ROOM_LADDERS.fla
 
 /** The room each thing he can earn or build stands in (what isn't named stands in the loft, where he works). */
 const STANDS_IN: Record<string, HomeRoom> = {
-  curtains: "living", rug: "living", plant: "living", pictures: "living", arlo_cushion: "living", shoes: "living", bean_bag: "living",
-  bed: "bedroom", nightstand: "bedroom",
+  rug: "living", plant: "living", pictures: "living", arlo_cushion: "living", shoes: "living", bean_bag: "living",
+  curtains: "bedroom", bed: "bedroom", nightstand: "bedroom",
   ...Object.fromEntries(ROOM_ITEMS.map((item) => [item.key, item.room])),
 };
 export const roomOf = (thing: string): HomeRoom => STANDS_IN[thing] ?? "loft";

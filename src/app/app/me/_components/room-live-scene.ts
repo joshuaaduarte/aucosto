@@ -24,16 +24,18 @@ import { handTools, ThoughtBubble } from "./room-props";
 import {
   DECOR_ITEMS,
   HOME_PLAN,
+  LOFT_LIFT,
   NEIGHBOURS,
+  ON_WALL_TOPS,
   SCENES,
   STATION_DEFS,
   TAP_NOTES,
   TRACK,
+  WALL_TOPS,
   clutterHidden,
   decorChoices,
   decorHome,
   decorOffset,
-  hallPartsFor,
   moveDecor,
   wayIn,
   wayOut,
@@ -157,17 +159,17 @@ const STATIONS = Object.fromEntries(
 const PLACE_LAMPS: Partial<Record<SceneKey, Array<[at: [number, number, number], colour: string, power: number, reach: number, needs?: string]>>> = {
   living: [
     [[1.4, 5.6, 1.2], "#FFD9A6", 30, 13],
-    [[-4.2, 1.2, 2.6], "#FF9C5A", 4, 4],
+    [[-4.2, 1.2, 2.4], "#FF9C5A", 4, 4],
   ],
   loft: [[[1.0, 5.8, 1.0], "#FFDDB0", 9, 11]],
   kitchen: [
-    [[1.6, 4.6, 1.8], "#FFD39A", 20, 11],
-    [[0.2, 3.0, -3.0], "#FFE3B8", 5, 5],
+    [[-0.8, 4.2, -1.2], "#FFD39A", 20, 11],
+    [[3.25, 3.0, -3.0], "#FFE3B8", 5, 5],
   ],
   bedroom: [[[-3.6, 2.6, -0.6], "#FFC98A", 9, 9]],
   bath: [
-    [[0.1, 4.6, -2.6], "#FFE9CC", 12, 9],
-    [[0.1, 4.4, -2.9], "#FFDFA8", 8, 6, "bt_lights"],
+    [[0.4, 4.6, -0.6], "#FFE9CC", 12, 9],
+    [[-1.2, 4.4, 0.1], "#FFDFA8", 8, 6, "bt_lights"],
   ],
   office: [
     [[-4.1, 2.35, 4.5], "#FFC978", 14, 9],
@@ -180,14 +182,14 @@ const PLACE_LAMPS: Partial<Record<SceneKey, Array<[at: [number, number, number],
 };
 /** Where the window is: sky light falls in from there. */
 const WINDOWS: Partial<Record<SceneKey, [number, number, number]>> = {
-  living: [-3.4, 3.0, 2.0],
+  living: [1.6, 3.0, 4.2],
   loft: [-1.3, 3.8, -3.4],
-  kitchen: [-3.4, 3.6, -0.7],
+  kitchen: [6.4, 3.0, 0.6],
   bedroom: [-3.4, 4.0, 2.1],
   office: [-1.3, 3.6, -3.6],
 };
 /** Where a room's name stands on the whole home: open floor, clear of the walls in front (x, z). */
-const NAME_SPOT: Record<HomeRoom, [number, number]> = { living: [1.3, -0.9], loft: [0.6, 2.4], kitchen: [2.6, 4.3], bedroom: [1.4, 3.7], bath: [0.6, 1.9] };
+const NAME_SPOT: Record<HomeRoom, [number, number]> = { living: [1.2, 3.4], loft: [2.0, 0.6], kitchen: [1.0, 0.9], bedroom: [1.8, 2.6], bath: [0.4, 0.8] };
 const ON_TRACK = new Set<ActivityKey>(["jogging", "walking", "walking_arlo"]);
 
 /** Clothes: material colours per fit (materials named in Blender). */
@@ -732,8 +734,9 @@ export async function buildLiveRoom(
   /** The rooms round this one. */
   const around: readonly HomeRoom[] = homeRoom ? (whole ? HOME_ROOMS.filter((r) => r !== homeRoom) : NEIGHBOURS[homeRoom]) : [];
   /** From this room's middle to another part of the home. */
-  const planFrom = homeRoom ? HOME_PLAN[homeRoom] : ([0, 0, 0] as const);
-  const away = (part: keyof typeof HOME_PLAN) => new THREE.Vector3(HOME_PLAN[part][0] - planFrom[0], HOME_PLAN[part][1] - planFrom[1], HOME_PLAN[part][2] - planFrom[2]);
+  const planHeight = (part: keyof typeof HOME_PLAN) => HOME_PLAN[part][1] + (whole && part === "loft" ? LOFT_LIFT : 0);
+  const planFrom = homeRoom ? ([HOME_PLAN[homeRoom][0], planHeight(homeRoom), HOME_PLAN[homeRoom][2]] as const) : ([0, 0, 0] as const);
+  const away = (part: keyof typeof HOME_PLAN) => new THREE.Vector3(HOME_PLAN[part][0] - planFrom[0], planHeight(part) - planFrom[1], HOME_PLAN[part][2] - planFrom[2]);
   const inBedroom = opts.scene === "bedroom";
   const anaAt = (inBedroom || around.includes("bedroom")) && opts.anaUrl && opts.ana ? opts.ana : null;
   const [room, josh, ana] = await Promise.all([
@@ -764,6 +767,8 @@ export async function buildLiveRoom(
   for (const root of [josh, room, ...(ana ? [ana] : [])]) {
     root.traverse((node) => {
       if (switchable.has(node.name)) node.visible = shown.has(node.name);
+      // The whole home is looked into over its inner walls.
+      if (whole && root === room && (WALL_TOPS.test(node.name) || ON_WALL_TOPS.has(node.name))) node.visible = false;
       if (node.name === "sun") node.visible = !light.night;
       if (node.name === "moon") node.visible = light.night;
       if (
@@ -896,7 +901,7 @@ export async function buildLiveRoom(
   scene.add(new THREE.HemisphereLight(mood.above, mood.below, mood.fill * (1 - light.dim * 0.3)));
   const indoors = atHome || opts.scene === "office";
   /** The middle of the whole home, from this room's. */
-  const homeMiddle = new THREE.Vector3(3.2, 1.8, 2.2).sub(new THREE.Vector3(...planFrom));
+  const homeMiddle = new THREE.Vector3(-3.4, 2.6, -3.4).sub(new THREE.Vector3(...planFrom));
   const shadowed = (colour: string, power: number, from: THREE.Vector3, size: number, near: number, wide = 8) => {
     const lamp = new THREE.DirectionalLight(colour, power);
     lamp.position.copy(from).setLength(20);
@@ -979,11 +984,14 @@ export async function buildLiveRoom(
   );
   under.rotation.x = -Math.PI / 2;
   if (homeRoom) {
-    // As wide as the floor that shows.
-    const back = homeRoom === "living" || homeRoom === "kitchen" || homeRoom === "loft";
-    const floor = whole || !back ? { w: 22, d: 22, z: 6 } : { w: 22, d: 12, z: 1 };
+    // As wide as the floor that shows (its middle and size on the floor plan).
+    const floor = whole
+      ? { x: -4, z: -3, w: 21, d: 19 }
+      : homeRoom === "bedroom" || homeRoom === "bath"
+        ? { x: -10, z: -4, w: 13, d: 17 }
+        : { x: 1, z: -3.5, w: 13, d: 17 };
     under.scale.set((floor.w * 1.55) / 17.5, (floor.d * 1.6) / 17.5, 1);
-    under.position.set(6 - planFrom[0] + 0.5, -0.99 - planFrom[1], floor.z - planFrom[2] + 0.5);
+    under.position.set(floor.x - planFrom[0], -0.99 - planFrom[1], floor.z - planFrom[2]);
   } else under.position.set(0.5, -0.95, 0.5);
   under.renderOrder = -1;
   scene.add(under);
@@ -1060,7 +1068,7 @@ export async function buildLiveRoom(
   let party: Party | null = null;
   const lookGoal = new THREE.Vector3();
   const himGoal = new THREE.Vector3();
-  const fullDistance = () => (whole ? 90 * Math.max(1, 0.95 / Math.max(0.6, w / h)) : 28.5 * Math.max(1, 1.36 / Math.max(0.6, w / h)));
+  const fullDistance = () => (whole ? 77 * Math.max(1, 0.95 / Math.max(0.6, w / h)) : 28.5 * Math.max(1, 1.36 / Math.max(0.6, w / h)));
   const closeDistance = () => (whole ? 26 : 16) * Math.max(1, 1.1 / Math.max(0.6, w / h));
   const goalDistance = () => {
     const z = party?.look ? 0.8 : view ? (views[view]?.zoom ?? 0) : zoom;
@@ -1569,10 +1577,6 @@ export async function buildLiveRoom(
       const pieces = all.filter((name) => name !== "gift_box" || opts.present === part);
       const group = await loadNeighbour(loader, part, { pieces, light, layout: opts.layout ?? {}, ana: anaAt });
       if (disposed) return;
-      if (part === "hall") {
-        const parts = hallPartsFor(whole ? null : homeRoom);
-        for (const length of group.children) length.visible = parts.includes(length.userData.part);
-      }
       group.position.copy(away(part));
       pivot.add(group);
       neighbours.push(group);
