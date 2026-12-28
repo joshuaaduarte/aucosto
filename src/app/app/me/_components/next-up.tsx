@@ -3,7 +3,8 @@
 // this week's surprise. Rules: src/lib/mini-me-earning.ts. Server-safe.
 
 import { Card, SectionLabel } from "@/components/ui";
-import { hoursLabel, type EarningView } from "@/lib/mini-me-earning";
+import { Why } from "@/components/ui/why";
+import { COMEBACK_AFTER_DAYS, PARTS, hoursLabel, type EarningView } from "@/lib/mini-me-earning";
 
 function Bar({ pct, color = "var(--accent)" }: { pct: number; color?: string }) {
   return (
@@ -51,6 +52,25 @@ export function NextUp({ earning }: { earning: EarningView }) {
             {next.blocksLeft === 1 ? "One clean 25-minute block opens it." : `${next.blocksLeft} clean 25-minute blocks${next.soon ? `, ${next.soon} at your pace` : ""}.`}
             {nextChapter ? ` Then chapter ${nextChapter.chapter}: ${nextChapter.name.charAt(0).toLowerCase()}${nextChapter.name.slice(1)}, ${hoursLabel(nextChapter.hoursLeft)} away.` : ""}
           </p>
+        </div>
+      ) : null}
+
+      {earning.comeback.ready || earning.comeback.today ? (
+        <div className="space-y-1 border-t px-4 py-4" style={{ borderColor: "var(--border-soft)" }} data-testid="mini-next-comeback">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[0.875rem] font-semibold" style={text}>
+              👋 {earning.comeback.today ? "You came back" : "He saved you a spot"}
+            </span>
+            <span className="shrink-0 text-[0.8125rem] tabular-nums" style={muted}>
+              ⚙️ +{PARTS.comeback}
+            </span>
+          </div>
+          <p className="text-[0.8125rem]" style={muted}>
+            {earning.comeback.today
+              ? "The first clean block after some days off earned extra parts."
+              : `The first clean block after ${COMEBACK_AFTER_DAYS} or more days off earns extra parts. Nothing was lost while you were away.`}
+          </p>
+          <Why id="comeback" />
         </div>
       ) : null}
 

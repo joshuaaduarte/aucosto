@@ -176,6 +176,7 @@ const EVENT_LABELS: Record<string, string> = {
   "project.entry_tagged": "tagged a time entry to a project",
   "project.time_linked": "counted past time toward a project",
   "project.season_set": "set the project season",
+  "project.next_time_set": "noted where to start next time",
   "project.links_set": "linked a project's tools",
   "project.work_set": "marked a project as work or not",
   "project.talk_goal_set": "set how many outside conversations a project wants",
@@ -215,6 +216,8 @@ const EVENT_LABELS: Record<string, string> = {
   // weekly review
   "goals.set": "set the weekly hours for goals",
   "goals.counted_as": "said which goal an activity counts toward",
+  "goals.if_then_set": "planned for what gets in a goal's way",
+  "goals.if_then_answered": "answered an if-then plan",
   "review.saved": "did the weekly review",
   "review.shipped": "shared the week's one thing",
 

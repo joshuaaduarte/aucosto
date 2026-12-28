@@ -41,7 +41,7 @@ export const MAX_BUILD_STEPS_A_DAY = 8;
 export const MAX_CARRY_STEPS = 3;
 export const GOOD_WEEK_DAYS = 5;
 
-export const PARTS = { block: 2, firstBlock: 3, task: 2, picked: 4, habit: 1, goodWeek: 40 } as const;
+export const PARTS = { block: 2, firstBlock: 3, task: 2, picked: 4, habit: 1, goodWeek: 40, comeback: 8 } as const;
 
 // ------------------------------------------------------------------ the room, step by step
 
@@ -236,6 +236,29 @@ export function partsForDay(d: DayTally): number {
   );
 }
 
+/** Whole days without a clean block that make the next one a comeback. */
+export const COMEBACK_AFTER_DAYS = 2;
+
+/**
+ * The days a clean block came after two or more days without one, and how many
+ * days it has been now. Any reason counts (a trip, a bad week, a day off):
+ * coming back is what's paid for. The bonus stays under what two ordinary days
+ * earn, so staying away never pays. The start of counting is where the first
+ * gap begins.
+ */
+export function comebacks(days: DayTally[], today: string, start = FRESH_START_DAY): { days: string[]; daysOff: number; ready: boolean } {
+  const gap = (from: string, to: string) => Math.round((startOfDayKey(to).getTime() - startOfDayKey(from).getTime()) / 86_400_000) - 1;
+  const clean = [...new Set(days.filter((d) => d.blocks > 0 && d.day >= start && d.day <= today).map((d) => d.day))].sort();
+  let last = addDays(start, -1);
+  const back: string[] = [];
+  for (const day of clean) {
+    if (gap(last, day) >= COMEBACK_AFTER_DAYS) back.push(day);
+    last = day;
+  }
+  const daysOff = last === today ? 0 : Math.max(0, gap(last, today));
+  return { days: back, daysOff, ready: daysOff >= COMEBACK_AFTER_DAYS };
+}
+
 // ------------------------------------------------------------------ banked weeks
 
 export type BankedWeek = { monday: string; days: DayTally[] };
@@ -374,6 +397,8 @@ export type EarningView = {
   /** All steps ever, for the pick event's base. */
   stepsTotal: number;
   nextBuildBase: number;
+  /** `ready`: the next clean block pays the comeback bonus. `today`: it was paid today. */
+  comeback: { ready: boolean; today: boolean };
   week: { days: number; need: number; until: string; earned: boolean };
   /** The rooms that grow from their own good days. */
   rooms: RoomView[];
@@ -519,8 +544,9 @@ export function deriveEarning(input: {
   // Parts, and what's his.
   const sinceStart = input.purchases.filter((p) => p.at >= startOfDayKey(start));
   const before = input.purchases.filter((p) => p.at < startOfDayKey(start));
+  const comeback = comebacks(days, today, start);
   const partsGifts = input.opened.filter((o) => o.kind === "gift" && o.item === "parts").length;
-  const earned = days.reduce((sum, d) => sum + partsForDay(d), 0) + partsGifts * PARTS.goodWeek;
+  const earned = days.reduce((sum, d) => sum + partsForDay(d), 0) + partsGifts * PARTS.goodWeek + comeback.days.length * PARTS.comeback;
   const parts = Math.max(0, earned - sinceStart.reduce((sum, p) => sum + p.cost, 0));
   const isLook = (item: ShopItemKey | OldStationKey): item is ShopItemKey => item !== "printer" && item !== "woodshop";
   const mine = input.mode === "before" ? [...before, ...sinceStart] : sinceStart;
@@ -581,6 +607,7 @@ export function deriveEarning(input: {
     stepsTotal,
     nextBuildBase,
     rooms,
+    comeback: { ready: comeback.ready, today: comeback.days.includes(today) },
     week: { days: weekDays, need, until: addDays(thisWeek, 6), earned: weekDays >= need },
     parts,
     owned,

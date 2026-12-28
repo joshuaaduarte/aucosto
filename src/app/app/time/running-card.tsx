@@ -12,6 +12,8 @@ import {
   switchEntryWithHabitReflection,
 } from "./actions";
 import { formatDuration } from "@/lib/time";
+import { NEXT_TIME_SHOW_MINUTES } from "@/lib/next-time";
+import { askNextTime } from "../_components/next-time-ask";
 import { DescribeRow } from "./describe-row";
 import { RunningNotes } from "./running-notes";
 import {
@@ -33,6 +35,7 @@ export function RunningCard({
   switchPanel,
   recentLabels = [],
   planCheck = null,
+  pickUp = null,
 }: {
   entryId: string;
   label: string;
@@ -43,6 +46,8 @@ export function RunningCard({
   recentLabels?: string[];
   /** When to ask "still on this?" — from the linked block's plan or history. */
   planCheck?: { checkAtIso: string; line: string } | null;
+  /** Last time's "next time, start with…" line for this project. */
+  pickUp?: string | null;
   doItem?: {
     id: string;
     title: string;
@@ -148,6 +153,15 @@ export function RunningCard({
             >
               {formatDuration(now - startedAt)}
             </p>
+            {pickUp && now - startedAt < NEXT_TIME_SHOW_MINUTES * 60_000 ? (
+              <p
+                className="mt-2 text-[0.875rem] font-medium [overflow-wrap:anywhere]"
+                style={{ color: "var(--text)" }}
+                data-testid="running-pick-up"
+              >
+                You said to start with: {pickUp}
+              </p>
+            ) : null}
             {planCheck && planCheck.line ? (
               now >= new Date(planCheck.checkAtIso).getTime() ? (
                 <p
@@ -210,7 +224,10 @@ export function RunningCard({
           <div className="flex shrink-0 flex-col gap-2 lg:flex-[2] lg:items-end lg:justify-start">
             {doItem ? (
               <>
-                <form action={stopEntryAndCompleteDoItem} className="w-full lg:w-auto">
+                <form
+                  action={async (formData) => askNextTime(await stopEntryAndCompleteDoItem(formData))}
+                  className="w-full lg:w-auto"
+                >
                   <input type="hidden" name="doItemId" value={doItem.id} />
                   <input type="hidden" name="actualMinutes" value={trackedIfStoppedNow} />
                   <button type="submit" className="btn-ink w-full lg:w-auto">
@@ -240,7 +257,7 @@ export function RunningCard({
                   type="button"
                   onClick={() =>
                     startTransition(async () => {
-                      await stopEntry();
+                      askNextTime(await stopEntry());
                       router.refresh();
                     })
                   }
@@ -259,7 +276,7 @@ export function RunningCard({
                 type="button"
                 onClick={() =>
                   startTransition(async () => {
-                    await stopEntry();
+                    askNextTime(await stopEntry());
                     router.refresh();
                   })
                 }
@@ -341,7 +358,7 @@ export function RunningCard({
             <form
               action={(formData) => {
                 startReflectionTransition(async () => {
-                  await stopEntryWithReflection(formData);
+                  askNextTime(await stopEntryWithReflection(formData));
                   router.refresh();
                   setReflectOpen(false);
                 });

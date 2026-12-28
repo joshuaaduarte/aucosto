@@ -11,6 +11,8 @@ import { getRunningTimerCheck } from "@/lib/services/time-durations";
 import { timerCheckLine } from "@/lib/learned-durations";
 import { findLatestEvent } from "@/lib/services/events";
 import { autoStopAt, autoStopLine, guessedEnd } from "@/lib/timer-autostop";
+import { noteForTimer } from "@/lib/next-time";
+import { listNextTimeNotes } from "@/lib/services/next-time";
 import { OVERRUN_SNOOZED_EVENT } from "@/lib/timer-overrun";
 
 export async function RunningTimerBar({ userId }: { userId: string }) {
@@ -23,10 +25,11 @@ export async function RunningTimerBar({ userId }: { userId: string }) {
   // self-stop back (unanswered, it stops itself an hour later, see
   // src/lib/timer-autostop.ts; cosmetic: a failed read just drops it).
   // Independent reads, fetched together.
-  const [pipState, check, snoozed] = await Promise.all([
+  const [pipState, check, snoozed, nextTime] = await Promise.all([
     loadPipState(userId),
     getRunningTimerCheck(userId, running),
     findLatestEvent(userId, OVERRUN_SNOOZED_EVENT, running.id).catch(() => null),
+    running.projectId ? listNextTimeNotes(userId) : null,
   ]);
   const until = (snoozed?.meta as { until?: string } | null)?.until;
   const snoozeUntil = until ? new Date(until) : null;
@@ -47,6 +50,7 @@ export async function RunningTimerBar({ userId }: { userId: string }) {
       startedAtIso={running.startedAt.toISOString()}
       initialNotes={running.notes}
       pipState={pipState}
+      pickUp={noteForTimer(nextTime?.get(running.projectId ?? ""), running.startedAt)}
       check={{
         checkAtIso: check.checkAt.toISOString(),
         line: timerCheckLine(check),

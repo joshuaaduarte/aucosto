@@ -31,6 +31,8 @@ export type NextStepView = {
   running: boolean;
   /** A task for the job, outside working hours: listed, never pushed. */
   workLater: boolean;
+  /** Where you left off ("next time, start with…"), until the project is worked on again. */
+  pickUp?: string | null;
 };
 
 export type StepProject = {

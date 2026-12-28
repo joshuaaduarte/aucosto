@@ -11,7 +11,8 @@ import {
   BOOK_MINUTES,
 } from "@/lib/life-budget";
 import { createCalendarItem, deleteCalendarItem } from "@/lib/services/calendar";
-import { saveGoalPlan, setCountedAs } from "@/lib/services/goals";
+import { IF_THEN_MAX, IF_THEN_TRIGGERS, type IfThenTrigger } from "@/lib/if-then";
+import { answerIfThenPlan, saveGoalPlan, setCountedAs, setIfThenPlan } from "@/lib/services/goals";
 import { requireViewerContext } from "@/lib/viewer-context";
 
 export type GoalActionResult = { ok: true } | { ok: false; error: string };
@@ -107,5 +108,43 @@ export async function undoGoalHour(id: unknown): Promise<GoalActionResult> {
   }
   refresh();
   revalidatePath("/app/calendar");
+  return { ok: true };
+}
+
+const IfThenInput = z.object({
+  goalId: z.string().min(1).max(64),
+  trigger: z.enum(IF_THEN_TRIGGERS.map((trigger) => trigger.key) as [IfThenTrigger, ...IfThenTrigger[]]),
+  then: z.string().trim().max(IF_THEN_MAX),
+});
+
+/** Your plan for the thing that gets in a goal's way. Empty text removes it. */
+export async function saveIfThen(input: unknown): Promise<GoalActionResult> {
+  const parsed = IfThenInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: `Keep it to one line, up to ${IF_THEN_MAX} letters.` };
+  try {
+    await setIfThenPlan(await ownerId(), parsed.data.goalId, parsed.data);
+  } catch (error) {
+    return failed(error, "Could not save that.");
+  }
+  refresh();
+  return { ok: true };
+}
+
+const IfThenAnswer = z.object({
+  goalId: z.string().min(1).max(64),
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  did: z.boolean(),
+  undone: z.boolean().optional(),
+});
+
+export async function answerIfThen(input: unknown): Promise<GoalActionResult> {
+  const parsed = IfThenAnswer.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Unknown plan." };
+  try {
+    await answerIfThenPlan(await ownerId(), parsed.data.goalId, parsed.data);
+  } catch (error) {
+    return failed(error, "Could not save that.");
+  }
+  refresh();
   return { ok: true };
 }
