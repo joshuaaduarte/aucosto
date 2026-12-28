@@ -86,6 +86,16 @@ export function NextStepControl({ view }: { view: NextStepView }) {
         </p>
       ) : null}
 
+      {view.pickUp ? (
+        <p
+          className="text-[0.8125rem] [overflow-wrap:anywhere]"
+          style={{ color: "var(--text-muted)" }}
+          data-testid={`pick-up-${projectId}`}
+        >
+          You said to start with: {view.pickUp}
+        </p>
+      ) : null}
+
       {step ? (
         <TaskRow
           size="sm"

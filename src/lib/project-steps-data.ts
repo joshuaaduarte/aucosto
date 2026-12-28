@@ -9,6 +9,8 @@ import { boardSectionOf } from "@/lib/projects";
 import { STEP_MINUTES, orderForPush, type NextStepView, type StepSlot } from "@/lib/project-steps";
 import { listCalendarItems } from "@/lib/services/calendar";
 import { listBoardProjects, type BoardProjectCard } from "@/lib/services/projects";
+import { noteStillOpen } from "@/lib/next-time";
+import { listNextTimeNotes } from "@/lib/services/next-time";
 import { listRestDays } from "@/lib/services/streaks";
 import { getRunningEntry } from "@/lib/services/time";
 import { loadWorkTaskTest } from "@/lib/services/work-hours";
@@ -31,12 +33,13 @@ export async function loadNextSteps(
     const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const to = new Date(from);
     to.setDate(to.getDate() + BOOK_DAYS_AHEAD);
-    const [board, items, restDays, running, isWork] = await Promise.all([
+    const [board, items, restDays, running, isWork, nextTime] = await Promise.all([
       listBoardProjects(userId),
       listCalendarItems(userId, { from, to }),
       listRestDays(userId, from),
       getRunningEntry(userId),
       loadWorkTaskTest(userId),
+      listNextTimeNotes(userId),
     ]);
     const projects = board.filter((project) =>
       options.projectId ? project.id === options.projectId : boardSectionOf(project.status) === "now",
@@ -69,6 +72,7 @@ export async function loadNextSteps(
             running && (running.projectId === project.id || (step?.kind === "do" && running.doItemId === step.id)),
           ),
           workLater: work && !isWorkingHours(now),
+          pickUp: noteStillOpen(nextTime.get(project.id), project.lastWorkedAt),
         },
       };
     });

@@ -22,6 +22,8 @@ import {
 } from "../time/backdated-stop-modal";
 import { PipLaunchButton } from "../time/pip-launch-button";
 import type { PipState } from "./pip-data";
+import { NEXT_TIME_SHOW_MINUTES } from "@/lib/next-time";
+import { askNextTime } from "./next-time-ask";
 import { TIMER_CHANGED_EVENT } from "./native-bridge-events";
 
 /** "Keep going" asks again after this long (planned/learned checks)… */
@@ -37,6 +39,7 @@ export function TimerBarClient({
   initialNotes,
   pipState,
   check,
+  pickUp = null,
 }: {
   entryId: string;
   entryLabel: string;
@@ -44,6 +47,8 @@ export function TimerBarClient({
   startedAtIso: string;
   initialNotes: string | null;
   pipState: PipState;
+  /** Last time's "next time, start with…" line for this project. */
+  pickUp?: string | null;
   /**
    * When to ask "Still on …?": planned length + 15 min, a quarter past the
    * usual length once there's history, else 4 hours (src/lib/learned-durations.ts).
@@ -63,6 +68,7 @@ export function TimerBarClient({
   const [now, setNow] = useState(() => Date.now());
 
   const [noteOpen, setNoteOpen] = useState(false);
+  const [pickUpClosed, setPickUpClosed] = useState(false);
   // Running-long guard: past the check time the bar asks "Still on …?".
   // "Keep going" snoozes it (30 minutes, or 2 hours for the 4-hour fallback).
   const [askAtMs, setAskAtMs] = useState(() => new Date(check.checkAtIso).getTime());
@@ -197,6 +203,30 @@ export function TimerBarClient({
           </div>
         ) : null}
 
+        {pickUp && !pickUpClosed && !noteOpen && !askStillOn && elapsedMs < NEXT_TIME_SHOW_MINUTES * 60_000 ? (
+          <div
+            role="note"
+            className="absolute inset-x-2 bottom-full mb-2 flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 lg:inset-x-0"
+            style={{
+              background: "var(--bg-page)",
+              borderColor: "var(--border-soft)",
+              boxShadow: "var(--shadow-pop)",
+            }}
+            data-testid="timer-pick-up"
+          >
+            <p className="min-w-0 text-[0.8125rem] [overflow-wrap:anywhere]" style={{ color: "var(--text)" }}>
+              You said to start with: {pickUp}
+            </p>
+            <button
+              type="button"
+              className="btn-ghost shrink-0"
+              onClick={() => setPickUpClosed(true)}
+            >
+              Close
+            </button>
+          </div>
+        ) : null}
+
         {/* Note popover, anchored above the pill. */}
         {noteOpen ? (
           <div
@@ -298,8 +328,8 @@ export function TimerBarClient({
               startTransition(async () => {
                 flush();
                 try {
-                  await stopEntry();
-                  showToast({ message: `Stopped ${entryLabel} after ${formatDuration(now - startedAt)}` });
+                  const project = await stopEntry();
+                  askNextTime(project, `Stopped ${entryLabel} after ${formatDuration(now - startedAt)}`);
                   router.refresh();
                 } catch {
                   showToast({ message: NOT_SAVED });

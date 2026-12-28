@@ -13,7 +13,8 @@ import {
   reorderTimeCategories,
   updateTimeCategory,
 } from "@/lib/services/time-categories";
-import { tagTimeEntry } from "@/lib/services/projects";
+import { asksNextTime } from "@/lib/next-time";
+import { listProjectPickerOptions, tagTimeEntry } from "@/lib/services/projects";
 import { updateSleepWakeTime as updateSleepWakeTimeService } from "@/lib/services/rhythms";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { recordKeepGoing } from "@/lib/timer-overrun";
@@ -563,9 +564,21 @@ export async function undoQuickFill(
   }
 }
 
+/** The project a stopped timer was for, when it's worth asking where to start next time. */
+async function stoppedProject(
+  userId: string,
+  running: Awaited<ReturnType<typeof timeService.getRunningEntry>>,
+  endedAt = new Date(),
+): Promise<{ projectId: string; projectName: string } | null> {
+  if (!running?.projectId || !asksNextTime(running, endedAt)) return null;
+  const project = (await listProjectPickerOptions(userId)).find((row) => row.id === running.projectId);
+  return project ? { projectId: project.id, projectName: project.name } : null;
+}
+
 export async function stopEntry() {
   const userId = await resolveActiveUserId();
-  const habitId = (await timeService.getRunningEntry(userId))?.habitId ?? null;
+  const running = await timeService.getRunningEntry(userId);
+  const habitId = running?.habitId ?? null;
   await timeService.stopRunning(userId);
   await autoLogHabitOnStop(userId, habitId);
 
@@ -574,6 +587,7 @@ export async function stopEntry() {
   revalidatePath("/app/habits");
   revalidatePath("/app/time");
   revalidatePath("/app/calendar");
+  return stoppedProject(userId, running);
 }
 
 // Stop the running timer at an earlier moment than now — the "I finished at 2pm
@@ -588,7 +602,8 @@ export async function stopEntryAt(endedAtIso: string) {
   if (Number.isNaN(endedAt.getTime())) {
     throw new Error("Stop time is invalid.");
   }
-  const habitId = (await timeService.getRunningEntry(userId))?.habitId ?? null;
+  const running = await timeService.getRunningEntry(userId);
+  const habitId = running?.habitId ?? null;
   await timeService.stopRunning(userId, endedAt);
   await autoLogHabitOnStop(userId, habitId);
 
@@ -597,6 +612,7 @@ export async function stopEntryAt(endedAtIso: string) {
   revalidatePath("/app/habits");
   revalidatePath("/app/time");
   revalidatePath("/app/calendar");
+  return stoppedProject(userId, running, endedAt);
 }
 
 // Correct the wake time on a completed sleep session from the time tracker's
@@ -644,7 +660,8 @@ export async function stopEntryAndCompleteDoItem(formData: FormData) {
     throw new Error("Missing task id.");
   }
 
-  const habitId = (await timeService.getRunningEntry(userId))?.habitId ?? null;
+  const running = await timeService.getRunningEntry(userId);
+  const habitId = running?.habitId ?? null;
   await timeService.stopRunning(userId);
   await reflectOnDoItemSession(userId, doItemId, {
     outcome: "done",
@@ -657,6 +674,7 @@ export async function stopEntryAndCompleteDoItem(formData: FormData) {
   revalidatePath("/app/habits");
   revalidatePath("/app/time");
   revalidatePath("/app/calendar");
+  return stoppedProject(userId, running);
 }
 
 export async function stopEntryWithReflection(formData: FormData) {
@@ -667,7 +685,8 @@ export async function stopEntryWithReflection(formData: FormData) {
   const remainingRaw = String(formData.get("remainingMinutes") ?? "").trim();
   const notes = String(formData.get("notes") ?? "").trim();
 
-  const habitId = (await timeService.getRunningEntry(userId))?.habitId ?? null;
+  const running = await timeService.getRunningEntry(userId);
+  const habitId = running?.habitId ?? null;
   await timeService.stopRunning(userId);
   await autoLogHabitOnStop(userId, habitId);
 
@@ -688,6 +707,7 @@ export async function stopEntryWithReflection(formData: FormData) {
   revalidatePath("/app/habits");
   revalidatePath("/app/time");
   revalidatePath("/app/calendar");
+  return stoppedProject(userId, running);
 }
 
 export async function stopEntryWithHabitReflection(formData: FormData) {

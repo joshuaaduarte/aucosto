@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { MOOD_BACKDROP, moodPicture } from "@/lib/mini-me-look";
 import type { MiniMeFull } from "@/lib/mini-me-data";
-import { hoursLabel } from "@/lib/mini-me-earning";
+import { PARTS, hoursLabel } from "@/lib/mini-me-earning";
 import type { ActionQuote } from "@/lib/action-quotes";
 import { Quote } from "@/components/ui";
 import { MiniMeFixButton } from "../me/_components/mini-me-fix-button";
@@ -72,6 +72,15 @@ export function MiniMeCard({ view, quote = null }: { view: MiniMeFull; quote?: A
           </span>
         </Link>
         <MiniMeNext earning={view.earning} />
+        {view.earning.comeback.ready ? (
+          <p className="text-[0.75rem]" style={{ color: "var(--accent-strong)" }} data-testid="mini-me-comeback">
+            Your next clean block brings him {PARTS.comeback} extra parts
+          </p>
+        ) : view.earning.comeback.today ? (
+          <p className="text-[0.75rem]" style={{ color: "var(--accent-strong)" }} data-testid="mini-me-comeback">
+            You came back today: {PARTS.comeback} extra parts for him
+          </p>
+        ) : null}
         <p className="text-[0.8125rem] leading-snug" style={{ color: "var(--text-muted)" }} data-testid="mini-me-fact">
           {view.routine.alone?.line ?? view.fact.replace(/ more below\.$/, " more on his page.")}
         </p>

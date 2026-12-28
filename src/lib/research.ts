@@ -33,7 +33,7 @@ import { DATE_CHORE_CADENCE_DAYS } from "@/lib/home";
 import { SURE_GROUP_DAYS } from "@/lib/insights/patterns";
 import { DURATION_MINIMUMS } from "@/lib/learned-durations";
 import { LOW_DAY_SHORT_SLEEP_MINUTES } from "@/lib/low-day";
-import { GOOD_WEEK_DAYS, MAX_BLOCKS_A_DAY } from "@/lib/mini-me-earning";
+import { COMEBACK_AFTER_DAYS, GOOD_WEEK_DAYS, MAX_BLOCKS_A_DAY, PARTS } from "@/lib/mini-me-earning";
 import { ROOM_LADDERS } from "@/lib/mini-me-rooms";
 import { BLOCK_MINUTES } from "@/lib/mini-me-focus";
 import { PLAN_BLOCK_CAP, WORK_BUFFER_MINUTES } from "@/lib/plan-load";
@@ -42,6 +42,8 @@ import { FIT_CHUNK_MINUTES, WORK_OVERRUN } from "@/lib/task-fit";
 import { STEP_DEADLINE_DAYS, STEP_MINUTES } from "@/lib/project-steps";
 import { NOW_LIMIT } from "@/lib/projects";
 import { PRIORITY_LIMIT } from "@/lib/weekly-review";
+import { TRIAL_DAYS } from "@/lib/trials";
+import { DECISION_SCORE_FROM } from "@/lib/decisions";
 
 /** How much weight the advice can carry. */
 export type Basis = "strong" | "mixed" | "yours" | "thumb";
@@ -119,6 +121,15 @@ const S = {
   reachingOut: { label: "Liu, J. of Personality and Social Psychology, 2023", url: "https://doi.org/10.1037/pspi0000402" },
   bandura: { label: "Bandura and Schunk, J. of Personality and Social Psychology, 1981", url: "https://doi.org/10.1037/0022-3514.41.3.586" },
   camuffo: { label: "Camuffo, Strategic Management Journal, 2024", url: "https://openaccess.city.ac.uk/id/eprint/32437" },
+  mcii: { label: "Wang, planning for obstacles, 21 studies, 2021", url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8149892/" },
+  megastudy: { label: "Milkman, 61,293 gym members, 2021", url: "https://www.cmu.edu/dietrich/news/news-stories/2021/megastudy-exercise.html" },
+  leroy: { label: "Leroy and Glomb, ready-to-resume plans, 2018", url: "https://www.washington.edu/news/2018/01/16/task-interrupted-a-plan-for-returning-helps-you-move-on/" },
+  selfTrials: { label: "Self-trial of 447 people, 2020", url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7336867/" },
+  commitment: { label: "Commitment contracts, 1,629 people, 2023", url: "https://lup.lub.lu.se/search/files/173497229/WP23_4.pdf" },
+  coulter: { label: "Exciting activities, 101 couples", url: "https://rune.une.edu.au/web/handle/1959.11/14155" },
+  subtraction: { label: "Adams, Nature, 2021", url: "https://sciencedaily.com/releases/2021/04/210407135801.htm" },
+  retrieval: { label: "Spaced retrieval, review of 29 studies, 2021", url: "https://link.springer.com/10.1007/s10648-020-09572-8" },
+  forecasting: { label: "Forecast training, 2016", url: "https://core-cms.cambridgecore.org/core/product/123EB18425391D05FA6581FDBB3F309F/core-reader" },
 } satisfies Record<string, ResearchSource>;
 
 const LIST = [
@@ -490,6 +501,96 @@ const LIST = [
     found: "In four randomized trials with 759 firms, founders taught to test their ideas against evidence dropped weak ones sooner.",
     limits: "The trials taught a whole method, not a number of talks. The weekly number is yours.",
     sources: [S.camuffo],
+  },
+  {
+    id: "if-then",
+    area: "Planning",
+    rule: "Decide ahead what you'll do when something gets in the way.",
+    basis: "strong",
+    found: "Across 21 studies with 15,907 people, naming the obstacle and an if-then plan for it helped people reach goals a little more often.",
+    limits: "The effect is small to medium and may be smaller than published. It works best with your own obstacle and your own plan, so Aucosto only repeats what you wrote.",
+    sources: [S.mcii, S.sheeran],
+  },
+  {
+    id: "next-time",
+    area: "Projects",
+    rule: "Write one line on where to start next time when you stop.",
+    basis: "mixed",
+    found: "People interrupted mid-task who took a minute to note where they were and what came next paid better attention to what they did afterwards.",
+    limits: "The studies looked at the next task the same day, not at picking a project up days later.",
+    sources: [S.leroy],
+  },
+  {
+    id: "comeback",
+    area: "Habits",
+    rule: `The first clean block after ${COMEBACK_AFTER_DAYS} or more days off earns ${PARTS.comeback} extra parts.`,
+    basis: "mixed",
+    found: "In a trial of 54 programs with 61,293 gym members, a small bonus for coming back after a missed workout was the best performer: about 27% more weekly visits.",
+    limits: "It was tested on gym visits for four weeks, with a few cents of reward. The number of days and parts here are defaults.",
+    sources: [S.megastudy],
+  },
+  {
+    id: "trial",
+    area: "Habits",
+    rule: `Try one idea for ${TRIAL_DAYS} days and compare it with your own ${TRIAL_DAYS} days before.`,
+    basis: "mixed",
+    found: "Advice that works on average can do nothing for one person. In a trial of 447 people, ordinary people could run small tests on themselves and act on the answer.",
+    limits: `Before and after isn't a fair coin toss: a busy week or the weather can move the number too. ${TRIAL_DAYS} days is a default, and with fewer than ${SURE_GROUP_DAYS} on a side Aucosto won't say.`,
+    sources: [S.selfTrials],
+  },
+  {
+    id: "decide-by",
+    area: "Projects",
+    rule: "Write down, while calm, what should have happened by a date for you to go on.",
+    basis: "thumb",
+    found: "The idea is that time already spent makes stopping harder, so the test is easier to set before you need it.",
+    limits: "No trial was found that tested decide-by dates. You choose the sign and the day; Aucosto only asks.",
+    sources: [],
+  },
+  {
+    id: "someone-expecting",
+    area: "Projects",
+    rule: "Tell one person what you'll show them this week.",
+    basis: "mixed",
+    found: "In a study of 1,629 people, promising with nothing at stake raised follow-through by about 8%, and with something at stake by about 21%.",
+    limits: "It wasn't about sharing work. A friend expecting something sits somewhere between the two, and that gap is a guess.",
+    sources: [S.commitment],
+  },
+  {
+    id: "take-off",
+    area: "Planning",
+    rule: "Take one thing off before adding three.",
+    basis: "mixed",
+    found: "Across eight experiments, people asked to improve something mostly added to it and missed the better answer of taking something away. A reminder that removing was allowed helped.",
+    limits: "The tests were puzzles, essays and trips, not weekly plans. That one is the right number is a default.",
+    sources: [S.subtraction],
+  },
+  {
+    id: "something-new",
+    area: "People",
+    rule: "Do something new together, not only something nice.",
+    basis: "mixed",
+    found: "Among 101 couples, those who did exciting things together for 90 minutes a week over four weeks were happier with the relationship than those who didn't.",
+    limits: "One small study, by their own ratings. Every two weeks is a default.",
+    sources: [S.coulter],
+  },
+  {
+    id: "own-lines",
+    area: "Phone and focus",
+    rule: "Your own lines come back on the pause screen, days apart.",
+    basis: "mixed",
+    found: "Meeting the same thing again with time in between helps people remember it: a review of 29 studies found a clear gain over cramming.",
+    limits: "Those studies were about recalling facts from memory. Rereading a line is weaker, and nobody has shown it changes what you do.",
+    sources: [S.retrieval],
+  },
+  {
+    id: "decision-log",
+    area: "Planning",
+    rule: "Write down what you expect and how sure you are, then check.",
+    basis: "mixed",
+    found: "In forecasting contests, people given an hour of training in thinking with odds were 6 to 11% more accurate over the following year.",
+    limits: `The questions were about world events, not life choices, and scores need many answers. Aucosto says nothing before ${DECISION_SCORE_FROM}.`,
+    sources: [S.forecasting],
   },
   {
     id: "goal-hours",

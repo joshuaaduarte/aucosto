@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { PRIORITY_LIMIT, REVIEW_NOTE_LIMIT, REVIEW_SHIP_LIMIT } from "@/lib/weekly-review";
+import { PRIORITY_LIMIT, REVIEW_NOTE_LIMIT, REVIEW_SHIP_LIMIT, REVIEW_SHIP_TO_LIMIT, shipMessage } from "@/lib/weekly-review";
+import { TellSomeone } from "../_components/tell-someone";
 import { saveWeeklyReview } from "./actions";
 import { Card, ProjectChip, SectionLabel, TaskMeta, TaskRow } from "@/components/ui";
 
@@ -27,6 +28,8 @@ export function ReviewForm({
   initialIds,
   initialNote,
   initialShip,
+  initialShipTo,
+  why,
   savedAt,
 }: {
   nextWeekLabel: string;
@@ -35,6 +38,8 @@ export function ReviewForm({
   initialIds: string[];
   initialNote: string;
   initialShip: string;
+  initialShipTo: string;
+  why: ReactNode;
   savedAt: string | null;
 }) {
   const router = useRouter();
@@ -47,6 +52,7 @@ export function ReviewForm({
   );
   const [note, setNote] = useState(initialNote);
   const [ship, setShip] = useState(initialShip);
+  const [shipTo, setShipTo] = useState(initialShipTo);
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(
@@ -87,6 +93,7 @@ export function ReviewForm({
         newTitles: picks.flatMap((pick) => (pick.kind === "new" ? [pick.title] : [])),
         note,
         ship,
+        shipTo,
       });
       if (!result.ok) {
         setMessage({ tone: "error", text: result.error });
@@ -268,6 +275,21 @@ export function ReviewForm({
         <p className="mt-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
           Small and real beats big and private. Today shows it until you tick it.
         </p>
+        {ship.trim() ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              className="field min-w-0 flex-1 basis-[12rem] text-[0.875rem]"
+              maxLength={REVIEW_SHIP_TO_LIMIT}
+              placeholder="Who's expecting it? (a name)"
+              aria-label="Who's expecting it"
+              value={shipTo}
+              onChange={(event) => setShipTo(event.target.value)}
+              data-testid="review-ship-to"
+            />
+            {shipTo.trim() ? <TellSomeone name={shipTo.trim()} message={shipMessage(ship)} /> : null}
+          </div>
+        ) : null}
+        {why}
       </div>
 
       <div className="mt-5">

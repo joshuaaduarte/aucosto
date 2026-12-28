@@ -303,6 +303,7 @@ export function findWeeklyReviewHabit<T extends { title: string; archivedAt?: Da
 
 export const REVIEW_NOTE_LIMIT = 500;
 export const REVIEW_SHIP_LIMIT = 200;
+export const REVIEW_SHIP_TO_LIMIT = 60;
 
 export type SavedReview = {
   at: Date;
@@ -315,6 +316,8 @@ export type SavedReview = {
   /** One thing to show someone outside this week (a post, a demo, a message).
       Ticked with a "review.shipped" event for `forWeek`. */
   ship: string | null;
+  /** Who is expecting it. */
+  shipTo: string | null;
 };
 
 export function weekKey(date: Date): string {
@@ -339,7 +342,8 @@ export function parseSavedReview(meta: unknown, at: Date): SavedReview | null {
     : [];
   const note = typeof record.note === "string" && record.note.trim() ? record.note : null;
   const ship = typeof record.ship === "string" && record.ship.trim() ? record.ship.trim() : null;
-  return { at, reviewedWeek, forWeek, priorities: priorities.slice(0, PRIORITY_LIMIT), note, ship };
+  const shipTo = ship && typeof record.shipTo === "string" && record.shipTo.trim() ? record.shipTo.trim() : null;
+  return { at, reviewedWeek, forWeek, priorities: priorities.slice(0, PRIORITY_LIMIT), note, ship, shipTo };
 }
 
 /** The newest saved review for one week (saving again replaces the last one). */
@@ -375,12 +379,17 @@ export function priorityOutcomes(
   });
 }
 
-export type ShipOutcome = { title: string; shipped: boolean };
+export type ShipOutcome = { title: string; shipped: boolean; to: string | null };
+
+/** The message that makes someone expect it. You send it yourself. */
+export function shipMessage(title: string): string {
+  return `This week I'm going to show you: ${title.trim().replace(/[.!]+$/, "")}. If you haven't seen it by Sunday, ask me about it.`;
+}
 
 /** The week's "share one thing", and whether it was ticked. */
 export function shipOutcome(review: SavedReview | null, shippedWeeks: Set<string>): ShipOutcome | null {
   if (!review?.ship) return null;
-  return { title: review.ship, shipped: shippedWeeks.has(review.forWeek) };
+  return { title: review.ship, shipped: shippedWeeks.has(review.forWeek), to: review.shipTo };
 }
 
 export type HubReviewState =

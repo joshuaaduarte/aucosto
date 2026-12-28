@@ -83,7 +83,7 @@ export function WeeklyReviewCard({
           />
         ))}
       </ul>
-      {ship ? <ShipTick title={ship.title} shipped={ship.shipped} forWeek={state.review.forWeek} /> : null}
+      {ship ? <ShipTick title={ship.title} shipped={ship.shipped} to={ship.to} forWeek={state.review.forWeek} /> : null}
     </section>
   );
 }
