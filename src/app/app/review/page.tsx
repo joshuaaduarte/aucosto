@@ -12,12 +12,16 @@ import { listTransactions } from "@/lib/services/finance";
 import { listHabitEntriesBetween, listHabits } from "@/lib/services/habits";
 import { listCalendarItems } from "@/lib/services/calendar";
 import { listBoardProjects } from "@/lib/services/projects";
-import { listSavedReviews, listShippedWeeks } from "@/lib/services/review";
+import { Why } from "@/components/ui/why";
+import { listRestDays } from "@/lib/services/streaks";
+import { takeOffRows } from "@/lib/take-off";
+import { listSavedReviews, listShippedWeeks, listTookOff } from "@/lib/services/review";
 import { listEntriesBetween } from "@/lib/services/time";
 import { categoryColor, categoryLabel } from "@/lib/time-categories";
 import { requireViewerContext } from "@/lib/viewer-context";
 import {
   elapsedDayCount,
+  findWeeklyReviewHabit,
   latestReviewFor,
   nextWeekDays,
   nextWeekLabel,
@@ -40,11 +44,13 @@ import { formatCents, formatHoursMs } from "../_components/hub-format";
 import { EmptyNote, SectionCard } from "../insights/_components/charts";
 import { WeekLedgerCard, WeekLedgerFallback } from "../insights/_components/week-ledger-card";
 import { daysEnding } from "@/lib/week-ledger";
+import { localDayKey } from "@/lib/health-trends";
 import { BookHour } from "../goals/_components/book-hour";
 import { loadBookHour } from "../goals/_components/book-hour-data";
 import { GoalRows } from "../goals/_components/goal-rows";
 import { ProjectReview } from "./project-review";
 import { Card, PageHeader, SectionLabel, StatGrid, StatTile, TaskCheck, TaskMeta, TaskRow } from "@/components/ui";
+import { TakeOff } from "./take-off";
 import { ReviewForm, type ReviewCandidate } from "./review-form";
 
 export const dynamic = "force-dynamic";
@@ -83,6 +89,8 @@ export default async function WeeklyReviewPage() {
     boardProjects,
     nextWeekItems,
     shippedWeeks,
+    tookOff,
+    restDays,
     { budget, book },
   ] = await Promise.all([
     listEntriesBetween(userId, range),
@@ -99,6 +107,8 @@ export default async function WeeklyReviewPage() {
     listBoardProjects(userId),
     listCalendarItems(userId, nextWeek).catch(() => []),
     listShippedWeeks(userId, reviewsSince),
+    listTookOff(userId, weekKey(week.end), week.start),
+    listRestDays(userId, week.start),
     loadBudgetWeek(userId, week.start, now).then(async ({ week: budget }) => ({
       budget,
       book: await loadBookHour(userId, budget, now),
@@ -185,6 +195,25 @@ export default async function WeeklyReviewPage() {
       projectName: task.projectName,
     };
   });
+  // What could come off first. A week mostly off says nothing about what's stuck.
+  const weekOff = daysEnding(new Date(week.end.getTime() - 12 * 3_600_000), 7).filter((day) => restDays.has(localDayKey(day))).length >= 4;
+  const reviewHabitId = findWeeklyReviewHabit(habits)?.id;
+  const keepIds = new Set([...projectStepIds, ...(saved?.priorities ?? []).map((pick) => pick.id)]);
+  const targets = new Set(boardProjects.filter((project) => project.targetDate).map((project) => project.id));
+  const offRows = takeOffRows({
+    projects: weekOff ? [] : projectRows.map((row) => ({ id: row.id, name: row.name, minutes: row.minutes, dated: targets.has(row.id) })),
+    habits: weekOff ? [] : habitReview.rows.filter((row) => row.id !== reviewHabitId),
+    tasks: open
+      .filter((task) => !keepIds.has(task.id))
+      .map((task) => ({
+        id: task.id,
+        title: task.title,
+        lane: task.effectiveLane,
+        createdAt: task.createdAt,
+        dated: Boolean(task.dueOn || task.startOn || task.repeat),
+      })),
+    now,
+  });
   const suggestedCount = Math.min(ordered.length, Math.max(8, leadIds.length));
 
   return (
@@ -241,6 +270,12 @@ export default async function WeeklyReviewPage() {
         </Card>
       ) : null}
 
+      {offRows.length > 0 || tookOff.length > 0 ? (
+        <div className="fade-in-delay-1">
+          <TakeOff rows={offRows} off={tookOff} why={<Why id="take-off" label="Why take something off?" />} />
+        </div>
+      ) : null}
+
       <div className="fade-in-delay-1">
         <ReviewForm
           nextWeekLabel={nextWeekLabel(week)}
@@ -249,6 +284,8 @@ export default async function WeeklyReviewPage() {
           initialIds={saved?.priorities.map((pick) => pick.id).filter((id) => openById.has(id)) ?? []}
           initialNote={saved?.note ?? ""}
           initialShip={saved?.ship ?? ""}
+          initialShipTo={saved?.shipTo ?? ""}
+          why={<Why id="someone-expecting" label="Why tell someone?" className="mt-1" />}
           savedAt={saved ? saved.at.toISOString() : null}
         />
       </div>

@@ -23,6 +23,11 @@ import { listHabitEntriesBetween, listHabits } from "@/lib/services/habits";
 import { listReflections } from "@/lib/services/reflect";
 import { listRecentRhythms } from "@/lib/services/rhythms";
 import { listEntriesBetween } from "@/lib/services/time";
+import { listRecentInsights } from "@/lib/services/captured-insights";
+import { listTrials } from "@/lib/services/trials";
+import { OWN_LINE_MAX, OWN_LINE_TOOL } from "@/lib/own-lines";
+import { TRIAL_DAYS, openTrial, trialProgress } from "@/lib/trials";
+import { OwnLinesCard } from "./_components/own-lines-card";
 import { Why } from "@/components/ui/why";
 import { requireViewerContext } from "@/lib/viewer-context";
 import {
@@ -73,6 +78,8 @@ export default async function InsightsPage({
     calendarItems,
     transactions,
     rhythmSessions,
+    trials,
+    ownLines,
   ] = await Promise.all([
     listEntriesBetween(userId, { from, to }),
     listReflections(userId, { sinceKey, limit: 1100 }),
@@ -84,7 +91,12 @@ export default async function InsightsPage({
       ? listTransactions(context.financeUserId, { since: from, limit: 5000 })
       : Promise.resolve([]),
     listRecentRhythms(userId, { sinceKey, limit: 2000 }),
+    listTrials(userId),
+    listRecentInsights(userId, { limit: 300 }),
   ]);
+
+  const trial = openTrial(trials);
+  const trialState = trial ? trialProgress(trial, now.toLocaleDateString("en-CA")) : null;
 
   const allocation = deriveTimeAllocation(entries, { from, to, now });
   const wellbeing = deriveWellbeingTrends(reflections, { from, to });
@@ -196,6 +208,24 @@ export default async function InsightsPage({
           />
         }
       />
+
+      <Link
+        href="/app/insights/trial"
+        className="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[0.875rem] hover:bg-bg-hover"
+        style={{ borderColor: "var(--border-soft)", color: "var(--text)" }}
+        data-testid="trial-link"
+      >
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{trial ? trial.idea : "Try one idea for two weeks"}</span>
+        <span className="shrink-0" style={{ color: "var(--text-muted)" }}>
+          {trialState
+            ? trialState.over
+              ? "See what it did"
+              : trialState.day < 1
+                ? "Starts tomorrow"
+                : `Day ${trialState.day} of ${TRIAL_DAYS}`
+            : "Pick one"}
+        </span>
+      </Link>
 
       {/* The whole week, phone and Mac time included. Always the last 7 days, whatever the range. */}
       <Suspense fallback={<WeekLedgerFallback eyebrow="Last 7 days" />}>
@@ -493,6 +523,19 @@ export default async function InsightsPage({
           </SectionCard>
         ) : null}
       </div>
+
+      <OwnLinesCard
+        lines={ownLines
+          .filter((line) => line.text.length <= OWN_LINE_MAX)
+          .map((line) => ({
+            id: line.id,
+            text: line.text,
+            occurredAt: new Date(line.occurredAt).toISOString(),
+            day: new Date(line.occurredAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+            removeId: line.sourceTool === OWN_LINE_TOOL ? line.sourceRecordId : null,
+          }))}
+        why={<Why id="own-lines" />}
+      />
 
       {waiting.length > 0 ? (
         <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>

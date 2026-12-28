@@ -30,6 +30,9 @@ const EVENT_LABELS: Record<string, string> = {
   "time.quiet_day_dismissed": "skipped filling in a quiet day",
 
   // reflect
+  "reflect.decision_logged": "wrote down a big decision",
+  "reflect.decision_checked": "looked back at a decision",
+  "reflect.decision_removed": "removed a decision",
   "reflect.saved": "saved a daily reflection",
 
   // day plan
@@ -107,6 +110,9 @@ const EVENT_LABELS: Record<string, string> = {
   "home.task_done": "finished a home task",
   "home.task_archived": "removed a home task",
   "home.apartment_saved": "updated an apartment",
+  "home.together_added": "added something to do together",
+  "home.together_removed": "removed something to do together",
+  "home.together_done": "did something new together",
   "home.apartment_rated": "rated an apartment",
   "home.move_set": "changed the move plan",
 
@@ -176,6 +182,8 @@ const EVENT_LABELS: Record<string, string> = {
   "project.entry_tagged": "tagged a time entry to a project",
   "project.time_linked": "counted past time toward a project",
   "project.season_set": "set the project season",
+  "project.decide_by_set": "set a decide-by date",
+  "project.decide_by_answered": "answered a decide-by date",
   "project.next_time_set": "noted where to start next time",
   "project.links_set": "linked a project's tools",
   "project.work_set": "marked a project as work or not",
@@ -217,8 +225,12 @@ const EVENT_LABELS: Record<string, string> = {
   "goals.set": "set the weekly hours for goals",
   "goals.counted_as": "said which goal an activity counts toward",
   "goals.if_then_set": "planned for what gets in a goal's way",
+  "trial.started": "started a two-week trial",
+  "trial.closed": "decided on a trial",
+  "trial.reopened": "went back to a trial",
   "goals.if_then_answered": "answered an if-then plan",
   "review.saved": "did the weekly review",
+  "review.took_off": "took something off the list",
   "review.shipped": "shared the week's one thing",
 
   // streaks

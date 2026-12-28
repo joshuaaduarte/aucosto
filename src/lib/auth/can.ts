@@ -29,6 +29,7 @@ export type Tool =
   | "household"
   | "review"
   | "goals"
+  | "trial"
   | "streak"
   | "phone"
   | "mini"

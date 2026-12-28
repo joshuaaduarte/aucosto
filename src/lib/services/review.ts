@@ -7,6 +7,7 @@
 import "server-only";
 import { requireCan } from "@/lib/auth/can";
 import { listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
+import { TAKE_OFF_EVENT, type TakeOffKind } from "@/lib/take-off";
 import { parseSavedReview, type SavedReview } from "@/lib/weekly-review";
 
 const REVIEW_SAVED = "review.saved";
@@ -44,6 +45,7 @@ export async function recordSavedReview(
       priorities: review.priorities,
       note: review.note,
       ship: review.ship,
+      shipTo: review.shipTo,
     },
   });
 }
@@ -71,4 +73,32 @@ export async function setShipped(userId: string, forWeek: string, shipped: boole
   requireCan(userId, "review", "write");
   if (!WEEK_KEY.test(forWeek)) throw new Error("Unknown week.");
   await recordEvent({ userId, tool: "review", type: REVIEW_SHIPPED, refId: forWeek, meta: { forWeek, shipped } });
+}
+
+/** What came off before the picks: titles for one forWeek, taken-back ones left out. Empty on failure. */
+export async function listTookOff(userId: string, forWeek: string, since: Date): Promise<string[]> {
+  requireCan(userId, "review", "read");
+  try {
+    const events = await listEventsOfTypeSince(userId, TAKE_OFF_EVENT, since, { limit: 50 });
+    const titles = new Map<string, string | null>();
+    // Newest first: the newest event per thing decides.
+    for (const event of events) {
+      const meta = (event.meta ?? {}) as { forWeek?: unknown; title?: unknown; undone?: unknown };
+      if (!event.refId || meta.forWeek !== forWeek || titles.has(event.refId)) continue;
+      titles.set(event.refId, meta.undone !== true && typeof meta.title === "string" ? meta.title : null);
+    }
+    return [...titles.values()].filter((title): title is string => title !== null);
+  } catch (error) {
+    console.error("listTookOff failed", error);
+    return [];
+  }
+}
+
+export async function recordTookOff(
+  userId: string,
+  input: { forWeek: string; kind: TakeOffKind; id: string; title: string; undone: boolean },
+): Promise<void> {
+  requireCan(userId, "review", "write");
+  const { id, ...meta } = input;
+  await recordEvent({ userId, tool: "review", type: TAKE_OFF_EVENT, refId: id, meta });
 }
