@@ -31,6 +31,8 @@ import { MiniJoshFace, MiniJoshFaceFallback, MiniJoshLine, startMiniJosh } from 
 import { FaceRing, PauseFrame } from "./pause-frame";
 import { Quote } from "@/components/ui";
 import { loadPhonePlan } from "@/lib/if-then-data";
+import { ownLineForPause } from "@/lib/own-lines";
+import { listRecentInsights } from "@/lib/services/captured-insights";
 import { quoteForPause } from "@/lib/action-quotes";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +56,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   // Past midnight is still last night: the count starts over at 4 AM.
   const todayStart = phoneDayStart(now);
 
-  const [lock, sessions, day, tasks, isWorkTask, lowDay, restDays, phonePlan] = await Promise.all([
+  const [lock, sessions, day, tasks, isWorkTask, lowDay, restDays, phonePlan, insights] = await Promise.all([
     getAppLock(userId, now, app),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
     getPauseDay(userId, todayStart, app),
@@ -63,7 +65,12 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
     getLowDay(userId, streakDayKey(now), now).catch(() => null),
     listRestDays(userId, todayStart),
     loadPhonePlan(userId, now),
+    listRecentInsights(userId, { limit: 300 }),
   ]);
+  const pauseKey = streakDayKey(todayStart);
+  const lowDayOn = Boolean(lowDay?.state.on);
+  // Every other pause is one of your own lines (src/lib/own-lines.ts), except on a low day.
+  const ownLine = lowDayOn ? null : ownLineForPause({ lines: insights, dayKey: pauseKey, pausesToday: day.answered });
   // Your own plan for this moment beats anyone else's words (src/lib/if-then.ts).
   // Otherwise a new line each time today; kinder ones on a low day (src/lib/action-quotes.ts).
   const quote = phonePlan ? (
@@ -73,9 +80,16 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
       </span>
       I&apos;ll {phonePlan.then}
     </p>
+  ) : ownLine ? (
+    <p className="text-[1rem] leading-snug [overflow-wrap:anywhere]" style={{ color: "var(--text)" }} data-testid="pause-own-line">
+      {ownLine.text}
+      <span className="mt-1 block text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+        You saved this, {new Date(ownLine.occurredAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+      </span>
+    </p>
   ) : (
     <Quote
-      quote={quoteForPause({ dayKey: streakDayKey(todayStart), pausesToday: day.answered, lowDay: Boolean(lowDay?.state.on) })}
+      quote={quoteForPause({ dayKey: pauseKey, pausesToday: day.answered, lowDay: lowDayOn })}
       align="center"
       testId="pause-quote"
     />

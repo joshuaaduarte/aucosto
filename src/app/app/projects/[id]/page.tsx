@@ -16,6 +16,9 @@ import { ProjectToolsSection } from "../_components/project-tools-section";
 import { getProjectToolsView } from "@/lib/services/project-tools";
 import { listProjectWorkMarks, loadWorkTaskTest } from "@/lib/services/work-hours";
 import { loadNextSteps } from "@/lib/project-steps-data";
+import { listDecideBy } from "@/lib/services/decide-by";
+import { Why } from "@/components/ui/why";
+import { DecideByCard } from "../_components/decide-by";
 import { listProjectTalks } from "@/lib/services/project-talks";
 import { ProjectTalks } from "../_components/project-talks";
 import { WorkProjectToggle } from "../_components/work-project-toggle";
@@ -42,7 +45,7 @@ export default async function ProjectDetailPage({
   const userId = await resolveActiveUserId();
   const now = new Date();
 
-  const [detail, areas, plan, tools, isWork, workMarks, talks, steps] = await Promise.all([
+  const [detail, areas, plan, tools, isWork, workMarks, talks, steps, decideBy] = await Promise.all([
     getBoardProject(userId, id),
     listAreas(userId),
     getProjectPlan(userId, id).catch(() => null),
@@ -51,6 +54,7 @@ export default async function ProjectDetailPage({
     listProjectWorkMarks(userId),
     listProjectTalks(userId, now),
     loadNextSteps(userId, now, { projectId: id }),
+    listDecideBy(userId),
   ]);
   if (!detail) notFound();
 
@@ -137,6 +141,10 @@ export default async function ProjectDetailPage({
           now={now}
         />
       </div>
+
+      <Card padding="sm" className="fade-in-delay-1">
+        <DecideByCard projectId={project.id} row={decideBy.get(project.id) ?? null} why={<Why id="decide-by" />} />
+      </Card>
 
       {/* Set up once, looked at rarely: under the work itself. */}
       {tools && (

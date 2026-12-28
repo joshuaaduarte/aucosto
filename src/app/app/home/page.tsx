@@ -6,6 +6,10 @@ import { ShareCard, type ShareRow } from "./_components/share-card";
 import { billsDueWithin, dueLabel } from "@/lib/finance-planning";
 import { formatUSDFromCents } from "@/lib/money";
 import { loadApartments } from "@/lib/services/apartments";
+import { listTogetherIdeas } from "@/lib/services/together";
+import { togetherView } from "@/lib/together";
+import { Why } from "@/components/ui/why";
+import { TogetherCard } from "./_components/together-card";
 import { listEventsByTool } from "@/lib/services/events";
 import { listBills } from "@/lib/services/finance";
 import { isHomeReady, listHomeLists, listHomeTasks } from "@/lib/services/home";
@@ -51,7 +55,7 @@ export default async function HomePage() {
   }
 
   const shared = Boolean(context.householdId);
-  const [lists, tasks, members, names, events, bills, streak, game, move] = await Promise.all([
+  const [lists, tasks, members, names, events, bills, streak, game, move, together] = await Promise.all([
     listHomeLists(userId),
     listHomeTasks(userId),
     context.householdId ? listHouseholdMembers(context.householdId) : Promise.resolve([]),
@@ -62,6 +66,7 @@ export default async function HomePage() {
     context.role === "partner" ? loadAppStreak(context, now) : Promise.resolve(null),
     context.role === "partner" ? loadGame(context, now) : Promise.resolve(null),
     loadApartments(userId).catch(() => null),
+    listTogetherIdeas(userId),
   ]);
   const places = move?.apartments.filter((a) => !a.current && a.status !== "passed").length ?? 0;
   const gameLines = game
@@ -156,6 +161,11 @@ export default async function HomePage() {
           canEdit={context.role === "owner"}
         />
       ) : null}
+
+      <TogetherCard
+        view={togetherView(together)}
+        why={<Why id="something-new" label="Why something new?" list={context.role === "owner"} />}
+      />
 
       <Section title="Lists">
         <HomeLists lists={listViews} showAttribution={shared} />

@@ -136,6 +136,14 @@ import { loadApartments } from "@/lib/services/apartments";
 import { deadlinesHeadline, deadlinesView } from "@/lib/deadlines";
 import { homeZone, sameClock, zoneName } from "@/lib/server-zone";
 import { listProjectTalks } from "@/lib/services/project-talks";
+import { listTrials } from "@/lib/services/trials";
+import { TRIAL_DAYS, openTrial, trialProgress, type Trial } from "@/lib/trials";
+import { listDecideBy } from "@/lib/services/decide-by";
+import { decideByDue, type DecideBy } from "@/lib/decide-by";
+import { DecideByAsk } from "./projects/_components/decide-by";
+import { listDecisions } from "@/lib/services/decisions";
+import { decisionsDue, type Decision } from "@/lib/decisions";
+import { CheckDecision } from "./reflect/decisions/decision-forms";
 import { talkCount, talksToAsk, type ProjectTalks } from "@/lib/project-talks";
 import { listTrips } from "@/lib/services/trips";
 import { TRIP_SOON_DAYS, daysBetween, leadTrip, tripOn, tripRange, tripWhen } from "@/lib/trips";
@@ -296,6 +304,9 @@ export default async function HubPage() {
     projectTalks,
     projectSteps,
     ifThen,
+    trials,
+    decideBy,
+    decisions,
   ] = await Promise.all([
     forViewer((id) => getRunningEntry(id), null),
     forViewer((id) => listCompletedSince(id, startOfWeek()), []),
@@ -425,6 +436,9 @@ export default async function HubPage() {
     forOwner((id) => loadNextSteps(id, now), []),
     // Your own if-then plans (src/lib/if-then.ts). Never throws.
     forOwner((id) => getIfThenPlans(id), null),
+    forOwner((id) => listTrials(id), [] as Trial[]),
+    forOwner((id) => listDecideBy(id), new Map<string, DecideBy>()),
+    forOwner((id) => listDecisions(id), [] as Decision[]),
   ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
@@ -972,6 +986,43 @@ export default async function HubPage() {
       detail: goal ? goal.line : "this week",
       href: "/app/goals",
     });
+  }
+  // The two-week trial: a quiet line while it runs, a question once it's over.
+  const trial = openTrial(trials);
+  const trialState = trial ? trialProgress(trial, todayKey) : null;
+  if (trial && trialState && !restDaysToday.has(todayKey)) {
+    forYou.push({
+      key: "trial",
+      icon: "🧪",
+      title: trialState.over ? `Did it work? ${trial.idea}` : `Trying: ${trial.idea}`,
+      detail: trialState.over ? "Two weeks are up" : trialState.day < 1 ? "Starts tomorrow" : `Day ${trialState.day} of ${TRIAL_DAYS}`,
+      needsAnswer: trialState.over || undefined,
+      href: "/app/insights/trial",
+    });
+  }
+  // Dates you set yourself: go on or not, and how a big decision turned out.
+  if (!restDaysToday.has(todayKey)) {
+    const working = boardProjects.filter((project) => project.status !== "paused" && project.status !== "done");
+    for (const { project, row } of decideByDue(decideBy, working, todayKey)) {
+      forYou.push({
+        key: `decide-by-${project.id}`,
+        icon: "🚦",
+        title: `${project.name}: go on?`,
+        detail: "Your decide-by date",
+        needsAnswer: true,
+        body: <DecideByAsk projectId={project.id} sign={row.sign} on={row.on} />,
+      });
+    }
+    for (const row of decisionsDue(decisions, todayKey).slice(0, 1)) {
+      forYou.push({
+        key: `decision-${row.id}`,
+        icon: "🔮",
+        title: `How did it turn out? ${row.decision}`,
+        detail: "The day you picked to look back",
+        needsAnswer: true,
+        body: <CheckDecision id={row.id} expect={row.expect} sure={row.sure} />,
+      });
+    }
   }
   // Project tools: reviews, Linear issues, failed deploys (src/lib/project-tools.ts).
   const needsTitle = needsHeadline(projectNeeds);

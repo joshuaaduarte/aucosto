@@ -235,7 +235,7 @@ describe("saved reviews", () => {
     forWeek,
     priorities: ids.map((id) => ({ id, title: `Task ${id}` })),
     note: null,
-    ship: null,
+    ship: null, shipTo: null,
   });
 
   it("keys weeks by their Monday", () => {
@@ -264,7 +264,7 @@ describe("saved reviews", () => {
         { id: "b", title: "B" },
       ],
       note: null,
-      ship: null,
+      ship: null, shipTo: null,
     });
     expect(parseSavedReview(null, at)).toBeNull();
     expect(parseSavedReview({ reviewedWeek: "Nov 2", forWeek: "2026-11-09" }, at)).toBeNull();
@@ -277,8 +277,8 @@ describe("saved reviews", () => {
       at,
     )!;
     expect(review.ship).toBe("Demo video");
-    expect(shipOutcome(review, new Set())).toEqual({ title: "Demo video", shipped: false });
-    expect(shipOutcome(review, new Set(["2026-11-09"]))).toEqual({ title: "Demo video", shipped: true });
+    expect(shipOutcome(review, new Set())).toEqual({ title: "Demo video", shipped: false, to: null });
+    expect(shipOutcome(review, new Set(["2026-11-09"]))).toEqual({ title: "Demo video", shipped: true, to: null });
     expect(shipOutcome(null, new Set())).toBeNull();
     // A review with only a thing to share still shows on Today.
     expect(hubReviewState(d(8, 21), [review])).toMatchObject({ kind: "priorities" });

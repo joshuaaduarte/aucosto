@@ -3,16 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createDoItem, listDoItems, updateDoItem } from "@/lib/services/do";
-import { listHabits, logHabitProgress } from "@/lib/services/habits";
+import { archiveHabit, listHabits, logHabitProgress } from "@/lib/services/habits";
 import { createCalendarItem } from "@/lib/services/calendar";
 import { setNextStep } from "@/lib/services/project-steps";
-import { listBoardProjects } from "@/lib/services/projects";
-import { recordSavedReview, setShipped } from "@/lib/services/review";
+import { listBoardProjects, updateProject } from "@/lib/services/projects";
+import { BOARD_STATUSES } from "@/lib/projects";
+import { DO_LANES, DO_STATUSES } from "@/lib/do";
+import { recordSavedReview, recordTookOff, setShipped } from "@/lib/services/review";
 import { requireViewerContext } from "@/lib/viewer-context";
 import {
   PRIORITY_LIMIT,
   REVIEW_NOTE_LIMIT,
   REVIEW_SHIP_LIMIT,
+  REVIEW_SHIP_TO_LIMIT,
   cleanPriorityIds,
   findWeeklyReviewHabit,
   reviewWeekFor,
@@ -24,6 +27,7 @@ const SaveReviewInput = z.object({
   newTitles: z.array(z.string().trim().min(1).max(200)).max(PRIORITY_LIMIT),
   note: z.string().max(REVIEW_NOTE_LIMIT).optional(),
   ship: z.string().max(REVIEW_SHIP_LIMIT).optional(),
+  shipTo: z.string().max(REVIEW_SHIP_TO_LIMIT).optional(),
 });
 
 export type SaveReviewResult =
@@ -79,6 +83,7 @@ export async function saveWeeklyReview(input: unknown): Promise<SaveReviewResult
       priorities,
       note: parsed.data.note?.trim() || null,
       ship: parsed.data.ship?.trim() || null,
+      shipTo: (parsed.data.ship?.trim() && parsed.data.shipTo?.trim()) || null,
     });
 
     revalidatePath("/app");
@@ -188,4 +193,84 @@ export async function markShippedAction(input: unknown): Promise<ProjectStepResu
   revalidatePath("/app");
   revalidatePath("/app/review");
   return { ok: true };
+}
+
+// ── What comes off ─────────────────────────────────────────────────────────
+
+const KINDS = ["project", "habit", "task"] as const;
+const TakeOffInput = z.object({ kind: z.enum(KINDS), id: z.string().min(1).max(64), handOff: z.boolean() });
+/** What it was before: a project's status, or a task's lane and status. */
+const Was = z.object({
+  projectStatus: z.enum(BOARD_STATUSES).optional(),
+  lane: z.enum(DO_LANES).optional(),
+  status: z.enum(DO_STATUSES).optional(),
+});
+const UndoTakeOffInput = z.object({ kind: z.enum(KINDS), id: z.string().min(1).max(64), was: Was });
+
+export type TakeOffResult = { ok: true; was: z.infer<typeof Was> } | { ok: false; error: string };
+
+function revalidateTakeOff() {
+  for (const path of ["/app", "/app/review", "/app/do", "/app/habits", "/app/projects"]) revalidatePath(path);
+}
+
+/** Park a project, archive a habit, or put a task on Someday (or Waiting, when handed off). */
+export async function takeOffAction(input: unknown): Promise<TakeOffResult> {
+  const parsed = TakeOffInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Unknown item." };
+  const { kind, id, handOff } = parsed.data;
+  try {
+    const context = await requireViewerContext();
+    if (context.role !== "owner") return { ok: false, error: "The weekly review is the owner's." };
+    const userId = context.effectiveUserId;
+    let title: string;
+    let was: z.infer<typeof Was> = {};
+    if (kind === "project") {
+      const project = (await listBoardProjects(userId)).find((row) => row.id === id);
+      if (!project) return { ok: false, error: "Project not found." };
+      title = project.name;
+      was = { projectStatus: project.status };
+      await updateProject(userId, id, { status: "paused" });
+    } else if (kind === "habit") {
+      const habit = (await listHabits(userId)).find((row) => row.id === id);
+      if (!habit) return { ok: false, error: "Habit not found." };
+      title = habit.title;
+      await archiveHabit(userId, id, true);
+    } else {
+      const task = (await listDoItems(userId, { includeDone: false })).find((row) => row.id === id);
+      if (!task) return { ok: false, error: "Task not found." };
+      title = task.title;
+      was = { lane: DO_LANES.find((lane) => lane === task.lane), status: task.status };
+      await updateDoItem(userId, id, handOff ? { status: "waiting" } : { lane: "someday" });
+    }
+    const forWeek = weekKey(reviewWeekFor(new Date()).end);
+    await recordTookOff(userId, { forWeek, kind, id, title, undone: false });
+    revalidateTakeOff();
+    return { ok: true, was };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };
+  }
+}
+
+export async function undoTakeOffAction(input: unknown): Promise<ProjectStepResult> {
+  const parsed = UndoTakeOffInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Couldn't undo that." };
+  const { kind, id, was } = parsed.data;
+  try {
+    const context = await requireViewerContext();
+    if (context.role !== "owner") return { ok: false, error: "The weekly review is the owner's." };
+    const userId = context.effectiveUserId;
+    if (kind === "project") {
+      if (was.projectStatus) await updateProject(userId, id, { status: was.projectStatus });
+    } else if (kind === "habit") {
+      await archiveHabit(userId, id, false);
+    } else {
+      await updateDoItem(userId, id, { lane: was.lane, status: was.status });
+    }
+    const forWeek = weekKey(reviewWeekFor(new Date()).end);
+    await recordTookOff(userId, { forWeek, kind, id, title: "", undone: true });
+    revalidateTakeOff();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Couldn't undo that." };
+  }
 }

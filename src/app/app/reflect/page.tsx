@@ -162,6 +162,15 @@ export default async function ReflectPage({
           dayLabel={dayLabel}
         />
       </section>
+
+      <Link
+        href="/app/reflect/decisions"
+        className="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[0.875rem] hover:bg-bg-hover"
+        style={{ borderColor: "var(--border-soft)", color: "var(--text)" }}
+      >
+        <span className="font-medium">Big decisions</span>
+        <span style={{ color: "var(--text-muted)" }}>Write down what you expect</span>
+      </Link>
       </div>
     </div>
   );
