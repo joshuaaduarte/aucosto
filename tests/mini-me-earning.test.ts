@@ -4,6 +4,9 @@ import { ROOM_ITEMS, roomOf } from "@/lib/mini-me-rooms";
 import { describe, expect, it } from "vitest";
 import {
   BUILDS,
+  COMEBACK_AFTER_DAYS,
+  PARTS,
+  comebacks,
   FRESH_START_DAY,
   STEPS,
   addDays,
@@ -277,5 +280,30 @@ describe("opening", () => {
     expect(hoursLabel(3.333)).toBe("3 h 20 m");
     expect(hoursLabel(5)).toBe("5 h");
     expect(hoursLabel(41.7)).toBe("41 h");
+  });
+});
+
+describe("coming back", () => {
+  const blocks = (...days: string[]) => days.map((d) => day(d, { blocks: 1 }));
+
+  it("pays the first clean block after two or more days off, once", () => {
+    expect(comebacks(blocks("2026-12-25", "2026-12-26", "2026-12-28"), "2026-12-28").days).toEqual([]);
+    expect(comebacks(blocks("2026-12-25", "2026-12-28", "2026-12-29"), "2026-12-29").days).toEqual(["2026-12-28"]);
+    // A start with nothing in it is a gap too.
+    expect(comebacks(blocks("2026-12-27"), "2026-12-27").days).toEqual(["2026-12-27"]);
+  });
+
+  it("says when the next block would count, and today only once it does", () => {
+    const e = derive({ now: new Date(2026, 11, 28, 9), days: blocks("2026-12-25") });
+    expect(e.comeback).toEqual({ ready: true, today: false });
+    expect(e.parts).toBe(5);
+    const back = derive({ now: new Date(2026, 11, 28, 12), days: blocks("2026-12-25", "2026-12-28") });
+    expect(back.comeback).toEqual({ ready: false, today: true });
+    expect(back.parts).toBe(10 + PARTS.comeback);
+    expect(derive({ now: new Date(2026, 11, 27, 9), days: blocks("2026-12-25") }).comeback.ready).toBe(false);
+  });
+
+  it("never beats showing up", () => {
+    expect(PARTS.comeback).toBeLessThan(COMEBACK_AFTER_DAYS * partsForDay(day("2026-12-26", { blocks: 1 })));
   });
 });

@@ -147,7 +147,7 @@ export function Shop({ focus, fit }: { focus: FocusView; fit: WornFit }) {
           </span>
         </div>
         <p className="text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-          Parts only buy looks. {PARTS.block} for each clean block and {PARTS.firstBlock} more for the first of the day, {PARTS.task} for a task, {PARTS.picked} for one of your three, {PARTS.habit} for a habit.
+          Parts only buy looks. {PARTS.block} for each clean block and {PARTS.firstBlock} more for the first of the day, {PARTS.task} for a task, {PARTS.picked} for one of your three, {PARTS.habit} for a habit. {PARTS.comeback} extra for the first clean block after two or more days off.
         </p>
       </div>
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">

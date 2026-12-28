@@ -94,6 +94,9 @@ import { WeeklyReviewCard } from "./_components/weekly-review-card";
 import { neediestGoal, weekStart } from "@/lib/life-budget";
 import { formatMinutes as goalHours } from "@/lib/learned-durations";
 import { loadBudgetWeek } from "@/lib/life-budget-data";
+import { plansForToday, triggerNow, triggerWhen } from "@/lib/if-then";
+import { getIfThenPlans } from "@/lib/services/goals";
+import { IfThenRow } from "./_components/if-then-row";
 import { listSavedReviews, listShippedWeeks } from "@/lib/services/review";
 import { hubReviewState, priorityOutcomes, shipOutcome } from "@/lib/weekly-review";
 import { loadStaleNotices } from "./_components/stale-data-data";
@@ -292,6 +295,7 @@ export default async function HubPage() {
     trips,
     projectTalks,
     projectSteps,
+    ifThen,
   ] = await Promise.all([
     forViewer((id) => getRunningEntry(id), null),
     forViewer((id) => listCompletedSince(id, startOfWeek()), []),
@@ -419,6 +423,8 @@ export default async function HubPage() {
     forOwner((id) => listProjectTalks(id, now), new Map<string, ProjectTalks>()),
     // The next step of each project in Now, ready to tick, start or book. Never throws.
     forOwner((id) => loadNextSteps(id, now), []),
+    // Your own if-then plans (src/lib/if-then.ts). Never throws.
+    forOwner((id) => getIfThenPlans(id), null),
   ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
@@ -777,6 +783,31 @@ export default async function HubPage() {
         return task ? { id: task.id, title: task.title } : null;
       })()
     : null;
+  // Your own plan for what just got in the way, in your words.
+  const plannedFor = ifThen
+    ? plansForToday({
+        state: ifThen,
+        goals: (goalBudget?.plans[0]?.goals ?? []).map((goal) => {
+          const week = goalBudget?.week?.judged ? goalBudget.week.goals.find((row) => row.id === goal.id) : null;
+          return { id: goal.id, name: goal.name, minutes: week?.minutes ?? 0, budgetMinutes: week?.budgetMinutes ?? 0 };
+        }),
+        day: todayKey,
+        now,
+        sleepMinutes: lastNightMinutes,
+        traveling: tripOn(trips, todayKey) !== null,
+        resting: restDaysToday.has(todayKey),
+      })
+    : [];
+  for (const plan of plannedFor) {
+    forYou.push({
+      key: `if-then-${plan.goalId}`,
+      icon: "🧩",
+      title: `${triggerNow(plan.trigger)}: ${plan.then}`,
+      detail: `Your plan for ${plan.goalName}`,
+      needsAnswer: true,
+      body: <IfThenRow goalId={plan.goalId} day={todayKey} when={triggerWhen(plan.trigger)} then={plan.then} />,
+    });
+  }
   const lowOffer = lowDay
     ? lowDayOffer({
         sleepMinutes: lastNightMinutes,

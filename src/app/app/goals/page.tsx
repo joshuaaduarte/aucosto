@@ -11,6 +11,9 @@ import { weekKey } from "@/lib/weekly-review";
 import { Card, FoldChevron, PageHeader, SectionLabel, Segmented } from "@/components/ui";
 import { BookHour } from "./_components/book-hour";
 import { loadBookHour } from "./_components/book-hour-data";
+import { IfThenPlans } from "./_components/if-then-plans";
+import { getIfThenPlans } from "@/lib/services/goals";
+import { Why } from "@/components/ui/why";
 import { GoalEditor } from "./_components/goal-editor";
 import { ActivityList, GoalRows } from "./_components/goal-rows";
 
@@ -29,7 +32,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
     new Date(thisMonday.getFullYear(), thisMonday.getMonth(), thisMonday.getDate() + weeks * 7);
   const shown = last ? monday(-1) : now;
 
-  const { week, plans } = await loadBudgetWeek(userId, shown, now);
+  const [{ week, plans }, ifThen] = await Promise.all([loadBudgetWeek(userId, shown, now), getIfThenPlans(userId)]);
   const book = last ? null : await loadBookHour(userId, week, now);
 
   const newest = plans[0] ?? null;
@@ -114,6 +117,23 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
             </Card>
           ) : null}
         </>
+      ) : null}
+
+      {newest ? (
+        <Card as="section" aria-label="When something gets in the way" id="if-then">
+          <SectionLabel>When something gets in the way</SectionLabel>
+          <p className="mb-3 mt-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+            Decide once, now, what you&apos;ll do. When Aucosto sees it happen, it shows you your own words.
+          </p>
+          <IfThenPlans
+            rows={newest.goals.map((goal) => ({
+              goalId: goal.id,
+              goalName: goal.name,
+              plan: ifThen.plans.get(goal.id) ?? null,
+            }))}
+          />
+          <Why id="if-then" className="mt-3" />
+        </Card>
       ) : null}
 
       <Card as="section" aria-label="Your goals">

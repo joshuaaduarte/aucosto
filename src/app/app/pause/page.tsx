@@ -30,6 +30,7 @@ import { PauseChoice } from "./pause-choice";
 import { MiniJoshFace, MiniJoshFaceFallback, MiniJoshLine, startMiniJosh } from "./mini-josh-state";
 import { FaceRing, PauseFrame } from "./pause-frame";
 import { Quote } from "@/components/ui";
+import { loadPhonePlan } from "@/lib/if-then-data";
 import { quoteForPause } from "@/lib/action-quotes";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +54,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   // Past midnight is still last night: the count starts over at 4 AM.
   const todayStart = phoneDayStart(now);
 
-  const [lock, sessions, day, tasks, isWorkTask, lowDay, restDays] = await Promise.all([
+  const [lock, sessions, day, tasks, isWorkTask, lowDay, restDays, phonePlan] = await Promise.all([
     getAppLock(userId, now, app),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
     getPauseDay(userId, todayStart, app),
@@ -61,9 +62,18 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
     loadWorkTaskTest(userId),
     getLowDay(userId, streakDayKey(now), now).catch(() => null),
     listRestDays(userId, todayStart),
+    loadPhonePlan(userId, now),
   ]);
-  // A new line each time today; kinder ones on a low day (src/lib/action-quotes.ts).
-  const quote = (
+  // Your own plan for this moment beats anyone else's words (src/lib/if-then.ts).
+  // Otherwise a new line each time today; kinder ones on a low day (src/lib/action-quotes.ts).
+  const quote = phonePlan ? (
+    <p className="text-[1rem] leading-snug [overflow-wrap:anywhere]" style={{ color: "var(--text)" }} data-testid="pause-if-then">
+      <span className="block text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+        You wrote, for this moment
+      </span>
+      I&apos;ll {phonePlan.then}
+    </p>
+  ) : (
     <Quote
       quote={quoteForPause({ dayKey: streakDayKey(todayStart), pausesToday: day.answered, lowDay: Boolean(lowDay?.state.on) })}
       align="center"

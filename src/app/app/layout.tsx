@@ -8,6 +8,7 @@ import { getViewerContext } from "@/lib/viewer-context";
 import { AppSidebar, MobileNav } from "./sidebar";
 import { SignOutButton } from "./sign-out-button";
 import { AppToast } from "./_components/app-toast";
+import { NextTimeAsk } from "./_components/next-time-ask";
 import { CommandPalette } from "./_components/command-palette";
 import { MobileTabBar } from "./_components/mobile-tab-bar";
 import { RunningTimerBar } from "./_components/running-timer-bar";
@@ -109,6 +110,7 @@ export default async function AppLayout({
           <QuickCaptureHost financeVisible={navProps.showFinance} isPartner={isPartner} />
           {isPartner ? null : <NativeHealthSync />}
           <AppToast />
+          {isPartner ? null : <NextTimeAsk />}
           <NativeBridge />
           <LiveRefresh />
           {isPartner || context.isDemoMode ? null : <ZoneSync serverZone={zoneOrHome(context.timezone)} />}

@@ -33,7 +33,7 @@ import { DATE_CHORE_CADENCE_DAYS } from "@/lib/home";
 import { SURE_GROUP_DAYS } from "@/lib/insights/patterns";
 import { DURATION_MINIMUMS } from "@/lib/learned-durations";
 import { LOW_DAY_SHORT_SLEEP_MINUTES } from "@/lib/low-day";
-import { GOOD_WEEK_DAYS, MAX_BLOCKS_A_DAY } from "@/lib/mini-me-earning";
+import { COMEBACK_AFTER_DAYS, GOOD_WEEK_DAYS, MAX_BLOCKS_A_DAY, PARTS } from "@/lib/mini-me-earning";
 import { ROOM_LADDERS } from "@/lib/mini-me-rooms";
 import { BLOCK_MINUTES } from "@/lib/mini-me-focus";
 import { PLAN_BLOCK_CAP, WORK_BUFFER_MINUTES } from "@/lib/plan-load";
@@ -119,6 +119,9 @@ const S = {
   reachingOut: { label: "Liu, J. of Personality and Social Psychology, 2023", url: "https://doi.org/10.1037/pspi0000402" },
   bandura: { label: "Bandura and Schunk, J. of Personality and Social Psychology, 1981", url: "https://doi.org/10.1037/0022-3514.41.3.586" },
   camuffo: { label: "Camuffo, Strategic Management Journal, 2024", url: "https://openaccess.city.ac.uk/id/eprint/32437" },
+  mcii: { label: "Wang, planning for obstacles, 21 studies, 2021", url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8149892/" },
+  megastudy: { label: "Milkman, 61,293 gym members, 2021", url: "https://www.cmu.edu/dietrich/news/news-stories/2021/megastudy-exercise.html" },
+  leroy: { label: "Leroy and Glomb, ready-to-resume plans, 2018", url: "https://www.washington.edu/news/2018/01/16/task-interrupted-a-plan-for-returning-helps-you-move-on/" },
 } satisfies Record<string, ResearchSource>;
 
 const LIST = [
@@ -490,6 +493,33 @@ const LIST = [
     found: "In four randomized trials with 759 firms, founders taught to test their ideas against evidence dropped weak ones sooner.",
     limits: "The trials taught a whole method, not a number of talks. The weekly number is yours.",
     sources: [S.camuffo],
+  },
+  {
+    id: "if-then",
+    area: "Planning",
+    rule: "Decide ahead what you'll do when something gets in the way.",
+    basis: "strong",
+    found: "Across 21 studies with 15,907 people, naming the obstacle and an if-then plan for it helped people reach goals a little more often.",
+    limits: "The effect is small to medium and may be smaller than published. It works best with your own obstacle and your own plan, so Aucosto only repeats what you wrote.",
+    sources: [S.mcii, S.sheeran],
+  },
+  {
+    id: "next-time",
+    area: "Projects",
+    rule: "Write one line on where to start next time when you stop.",
+    basis: "mixed",
+    found: "People interrupted mid-task who took a minute to note where they were and what came next paid better attention to what they did afterwards.",
+    limits: "The studies looked at the next task the same day, not at picking a project up days later.",
+    sources: [S.leroy],
+  },
+  {
+    id: "comeback",
+    area: "Habits",
+    rule: `The first clean block after ${COMEBACK_AFTER_DAYS} or more days off earns ${PARTS.comeback} extra parts.`,
+    basis: "mixed",
+    found: "In a trial of 54 programs with 61,293 gym members, a small bonus for coming back after a missed workout was the best performer: about 27% more weekly visits.",
+    limits: "It was tested on gym visits for four weeks, with a few cents of reward. The number of days and parts here are defaults.",
+    sources: [S.megastudy],
   },
   {
     id: "goal-hours",

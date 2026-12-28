@@ -22,6 +22,7 @@ import { useMemo, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
 import { stopEntryAt } from "./actions";
+import { askNextTime } from "../_components/next-time-ask";
 import { SectionLabel } from "@/components/ui";
 
 function fmtTime(date: Date) {
@@ -175,8 +176,9 @@ export function BackdatedStopModal({
     setError(null);
     startTransition(async () => {
       try {
-        await stopEntryAt(resolved.toISOString());
+        const project = await stopEntryAt(resolved.toISOString());
         onStopped();
+        askNextTime(project);
       } catch (caught) {
         setError(
           caught instanceof Error ? caught.message : "Could not stop the timer.",

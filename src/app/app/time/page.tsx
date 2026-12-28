@@ -68,6 +68,8 @@ import { getLearnedDurations, getRunningTimerCheck } from "@/lib/services/time-d
 import { getActivityJoinSuggestions } from "@/lib/services/activity-names";
 import { SameActivityCard } from "../_components/same-activity-card";
 import { timerCheckLine } from "@/lib/learned-durations";
+import { noteForTimer } from "@/lib/next-time";
+import { listNextTimeNotes } from "@/lib/services/next-time";
 import { getPhoneDaySummary, getPhoneNudgeView, summarizeAppUse } from "@/lib/services/phone";
 import { headers } from "next/headers";
 import { Why } from "@/components/ui/why";
@@ -303,6 +305,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     phoneNudges,
     pipState,
     macMemory,
+    nextTime,
   ] = await Promise.all([
     // The day as one strip: tracked time plus what the devices saw.
     loadDayLedger(userId, stripStart, now),
@@ -358,6 +361,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     loadPipState(userId),
     // What you called Mac time like this before, and the answers that log themselves.
     loadMacMemory(userId, now),
+    listNextTimeNotes(userId),
   ]);
   const durationRows = pickDurationRows(durationStats, now);
   const weeklySpark = weeklyTrackedSparkline(eightWeekEntries, {
@@ -974,6 +978,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
             category={running.category}
             startedAtIso={running.startedAt.toISOString()}
             notes={running.notes}
+            pickUp={noteForTimer(nextTime.get(running.projectId ?? ""), running.startedAt)}
             switchPanel={quickStart}
             recentLabels={runningRecentLabels}
             planCheck={
