@@ -13,7 +13,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
 import type { AnaActivity } from "@/lib/mini-me-routine";
-import { decorOffset, DECOR_ITEMS, HALL_PARTS, type HomePart, type Layout } from "@/lib/mini-me-scenes";
+import { decorOffset, DECOR_ITEMS, ON_WALL_TOPS, WALL_TOPS, type HomePart, type Layout } from "@/lib/mini-me-scenes";
 import { dressSurfaces } from "./room-surfaces";
 
 export const CLOUDS: Record<RoomLight["time"], string> = { dawn: "#FFE3DA", day: "#FFFFFF", golden: "#FFDDBE", night: "#59608C" };
@@ -39,6 +39,8 @@ export type NeighbourLook = {
 const SWITCHABLE = new Set<string>(SWITCHABLE_PIECES);
 /** What a room looks like when nobody but Ana is in it. */
 function atRest(name: string, look: NeighbourLook): boolean | null {
+  // Seen over from another room: inner walls are cut low.
+  if (WALL_TOPS.test(name) || (ON_WALL_TOPS.has(name))) return false;
   const asleep = look.ana === "sleeping";
   switch (name) {
     case "sun":
@@ -126,18 +128,7 @@ export async function loadNeighbour(loader: GLTFLoader, part: HomePart, look: Ne
     }
   }
   dressSurfaces(room);
-  let group: THREE.Group;
-  if (part === "hall") {
-    // Its lengths stay apart: which ones show depends on where you are.
-    group = new THREE.Group();
-    for (const name of HALL_PARTS) {
-      const length = room.getObjectByName(name);
-      if (!length) continue;
-      const one = melt(length);
-      one.userData.part = name;
-      group.add(one);
-    }
-  } else group = melt(room);
+  const group = melt(room);
   group.name = `home_${part}`;
   melted.set(part, { key, group });
   return group;

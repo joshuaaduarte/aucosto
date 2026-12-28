@@ -16,7 +16,7 @@
 // one floor plan (HOME_PLAN; Josh, 2026-12-28: "look like an actual apartment put
 // together"), one GLB each plus the hall that joins them. The room on screen is
 // live; the ones round it are drawn as still neighbours (apartment.ts). He goes
-// between them by the hall, or by the stairs between the living room and the
+// between them by their doors, or by the stairs between the living room and the
 // loft (wayIn).
 
 import type { ActivityKey, HomeRoom, SceneKey, StationKey } from "@/lib/mini-me-routine";
@@ -62,59 +62,64 @@ export type SceneDef = {
   taps: Record<string, TapStation>;
 };
 
-/** The hall between the rooms, in three lengths so the part in front of a room can be left out. */
-export type HomePart = HomeRoom | "hall";
-export const HALL_PARTS = ["hall_back", "hall_row", "hall_front"] as const;
-
 /**
  * Where each part of the home stands: its middle (x, floor height, z), from
- * the middle of the living room. The front door is in the hall's back wall,
- * between the living room and the kitchen; the bedroom and bathroom are across
- * the hall; the loft sits behind the living room at the top of its stairs.
- * Rooms are 10 by 10 and the hall between them is 2 wide.
+ * the middle of the living room. This is the floor plan of Josh's real
+ * apartment, turned so its open side faces you (Josh, 2026-12-28: "compare it
+ * to what I have"), so check it against the plan before moving a room:
+ * the living room is at the front with the balcony off its front edge and the
+ * front door on its right; its stairs climb the wall it shares with the bedroom.
+ * Behind it, one long room: dining on the left, the galley kitchen on the right,
+ * with the loft right above. The bedroom is on the left, the walk-in closet
+ * behind it, and a little hall off the dining area leads to it and the bathroom.
  */
+export type HomePart = HomeRoom | "hall";
 export const HOME_PLAN: Record<HomePart, readonly [number, number, number]> = {
   living: [0, 0, 0],
   hall: [0, 0, 0],
-  kitchen: [12, 0, 0],
-  loft: [0, 5.2, -10],
-  bedroom: [0, 0, 12],
-  bath: [12, 0, 12],
+  kitchen: [0, 0, -8.2],
+  loft: [0, 5.2, -8.2],
+  bedroom: [-10.2, 0, 0],
+  bath: [-7.8, 0, -8.2],
 };
-/** Which rooms show round each one. A room whose walls would stand between it and you is left out. */
+/** In the whole-home view the loft is lifted off, like the top floor of a doll's house, so the kitchen under it shows. */
+export const LOFT_LIFT = 5.5;
+/** Which rooms show round each one. A room that would stand between it and you, or on top of it, is left out. */
 export const NEIGHBOURS: Record<HomeRoom, readonly HomeRoom[]> = {
   living: ["loft", "kitchen"],
-  kitchen: ["living", "loft"],
+  kitchen: ["living"],
   loft: ["living", "kitchen"],
-  bedroom: ["living", "loft", "kitchen"],
-  bath: ["living", "loft", "kitchen", "bedroom"],
+  bedroom: ["bath"],
+  bath: ["bedroom"],
 };
-/** From the back rooms, the hall in front of them stops at the bedroom wall. */
-export const hallPartsFor = (room: HomeRoom | null): ReadonlyArray<(typeof HALL_PARTS)[number]> =>
-  room === "living" || room === "kitchen" || room === "loft" ? ["hall_back", "hall_row"] : HALL_PARTS;
+/** The tops of the inner walls: left off wherever you look over a room into the next one. */
+export const WALL_TOPS = /^high_/;
+/** Things that hang on those tops (and the door frames), left off with them. */
+export const ON_WALL_TOPS = new Set(["wall_art", "bath_mirror", "bt_lights", "bt_towels", "bd_stars", "door_trims"]);
 
 const TOP: ViewDef = { look: [0, 0, 0], zoom: 0.1, tilt: 1 };
 const PI = Math.PI;
 
 export const SCENES: Record<SceneKey, SceneDef> = {
-  // The apartment, laid out like Josh's real one (its address stays out of the code). Each room has
-  // walls on the left and at the back (the kitchen a bar on the left); he comes and goes by the hall.
+  // The apartment, laid out like Josh's real one (its address stays out of the code; the plan is HOME_PLAN).
+  // Each room has walls on the left and at the back, and is open toward you.
   living: {
-    hub: [1.1, -0.68],
-    door: [0.3, 4.5],
-    // Up the stairs to the loft: along the back wall, a step at a time.
-    stairs: [[-2.2, -0.8, 0], [-2.15, -2.6, 0], [-1.75, -3.18, 0], [-1.3, -3.18, 0.42], [4.3, -3.18, 5.2], [4.3, -5.0, 5.2]],
+    hub: [-1.0, 1.7],
+    // Past the end of the sofa, from the dining area.
+    door: [-1.12, -4.6],
+    // Up the stairs to the loft: along the left wall, a step at a time.
+    stairs: [[-1.5, 2.2, 0], [-2.6, 2.4, 0], [-3.18, 1.75, 0], [-3.18, 1.3, 0.42], [-3.18, -4.3, 5.2], [-3.18, -5.2, 5.2]],
     stations: {
       // The camp chair he starts with and the sofa: same spot, same seat height.
-      sofa: { at: [-1.5, 1.46], yaw: 0, exit: [-1.2, 3.2], via: [0.35, 3.0], lift: 0.27, hop: 0.9, uses: ["sofa_start", "lr_sofa"] },
-      beanbag: { at: [3.55, -0.1], yaw: -PI * 0.2, exit: [1.15, -0.62], lift: 0.42, hop: 1.2, uses: ["shop_bean_bag"] },
-      arlo: { at: [1.02, 0.7], yaw: 0.877, exit: [1.02, 0.7], lift: -0.43 },
-      center: { at: [1.1, 0.3], yaw: PI / 4, exit: [1.1, 0.3], lift: 0 },
-      floor: { at: [1.1, 0.3], yaw: PI / 4, exit: [1.1, 0.3], lift: -0.43 },
+      sofa: { at: [1.05, 0.16], yaw: 0, exit: [1.05, 1.9], lift: 0.27, hop: 0.9, uses: ["sofa_start", "lr_sofa"] },
+      beanbag: { at: [-0.2, 3.42], yaw: PI * 0.25, exit: [-0.5, 1.9], lift: 0.36, hop: 1.2, uses: ["shop_bean_bag"] },
+      arlo: { at: [1.35, 2.0], yaw: 1.166, exit: [1.35, 2.0], lift: -0.43 },
+      center: { at: [0.5, 1.75], yaw: PI / 4, exit: [0.5, 1.75], lift: 0 },
+      floor: { at: [0.5, 1.75], yaw: PI / 4, exit: [0.5, 1.75], lift: -0.43 },
     },
     views: {
-      sofa: { look: [-1.6, 1.4, 1.2], zoom: 0.95, tilt: 0 },
-      stairs: { look: [1.4, 2.8, -2.6], zoom: 0.7, tilt: 0 },
+      sofa: { look: [1.4, 1.4, 0.4], zoom: 0.95, tilt: 0 },
+      stairs: { look: [-2.4, 2.8, -1.0], zoom: 0.7, tilt: 0 },
       top: TOP,
     },
     taps: {
@@ -132,8 +137,8 @@ export const SCENES: Record<SceneKey, SceneDef> = {
   loft: {
     hub: [1.1, -0.9],
     // The top of the stairs, at the end of the banister.
-    door: [4.3, 4.2],
-    well: [[4.3, 5.0, 0], [4.3, 4.2, 0]],
+    door: [-3.18, 2.0],
+    well: [[-3.18, 3.0, 0], [-3.18, 2.0, 0]],
     stations: {
       // Square to the desk: he sits at the front of the chair with his legs under the desk.
       desk: { at: [-1.4, -2.84], yaw: PI, exit: [0.0, -1.75], lift: 0.06, hop: 0.75, pull: { node: "chair", by: [0, 1.0] }, uses: ["chair", "desk"] },
@@ -156,18 +161,20 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     },
   },
   kitchen: {
-    hub: [-0.7, -0.5],
-    door: [-3.0, 4.5],
+    hub: [1.2, -0.4],
+    // In from the living room.
+    door: [-1.12, 2.8],
     stations: {
       // Turned a little from the counter, so his face shows while he works.
-      stove: { at: [0.2, -2.55], yaw: PI - 0.75, exit: [0.2, -1.7], lift: 0, uses: ["stove", "pan", "pot_soup", "counters", "counter_tops", "microwave"] },
-      brew: { at: [-2.05, -2.55], yaw: PI - 0.75, exit: [-1.7, -1.7], lift: 0, uses: ["counters", "counter_tops", "coffee_maker"] },
-      sink: { at: [-2.55, -0.7], yaw: -PI / 2 + 0.75, exit: [-1.9, -0.7], lift: 0, uses: ["counters", "counter_tops", "sink", "kt_runner"] },
-      table: { at: [0.34, 1.9], yaw: PI / 2, exit: [-0.66, 0.45], lift: 0.06, hop: 0.75, pull: { node: "eat_chair", by: [-1.0, 0] }, uses: ["eat_chair", "table_start", "kt_table", "place"] },
+      stove: { at: [3.25, -2.55], yaw: PI - 0.75, exit: [3.25, -1.7], lift: 0, uses: ["stove", "pan", "pot_soup", "counters", "counter_tops", "microwave"] },
+      brew: { at: [2.35, -2.55], yaw: PI - 0.75, exit: [2.35, -1.7], lift: 0, uses: ["counters", "counter_tops", "coffee_maker", "kt_table", "kt_chair_two"] },
+      // At the half wall, looking out over the living room.
+      sink: { at: [5.3, 0.45], yaw: 0.25, exit: [5.0, -0.4], lift: 0, uses: ["counters", "counter_tops", "sink", "kt_runner"] },
+      table: { at: [-2.56, -2.6], yaw: PI / 2, exit: [-3.2, -0.9], lift: 0.06, hop: 0.75, pull: { node: "eat_chair", by: [-0.75, 0] }, uses: ["eat_chair", "table_start", "kt_table", "place"] },
     },
     views: {
-      stove: { look: [-0.4, 1.9, -2.8], zoom: 0.95, tilt: 0 },
-      table: { look: [1.5, 1.5, 1.7], zoom: 0.95, tilt: 0 },
+      stove: { look: [3.0, 1.9, -2.4], zoom: 0.95, tilt: 0 },
+      table: { look: [-1.6, 1.5, -2.4], zoom: 0.95, tilt: 0 },
       top: TOP,
     },
     taps: {
@@ -183,19 +190,21 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     },
   },
   bedroom: {
-    hub: [1.7, 0.6],
-    door: [4.5, 0.6],
+    hub: [1.7, -0.9],
+    // The door to the little hall, in the back wall.
+    door: [3.95, -3.25],
     stations: {
       // The bed's head is on the left wall: his side is the one nearer the
       // front of the room, Ana's is nearer the back wall. `at` is where his feet lie; asleep, his head rests in the hollow of the long night pillow.
       bed: { at: [-0.12, 3.35], yaw: PI / 2, exit: [1.3, 3.1], lift: 1.73, hop: 0.5, uses: ["bed_double", "unlock_bed"] },
       // Sitting on the foot of the bed, legs over the edge.
       bedside: { at: [-0.42, 3.3], yaw: PI / 2, exit: [1.3, 3.1], lift: 0.745, hop: 0.45, uses: ["bed_double", "unlock_bed"] },
-      closet: { at: [2.9, -3.1], yaw: PI - 0.75, exit: [2.7, -1.9], lift: 0, uses: ["closet", "closet_rail"] },
+      // In the doorway of the walk-in closet.
+      closet: { at: [-2.4, -4.4], yaw: PI + 0.6, exit: [-1.9, -2.5], lift: 0, uses: ["closet", "closet_rail"] },
     },
     views: {
       bed: { look: [-2.0, 1.4, 2.1], zoom: 0.85, tilt: 0 },
-      closet: { look: [1.9, 2.1, -3.0], zoom: 0.95, tilt: 0 },
+      closet: { look: [-2.0, 2.0, -3.6], zoom: 0.95, tilt: 0 },
       top: TOP,
     },
     taps: {
@@ -207,15 +216,15 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     },
   },
   bath: {
-    hub: [1.2, 0.4],
-    door: [-4.4, 1.9],
+    hub: [0.75, 0.0],
+    door: [0.6, 1.5],
     stations: {
-      basin: { at: [0.1, -2.5], yaw: PI - 0.85, exit: [0.4, -1.6], lift: 0, uses: ["vanity", "basin", "brush_cup"] },
+      basin: { at: [-0.2, 0.15], yaw: -PI / 2 + 0.85, exit: [0.4, 0.15], lift: 0, uses: ["vanity", "basin", "brush_cup"] },
       // Behind the drawn curtain: only the steam shows.
-      shower: { at: [-3.3, -2.0], yaw: PI / 2, exit: [-1.0, -0.6], lift: 0.2, hop: 1.3, uses: ["tub", "shower_shut", "shower_open"] },
+      shower: { at: [0.4, -3.3], yaw: 0, exit: [0.7, -1.2], lift: 0.2, hop: 1.3, uses: ["tub", "shower_shut", "shower_open"] },
     },
     views: {
-      mirror: { look: [0.2, 2.1, -2.8], zoom: 0.95, tilt: 0 },
+      mirror: { look: [-0.9, 2.1, 0.0], zoom: 0.95, tilt: 0 },
       top: TOP,
     },
     taps: {
@@ -291,7 +300,8 @@ export const TAP_NOTES: Record<string, string> = {
   shoes_dusty: "Dusty shoes: not many steps lately.",
   nightstand: "The nightstand he built from five tasks.",
   photo: "A photo of the family.",
-  slider_glass: "The balcony. The fresh air is free.",
+  slider: "The balcony. The fresh air is free.",
+  front_door: "The front door.",
   balcony: "The balcony. The fresh air is free.",
   balcony_pot: "Something green on the balcony.",
   wall_heater: "The wall heater. It ticks when it warms up.",
@@ -299,9 +309,8 @@ export const TAP_NOTES: Record<string, string> = {
   banister: "Up to the loft, where he works.",
   stairwell: "Look down: the living room.",
   window_side: "The other loft window. Good light until about four.",
-  bar_top: "The bar. The kitchen and the living room are one big room.",
+  bar_top: "The half wall behind the sink. From here he can see the living room.",
   kt_stools: "Two stools at the bar, from days you logged a meal.",
-  bath_door: "Out to the hall.",
   lr_toys: "Arlo's toy basket, from days you moved.",
   lr_table: "The coffee table, from days you moved.",
   lr_console: "The record player, from days you moved.",
@@ -352,7 +361,7 @@ export const TAP_NOTES: Record<string, string> = {
 export const FOOTPRINTS = footprints as unknown as Record<SceneKey, Record<string, Box>>;
 
 /** Floor, walls and rugs: he walks on or beside these, so lanes ignore them. */
-const GROUND = /^(base|plank|tile|floor_|rug|bd_rug|bt_mat|kt_runner|skirt_|wall_|grass|path|road|sidewalk|curb|pond)/;
+const GROUND = /^(base|plank|tile|floor_|rug|bd_rug|bt_mat|kt_runner|skirt_|wall_|high_|door_trims|closet_base|grass|path|road|sidewalk|curb|pond)/;
 /** How wide he is when walking, arms swinging: half of it, from his centre line. */
 export const WALK_HALF_WIDTH = 0.8;
 const HIS_HEIGHT = 3.3;
@@ -451,10 +460,10 @@ export function decorOffset(name: string, layout: Layout): Spot {
 
 /** Spare floor nothing stands on by default. */
 const SPARE_SPOTS: Array<{ id: string; at: Spot; scene: SceneKey }> = [
-  { id: "living_corner", at: [4.4, 4.42], scene: "living" },
-  { id: "living_front", at: [-3.4, 4.4], scene: "living" },
-  { id: "loft_left", at: [-4.0, 0.4], scene: "loft" },
-  { id: "loft_front", at: [-3.6, 3.9], scene: "loft" },
+  { id: "living_corner", at: [2.6, -2.6], scene: "living" },
+  { id: "living_front", at: [0.6, -2.4], scene: "living" },
+  { id: "loft_left", at: [3.6, 1.6], scene: "loft" },
+  { id: "loft_front", at: [5.9, 1.5], scene: "loft" },
 ];
 
 /** The spots a room's pieces can stand on: every movable piece's home, plus the spare floor. */
@@ -482,7 +491,7 @@ export function clutterHidden(layout: Layout, scene: SceneKey): string[] {
 }
 
 // Inside the two walls, out to the open edges of the floor.
-const ROOM_FLOOR: Box = [-4.6, 0, -4.6, 5.2, 0, 5.2];
+const ROOM_FLOOR: Partial<Record<SceneKey, Box>> = { living: [-4.6, 0, -5, 5, 0, 5], loft: [-4.6, 0, -4.6, 7, 0, 2.6] };
 const GAP = 0.04;
 
 /**
@@ -502,6 +511,7 @@ export function layoutProblem(layout: Layout): string | null {
 
 function roomProblem(layout: Layout, scene: SceneKey): string | null {
   const all = FOOTPRINTS[scene];
+  const floor = ROOM_FLOOR[scene]!;
   const items = itemsIn(scene);
   const movable = new Set(items.flatMap((i) => [i.name, ...(i.twins ?? [])]));
   const placed = items.map((item) => {
@@ -516,7 +526,7 @@ function roomProblem(layout: Layout, scene: SceneKey): string | null {
   for (const { item, boxes, moved } of placed) {
     if (!moved) continue;
     for (const box of boxes) {
-      if (box[0] < ROOM_FLOOR[0] || box[3] > ROOM_FLOOR[3] || box[2] < ROOM_FLOOR[2] || box[5] > ROOM_FLOOR[5]) return `No room for the ${item.label.toLowerCase()} there.`;
+      if (box[0] < floor[0] || box[3] > floor[3] || box[2] < floor[2] || box[5] > floor[5]) return `No room for the ${item.label.toLowerCase()} there.`;
       for (const [name, other] of Object.entries(all)) {
         if (movable.has(name) || GROUND.test(name) || CLUTTER.test(name)) continue;
         if (overlap(box, other, GAP)) return `No room for the ${item.label.toLowerCase()} there.`;
