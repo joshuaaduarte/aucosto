@@ -17,11 +17,14 @@ import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
 import { RoomPicture } from "./room-picture";
 import { dressSurfaces } from "./room-surfaces";
 import type { BuildKey, BuildPlace } from "@/lib/mini-me-earning";
+import { loadNeighbour, paintSky, restNeighbour } from "./apartment";
 import { sceneLife } from "./scene-life";
-import { STATION_SCENE, isHomeRoom, type Activity, type ActivityKey, type AnaActivity, type FitKey, type SceneKey, type StationKey } from "@/lib/mini-me-routine";
+import { HOME_ROOMS, STATION_SCENE, isHomeRoom, type HomeRoom, type Activity, type ActivityKey, type AnaActivity, type FitKey, type SceneKey, type StationKey } from "@/lib/mini-me-routine";
 import { handTools, ThoughtBubble } from "./room-props";
 import {
   DECOR_ITEMS,
+  HOME_PLAN,
+  NEIGHBOURS,
   SCENES,
   STATION_DEFS,
   TAP_NOTES,
@@ -30,6 +33,7 @@ import {
   decorChoices,
   decorHome,
   decorOffset,
+  hallPartsFor,
   moveDecor,
   wayIn,
   wayOut,
@@ -73,6 +77,12 @@ export type LiveRoomOptions = {
   wip?: { build: BuildKey; place: BuildPlace; pct: number } | null;
   /** Pieces that were just opened: the camera goes to them and they pop into place. */
   reveal?: string[];
+  /** The whole home on screen, from further off; `scene` is still the room that's live. */
+  whole?: boolean;
+  /** Every room's pieces, for the rooms round this one (default: `pieces`). */
+  homePieces?: string[];
+  /** The room a present waits in. */
+  present?: HomeRoom | null;
   /** Told what he's doing now ("Working at his desk"), or null while he walks. */
   onActivity?: (label: string | null) => void;
 };
@@ -80,7 +90,7 @@ export type LiveRoomOptions = {
 export type { ViewKey };
 
 /** What a tap landed on: words to show, and whether it asks to flip day and night. */
-export type TapResult = { message: string; peek?: boolean; present?: boolean; call?: Activity } | null;
+export type TapResult = { message: string; peek?: boolean; present?: boolean; call?: Activity; /** Another room, seen from here. */ room?: HomeRoom } | null;
 
 export type LiveRoomHandle = {
   setYaw: (radians: number) => void;
@@ -102,8 +112,8 @@ export type LiveRoomHandle = {
   decorTap: (x: number, y: number) => { message: string; layout?: Layout };
   /** Draw now and hand back the picture (a JPEG data URL). */
   snapshot: () => string;
-  /** The place alone on a clear background, for the whole-home view. */
-  cutout: () => string;
+  /** Where each room's name goes on the picture, as shares of it (0..1 from the top left). */
+  names: () => Array<{ room: HomeRoom; x: number; y: number }>;
   resize: (width: number, height: number) => void;
   /** Move him on to `ms` and draw one frame. */
   frame: (ms: number) => void;
@@ -176,6 +186,8 @@ const WINDOWS: Partial<Record<SceneKey, [number, number, number]>> = {
   bedroom: [-3.4, 4.0, 2.1],
   office: [-1.3, 3.6, -3.6],
 };
+/** Where a room's name stands on the whole home: open floor, clear of the walls in front (x, z). */
+const NAME_SPOT: Record<HomeRoom, [number, number]> = { living: [1.3, -0.9], loft: [0.6, 2.4], kitchen: [2.6, 4.3], bedroom: [1.4, 3.7], bath: [0.6, 1.9] };
 const ON_TRACK = new Set<ActivityKey>(["jogging", "walking", "walking_arlo"]);
 
 /** Clothes: material colours per fit (materials named in Blender). */
@@ -715,7 +727,15 @@ export async function buildLiveRoom(
   loader.setMeshoptDecoder(MeshoptDecoder);
   const atHome = isHomeRoom(opts.scene);
   const inLoft = opts.scene === "loft";
-  const anaAt = opts.scene === "bedroom" && opts.anaUrl && opts.ana ? opts.ana : null;
+  const homeRoom = isHomeRoom(opts.scene) ? opts.scene : null;
+  const whole = Boolean(opts.whole) && homeRoom !== null;
+  /** The rooms round this one. */
+  const around: readonly HomeRoom[] = homeRoom ? (whole ? HOME_ROOMS.filter((r) => r !== homeRoom) : NEIGHBOURS[homeRoom]) : [];
+  /** From this room's middle to another part of the home. */
+  const planFrom = homeRoom ? HOME_PLAN[homeRoom] : ([0, 0, 0] as const);
+  const away = (part: keyof typeof HOME_PLAN) => new THREE.Vector3(HOME_PLAN[part][0] - planFrom[0], HOME_PLAN[part][1] - planFrom[1], HOME_PLAN[part][2] - planFrom[2]);
+  const inBedroom = opts.scene === "bedroom";
+  const anaAt = (inBedroom || around.includes("bedroom")) && opts.anaUrl && opts.ana ? opts.ana : null;
   const [room, josh, ana] = await Promise.all([
     loadGlb(loader, opts.sceneUrl),
     loadGlb(loader, opts.joshUrl),
@@ -729,11 +749,15 @@ export async function buildLiveRoom(
   pivot.add(josh);
   if (ana) {
     ana.rotation.order = "YXZ";
-    pivot.add(ana);
+    const hers = new THREE.Group();
+    if (!inBedroom) hers.position.copy(away("bedroom"));
+    hers.add(ana);
+    pivot.add(hers);
   }
 
   // Show only what the day calls for.
   const shown = new Set(opts.pieces);
+  if (opts.present && opts.present !== opts.scene) shown.delete("gift_box");
   const switchable = new Set<string>(SWITCHABLE_PIECES);
   const named = new Map<string, THREE.Object3D>();
   // Josh first, so his joints win over same-named nodes in the room (Arlo has a "head").
@@ -753,12 +777,7 @@ export async function buildLiveRoom(
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         const material = mesh.material as THREE.MeshStandardMaterial;
-        if (material?.name === "sky") {
-          material.color.set(light.sky);
-          material.emissive.set(light.sky);
-          material.emissiveIntensity = 0.9;
-        }
-        if (material?.name === "cloud") material.color.set({ dawn: "#FFE3DA", day: "#FFFFFF", golden: "#FFDDBE", night: "#59608C" }[light.time]);
+        paintSky(material, light);
         if (material?.name === "lens" || material?.name === "glass") mesh.castShadow = false;
       }
     });
@@ -876,12 +895,21 @@ export async function buildLiveRoom(
   const mood = LIGHTS[light.time];
   scene.add(new THREE.HemisphereLight(mood.above, mood.below, mood.fill * (1 - light.dim * 0.3)));
   const indoors = atHome || opts.scene === "office";
-  const shadowed = (colour: string, power: number, from: THREE.Vector3, size: number, near: number) => {
+  /** The middle of the whole home, from this room's. */
+  const homeMiddle = new THREE.Vector3(3.2, 1.8, 2.2).sub(new THREE.Vector3(...planFrom));
+  const shadowed = (colour: string, power: number, from: THREE.Vector3, size: number, near: number, wide = 8) => {
     const lamp = new THREE.DirectionalLight(colour, power);
     lamp.position.copy(from).setLength(20);
     lamp.castShadow = true;
     lamp.shadow.mapSize.set(size, size);
-    Object.assign(lamp.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near, far: 34 });
+    Object.assign(lamp.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, near, far: 34 });
+    if (wide > 8) {
+      // Over the whole home.
+      lamp.position.setLength(45).add(homeMiddle);
+      lamp.target.position.copy(homeMiddle);
+      lamp.shadow.camera.far = 90;
+      scene.add(lamp.target);
+    }
     lamp.shadow.bias = -0.0006;
     lamp.shadow.normalBias = 0.03;
     lamp.shadow.radius = 5;
@@ -889,13 +917,23 @@ export async function buildLiveRoom(
     return lamp;
   };
   // Its shadow map starts just above the room, so the window frame below never darkens it.
-  shadowed(mood.key, mood.keyPower * (indoors ? 1 : 1.5) * (1 - light.dim * 0.35), new THREE.Vector3(5, 13, 9), 2048, indoors ? 11.5 : 1);
+  shadowed(mood.key, mood.keyPower * (indoors ? 1 : 1.5) * (1 - light.dim * 0.35), new THREE.Vector3(5, 13, 9), 2048, indoors && !whole ? 11.5 : 1, whole ? 23 : 8);
   // A little light from where you stand, so his face reads whichever way he turns.
   const near = new THREE.DirectionalLight(light.night ? "#C9CCEE" : "#FFF3E6", light.night ? 0.5 : 0.55);
   scene.add(near);
-  if (indoors) {
-    const from = new THREE.Vector3(...mood.beamFrom);
-    shadowed(mood.beam, mood.beamPower * (1 - light.dim * 0.75), from, 2048, 1);
+  if (indoors && !whole) {
+    // A narrow beam from far off: it falls on this room and leaves the ones round it in plain light.
+    const from = new THREE.Vector3(...mood.beamFrom).setLength(60);
+    const beam = new THREE.SpotLight(mood.beam, mood.beamPower * (1 - light.dim * 0.75), 0, Math.atan(8.6 / 60), 0.25, 0);
+    beam.position.copy(from);
+    beam.castShadow = true;
+    beam.shadow.mapSize.set(2048, 2048);
+    beam.shadow.camera.near = 40;
+    beam.shadow.camera.far = 76;
+    beam.shadow.bias = -0.0006;
+    beam.shadow.normalBias = 0.03;
+    beam.shadow.radius = 5;
+    scene.add(beam);
     // The unseen window: a frame that only casts its shadow.
     const frame = new THREE.Group();
     const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -914,7 +952,9 @@ export async function buildLiveRoom(
     bar(0.24, wh, 0, 0);
     bar(ww, 0.2, 0, 0.5);
     const aim = new THREE.Vector3(...mood.beamAt);
-    frame.position.copy(aim).add(from.clone().setLength(12));
+    // A fifth of the way back to the light, and that much smaller, so the patch lands full size.
+    frame.position.copy(aim).lerp(from, 0.2);
+    frame.scale.setScalar(0.8);
     frame.lookAt(aim);
     scene.add(frame);
   }
@@ -938,7 +978,13 @@ export async function buildLiveRoom(
     new THREE.MeshBasicMaterial({ map: underTexture, transparent: true, depthWrite: false }),
   );
   under.rotation.x = -Math.PI / 2;
-  under.position.set(0.5, -0.95, 0.5);
+  if (homeRoom) {
+    // As wide as the floor that shows.
+    const back = homeRoom === "living" || homeRoom === "kitchen" || homeRoom === "loft";
+    const floor = whole || !back ? { w: 22, d: 22, z: 6 } : { w: 22, d: 12, z: 1 };
+    under.scale.set((floor.w * 1.55) / 17.5, (floor.d * 1.6) / 17.5, 1);
+    under.position.set(6 - planFrom[0] + 0.5, -0.99 - planFrom[1], floor.z - planFrom[2] + 0.5);
+  } else under.position.set(0.5, -0.95, 0.5);
   under.renderOrder = -1;
   scene.add(under);
   let lampLight: THREE.PointLight | null = null;
@@ -977,13 +1023,22 @@ export async function buildLiveRoom(
     lamp.position.set(...at);
     scene.add(lamp);
   }
+  // The rooms round this one keep a lamp on when it's dark.
+  if (dusk > 0.3)
+    for (const part of around) {
+      const [lit] = PLACE_LAMPS[part] ?? [];
+      if (!lit) continue;
+      const lamp = new THREE.PointLight(lit[1], lit[2] * dusk * (whole ? 2.4 : 0.9), Math.min(12, lit[3]), 1.5);
+      lamp.position.set(...lit[0]).add(away(part));
+      scene.add(lamp);
+    }
   if (inLoft && shown.has("station_printer")) {
     const printer = new THREE.PointLight("#FF9A4D", 3, 2.5, 1.6);
     printer.position.copy(PRINTER);
     scene.add(printer);
   }
 
-  const camera = new THREE.PerspectiveCamera(26, width / height, 0.5, 120);
+  const camera = new THREE.PerspectiveCamera(26, width / height, whole ? 20 : 2, 220);
   let yaw = 0;
   let w = width;
   let h = height;
@@ -998,13 +1053,15 @@ export async function buildLiveRoom(
   );
   // No workshop corner to look at until a station is built.
   if (!shown.has("station_printer") && !shown.has("station_woodshop")) delete views.workshop;
-  const look = LOOK_AT.clone();
+  /** What the camera turns round when it isn't following him. */
+  const middle = whole ? homeMiddle : LOOK_AT;
+  const look = middle.clone();
   let dist = 0;
   let party: Party | null = null;
   const lookGoal = new THREE.Vector3();
   const himGoal = new THREE.Vector3();
-  const fullDistance = () => 28.5 * Math.max(1, 1.36 / Math.max(0.6, w / h));
-  const closeDistance = () => 16 * Math.max(1, 1.1 / Math.max(0.6, w / h));
+  const fullDistance = () => (whole ? 90 * Math.max(1, 0.95 / Math.max(0.6, w / h)) : 28.5 * Math.max(1, 1.36 / Math.max(0.6, w / h)));
+  const closeDistance = () => (whole ? 26 : 16) * Math.max(1, 1.1 / Math.max(0.6, w / h));
   const goalDistance = () => {
     const z = party?.look ? 0.8 : view ? (views[view]?.zoom ?? 0) : zoom;
     return fullDistance() + (closeDistance() - fullDistance()) * z;
@@ -1017,15 +1074,16 @@ export async function buildLiveRoom(
     const x = Math.max(-2.6, Math.min(2.6, josh.position.x));
     const z = Math.max(-2.8, Math.min(2.6, josh.position.z));
     himGoal.set(x, 1.75 + josh.position.y * 0.7, z);
-    return lookGoal.copy(LOOK_AT).lerp(himGoal, Math.max(0, Math.min(1, zoom)));
+    return lookGoal.copy(middle).lerp(himGoal, Math.max(0, Math.min(1, zoom)));
   };
   const place = () => {
     const a = Math.PI / 4 + yaw;
-    const flat = 0.74 * (1 - tilt) + 0.02 * tilt;
-    const high = 0.56 * (1 - tilt) + 1.0 * tilt;
+    // The whole home is seen from higher up, so its inner walls hide less.
+    const flat = (whole ? 0.67 : 0.74) * (1 - tilt) + 0.02 * tilt;
+    const high = (whole ? 0.72 : 0.56) * (1 - tilt) + 1.0 * tilt;
     camera.position.set(
       look.x + Math.sin(a) * dist * flat,
-      look.y - LOOK_AT.y + dist * high,
+      look.y - middle.y + dist * high,
       look.z + Math.cos(a) * dist * flat,
     );
     camera.aspect = w / h;
@@ -1502,6 +1560,28 @@ export async function buildLiveRoom(
     if (giftLid) giftLid.position.y = giftHome.lid + 0.1 * hop;
   };
 
+  // The rest of the home comes in round the room once it's up; the whole-home view waits for it.
+  let disposed = false;
+  const neighbours: THREE.Group[] = [];
+  const settle = async () => {
+    const all = opts.homePieces ?? opts.pieces;
+    for (const part of homeRoom ? (["hall", ...around] as const) : []) {
+      const pieces = all.filter((name) => name !== "gift_box" || opts.present === part);
+      const group = await loadNeighbour(loader, part, { pieces, light, layout: opts.layout ?? {}, ana: anaAt });
+      if (disposed) return;
+      if (part === "hall") {
+        const parts = hallPartsFor(whole ? null : homeRoom);
+        for (const length of group.children) length.visible = parts.includes(length.userData.part);
+      }
+      group.position.copy(away(part));
+      pivot.add(group);
+      neighbours.push(group);
+      if (!whole && !opts.motion) picture.render(scene, camera);
+    }
+  };
+  const settled = settle().catch((error) => console.error("[mini-me] the rooms round this one failed", error));
+  if (whole) await settled;
+
   let camMs = -1;
   return {
     setYaw: (radians) => {
@@ -1534,6 +1614,13 @@ export async function buildLiveRoom(
       });
       if (!hit) return null;
       const asleep = act.key === "sleeping" || cycle[index]!.key === "sleeping";
+      for (let n: THREE.Object3D | null = hit.object; n; n = n.parent) {
+        const next = HOME_ROOMS.find((r) => n!.name === `home_${r}`) ?? (ana && n === ana && !inBedroom ? "bedroom" : null);
+        if (next) return { message: "", room: next };
+        if (n.name === "home_hall") return null;
+      }
+      // From further off a tap only goes in.
+      if (whole) return { message: "", room: homeRoom! };
       for (let n: THREE.Object3D | null = hit.object; n; n = n.parent) {
         if (n === josh) {
           if (asleep) return { message: "Shh. He's asleep." };
@@ -1635,11 +1722,12 @@ export async function buildLiveRoom(
       ink.drawImage(canvas, 0, 0);
       return photo.toDataURL("image/jpeg", 0.92);
     },
-    cutout: () => {
-      under.visible = false;
-      picture.render(scene, camera);
-      return canvas.toDataURL("image/webp", 0.92);
-    },
+    names: () =>
+      HOME_ROOMS.map((room) => {
+        const [nx, nz] = NAME_SPOT[room];
+        const at = away(room).add(new THREE.Vector3(nx, 0, nz)).project(camera);
+        return { room, x: (at.x + 1) / 2, y: (1 - at.y) / 2 };
+      }),
     resize: (nw, nh) => {
       w = nw;
       h = nh;
@@ -1660,6 +1748,8 @@ export async function buildLiveRoom(
       picture.render(scene, camera);
     },
     dispose: () => {
+      disposed = true;
+      for (const group of neighbours) restNeighbour(group);
       scene.traverse((node) => {
         const mesh = node as THREE.Mesh;
         if (mesh.isMesh) {

@@ -49,7 +49,7 @@ void main() {
   }
   float ao = clamp(1.0 - 2.6 * sum / float(TAPS), 0.0, 1.0);
   // Distance goes along for the blur, so shadows don't smear across edges.
-  gl_FragColor = vec4(ao, clamp(-p.z / 80.0, 0.0, 1.0), 0.0, 1.0);
+  gl_FragColor = vec4(ao, clamp(-p.z / 200.0, 0.0, 1.0), 0.0, 1.0);
 }`;
 
 const AO_BLUR = /* glsl */ `
@@ -63,7 +63,7 @@ void main() {
   for (int i = -4; i <= 4; i++) {
     if (i == 0) continue;
     vec2 s = texture2D(tAo, vUv + dir * float(i)).xy;
-    float k = exp(-float(i * i) * 0.09) * 0.2 * max(0.0, 1.0 - abs(s.y - c.y) * 80.0 / 0.35);
+    float k = exp(-float(i * i) * 0.09) * 0.2 * max(0.0, 1.0 - abs(s.y - c.y) * 200.0 / 0.35);
     sum += s.x * k; w += k;
   }
   gl_FragColor = vec4(sum / w, c.y, 0.0, 1.0);

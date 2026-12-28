@@ -3,9 +3,10 @@
 // The top of Mini Josh's page: his apartment, and the moment of opening
 // something he earned.
 //
-// One room is on screen at a time and it follows him: when he walks out, the
-// next room comes up with him walking in. The switch over it goes to any room
-// (or to the whole home at once); in a room he isn't in, tapping something he
+// One room is live at a time, with the rest of the home standing round it, and
+// it follows him: when he walks out, the next room comes up with him walking in.
+// The switch over it goes to any room (or steps back to the whole home, where a
+// tap on a room goes in); in a room he isn't in, tapping something he
 // uses calls him over. When he's on your plan without you, a bar says so and
 // one tap joins him.
 //
@@ -23,7 +24,6 @@ import { piecesOf } from "@/lib/mini-me-look";
 import { PLACE_WORDS, ROOM_NAME, roomOf } from "@/lib/mini-me-rooms";
 import { HOME_ROOMS, STATION_SCENE, isHomeRoom, type Activity, type AnaActivity, type HomeRoom, type Routine, type SceneKey } from "@/lib/mini-me-routine";
 import { openMiniRewardAction } from "../actions";
-import { HomeMap } from "./home-map";
 import { MiniMeJoinButton } from "./mini-me-join-button";
 import { MiniJoshLive } from "./mini-josh-live";
 
@@ -57,7 +57,9 @@ export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room 
   }
   const step = routine.cycle[at.index] ?? routine.cycle[0]!;
   const his: SceneKey = STATION_SCENE[(at.call ?? step).station];
-  const scene: SceneKey = looking === "him" || looking === "home" ? his : looking;
+  const whole = looking === "home";
+  // The whole home is seen round the room he's in; round the living room while he's out.
+  const scene: SceneKey = whole ? (isHomeRoom(his) ? his : "living") : looking === "him" ? his : looking;
   const here = scene === his;
   const asleep = step.key === "sleeping";
   const alone = routine.alone?.level ?? 0;
@@ -69,8 +71,7 @@ export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room 
   const waiting = ready.filter((r) => r.key !== opened?.key);
   const first = waiting[0] ?? null;
   const presentIn = first ? roomOf(revealOf(first).thing) : null;
-  const piecesFor = useCallback((r: SceneKey) => (r === presentIn ? [...pieces, "gift_box"] : pieces), [pieces, presentIn]);
-  const shown = useMemo(() => piecesFor(scene), [piecesFor, scene]);
+  const shown = useMemo(() => (presentIn && isHomeRoom(scene) ? [...pieces, "gift_box"] : pieces), [pieces, presentIn, scene]);
 
   /** Look at a room; the one he's in means going along with him. */
   const look = useCallback((next: Looking) => setLooking(next === his ? "him" : next), [his]);
@@ -120,40 +121,27 @@ export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room 
         style={frameStyle}
         data-testid="mini-me-room"
       >
-        {looking === "home" ? (
-          <HomeMap
-            mood={room.mood}
-            stage={room.stage}
-            building={room.building}
-            piecesFor={piecesFor}
-            activity={at.call ?? step}
-            his={his}
-            outfit={routine.outfit}
-            ana={anaHome}
-            alone={alone}
-            layout={room.layout}
-            present={presentIn}
-            onPick={look}
-          />
-        ) : (
-          <MiniJoshLive
-            {...room}
-            pieces={shown}
-            cycle={here ? routine.cycle : []}
-            scene={scene}
-            here={here}
-            index={here ? at.index : 0}
-            from={here ? at.from : null}
-            call={here ? at.call : null}
-            alone={here ? alone : 0}
-            outfit={routine.outfit}
-            ana={scene === "bedroom" ? anaHome : null}
-            onLeave={leave}
-            onCall={call}
-            arriving={arriving}
-            onPresent={open}
-          />
-        )}
+        <MiniJoshLive
+          {...room}
+          pieces={shown}
+          cycle={here ? routine.cycle : []}
+          scene={scene}
+          here={here}
+          whole={whole}
+          hisRoom={isHomeRoom(his) ? his : null}
+          present={presentIn}
+          index={here ? at.index : 0}
+          from={here ? at.from : null}
+          call={here ? at.call : null}
+          alone={here ? alone : 0}
+          outfit={routine.outfit}
+          ana={isHomeRoom(scene) ? anaHome : null}
+          onLeave={leave}
+          onCall={call}
+          onRoom={look}
+          arriving={arriving}
+          onPresent={open}
+        />
         {!here && looking !== "home" ? (
           <button
             type="button"
