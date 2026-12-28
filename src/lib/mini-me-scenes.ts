@@ -12,11 +12,14 @@
 // Coordinates are the app's: x right, y up, z toward the viewer (Blender's
 // (x, y, z) is (x, z, -y) here). Floor points are [x, z]. Pure: no three.js.
 //
-// Home is five rooms (Josh, 2026-12-25: "I should have more than one room"), one
-// GLB each so a phone only ever loads the one on screen. He goes between them by
-// the door, or by the stairs between the living room and the loft (wayIn).
+// Home is five rooms (Josh, 2026-12-25: "I should have more than one room") on
+// one floor plan (HOME_PLAN; Josh, 2026-12-28: "look like an actual apartment put
+// together"), one GLB each plus the hall that joins them. The room on screen is
+// live; the ones round it are drawn as still neighbours (apartment.ts). He goes
+// between them by the hall, or by the stairs between the living room and the
+// loft (wayIn).
 
-import type { ActivityKey, SceneKey, StationKey } from "@/lib/mini-me-routine";
+import type { ActivityKey, HomeRoom, SceneKey, StationKey } from "@/lib/mini-me-routine";
 import footprints from "./mini-me-footprints.json";
 
 export type Spot = readonly [number, number];
@@ -59,17 +62,48 @@ export type SceneDef = {
   taps: Record<string, TapStation>;
 };
 
+/** The hall between the rooms, in three lengths so the part in front of a room can be left out. */
+export type HomePart = HomeRoom | "hall";
+export const HALL_PARTS = ["hall_back", "hall_row", "hall_front"] as const;
+
+/**
+ * Where each part of the home stands: its middle (x, floor height, z), from
+ * the middle of the living room. The front door is in the hall's back wall,
+ * between the living room and the kitchen; the bedroom and bathroom are across
+ * the hall; the loft sits behind the living room at the top of its stairs.
+ * Rooms are 10 by 10 and the hall between them is 2 wide.
+ */
+export const HOME_PLAN: Record<HomePart, readonly [number, number, number]> = {
+  living: [0, 0, 0],
+  hall: [0, 0, 0],
+  kitchen: [12, 0, 0],
+  loft: [0, 5.2, -10],
+  bedroom: [0, 0, 12],
+  bath: [12, 0, 12],
+};
+/** Which rooms show round each one. A room whose walls would stand between it and you is left out. */
+export const NEIGHBOURS: Record<HomeRoom, readonly HomeRoom[]> = {
+  living: ["loft", "kitchen"],
+  kitchen: ["living", "loft"],
+  loft: ["living", "kitchen"],
+  bedroom: ["living", "loft", "kitchen"],
+  bath: ["living", "loft", "kitchen", "bedroom"],
+};
+/** From the back rooms, the hall in front of them stops at the bedroom wall. */
+export const hallPartsFor = (room: HomeRoom | null): ReadonlyArray<(typeof HALL_PARTS)[number]> =>
+  room === "living" || room === "kitchen" || room === "loft" ? ["hall_back", "hall_row"] : HALL_PARTS;
+
 const TOP: ViewDef = { look: [0, 0, 0], zoom: 0.1, tilt: 1 };
 const PI = Math.PI;
 
 export const SCENES: Record<SceneKey, SceneDef> = {
   // The apartment, laid out like Josh's real one (its address stays out of the code). Each room has
-  // walls on the left and at the back; he comes and goes by its door.
+  // walls on the left and at the back (the kitchen a bar on the left); he comes and goes by the hall.
   living: {
     hub: [1.1, -0.68],
     door: [0.3, 4.5],
     // Up the stairs to the loft: along the back wall, a step at a time.
-    stairs: [[-2.2, -0.8, 0], [-2.15, -2.6, 0], [-1.75, -3.28, 0], [-1.3, -3.28, 0.42], [4.3, -3.28, 5.15]],
+    stairs: [[-2.2, -0.8, 0], [-2.15, -2.6, 0], [-1.75, -3.18, 0], [-1.3, -3.18, 0.42], [4.3, -3.18, 5.2], [4.3, -5.0, 5.2]],
     stations: {
       // The camp chair he starts with and the sofa: same spot, same seat height.
       sofa: { at: [-1.5, 1.46], yaw: 0, exit: [-1.2, 3.2], via: [0.35, 3.0], lift: 0.27, hop: 0.9, uses: ["sofa_start", "lr_sofa"] },
@@ -97,9 +131,9 @@ export const SCENES: Record<SceneKey, SceneDef> = {
   },
   loft: {
     hub: [1.1, -0.9],
-    // Up out of the stairwell (he arrives from below).
-    door: [-1.6, 3.95],
-    well: [[-3.2, 4.05, -0.62], [-2.4, 4.05, 0.03], [-1.5, 3.7, 0]],
+    // The top of the stairs, at the end of the banister.
+    door: [4.3, 4.2],
+    well: [[4.3, 5.0, 0], [4.3, 4.2, 0]],
     stations: {
       // Square to the desk: he sits at the front of the chair with his legs under the desk.
       desk: { at: [-1.4, -2.84], yaw: PI, exit: [0.0, -1.75], lift: 0.06, hop: 0.75, pull: { node: "chair", by: [0, 1.0] }, uses: ["chair", "desk"] },
@@ -150,7 +184,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
   },
   bedroom: {
     hub: [1.7, 0.6],
-    door: [3.6, 4.5],
+    door: [4.5, 0.6],
     stations: {
       // The bed's head is on the left wall: his side is the one nearer the
       // front of the room, Ana's is nearer the back wall. `at` is where his feet lie; asleep, his head rests in the hollow of the long night pillow.
@@ -174,7 +208,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
   },
   bath: {
     hub: [1.2, 0.4],
-    door: [1.6, 4.5],
+    door: [-4.4, 1.9],
     stations: {
       basin: { at: [0.1, -2.5], yaw: PI - 0.85, exit: [0.4, -1.6], lift: 0, uses: ["vanity", "basin", "brush_cup"] },
       // Behind the drawn curtain: only the steam shows.
@@ -263,12 +297,16 @@ export const TAP_NOTES: Record<string, string> = {
   wall_heater: "The wall heater. It ticks when it warms up.",
   stairs: "Up to the loft, where he works.",
   banister: "Up to the loft, where he works.",
-  stairwell: "Down to the living room.",
+  stairwell: "Look down: the living room.",
+  window_side: "The other loft window. Good light until about four.",
+  bar_top: "The bar. The kitchen and the living room are one big room.",
+  kt_stools: "Two stools at the bar, from days you logged a meal.",
+  bath_door: "Out to the hall.",
   lr_toys: "Arlo's toy basket, from days you moved.",
   lr_table: "The coffee table, from days you moved.",
   lr_console: "The record player, from days you moved.",
   kt_kettle: "The kettle, from days you logged a meal.",
-  kt_herbs: "Herbs on the sill, from days you logged a meal.",
+  kt_herbs: "Herbs on the bar, from days you logged a meal.",
   kt_runner: "The kitchen runner, from days you logged a meal.",
   kt_shelf: "The spice shelf, from days you logged a meal.",
   kt_mixer: "The mixer, from days you logged a meal.",
@@ -352,7 +390,7 @@ export function sceneLanes(scene: SceneKey): Array<{ station: StationKey | "door
 
 /** A way in or out: floor points with a height, from outside to the open floor. */
 export type WayPoint = readonly [x: number, z: number, y: number];
-/** How he comes into a room: up out of the stairwell into the loft, down the stairs from it, else by the door. */
+/** How he comes into a room: over the top step into the loft, down the stairs from it, else by the door. */
 export function wayIn(scene: SceneKey, from: SceneKey | null): WayPoint[] {
   const def = SCENES[scene];
   if (!def.hub) return [];
@@ -415,9 +453,8 @@ export function decorOffset(name: string, layout: Layout): Spot {
 const SPARE_SPOTS: Array<{ id: string; at: Spot; scene: SceneKey }> = [
   { id: "living_corner", at: [4.4, 4.42], scene: "living" },
   { id: "living_front", at: [-3.4, 4.4], scene: "living" },
-  { id: "loft_corner", at: [4.4, 4.42], scene: "loft" },
   { id: "loft_left", at: [-4.0, 0.4], scene: "loft" },
-  { id: "loft_front", at: [1.8, 4.4], scene: "loft" },
+  { id: "loft_front", at: [-3.6, 3.9], scene: "loft" },
 ];
 
 /** The spots a room's pieces can stand on: every movable piece's home, plus the spare floor. */

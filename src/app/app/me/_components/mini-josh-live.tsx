@@ -14,8 +14,9 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { LiveRoomHandle, ViewKey } from "./room-live-scene";
 import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
-import { STATION_SCENE, isHomeRoom, type Activity, type AnaActivity, type FitKey, type SceneKey } from "@/lib/mini-me-routine";
+import { HOME_ROOMS, STATION_SCENE, isHomeRoom, type Activity, type AnaActivity, type FitKey, type HomeRoom, type SceneKey } from "@/lib/mini-me-routine";
 import type { BuildKey, BuildPlace } from "@/lib/mini-me-earning";
+import { ROOM_NAME } from "@/lib/mini-me-rooms";
 import type { Layout } from "@/lib/mini-me-scenes";
 import { saveMiniLayoutAction } from "../actions";
 
@@ -31,6 +32,14 @@ type Props = {
   scene: SceneKey;
   /** He's in it (false = you're looking round a room he isn't in). */
   here: boolean;
+  /** The whole home on screen, names over the rooms; `scene` is the room that's live in it. */
+  whole?: boolean;
+  /** The room he's in, when he's home (its name is lit). */
+  hisRoom?: HomeRoom | null;
+  /** The room a present waits in. */
+  present?: HomeRoom | null;
+  /** A tap on another room. */
+  onRoom?: (room: HomeRoom) => void;
   /** Which step of the cycle he's on, and where he walked in from, if he just did. */
   index: number;
   from: SceneKey | null;
@@ -78,7 +87,7 @@ const VIEW_LABEL: Record<ViewKey, string> = {
 const pill = "rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm";
 const pillStyle = (on: boolean) => ({ background: on ? "#3b3428" : "rgba(255,255,255,0.88)", color: on ? "#ffffff" : "#3b3428" });
 
-export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, here, index, from, call, alone, onLeave, onCall, outfit, ana, layout, wip = null, arriving, onPresent }: Props) {
+export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, here, whole = false, hisRoom = null, present = null, onRoom, index, from, call, alone, onLeave, onCall, outfit, ana, layout, wip = null, arriving, onPresent }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
@@ -101,11 +110,12 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   const cam = useRef<{ pick: Aim; zoom: number }>({ pick: "him", zoom: 1 });
   const redraw = useRef<() => void>(() => {});
   const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, here, index, from, call, alone, outfit, ana, peek, wip });
-  const told = useRef({ onPresent, onLeave, onCall });
+  const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, here, whole, present, index, from, call, alone, outfit, ana, peek, wip });
+  const told = useRef({ onPresent, onLeave, onCall, onRoom });
+  const names = useRef<Partial<Record<HomeRoom, HTMLButtonElement | null>>>({});
   useEffect(() => {
-    told.current = { onPresent, onLeave, onCall };
-  }, [onPresent, onLeave, onCall]);
+    told.current = { onPresent, onLeave, onCall, onRoom };
+  }, [onPresent, onLeave, onCall, onRoom]);
 
   const speak = useCallback((text: string) => {
     if (!text) return;
@@ -113,6 +123,10 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     if (sayTimer.current) clearTimeout(sayTimer.current);
     sayTimer.current = setTimeout(() => setSay(null), 2600);
   }, []);
+  // With reduced motion there is one still frame, drawn before the names exist: place them once they do.
+  useEffect(() => {
+    if (whole && ready) redraw.current();
+  }, [whole, ready]);
   useEffect(() => () => void (sayTimer.current && clearTimeout(sayTimer.current)), []);
 
   /** Point the camera: at him, the whole place, a set view, or a free zoom. */
@@ -123,10 +137,10 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     else if (next === "all") room.setZoom(0);
     else if (next) room.setView(next);
     else room.setZoom(zoom ?? room.getZoom());
-    cam.current = { pick: next, zoom: room.getZoom() };
+    if (!whole) cam.current = { pick: next, zoom: room.getZoom() };
     setPick(next);
     redraw.current();
-  }, []);
+  }, [whole]);
 
   useEffect(() => {
     const el = wrap.current;
@@ -155,6 +169,9 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           cycle: opts.cycle,
           startIndex: opts.index,
           here: opts.here,
+          whole: opts.whole,
+          homePieces: opts.pieces,
+          present: opts.present,
           arriveFrom: opts.from,
           call: opts.call,
           alone: opts.alone,
@@ -188,7 +205,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           setDecorating(false);
         }
         // Back to where the camera was (a set view only if this place has it); a room without him is shown whole.
-        const was = !opts.here && cam.current.pick === "him" ? { pick: "all" as Aim, zoom: 0 } : cam.current;
+        const was = opts.whole ? { pick: "all" as Aim, zoom: 0 } : !opts.here && cam.current.pick === "him" ? { pick: "all" as Aim, zoom: 0 } : cam.current;
         const lit = was.pick === "him" || was.pick === "all" || was.pick === null || room.views.includes(was.pick) ? was.pick : null;
         setPick(lit);
         if (was.pick && was.pick !== "him" && was.pick !== "all" && room.views.includes(was.pick)) room.setView(was.pick, true);
@@ -198,6 +215,14 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
         let last = 0;
         let visible = true;
         const start = performance.now();
+        // The rooms' names ride along as the home turns.
+        const label = () => {
+          if (!opts.whole) return;
+          for (const { room: name, x, y } of room.names()) {
+            const tag = names.current[name];
+            if (tag) Object.assign(tag.style, { left: `${x * 100}%`, top: `${y * 100}%`, visibility: "visible" });
+          }
+        };
         const loop = (now: number) => {
           raf = requestAnimationFrame(loop);
           if (!visible || now - last < FRAME_MS) return;
@@ -208,11 +233,16 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           if (touches.size === 0 && Math.abs(yaw) > REST_YAW) yaw += (Math.sign(yaw) * REST_YAW - yaw) * 0.18;
           room.setYaw(k < 1 && !reduce ? yaw - 0.3 * (1 - k) * (1 - k) : yaw);
           room.frame(now);
+          label();
+        };
+        const still = () => {
+          room.frame(0);
+          label();
         };
         redraw.current = () => {
-          if (reduce) room.frame(0);
+          if (reduce) still();
         };
-        if (reduce) room.frame(0);
+        if (reduce) still();
         else raf = requestAnimationFrame(loop);
         setReady(true);
         setSeen(true);
@@ -231,7 +261,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
         };
         const freeZoom = (zoom: number) => {
           room.setZoom(zoom, reduce);
-          cam.current = { pick: null, zoom: room.getZoom() };
+          if (!opts.whole) cam.current = { pick: null, zoom: room.getZoom() };
           setPick(null);
           redraw.current();
         };
@@ -265,7 +295,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           if (reduce) {
             yaw = Math.max(-REST_YAW, Math.min(REST_YAW, yaw));
             room.setYaw(yaw);
-            room.frame(0);
+            still();
           }
         };
         const up = (e: PointerEvent) => {
@@ -290,7 +320,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
             redraw.current();
             return;
           }
-          if (opts.here && now - lastTap < 320) {
+          if (opts.here && !opts.whole && now - lastTap < 320) {
             // A double tap finds him again.
             room.setZoom(1, reduce);
             cam.current = { pick: "him", zoom: 1 };
@@ -301,6 +331,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           }
           lastTap = now;
           const hit = room.tap(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1), now);
+          if (hit?.room) return void told.current.onRoom?.(hit.room);
           if (hit?.call) told.current.onCall(hit.call);
           if (hit?.present) told.current.onPresent?.();
           else if (hit?.peek) setPeek((p) => !p);
@@ -320,6 +351,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           const r = el.getBoundingClientRect();
           room.resize(r.width, r.height);
           room.frame(reduce ? 0 : performance.now());
+          label();
         });
         resize.observe(el);
         // Stop drawing when he's scrolled away or the tab is hidden.
@@ -426,7 +458,27 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
         className="pointer-events-none absolute inset-x-0 bottom-[4%] mx-auto h-[88%] w-auto object-contain transition-opacity duration-500"
         style={{ opacity: (ready || seen) && !failed ? 0 : 1 }}
       />
-      {seen && !failed ? (
+      {whole && live
+        ? HOME_ROOMS.map((room) => (
+            <button
+              key={room}
+              ref={(el) => {
+                names.current[room] = el;
+              }}
+              type="button"
+              className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold shadow-sm"
+              style={{ visibility: "hidden", ...pillStyle(hisRoom === room) }}
+              onPointerDown={stop}
+              onClick={() => onRoom?.(room)}
+              aria-label={`${ROOM_NAME[room]}${hisRoom === room ? ", he's here" : ""}${present === room ? ", a present is waiting" : ""}`}
+              data-testid={`mini-home-${room}`}
+            >
+              {present === room ? "🎁 " : ""}
+              {ROOM_NAME[room]}
+            </button>
+          ))
+        : null}
+      {seen && !failed && !whole ? (
         <div
           className="absolute inset-x-2.5 top-2.5 flex gap-1.5 overflow-x-auto [scrollbar-width:none]"
           onPointerDown={stop}
@@ -496,7 +548,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           {say}
         </p>
       ) : null}
-      {live && here && cycle.length > 0 ? (
+      {live && here && !whole && cycle.length > 0 ? (
         <p
           className={`${pill} pointer-events-none absolute bottom-2.5 left-2.5 max-w-[52%]`}
           style={pillStyle(false)}
@@ -510,4 +562,4 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   );
 }
 
-type RoomProps = Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle" | "scene" | "here" | "index" | "from" | "call" | "alone" | "outfit" | "ana" | "wip">;
+type RoomProps = Pick<Props, "mood" | "stage" | "building" | "pieces" | "cycle" | "scene" | "here" | "whole" | "present" | "index" | "from" | "call" | "alone" | "outfit" | "ana" | "wip">;

@@ -73,8 +73,8 @@ export const ROOM_LADDERS: RoomLadder[] = [
     unit: { one: "day with a meal logged", many: "days with a meal logged" },
     items: [
       { key: "kettle", icon: "🫖", name: "A kettle", days: 3, blurb: "Tea before the emails." },
-      { key: "dining_table", icon: "🍽️", name: "A dining table for two", days: 7, blurb: "The folding table goes. There's a chair for Ana now." },
-      { key: "herbs", icon: "🌿", name: "Herbs and a runner", days: 14, blurb: "Basil on the sill. He'll use it, probably." },
+      { key: "dining_table", icon: "🍽️", name: "A dining table for two", days: 7, blurb: "The folding table goes. There's a chair for Ana now, and stools at the bar." },
+      { key: "herbs", icon: "🌿", name: "Herbs and a runner", days: 14, blurb: "Basil on the bar. He'll use it, probably." },
       { key: "spices", icon: "🧂", name: "A spice shelf and a mixer", days: 30, blurb: "A kitchen somebody actually cooks in." },
     ],
   },

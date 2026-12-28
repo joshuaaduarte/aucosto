@@ -30,7 +30,7 @@ const SURFACES: Record<string, Kind> = {
   // The apartment.
   wallw: "plaster", wallw2: "plaster", lvp: "wood", lvp2: "wood", oak: "wood", oak2: "wood", cab: "wood", cab_d: "wood",
   bcarpet: "wool", stair_carpet: "wool", bd_rug: "rug", bd_rug2: "rug", kt_runner: "weave", canvas: "weave", sofa_pillow: "weave",
-  towel: "wool", towel2: "wool",
+  towel: "wool", towel2: "wool", area_rug: "weave", area_rug_edge: "weave", door_mat: "wool", door_mat_l: "wool", front_door: "wood", front_door_l: "wood",
 };
 
 const NOISE = /* glsl */ `

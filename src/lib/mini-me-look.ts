@@ -124,7 +124,7 @@ export function roomPieces(input: RoomInput): string[] {
   if (has.has("bed")) on.push("unlock_bed", "bed_headboard");
   // Each room's own things (src/lib/mini-me-rooms.ts), and the plain ones they replace.
   on.push(...(has.has("sofa") ? ["lr_sofa"] : ["sofa_start"]));
-  on.push(...(has.has("dining_table") ? ["kt_table", "kt_chair_two", "eat_chair_proper"] : ["table_start", "eat_chair_start"]));
+  on.push(...(has.has("dining_table") ? ["kt_table", "kt_chair_two", "eat_chair_proper", "kt_stools"] : ["table_start", "eat_chair_start"]));
   for (const [key, pieces] of Object.entries(ROOM_PIECES)) if (has.has(key)) on.push(...pieces);
   // The fits he owns hang in the closet.
   for (const fit of ["fit_denim", "fit_flannel", "fit_varsity", "fit_suit"] as const) if (owned.includes(fit)) on.push(fit);
@@ -228,6 +228,7 @@ export const SWITCHABLE_PIECES = [
   "table_start",
   "kt_table",
   "kt_chair_two",
+  "kt_stools",
   "eat_chair_start",
   "eat_chair_proper",
   "kt_kettle",
