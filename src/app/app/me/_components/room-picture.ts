@@ -103,6 +103,7 @@ uniform float exposure;
 uniform float shade;
 uniform float glow;
 uniform float vibrance;
+uniform float mirror;
 // Khronos PBR Neutral: colours stay as painted until they get near white.
 vec3 neutral(vec3 c) {
   float x = min(c.r, min(c.g, c.b));
@@ -117,13 +118,14 @@ vec3 neutral(vec3 c) {
   return mix(c, vec3(newPeak), g);
 }
 void main() {
-  vec4 s = texture2D(tScene, vUv);
+  vec2 at = vec2(mix(vUv.x, 1.0 - vUv.x, mirror), vUv.y);
+  vec4 s = texture2D(tScene, at);
   vec3 c = s.a > 0.0 ? s.rgb / s.a : vec3(0.0);
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  float ao = mix(1.0, texture2D(tAo, vUv).x, shade * (1.0 - smoothstep(1.0, 2.0, lum)));
+  float ao = mix(1.0, texture2D(tAo, at).x, shade * (1.0 - smoothstep(1.0, 2.0, lum)));
   // Corners go warm and deep, not grey.
   c *= pow(vec3(ao), vec3(0.92, 1.12, 1.22));
-  vec3 g = texture2D(tGlow, vUv).rgb * glow;
+  vec3 g = texture2D(tGlow, at).rgb * glow;
   c = neutral((c + g) * exposure);
   float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(y), c, vibrance);
@@ -148,8 +150,10 @@ export class RoomPicture {
   private mats: Record<"ao" | "aoBlur" | "bright" | "blur" | "finish", THREE.ShaderMaterial>;
   private plain: boolean;
   private checked = false;
+  private filmed = false;
+  private mirror = false;
 
-  constructor(private renderer: THREE.WebGLRenderer, finish: Finish) {
+  constructor(private renderer: THREE.WebGLRenderer) {
     const gl = renderer.getContext();
     this.plain = !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
     const half = { type: THREE.HalfFloatType, depthBuffer: false };
@@ -172,12 +176,47 @@ export class RoomPicture {
       aoBlur: make(AO_BLUR, { tAo: null, dir: new THREE.Vector2() }),
       bright: make(BRIGHT, { tScene: this.shot.texture, texel: new THREE.Vector2() }),
       blur: make(BLUR, { tIn: null, dir: new THREE.Vector2() }),
-      finish: make(FINISH, { tScene: this.shot.texture, tAo: this.ao[0].texture, tGlow: this.glow[0].texture, ...finish }),
+      finish: make(FINISH, { tScene: this.shot.texture, tAo: this.ao[0].texture, tGlow: this.glow[0].texture, exposure: 1, shade: 1, glow: 0.35, vibrance: 1, mirror: 0 }),
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mats.finish);
     this.quad.frustumCulled = false;
     this.stage.add(this.quad);
     this.resize();
+  }
+
+  setFinish(finish: Finish) {
+    for (const [name, value] of Object.entries(finish)) this.mats.finish.uniforms[name]!.value = value;
+  }
+
+  /** Show it left for right (his home; see HOME_PLAN). `render` with the same value until it changes. */
+  setMirror(on: boolean) {
+    this.mats.finish.uniforms.mirror!.value = on ? 1 : 0;
+    this.mirror = on;
+  }
+
+  /** The plain picture is turned by the page instead of the film step. */
+  get turnedByPage() {
+    return this.plain && this.mirror;
+  }
+
+  /**
+   * Make the shaders for what's about to be drawn without holding up the page
+   * (`into` = the scene whose lights fall on it, when it isn't in it yet).
+   */
+  async prepare(what: THREE.Object3D, camera: THREE.Camera, into?: THREE.Scene) {
+    const before = this.renderer.getRenderTarget();
+    // A shader depends on where it draws to.
+    this.renderer.setRenderTarget(this.plain ? null : this.shot);
+    const made = this.renderer.compileAsync(what, camera, into ?? null);
+    const film = this.filmed
+      ? []
+      : Object.values(this.mats).map((mat) => {
+          this.quad.material = mat;
+          return this.renderer.compileAsync(this.stage, this.eye);
+        });
+    this.filmed = true;
+    this.renderer.setRenderTarget(before);
+    await Promise.all([made, ...film]);
   }
 
   /** Match the canvas (call after the renderer's size changes). */
@@ -197,6 +236,7 @@ export class RoomPicture {
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     const { renderer, mats, ao, glow } = this;
+    renderer.domElement.style.transform = this.turnedByPage ? "scaleX(-1)" : "";
     if (this.plain) {
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);

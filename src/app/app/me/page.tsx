@@ -14,12 +14,14 @@
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { preload } from "react-dom";
 import { after } from "next/server";
 import { PARTNER_HOME_PATH } from "@/lib/household-access";
 import type { Vital, VitalStatus } from "@/lib/mini-me";
 import { bankMiniWeeks, loadMiniMe } from "@/lib/mini-me-data";
 import { hoursLabel, MAX_BLOCKS_A_DAY } from "@/lib/mini-me-earning";
-import { MOOD_BACKDROP, moodPicture, roomPieces } from "@/lib/mini-me-look";
+import { artUrl } from "@/lib/mini-me-art";
+import { firstArt, MOOD_BACKDROP, moodPicture, roomPieces } from "@/lib/mini-me-look";
 import { PLACE_WORDS } from "@/lib/mini-me-rooms";
 import { ANA_LABEL } from "@/lib/mini-me-routine";
 import { STEPS_TARGET } from "@/lib/health-guide";
@@ -133,6 +135,9 @@ export default async function MiniMePage() {
     has: earning.has,
     hoodie: view.hoodie,
   });
+  // The room he's in and he himself start down with the page, not after its scripts.
+  for (const name of firstArt(routine.scene, view.face, routine.cycle[0]?.key === "sleeping"))
+    preload(artUrl(name), { as: "fetch", crossOrigin: "anonymous" });
   const { build } = earning;
   const loop = [...new Set(routine.cycle.filter((a) => a.key !== "waving").map((a) => a.label))];
 

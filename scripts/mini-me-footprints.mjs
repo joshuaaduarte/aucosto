@@ -2,8 +2,10 @@
 // and writes src/lib/mini-me-footprints.json: one box per top-level node, in
 // the app's coordinates. tests/mini-me-scenes.test.ts checks stations, walking
 // lanes and Decorate spots against these boxes, so run this after any art
-// rebuild:  node scripts/mini-me-footprints.mjs
-import { readFileSync, writeFileSync } from "node:fs";
+// rebuild (it also writes mini-me-art.json, the version in each file's address):
+//   node scripts/mini-me-footprints.mjs
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -39,3 +41,10 @@ for (const scene of SCENES) {
 }
 writeFileSync(new URL("../src/lib/mini-me-footprints.json", import.meta.url), JSON.stringify(out, null, 1) + "\n");
 console.log(SCENES.map((s) => `${s}: ${Object.keys(out[s]).length} pieces`).join(", "));
+
+// Which version of each file is current: it goes in the file's address (src/lib/mini-me-art.ts).
+const folder = new URL("../public/mini-me/", import.meta.url);
+const versions = {};
+for (const file of readdirSync(folder).filter((f) => f.endsWith(".glb")).sort())
+  versions[file.replace(/\.glb$/, "")] = createHash("sha256").update(readFileSync(new URL(file, folder))).digest("hex").slice(0, 8);
+writeFileSync(new URL("../src/lib/mini-me-art.json", import.meta.url), JSON.stringify(versions, null, 1) + "\n");

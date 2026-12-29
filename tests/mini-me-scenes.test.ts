@@ -2,12 +2,18 @@
 // every piece (src/lib/mini-me-footprints.json). This is the "nothing passes
 // through anything" gate that runs on every push: lanes keep clear of
 // furniture and no arrangement the app can save puts one thing in another.
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { clockTurn } from "@/app/app/me/_components/scene-life";
+import { artUrl } from "@/lib/mini-me-art";
 import { STATION_SCENE, type SceneKey, type StationKey } from "@/lib/mini-me-routine";
 import {
   DECOR_ITEMS,
   FOOTPRINTS,
+  HOME_PLAN,
+  LEADS_TO,
   SCENES,
   TAP_NOTES,
   TRACK,
@@ -48,6 +54,31 @@ describe("scene list", () => {
     }
     for (const item of DECOR_ITEMS) {
       for (const name of [item.name, ...(item.twins ?? [])]) expect(FOOTPRINTS[item.scene][name], name).toBeDefined();
+    }
+  });
+});
+
+describe("the stairs", () => {
+  it("reach the loft: the top step is at its floor and under its edge", () => {
+    const stairs = FOOTPRINTS.living.stairs!;
+    const floor = FOOTPRINTS.loft.base!;
+    const [, up, back] = HOME_PLAN.loft;
+    expect(Math.abs(stairs[4] - up)).toBeLessThan(0.1);
+    // Front edge of the loft, from the living room; the stairs run toward -z.
+    expect(stairs[2]).toBeLessThanOrEqual(floor[5] + back);
+  });
+
+  it("can be tapped at both ends", () => {
+    for (const [room, leads] of Object.entries(LEADS_TO)) for (const name of Object.keys(leads)) expect(FOOTPRINTS[room as SceneKey][name], name).toBeDefined();
+  });
+});
+
+describe("art versions", () => {
+  it("match the files, so a browser never keeps old art (run scripts/mini-me-footprints.mjs)", () => {
+    const folder = join(process.cwd(), "public/mini-me");
+    for (const file of readdirSync(folder).filter((f) => f.endsWith(".glb"))) {
+      const version = createHash("sha256").update(readFileSync(join(folder, file))).digest("hex").slice(0, 8);
+      expect(artUrl(file.replace(".glb", "")), file).toBe(`/mini-me/${file}?v=${version}`);
     }
   });
 });

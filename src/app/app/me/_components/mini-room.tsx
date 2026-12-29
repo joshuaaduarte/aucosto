@@ -4,11 +4,11 @@
 // something he earned.
 //
 // One room is live at a time, with the rest of the home standing round it, and
-// it follows him: when he walks out, the next room comes up with him walking in.
-// The switch over it goes to any room (or steps back to the whole home, where a
-// tap on a room goes in); in a room he isn't in, tapping something he
-// uses calls him over. When he's on your plan without you, a bar says so and
-// one tap joins him.
+// it follows him: when he walks out, the camera goes along to the next room.
+// The switch over it goes to any room or steps back to the whole home, where a
+// tap on a room goes in; in a room he isn't in, tapping something he uses calls
+// him over. When he's on your plan without you, a bar says so and one tap joins
+// him.
 //
 // A present stands in the room its thing belongs to (and a bar under it says
 // what's ready) until it's tapped; then the piece lands with the camera on
@@ -21,7 +21,7 @@ import { SegmentedButtons } from "@/components/ui";
 import { showToast } from "@/app/app/_components/app-toast";
 import { revealOf, type ReadyReward } from "@/lib/mini-me-earning";
 import { piecesOf } from "@/lib/mini-me-look";
-import { PLACE_WORDS, ROOM_NAME, roomOf } from "@/lib/mini-me-rooms";
+import { PLACE_WORDS, roomOf } from "@/lib/mini-me-rooms";
 import { HOME_ROOMS, STATION_SCENE, isHomeRoom, type Activity, type AnaActivity, type HomeRoom, type Routine, type SceneKey } from "@/lib/mini-me-routine";
 import { openMiniRewardAction } from "../actions";
 import { MiniMeJoinButton } from "./mini-me-join-button";
@@ -42,6 +42,8 @@ type Looking = "him" | "home" | HomeRoom;
 type Whereabouts = { index: number; from: SceneKey | null; call: Activity | null };
 const AT_START: Whereabouts = { index: 0, from: null, call: null };
 
+/** Short enough that every room fits across a phone. */
+const ROOM_TAB: Record<HomeRoom, string> = { living: "Living", loft: "Loft", kitchen: "Kitchen", bedroom: "Bedroom", bath: "Bath" };
 const PLACE_TAB: Record<Exclude<SceneKey, HomeRoom>, string> = { office: "Office", car: "Car", park: "Park" };
 
 export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room }: Props) {
@@ -75,6 +77,7 @@ export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room 
 
   /** Look at a room; the one he's in means going along with him. */
   const look = useCallback((next: Looking) => setLooking(next === his ? "him" : next), [his]);
+  const goHome = useCallback(() => setLooking("home"), []);
   const leave = useCallback((index: number) => setAt((now) => ({ index, from: STATION_SCENE[(now.call ?? routine.cycle[now.index] ?? routine.cycle[0]!).station], call: null })), [routine.cycle]);
   const call = useCallback(
     (activity: Activity) => {
@@ -107,8 +110,8 @@ export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room 
 
   const tabs: Array<{ value: Looking; label: string }> = [
     ...(isHomeRoom(his) ? [] : [{ value: "him" as const, label: PLACE_TAB[his] }]),
-    { value: "home", label: "Whole home" },
-    ...HOME_ROOMS.map((r) => ({ value: r, label: `${presentIn === r ? "🎁 " : ""}${ROOM_NAME[r]}` })),
+    { value: "home", label: "Home" },
+    ...HOME_ROOMS.map((r) => ({ value: r, label: `${presentIn === r ? "🎁 " : ""}${ROOM_TAB[r]}` })),
   ];
   const tab: Looking = looking === "him" && isHomeRoom(his) ? his : looking;
   const line = routine.alone?.line ?? (routine.join ? `${routine.reason}. He started without you.` : null);
@@ -139,6 +142,7 @@ export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room 
           onLeave={leave}
           onCall={call}
           onRoom={look}
+          onHome={goHome}
           arriving={arriving}
           onPresent={open}
         />
