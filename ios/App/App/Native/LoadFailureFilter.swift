@@ -14,6 +14,8 @@ import WebKit
 
 final class LoadFailureFilter: NSObject, WKNavigationDelegate {
     private let wrapped: WKNavigationDelegate
+    /// After Capacitor has started its own reload of a page iOS threw away.
+    var onProcessGone: (() -> Void)?
     private var lastRetry: (url: URL, at: Date)?
 
     init(wrapping delegate: WKNavigationDelegate) {
@@ -28,6 +30,11 @@ final class LoadFailureFilter: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         if handled(error, in: webView) { return }
         wrapped.webView?(webView, didFail: navigation, withError: error)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        wrapped.webViewWebContentProcessDidTerminate?(webView)
+        onProcessGone?()
     }
 
     private func handled(_ error: Error, in webView: WKWebView) -> Bool {

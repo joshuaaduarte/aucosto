@@ -30,6 +30,7 @@ import {
   DEFAULT_WATCHED_APPS,
   LOCKABLE_APPS,
 } from "@/lib/phone-nudges";
+import { PENDING_PAUSE_MS, pendingPause } from "@/lib/pause-handoff";
 import { pauseDay, pickedMinutes, type PauseDay } from "@/lib/pause-screen";
 import {
   appUseSessions,
@@ -336,6 +337,23 @@ export async function replyToAppOpen(
   } catch (error) {
     console.error("replyToAppOpen failed", error);
     return { pause: false, nudges: [] };
+  }
+}
+
+/** A pause that was called for and hasn't been answered (src/lib/pause-handoff.ts). Never throws. */
+export async function getPendingPause(userId: string, now: Date = new Date()): Promise<{ app: string; ageMs: number } | null> {
+  requireCan(userId, "phone", "read");
+  try {
+    const since = new Date(now.getTime() - PENDING_PAUSE_MS);
+    const [shown, answered] = await Promise.all([
+      listEventsOfTypeSince(userId, PHONE_PAUSE_SHOWN_EVENT, since, { limit: 20 }),
+      listEventsOfTypeSince(userId, PHONE_PAUSE_ANSWERED_EVENT, since, { limit: 20 }),
+    ]);
+    const signals = (events: typeof shown) => events.map((event) => ({ at: event.at, app: metaApp(event.meta) }));
+    return pendingPause(signals(shown), signals(answered), now);
+  } catch (error) {
+    console.error("getPendingPause failed", error);
+    return null;
   }
 }
 

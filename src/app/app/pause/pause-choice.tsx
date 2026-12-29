@@ -12,14 +12,13 @@ import { answerPauseAction, leftAppForPauseAction, startPutOffTaskAction } from 
 import type { PutOffTask } from "@/lib/phone-nudges";
 import { PASS_CHOICES, pauseTallyLine } from "@/lib/pause-screen";
 import type { PickOffer } from "@/lib/better-picks";
+import { pauseOutcome } from "../_components/pause-check";
 import { choosePickInsteadAction } from "../picks/actions";
 import { FaceRing } from "./pause-frame";
 import { PickOfferRow } from "./pick-offer";
 
 /** Away this long, the question is stale: go to Today on return. */
 const STALE_MS = 5 * 60_000;
-/** A new pause loads its own page on return; let it win. */
-const STALE_DELAY_MS = 1500;
 
 export function PauseChoice({
   app,
@@ -77,21 +76,23 @@ export function PauseChoice({
 
   // Leaving starts the wait over, and an old question isn't asked again.
   useEffect(() => {
-    let timer: number | undefined;
+    let gone = false;
     const onChange = () => {
-      window.clearTimeout(timer);
       if (document.hidden) {
         hiddenAt.current = Date.now();
         return;
       }
       const away = hiddenAt.current === null ? 0 : Date.now() - hiddenAt.current;
       hiddenAt.current = null;
-      if (away > STALE_MS) timer = window.setTimeout(() => router.replace("/app"), STALE_DELAY_MS);
-      else setLeft(waitSeconds);
+      if (away <= STALE_MS) return setLeft(waitSeconds);
+      // A new pause on its way must win: moving the page now would cancel it.
+      void pauseOutcome().then((outcome) => {
+        if (outcome === "none" && !gone && !document.hidden) router.replace("/app");
+      });
     };
     document.addEventListener("visibilitychange", onChange);
     return () => {
-      window.clearTimeout(timer);
+      gone = true;
       document.removeEventListener("visibilitychange", onChange);
     };
   }, [router, waitSeconds]);

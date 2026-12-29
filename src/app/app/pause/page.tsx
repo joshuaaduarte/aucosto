@@ -26,6 +26,7 @@ import { listDoItems } from "@/lib/services/do";
 import { loadWorkTaskTest } from "@/lib/services/work-hours";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LockScreen } from "./lock-screen";
+import { PauseArrived } from "./pause-arrived";
 import { PauseChoice } from "./pause-choice";
 import { MiniJoshFace, MiniJoshFaceFallback, MiniJoshLine, startMiniJosh } from "./mini-josh-state";
 import { FaceRing, PauseFrame } from "./pause-frame";
@@ -39,21 +40,14 @@ import { quoteForPause } from "@/lib/action-quotes";
 
 export const dynamic = "force-dynamic";
 
-export default async function PausePage({ searchParams }: { searchParams: Promise<{ app?: string }> }) {
+export default async function PausePage({ searchParams }: { searchParams: Promise<{ app?: string; t?: string }> }) {
   const context = await requireViewerContext();
   if (context.role !== "owner") redirect(PARTNER_HOME_PATH);
-  const app = normalizeAppName((await searchParams).app) ?? "this app";
+  const params = await searchParams;
+  const app = normalizeAppName(params.app) ?? "this app";
+  // Each pause starts fresh: the last one may have ended on its closing screen.
+  const pauseId = `${app}-${params.t ?? ""}`;
   const userId = context.effectiveUserId;
-  const miniLoad = startMiniJosh({
-    userId,
-    financeUserId: context.financeUserId,
-    financeVisible: context.financeVisible,
-  });
-  const face = (focus = false) => (
-    <Suspense fallback={<MiniJoshFaceFallback />}>
-      <MiniJoshFace load={miniLoad} focus={focus} />
-    </Suspense>
-  );
   const now = new Date();
   // Past midnight is still last night: the count starts over at 4 AM.
   const todayStart = phoneDayStart(now);
@@ -70,6 +64,18 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
     listRecentInsights(userId, { limit: 300 }),
     listPicks(userId),
   ]);
+  // After the reads above, not beside them: his loader asks most tools, and the
+  // pause would wait in line behind it for a database connection.
+  const miniLoad = startMiniJosh({
+    userId,
+    financeUserId: context.financeUserId,
+    financeVisible: context.financeVisible,
+  });
+  const face = (focus = false) => (
+    <Suspense fallback={<MiniJoshFaceFallback />}>
+      <MiniJoshFace load={miniLoad} focus={focus} />
+    </Suspense>
+  );
   const pauseKey = streakDayKey(todayStart);
   const late = isLateNight(now);
   // Something worth the time instead (src/lib/better-picks.ts). Never past bedtime.
@@ -115,6 +121,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
     const progress = lock.status === "tasks" ? closed / Math.max(1, lock.needed) : lock.locked ? 0 : 1;
     return (
       <PauseFrame>
+        <PauseArrived key={`arrived-${pauseId}`} />
         <div className="flex flex-1 flex-col items-center justify-center gap-4 pb-6">
           <FaceRing
             progress={progress}
@@ -138,7 +145,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
           </div>
           {quote}
         </div>
-        <LockScreen app={app} link={appLink(app)} locked={lock.locked} focus={lock.status === "focus"} tasks={shown} offers={lock.locked && lock.status !== "focus" ? offers : []} />
+        <LockScreen key={pauseId} app={app} link={appLink(app)} locked={lock.locked} focus={lock.status === "focus"} tasks={shown} offers={lock.locked && lock.status !== "focus" ? offers : []} />
       </PauseFrame>
     );
   }
@@ -163,7 +170,9 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
 
   return (
     <PauseFrame>
+      <PauseArrived key={`arrived-${pauseId}`} />
       <PauseChoice
+        key={pauseId}
         app={app}
         link={appLink(app)}
         headline={minutes > 0 ? `${fmtMinutes(minutes)} on ${app} today` : `First ${app} of the day`}

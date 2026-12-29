@@ -21,9 +21,12 @@ export async function resolveDeviceViewer(request: Request): Promise<DeviceViewe
   if (token) {
     const payload = verifyDeviceToken(token, process.env.AUTH_SECRET?.trim());
     if (!payload) return null;
-    if (!(await isDeviceLinked(payload.userId, payload.deviceId))) return null;
-    const context = await getViewerContextForUser(payload.userId);
-    if (!context || context.accessRemoved) return null;
+    // Together: the pause over Instagram waits on this.
+    const [linked, context] = await Promise.all([
+      isDeviceLinked(payload.userId, payload.deviceId),
+      getViewerContextForUser(payload.userId),
+    ]);
+    if (!linked || !context || context.accessRemoved) return null;
     return { ...context, deviceId: payload.deviceId, via: "device" };
   }
   const session = await auth();

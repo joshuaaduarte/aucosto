@@ -8,7 +8,9 @@
 // looks dead. The first load of the app still streams behind the skeleton.
 
 import { Suspense, useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { isPausePath } from "@/lib/pause-handoff";
+import { PauseCover } from "../pause/pause-cover";
 import { PageSkeleton } from "./page-skeleton";
 import { NAVIGATION_START, SKELETON_AFTER_MS, leavesPage, type NavigationStart } from "@/lib/page-transition";
 
@@ -21,6 +23,7 @@ export function PageStage({ children }: { children: React.ReactNode }) {
   // longer matches, so the new page shows in the same paint it arrives in.
   const [slowFrom, setSlowFrom] = useState<string | null>(null);
   const waiting = slowFrom === pathname;
+  const pauseApp = useSearchParams().get("app");
 
   useEffect(() => {
     let slow: ReturnType<typeof setTimeout> | undefined;
@@ -49,7 +52,7 @@ export function PageStage({ children }: { children: React.ReactNode }) {
     <>
       {waiting ? <PageSkeleton /> : null}
       <div className={waiting ? "hidden" : "contents"}>
-        <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+        <Suspense fallback={isPausePath(pathname) ? <PauseCover app={pauseApp ?? ""} /> : <PageSkeleton />}>{children}</Suspense>
       </div>
     </>
   );
