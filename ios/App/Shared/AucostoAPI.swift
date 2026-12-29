@@ -116,7 +116,8 @@ enum AucostoAPI {
         do {
             // The pause over the app waits for an "opened" answer, so older offline
             // taps (they carry their own times) follow it instead of going first.
-            let isOpen = action == AppUseAction.opened.rawValue
+            // Plain text: the Share extension builds this file without AppUseAction.
+            let isOpen = action == "opened"
             if !isOpen { await flushQueue() }
             let (responseData, status) = try await send("api/phone/app-use", body: data)
             if isOpen { Task { await flushQueue() } }
