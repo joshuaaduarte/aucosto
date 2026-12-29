@@ -384,12 +384,15 @@ extension PausesBeforeApp {
         #if !WIDGET_EXTENSION
         if #available(iOS 26.0, *) {
             guard systemContext.currentMode.canContinueInForeground else { return }
+            let path = AppUseNudges.pausePath(for: app)
+            await AppViewController.prepare(path: path)
             do {
                 try await continueInForeground(nil, alwaysConfirm: false)
             } catch {
+                await AppViewController.forgetPrepared()
                 return
             }
-            await AppViewController.openWhenReady(path: AppUseNudges.pausePath(for: app))
+            await AppViewController.openWhenReady(path: path)
         }
         #endif
     }

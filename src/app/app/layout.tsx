@@ -17,6 +17,7 @@ import { QuickCaptureHost } from "./_components/quick-capture";
 import { NativeHealthSync } from "./_components/native-health-sync";
 import { NativeBridge } from "./_components/native-bridge";
 import { PageStage } from "./_components/page-stage";
+import { PauseWatcher } from "./_components/pause-watcher";
 import { LiveRefresh } from "./_components/live-refresh";
 import { ZoneSync } from "./_components/zone-sync";
 import { zoneOrHome } from "@/lib/server-zone";
@@ -112,6 +113,7 @@ export default async function AppLayout({
           <AppToast />
           {isPartner ? null : <NextTimeAsk />}
           <NativeBridge />
+          {isPartner ? null : <PauseWatcher />}
           <LiveRefresh />
           {isPartner || context.isDemoMode ? null : <ZoneSync serverZone={zoneOrHome(context.timezone)} />}
         </>

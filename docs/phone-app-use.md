@@ -224,3 +224,28 @@ it, and the page covers the player when the video ends, before the "watch
 next" tiles. Articles open in the browser. The list lives at `/app/picks`
 ("Watch and read" in the menu); agents read `/api/assistant/picks` and add
 with `add_pick`.
+
+## Getting to the right pause, fast
+
+Opening a watched app runs the automation, the phone asks the server, Aucosto
+comes forward, then the pause page has to load. Two things went wrong there
+(Josh, 2026-12-29): it was slow, and after YouTube it sometimes showed the old
+page, so Instagram had to be opened again. The page left open could take over
+from the new load: a redraw after a deploy reloads the old address, a pause
+left for 5+ minutes sent itself to Today, and iOS throwing the page away makes
+Capacitor reload whatever was showing.
+
+- `src/lib/pause-handoff.ts` (tested) + `_components/pause-watcher.tsx`, iPhone
+  app only: on every return the page asks `GET /api/phone/pause-next` whether a
+  pause from the last minute is unanswered, and goes there itself if the app's
+  own load hasn't landed in 2.5 s. Until that's settled nothing else may redraw
+  or move the page (`_components/pause-check.ts`).
+- Leaving a pause covers it (`pause/pause-cover.tsx`), so coming back never
+  flashes the last app's question; the cover names the new app at once.
+- The app calls `window.aucostoOpen("/app/pause?app=…")` and only does a full
+  load when the page doesn't answer in 0.35 s. A cold launch starts on the
+  pause. A page iOS threw away comes back on the page last asked for
+  (`AppViewController.swift`, `LoadFailureFilter.swift`). Needs an Xcode build;
+  builds from before 2026-12-29 rely on the 2.5 s check.
+- The page's own reads go first; Mini Josh loads after them, and the phone
+  syncs wait 4 s when a pause is showing.

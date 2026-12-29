@@ -114,8 +114,12 @@ enum AucostoAPI {
         if let app, !app.trimmingCharacters(in: .whitespaces).isEmpty { body["app"] = app }
         let data = try JSONSerialization.data(withJSONObject: body)
         do {
-            await flushQueue()
+            // The pause over the app waits for an "opened" answer, so older offline
+            // taps (they carry their own times) follow it instead of going first.
+            let isOpen = action == AppUseAction.opened.rawValue
+            if !isOpen { await flushQueue() }
             let (responseData, status) = try await send("api/phone/app-use", body: data)
+            if isOpen { Task { await flushQueue() } }
             guard (200..<300).contains(status) else {
                 let message = (try? JSONDecoder().decode(ServerError.self, from: responseData))?.error
                 throw AucostoAPIError.server(message ?? "Aucosto couldn't log that (\(status)).")

@@ -16,6 +16,7 @@
 import { useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { isBusy, LIVE_POLL_MS, LIVE_RESUME_MIN_GAP_MS, nextLiveAction } from "@/lib/live-refresh";
+import { pauseOutcome } from "./pause-check";
 import { TIMER_CHANGED_EVENT } from "./native-bridge-events";
 
 function personIsBusy(): boolean {
@@ -40,7 +41,10 @@ export function LiveRefresh() {
 
     const redraw = () => {
       pending = false;
-      startTransition(() => router.refresh());
+      // Opening Instagram is on its way to its pause: a redraw now would cancel it.
+      void pauseOutcome().then((outcome) => {
+        if (outcome !== "coming") startTransition(() => router.refresh());
+      });
       // A timer may have started or stopped: let the iPhone app redraw its
       // lock screen and widgets too (no-op on the web).
       window.dispatchEvent(new Event(TIMER_CHANGED_EVENT));

@@ -15,12 +15,16 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { isPausePath } from "@/lib/pause-handoff";
+import { pauseOutcome } from "./pause-check";
 import { TIMER_CHANGED_EVENT } from "./native-bridge-events";
 
 type NativeWindow = Window & { Capacitor?: { isNativePlatform?: () => boolean } };
 
 const ASKED_PUSH_KEY = "aucosto.native.askedPush";
 const REFRESH_MIN_MS = 5_000;
+/** On a pause, let it load and settle before the phone syncs share the connection. */
+const PAUSE_FIRST_MS = 4_000;
 
 // Resolves to whether the app's bridge is there, never to the bridge itself:
 // Capacitor's plugin object answers every property, "then" included, so a
@@ -62,6 +66,9 @@ export function NativeBridge() {
       if (running || document.visibilityState !== "visible") return;
       running = true;
       try {
+        // A pause on its way comes first; the next return runs this.
+        if ((await pauseOutcome()) === "coming") return;
+        if (isPausePath(window.location.pathname)) await new Promise((done) => setTimeout(done, PAUSE_FIRST_MS));
         // Drives and walks first, and on their own: this only needs the
         // signed-in web view, so a failed link, calendar sync or widget
         // refresh must not keep the Motion & Fitness sheet from showing.
