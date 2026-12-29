@@ -5,6 +5,7 @@
 // per mood plus the room for his page). Rules for the stage and slips:
 // src/lib/mini-me.ts; focus project and shop: src/lib/mini-me-focus.ts.
 
+import type { SceneKey } from "./mini-me-routine";
 import type { ShopItemKey } from "@/lib/mini-me-focus";
 
 export type MiniMeSlips = {
@@ -54,7 +55,12 @@ export function moodPicture(mood: MoodKey, owned: readonly ShopItemKey[] = []): 
 }
 
 export function moodModel(mood: MoodKey): string {
-  return `/mini-me/josh-${mood}.glb`;
+  return `josh-${mood}`;
+}
+
+/** What his page needs first: the place he's in and he himself (files in public/mini-me/). */
+export function firstArt(scene: SceneKey, mood: MoodKey, asleep: boolean): string[] {
+  return [scene, asleep ? "josh-sleep" : moodModel(mood)];
 }
 
 /** Soft card colour behind his picture, warm when he's well. */

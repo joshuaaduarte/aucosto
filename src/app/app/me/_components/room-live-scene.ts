@@ -10,21 +10,19 @@
 // only, so three.js never reaches Today's bundle.
 
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
-import { RoomPicture } from "./room-picture";
+import { closeStage, copyOf, readArt, stageFor } from "./room-stage";
 import { dressSurfaces } from "./room-surfaces";
 import type { BuildKey, BuildPlace } from "@/lib/mini-me-earning";
-import { loadNeighbour, paintSky, restNeighbour } from "./apartment";
+import { loadNeighbour, paintSky, restNeighbours } from "./apartment";
 import { sceneLife } from "./scene-life";
 import { HOME_ROOMS, STATION_SCENE, isHomeRoom, type HomeRoom, type Activity, type ActivityKey, type AnaActivity, type FitKey, type SceneKey, type StationKey } from "@/lib/mini-me-routine";
 import { handTools, ThoughtBubble } from "./room-props";
 import {
   DECOR_ITEMS,
+  GLASS_ABOVE,
   HOME_PLAN,
-  LOFT_LIFT,
+  LEADS_TO,
   NEIGHBOURS,
   ON_WALL_TOPS,
   SCENES,
@@ -42,16 +40,15 @@ import {
   type Layout,
   type Spot,
   type StationDef,
-  type ViewKey,
 } from "@/lib/mini-me-scenes";
 
 export type LiveRoomOptions = {
   /** The place: a room of his apartment, the office, his car or the park (one GLB each). */
-  sceneUrl: string;
   scene: SceneKey;
   /** What he's wearing: colours swapped on his clothes. */
   outfit: FitKey;
-  joshUrl: string;
+  /** Which model of him (a file in public/mini-me/, without the ending). */
+  josh: string;
   pieces: string[];
   light: RoomLight;
   /** Animate him; off when the person asks for reduced motion (he stays at the first station). */
@@ -71,7 +68,7 @@ export type LiveRoomOptions = {
   /** He has walked out toward the room of step `index`. */
   onLeave?: (index: number) => void;
   /** Ana, in their bedroom: her model and what she's doing (reading on her side of the bed, or asleep). */
-  anaUrl?: string | null;
+  anaModel?: string | null;
   ana?: AnaActivity | null;
   /** Where the movable pieces stand ; pieces not named are at home. */
   layout?: Layout;
@@ -85,26 +82,30 @@ export type LiveRoomOptions = {
   homePieces?: string[];
   /** The room a present waits in. */
   present?: HomeRoom | null;
+  /** Where the camera was in the room before: it carries on from there. */
+  cameFrom?: () => CameraPose | null;
   /** Told what he's doing now ("Working at his desk"), or null while he walks. */
   onActivity?: (label: string | null) => void;
 };
 
-export type { ViewKey };
+/** Where the camera is, on the floor plan of the whole home (so it means the same from any room). */
+export type CameraPose = { look: [number, number, number]; far: number; rise: number };
 
 /** What a tap landed on: words to show, and whether it asks to flip day and night. */
 export type TapResult = { message: string; peek?: boolean; present?: boolean; call?: Activity; /** Another room, seen from here. */ room?: HomeRoom } | null;
 
 export type LiveRoomHandle = {
-  setYaw: (radians: number) => void;
-  /** Close up (the camera follows him) or the whole room. Eases over; snaps when not animating. */
-  setClose: (close: boolean, snap?: boolean) => void;
+  /** Turn round the room, and look from higher up or lower down than usual (radians). */
+  setTurn: (yaw: number, lean?: number) => void;
   /** Anywhere between: 0 = the whole room, 1 = close on him, up to ZOOM_MAX nearer still. */
   setZoom: (zoom: number, snap?: boolean) => void;
   getZoom: () => number;
-  /** A set angle (null goes back to following him). */
-  setView: (view: ViewKey | null, snap?: boolean) => void;
-  /** The views this place has. */
-  views: ViewKey[];
+  /** Straight down on the room, like its floor plan. */
+  setAbove: (on: boolean, snap?: boolean) => void;
+  /** Start the camera toward another room (or the whole home) while that one is made ready. */
+  headFor: (to: HomeRoom | "home") => void;
+  /** The camera now, to hand to the next room; null away from home. */
+  pose: () => CameraPose | null;
   /** A tap at x, y in -1..1 (centre 0, up positive): he, Ana and Arlo react, things send him over. */
   tap: (x: number, y: number, ms: number) => TapResult;
   /** Rearranging: whether this place has pieces to move, and turning the mode on and off. */
@@ -119,8 +120,15 @@ export type LiveRoomHandle = {
   resize: (width: number, height: number) => void;
   /** Move him on to `ms` and draw one frame. */
   frame: (ms: number) => void;
-  dispose: () => void;
+  /** Done with this room. `keep` when another follows on the same canvas. */
+  dispose: (keep?: boolean) => void;
 };
+
+/** Leaving the page: give the graphics memory back. */
+export function leaveHome(canvas: HTMLCanvasElement) {
+  restNeighbours();
+  closeStage(canvas);
+}
 
 // Blender's Z-up room in three's Y-up: (x, y, z) -> (x, z, -y). He faces
 // +Z when yaw is 0.
@@ -236,6 +244,10 @@ const WIP_SPOT: Record<"printer" | "woodshop", { on: string; at: [number, number
 
 const WALK_SPEED = 1.7; // room units per second
 export const ZOOM_MAX = 1.35;
+/** The camera's distance from the middle of the whole home, on a wide picture. */
+const HOME_FAR = 56;
+/** How high the camera looks from, in radians up from the floor. */
+const RISE = { room: 0.57, home: 0.62, above: 1.52, lowest: 0.24 };
 
 /** How long he stays at a thing you sent him to, in seconds. */
 const VISIT_SECONDS = 16;
@@ -584,14 +596,9 @@ function coveredMeshes(root: THREE.Object3D): THREE.Mesh[] {
 // Rooms come and go as he moves about: keep the files in memory once they're here.
 THREE.Cache.enabled = true;
 
-/** Fetch a room ahead of time, so walking into it doesn't wait. */
+/** Read a room's file ahead of going there. */
 export function warmRoom(scene: SceneKey) {
-  const url = `/mini-me/${scene}.glb`;
-  if (!THREE.Cache.get(`file:${url}`)) new THREE.FileLoader().setResponseType("arraybuffer").load(url, () => {}, undefined, () => {});
-}
-
-function loadGlb(loader: GLTFLoader, url: string): Promise<THREE.Group> {
-  return new Promise((resolve, reject) => loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject));
+  readArt(scene).catch(() => {});
 }
 
 /**
@@ -710,39 +717,39 @@ export async function buildLiveRoom(
   const { light } = opts;
   const cycle: Activity[] = opts.cycle.length > 0 ? opts.cycle : [{ key: "waving", station: "center", label: "", seconds: 30 }];
   const here = opts.here !== false;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.setSize(width, height, false);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const { renderer, reflections, picture, hold } = stageFor(canvas);
+  const now = renderer.getSize(new THREE.Vector2());
+  // Setting the size wipes the canvas, and the room before may still be on it.
+  if (now.x !== width || now.y !== height) {
+    renderer.setSize(width, height, false);
+    picture.resize();
+  }
   renderer.toneMappingExposure = 1.0 - light.dim * 0.25;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  picture.setFinish({ exposure: 1 - light.dim * 0.12, shade: 1, glow: 0.35, vibrance: 0.96 - light.dim * 0.22 });
 
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTex;
+  scene.environment = reflections;
   scene.environmentIntensity = (light.night ? 0.22 : 0.34) * (1 - light.dim * 0.35);
 
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
   const atHome = isHomeRoom(opts.scene);
   const inLoft = opts.scene === "loft";
   const homeRoom = isHomeRoom(opts.scene) ? opts.scene : null;
   const whole = Boolean(opts.whole) && homeRoom !== null;
+  /** His home is drawn the other way round from the art (HOME_PLAN), so what you touch and where things show turn round too. */
+  const side = homeRoom ? -1 : 1;
   /** The rooms round this one. */
   const around: readonly HomeRoom[] = homeRoom ? (whole ? HOME_ROOMS.filter((r) => r !== homeRoom) : NEIGHBOURS[homeRoom]) : [];
+  /** The one over it that shows as glass, so it stays on its stairs without hiding this room. */
+  const glass = homeRoom && !whole ? GLASS_ABOVE[homeRoom] : undefined;
   /** From this room's middle to another part of the home. */
-  const planHeight = (part: keyof typeof HOME_PLAN) => HOME_PLAN[part][1] + (whole && part === "loft" ? LOFT_LIFT : 0);
-  const planFrom = homeRoom ? ([HOME_PLAN[homeRoom][0], planHeight(homeRoom), HOME_PLAN[homeRoom][2]] as const) : ([0, 0, 0] as const);
-  const away = (part: keyof typeof HOME_PLAN) => new THREE.Vector3(HOME_PLAN[part][0] - planFrom[0], planHeight(part) - planFrom[1], HOME_PLAN[part][2] - planFrom[2]);
+  const planFrom = homeRoom ? HOME_PLAN[homeRoom] : ([0, 0, 0] as const);
+  const away = (part: keyof typeof HOME_PLAN) => new THREE.Vector3(HOME_PLAN[part][0] - planFrom[0], HOME_PLAN[part][1] - planFrom[1], HOME_PLAN[part][2] - planFrom[2]);
   const inBedroom = opts.scene === "bedroom";
-  const anaAt = (inBedroom || around.includes("bedroom")) && opts.anaUrl && opts.ana ? opts.ana : null;
+  const anaAt = (inBedroom || around.includes("bedroom")) && opts.anaModel && opts.ana ? opts.ana : null;
   const [room, josh, ana] = await Promise.all([
-    loadGlb(loader, opts.sceneUrl),
-    loadGlb(loader, opts.joshUrl),
-    anaAt && opts.anaUrl ? loadGlb(loader, opts.anaUrl).catch(() => null) : Promise.resolve(null),
+    copyOf(opts.scene),
+    copyOf(opts.josh),
+    anaAt && opts.anaModel ? copyOf(opts.anaModel).catch(() => null) : Promise.resolve(null),
   ]);
 
   const pivot = new THREE.Group();
@@ -901,7 +908,7 @@ export async function buildLiveRoom(
   scene.add(new THREE.HemisphereLight(mood.above, mood.below, mood.fill * (1 - light.dim * 0.3)));
   const indoors = atHome || opts.scene === "office";
   /** The middle of the whole home, from this room's. */
-  const homeMiddle = new THREE.Vector3(-3.4, 2.6, -3.4).sub(new THREE.Vector3(...planFrom));
+  const homeMiddle = new THREE.Vector3(-1.5, 2.4, -4.2).sub(new THREE.Vector3(...planFrom));
   const shadowed = (colour: string, power: number, from: THREE.Vector3, size: number, near: number, wide = 8) => {
     const lamp = new THREE.DirectionalLight(colour, power);
     lamp.position.copy(from).setLength(20);
@@ -926,13 +933,13 @@ export async function buildLiveRoom(
   // A little light from where you stand, so his face reads whichever way he turns.
   const near = new THREE.DirectionalLight(light.night ? "#C9CCEE" : "#FFF3E6", light.night ? 0.5 : 0.55);
   scene.add(near);
-  if (indoors && !whole) {
+  if (indoors) {
     // A narrow beam from far off: it falls on this room and leaves the ones round it in plain light.
     const from = new THREE.Vector3(...mood.beamFrom).setLength(60);
-    const beam = new THREE.SpotLight(mood.beam, mood.beamPower * (1 - light.dim * 0.75), 0, Math.atan(8.6 / 60), 0.25, 0);
+    const beam = new THREE.SpotLight(mood.beam, whole ? 0 : mood.beamPower * (1 - light.dim * 0.75), 0, Math.atan(8.6 / 60), 0.25, 0);
     beam.position.copy(from);
     beam.castShadow = true;
-    beam.shadow.mapSize.set(2048, 2048);
+    beam.shadow.mapSize.set(whole ? 16 : 2048, whole ? 16 : 2048);
     beam.shadow.camera.near = 40;
     beam.shadow.camera.far = 76;
     beam.shadow.bias = -0.0006;
@@ -997,10 +1004,9 @@ export async function buildLiveRoom(
   scene.add(under);
   let lampLight: THREE.PointLight | null = null;
   // Window light falling in.
-  const windowLight = new THREE.PointLight(light.night ? "#7F8CD0" : "#CFE9FF", light.night ? 2 : 6, 9, 1.6);
   const pane = WINDOWS[opts.scene];
+  const windowLight = new THREE.PointLight(light.night ? "#7F8CD0" : "#CFE9FF", !pane ? 0 : light.night ? 2 : 6, 9, 1.6);
   if (pane) windowLight.position.set(...pane);
-  windowLight.visible = Boolean(pane);
   scene.add(windowLight);
   if (inLoft && shown.has("unlock_lamp")) {
     const lamp = new THREE.PointLight("#FFC978", light.night || light.dim > 0.5 ? 14 : 4, 10, 1.6);
@@ -1008,17 +1014,17 @@ export async function buildLiveRoom(
     scene.add(lamp);
     lampLight = lamp;
   }
-  if (inLoft && shown.has("shop_fairy_lights")) {
+  if (inLoft && !whole && shown.has("shop_fairy_lights")) {
     const fairy = new THREE.PointLight("#FFD889", light.night ? 10 : 3, 9, 1.8);
     fairy.position.copy(FAIRY);
     scene.add(fairy);
   }
-  if (inLoft && (shown.has("focus_drone") || shown.has("station_woodshop"))) {
+  if (inLoft && !whole && (shown.has("focus_drone") || shown.has("station_woodshop"))) {
     const desk = new THREE.PointLight("#FFE1A0", 5, 5, 1.6);
     desk.position.copy(BENCH);
     scene.add(desk);
   }
-  if (inLoft || opts.scene === "office") {
+  if ((inLoft && !whole) || opts.scene === "office") {
     const monitor = new THREE.PointLight("#9CD3FF", light.night ? 5 : 2, 4, 1.6);
     monitor.position.copy(opts.scene === "office" ? new THREE.Vector3(-1.4, 2.0, -3.5) : MONITOR);
     scene.add(monitor);
@@ -1034,19 +1040,35 @@ export async function buildLiveRoom(
   // The rooms round this one keep a lamp on when it's dark.
   if (dusk > 0.3)
     for (const part of around) {
+      if (part === glass) continue;
       const [lit] = PLACE_LAMPS[part] ?? [];
       if (!lit) continue;
-      const lamp = new THREE.PointLight(lit[1], lit[2] * dusk * (whole ? 2.4 : 0.9), Math.min(12, lit[3]), 1.5);
+      // The kitchen's hangs right under the loft: hung lower, it stays out of the gaps in the loft's floor.
+      const under = part === "kitchen";
+      if (under && inLoft && !whole) continue;
+      const lamp = new THREE.PointLight(lit[1], lit[2] * dusk * (whole ? 2.4 : 0.9), Math.min(under ? 5 : 12, lit[3]), 1.5);
       lamp.position.set(...lit[0]).add(away(part));
+      if (under) lamp.position.y -= 2.2;
       scene.add(lamp);
     }
-  if (inLoft && shown.has("station_printer")) {
+  if (inLoft && !whole && shown.has("station_printer")) {
     const printer = new THREE.PointLight("#FF9A4D", 3, 2.5, 1.6);
     printer.position.copy(PRINTER);
     scene.add(printer);
   }
+  // A shader is made for one number of lamps. The loft has the most, so the other rooms carry unlit
+  // ones up to that number: then going from room to room never waits for new shaders.
+  if (homeRoom) {
+    const evening = dusk > 0.3;
+    const loft = 3 + [shown.has("unlock_lamp"), shown.has("shop_fairy_lights"), shown.has("focus_drone") || shown.has("station_woodshop"), shown.has("station_printer")].filter(Boolean).length + (evening ? 2 : 0);
+    let lamps = 0;
+    scene.traverse((node) => {
+      if ((node as THREE.PointLight).isPointLight) lamps += 1;
+    });
+    for (; lamps < Math.max(loft, evening ? 7 : 4); lamps += 1) scene.add(new THREE.PointLight("#000000", 0, 0.1));
+  }
 
-  const camera = new THREE.PerspectiveCamera(26, width / height, whole ? 20 : 2, 220);
+  const camera = new THREE.PerspectiveCamera(26, width / height, 2, 220);
   let yaw = 0;
   let w = width;
   let h = height;
@@ -1054,13 +1076,9 @@ export async function buildLiveRoom(
   // whole room backs off to show everything. Both ease (see follow()).
   // Zoom runs from the whole room (0) through close on him (1) to nearer still.
   let zoom = 1;
-  let view: ViewKey | null = null;
-  let tilt = 0; // 0 = the usual angle, 1 = straight down
-  const views: Partial<Record<ViewKey, { look: THREE.Vector3; zoom: number; tilt: number }>> = Object.fromEntries(
-    Object.entries(SCENES[opts.scene].views).map(([key, v]) => [key, { look: new THREE.Vector3(...v.look), zoom: v.zoom, tilt: v.tilt }]),
-  );
-  // No workshop corner to look at until a station is built.
-  if (!shown.has("station_printer") && !shown.has("station_woodshop")) delete views.workshop;
+  let above = false;
+  let heading: HomeRoom | "home" | null = null;
+  let lean = 0;
   /** What the camera turns round when it isn't following him. */
   const middle = whole ? homeMiddle : LOOK_AT;
   const look = middle.clone();
@@ -1068,32 +1086,32 @@ export async function buildLiveRoom(
   let party: Party | null = null;
   const lookGoal = new THREE.Vector3();
   const himGoal = new THREE.Vector3();
-  const fullDistance = () => (whole ? 77 * Math.max(1, 0.95 / Math.max(0.6, w / h)) : 28.5 * Math.max(1, 1.36 / Math.max(0.6, w / h)));
-  const closeDistance = () => (whole ? 26 : 16) * Math.max(1, 1.1 / Math.max(0.6, w / h));
+  const shape = () => Math.max(0.6, w / h);
+  const homeDistance = () => HOME_FAR * Math.max(1, 1.3 / shape());
+  const roomDistance = () => 25.4 * Math.max(1, 1.36 / shape());
   const goalDistance = () => {
-    const z = party?.look ? 0.8 : view ? (views[view]?.zoom ?? 0) : zoom;
-    return fullDistance() + (closeDistance() - fullDistance()) * z;
+    if (heading) return heading === "home" ? homeDistance() : roomDistance();
+    const z = party?.look ? 0.8 : above ? 0.1 : zoom;
+    const full = whole ? homeDistance() : roomDistance();
+    return full + ((whole ? 26 : 13.8 * Math.max(1, 1.1 / shape())) - full) * z;
   };
   const goalLook = () => {
+    if (heading) return heading === "home" ? lookGoal.copy(homeMiddle) : lookGoal.copy(LOOK_AT).add(away(heading));
     if (party?.look) return lookGoal.set(Math.max(-2.6, Math.min(2.6, party.centre.x)), Math.max(1.2, party.centre.y), Math.max(-2.8, Math.min(2.6, party.centre.z)));
-    const set = view ? views[view] : undefined;
-    if (set) return lookGoal.copy(set.tilt > 0.5 ? LOOK_AT : set.look);
+    if (above) return lookGoal.copy(middle);
     // Stay inside the room so the frame never swings out past a wall.
     const x = Math.max(-2.6, Math.min(2.6, josh.position.x));
     const z = Math.max(-2.8, Math.min(2.6, josh.position.z));
     himGoal.set(x, 1.75 + josh.position.y * 0.7, z);
     return lookGoal.copy(middle).lerp(himGoal, Math.max(0, Math.min(1, zoom)));
   };
+  /** How far up the camera is, as an angle: the whole home from a little higher, so its inner walls hide less. */
+  const goalRise = () => (above && !heading ? RISE.above : Math.max(RISE.lowest, Math.min(RISE.above, ((heading ? heading === "home" : whole) ? RISE.home : RISE.room) + lean)));
+  let rise = goalRise();
   const place = () => {
     const a = Math.PI / 4 + yaw;
-    // The whole home is seen from higher up, so its inner walls hide less.
-    const flat = (whole ? 0.67 : 0.74) * (1 - tilt) + 0.02 * tilt;
-    const high = (whole ? 0.72 : 0.56) * (1 - tilt) + 1.0 * tilt;
-    camera.position.set(
-      look.x + Math.sin(a) * dist * flat,
-      look.y - middle.y + dist * high,
-      look.z + Math.cos(a) * dist * flat,
-    );
+    const out = Math.cos(rise) * dist;
+    camera.position.set(look.x + Math.sin(a) * out, look.y + Math.sin(rise) * dist, look.z + Math.cos(a) * out);
     camera.aspect = w / h;
     camera.lookAt(look);
     camera.updateProjectionMatrix();
@@ -1103,12 +1121,13 @@ export async function buildLiveRoom(
   const follow = (k: number) => {
     look.lerp(goalLook(), k);
     dist += (goalDistance() - dist) * k;
-    tilt += ((view ? (views[view]?.tilt ?? 0) : 0) - tilt) * k;
+    rise += (goalRise() - rise) * k;
     place();
   };
   dist = goalDistance();
+  /** Carrying on from the room before. */
+  const carried = Boolean(homeRoom && opts.motion && opts.cameFrom?.());
 
-  const picture = new RoomPicture(renderer, { exposure: 1 - light.dim * 0.12, shade: 1, glow: 0.35, vibrance: 0.96 - light.dim * 0.22 });
 
   const raycaster = new THREE.Raycaster();
   const tapAt = new THREE.Vector2();
@@ -1568,50 +1587,67 @@ export async function buildLiveRoom(
     if (giftLid) giftLid.position.y = giftHome.lid + 0.1 * hop;
   };
 
-  // The rest of the home comes in round the room once it's up; the whole-home view waits for it.
+  // The rest of the home stands round the room. On the first look it comes in once this room is up; after
+  // that it's in memory, so it's there from the start.
   let disposed = false;
-  const neighbours: THREE.Group[] = [];
   const settle = async () => {
     const all = opts.homePieces ?? opts.pieces;
-    for (const part of homeRoom ? (["hall", ...around] as const) : []) {
+    const parts = homeRoom ? (["hall", ...around] as const) : [];
+    const groups = parts.map((part) => {
       const pieces = all.filter((name) => name !== "gift_box" || opts.present === part);
-      const group = await loadNeighbour(loader, part, { pieces, light, layout: opts.layout ?? {}, ana: anaAt });
+      return loadNeighbour(part, { pieces, light, layout: opts.layout ?? {}, ana: anaAt, glass: part === glass });
+    });
+    for (const [i, part] of parts.entries()) {
+      const group = await groups[i]!;
       if (disposed) return;
       group.position.copy(away(part));
+      if (shownOnce) await picture.prepare(group, camera, scene);
+      if (disposed) return;
       pivot.add(group);
-      neighbours.push(group);
-      if (!whole && !opts.motion) picture.render(scene, camera);
+      if (shownOnce && !opts.motion) {
+        picture.setMirror(side < 0);
+        picture.render(scene, camera);
+      }
     }
   };
+  let shownOnce = false;
   const settled = settle().catch((error) => console.error("[mini-me] the rooms round this one failed", error));
-  if (whole) await settled;
+  if (whole || carried) await settled;
+  await picture.prepare(scene, camera);
+  const last = carried ? opts.cameFrom?.() : null;
+  if (last) {
+    look.set(...last.look).sub(new THREE.Vector3(...planFrom));
+    dist = last.far;
+    rise = last.rise;
+  }
 
   let camMs = -1;
+  place();
   return {
-    setYaw: (radians) => {
-      yaw = radians;
+    setTurn: (radians, up) => {
+      yaw = radians * side;
+      if (up !== undefined) lean = up;
+      if (!opts.motion) rise = goalRise();
       place();
-    },
-    setClose: (value, snap = false) => {
-      zoom = value ? 1 : 0;
-      view = null;
-      if (snap) follow(1);
     },
     setZoom: (value, snap = false) => {
       zoom = Math.max(0, Math.min(ZOOM_MAX, value));
-      view = null;
+      above = false;
       if (snap) follow(1);
     },
-    getZoom: () => (view ? (views[view]?.zoom ?? zoom) : zoom),
-    setView: (value, snap = false) => {
-      view = value && views[value] ? value : null;
+    getZoom: () => zoom,
+    setAbove: (on, snap = false) => {
+      above = on;
       if (snap) follow(1);
     },
-    views: Object.keys(views) as ViewKey[],
+    headFor: (to) => {
+      if (homeRoom) heading = to;
+    },
+    pose: () => (homeRoom ? { look: [look.x + planFrom[0], look.y + planFrom[1], look.z + planFrom[2]], far: dist, rise } : null),
     tap: (x, y, ms) => {
       camera.updateMatrixWorld();
       pivot.updateMatrixWorld(true);
-      raycaster.setFromCamera(tapAt.set(x, y), camera);
+      raycaster.setFromCamera(tapAt.set(x * side, y), camera);
       const hit = raycaster.intersectObject(pivot, true).find((h) => {
         for (let n: THREE.Object3D | null = h.object; n; n = n.parent) if (!n.visible) return false;
         return true;
@@ -1625,7 +1661,9 @@ export async function buildLiveRoom(
       }
       // From further off a tap only goes in.
       if (whole) return { message: "", room: homeRoom! };
+      const leads = homeRoom ? LEADS_TO[homeRoom] : undefined;
       for (let n: THREE.Object3D | null = hit.object; n; n = n.parent) {
+        if (leads?.[n.name]) return { message: "", room: leads[n.name] };
         if (n === josh) {
           if (asleep) return { message: "Shh. He's asleep." };
           waveUntil = ms + 1600;
@@ -1675,7 +1713,7 @@ export async function buildLiveRoom(
     decorTap: (x, y) => {
       camera.updateMatrixWorld();
       pivot.updateMatrixWorld(true);
-      raycaster.setFromCamera(tapAt.set(x, y), camera);
+      raycaster.setFromCamera(tapAt.set(x * side, y), camera);
       const names = movable().map((i) => i.label.toLowerCase());
       const ask = `Tap the ${names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : names[0]}.`;
       if (picked) {
@@ -1711,6 +1749,7 @@ export async function buildLiveRoom(
       return { message: `Tap a ring to move the ${item.label.toLowerCase()}.` };
     },
     snapshot: () => {
+      picture.setMirror(side < 0);
       picture.render(scene, camera);
       // The canvas is see-through; a JPEG isn't, so put the sky behind it.
       const photo = document.createElement("canvas");
@@ -1723,6 +1762,10 @@ export async function buildLiveRoom(
       sky.addColorStop(1, light.backdrop[1]);
       ink.fillStyle = sky;
       ink.fillRect(0, 0, photo.width, photo.height);
+      if (picture.turnedByPage) {
+        ink.translate(photo.width, 0);
+        ink.scale(-1, 1);
+      }
       ink.drawImage(canvas, 0, 0);
       return photo.toDataURL("image/jpeg", 0.92);
     },
@@ -1730,7 +1773,7 @@ export async function buildLiveRoom(
       HOME_ROOMS.map((room) => {
         const [nx, nz] = NAME_SPOT[room];
         const at = away(room).add(new THREE.Vector3(nx, 0, nz)).project(camera);
-        return { room, x: (at.x + 1) / 2, y: (1 - at.y) / 2 };
+        return { room, x: (at.x * side + 1) / 2, y: (1 - at.y) / 2 };
       }),
     resize: (nw, nh) => {
       w = nw;
@@ -1740,6 +1783,9 @@ export async function buildLiveRoom(
       place();
     },
     frame: (ms) => {
+      shownOnce = true;
+      // Set as each frame is drawn: the room before may still be on screen while this one is made.
+      picture.setMirror(side < 0);
       if (opts.motion) step(ms);
       apply(opts.motion ? ms : 0);
       if (opts.motion) {
@@ -1748,28 +1794,25 @@ export async function buildLiveRoom(
       }
       const dt = camMs < 0 || !opts.motion ? 1 : Math.min(0.1, (ms - camMs) / 1000);
       camMs = ms;
-      follow(dt >= 1 ? 1 : 1 - Math.exp(-dt * 2.2));
+      follow(dt >= 1 ? 1 : 1 - Math.exp(-dt * (heading || carried ? 3.4 : 2.2)));
       picture.render(scene, camera);
     },
-    dispose: () => {
+    dispose: (keep = false) => {
       disposed = true;
-      for (const group of neighbours) restNeighbour(group);
+      const paints = new Set<THREE.Material>();
       scene.traverse((node) => {
         const mesh = node as THREE.Mesh;
-        if (mesh.isMesh) {
-          mesh.geometry.dispose();
-          const m = mesh.material;
-          for (const material of Array.isArray(m) ? m : [m]) material.dispose();
-        }
+        if ((node as THREE.Light).isLight) (node as THREE.DirectionalLight).shadow?.dispose();
+        if (!mesh.geometry || mesh.geometry.userData.kept === "home") return;
+        if (!mesh.geometry.userData.kept) mesh.geometry.dispose();
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) paints.add(material);
       });
+      hold(`${opts.scene}${whole ? " home" : ""}`, [...paints]);
       wip?.dispose();
       bubble.dispose();
       for (const thing of [ringShape, ringTouch, ringLook, ringHere, ringClear]) thing.dispose();
-      picture.dispose();
       underTexture.dispose();
-      envTex.dispose();
-      pmrem.dispose();
-      renderer.dispose();
+      if (!keep) leaveHome(canvas);
     },
   };
 }

@@ -1,7 +1,6 @@
 // The one list of Mini Josh's places. Each scene (one GLB in public/mini-me/)
 // names its stations (where he stands or sits, and the floor point he walks
-// to first), the open floor every walk passes through, its set camera
-// views, what a tap on a piece does, and which pieces can be rearranged.
+// to first), the open floor every walk passes through, what a tap on a piece does, and which pieces can be rearranged.
 // The 3D room (me/_components/room-live-scene.ts) reads all of it from here,
 // and tests/mini-me-scenes.test.ts checks it against the measured size of
 // every piece (mini-me-footprints.json, written by
@@ -44,8 +43,6 @@ export type StationDef = {
   uses?: string[];
 };
 
-export type ViewKey = "desk" | "bed" | "workshop" | "sofa" | "stairs" | "stove" | "table" | "closet" | "mirror" | "top";
-export type ViewDef = { look: readonly [number, number, number]; zoom: number; tilt: number };
 export type TapStation = { station: StationKey; key: ActivityKey; label: string };
 
 export type SceneDef = {
@@ -57,7 +54,6 @@ export type SceneDef = {
   stairs?: ReadonlyArray<readonly [number, number, number]>;
   well?: ReadonlyArray<readonly [number, number, number]>;
   stations: Partial<Record<StationKey, StationDef>>;
-  views: Partial<Record<ViewKey, ViewDef>>;
   /** Pieces you can tap to send him over. */
   taps: Record<string, TapStation>;
 };
@@ -66,7 +62,14 @@ export type SceneDef = {
  * Where each part of the home stands: its middle (x, floor height, z), from
  * the middle of the living room. This is the floor plan of Josh's real
  * apartment, turned so its open side faces you (Josh, 2026-12-28: "compare it
- * to what I have"), so check it against the plan before moving a room:
+ * to what I have"), so check it against the plan before moving a room.
+ *
+ * His own unit is the MIRROR IMAGE of that plan (Josh, 2026-12-29: "my bedroom
+ * is actually on the right"). The art and everything in this file keep the
+ * plan's sides, and the finished picture is turned left for right
+ * (RoomPicture.setMirror), so on screen left and right below are swapped.
+ * Nothing in the home's art can carry writing, or it would read backwards.
+ *
  * the living room is at the front with the balcony off its front edge and the
  * front door on its right; its stairs climb the wall it shares with the bedroom.
  * Behind it, one long room: dining on the left, the galley kitchen on the right,
@@ -82,22 +85,31 @@ export const HOME_PLAN: Record<HomePart, readonly [number, number, number]> = {
   bedroom: [-10.2, 0, 0],
   bath: [-7.8, 0, -8.2],
 };
-/** In the whole-home view the loft is lifted off, like the top floor of a doll's house, so the kitchen under it shows. */
-export const LOFT_LIFT = 5.5;
-/** Which rooms show round each one. A room that would stand between it and you, or on top of it, is left out. */
+/** Which rooms show round each one. A room that would stand between it and you is left out. */
 export const NEIGHBOURS: Record<HomeRoom, readonly HomeRoom[]> = {
   living: ["loft", "kitchen"],
-  kitchen: ["living"],
+  kitchen: ["living", "loft"],
   loft: ["living", "kitchen"],
   bedroom: ["bath"],
   bath: ["bedroom"],
+};
+/**
+ * The loft stands on the stairs in every view (Josh, 2026-12-29: "the stairs are
+ * not connected to the loft"), so never move it off them. In the kitchen, which
+ * it would hide, only the outline of its floor shows, like glass.
+ */
+export const GLASS_ABOVE: Partial<Record<HomeRoom, HomeRoom>> = { kitchen: "loft" };
+export const GLASS_PARTS = /^base$/;
+/** Tapping these takes you up or down with him or without: the stairs lead to the other end of them. */
+export const LEADS_TO: Partial<Record<HomeRoom, Record<string, HomeRoom>>> = {
+  living: { stairs: "loft", banister: "loft" },
+  loft: { stairwell: "living" },
 };
 /** The tops of the inner walls: left off wherever you look over a room into the next one. */
 export const WALL_TOPS = /^high_/;
 /** Things that hang on those tops (and the door frames), left off with them. */
 export const ON_WALL_TOPS = new Set(["wall_art", "bath_mirror", "bt_lights", "bt_towels", "bd_stars", "door_trims"]);
 
-const TOP: ViewDef = { look: [0, 0, 0], zoom: 0.1, tilt: 1 };
 const PI = Math.PI;
 
 export const SCENES: Record<SceneKey, SceneDef> = {
@@ -116,11 +128,6 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       arlo: { at: [1.35, 2.0], yaw: 1.166, exit: [1.35, 2.0], lift: -0.43 },
       center: { at: [0.5, 1.75], yaw: PI / 4, exit: [0.5, 1.75], lift: 0 },
       floor: { at: [0.5, 1.75], yaw: PI / 4, exit: [0.5, 1.75], lift: -0.43 },
-    },
-    views: {
-      sofa: { look: [1.4, 1.4, 0.4], zoom: 0.95, tilt: 0 },
-      stairs: { look: [-2.4, 2.8, -1.0], zoom: 0.7, tilt: 0 },
-      top: TOP,
     },
     taps: {
       sofa_start: { station: "sofa", key: "relaxing", label: "Taking a breather" },
@@ -145,11 +152,6 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       printer: { at: [0.72, -2.55], yaw: PI, exit: [0.72, -1.9], lift: 0, uses: ["station_printer"] },
       bench: { at: [2.6, -2.48], yaw: PI, exit: [2.2, -1.75], lift: 0, uses: ["bench", "start_boxes", "focus_drone"] },
     },
-    views: {
-      desk: { look: [-1.1, 1.7, -2.7], zoom: 1.0, tilt: 0 },
-      workshop: { look: [1.8, 1.6, -2.7], zoom: 0.95, tilt: 0 },
-      top: TOP,
-    },
     taps: {
       desk: { station: "desk", key: "working", label: "Working at his desk" },
       chair: { station: "desk", key: "working", label: "Working at his desk" },
@@ -171,11 +173,6 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       // At the half wall, looking out over the living room.
       sink: { at: [5.3, 0.45], yaw: 0.25, exit: [5.0, -0.4], lift: 0, uses: ["counters", "counter_tops", "sink", "kt_runner"] },
       table: { at: [-2.56, -2.6], yaw: PI / 2, exit: [-3.2, -0.9], lift: 0.06, hop: 0.75, pull: { node: "eat_chair", by: [-0.75, 0] }, uses: ["eat_chair", "table_start", "kt_table", "place"] },
-    },
-    views: {
-      stove: { look: [3.0, 1.9, -2.4], zoom: 0.95, tilt: 0 },
-      table: { look: [-1.6, 1.5, -2.4], zoom: 0.95, tilt: 0 },
-      top: TOP,
     },
     taps: {
       stove: { station: "stove", key: "cooking", label: "Cooking" },
@@ -202,11 +199,6 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       // In the doorway of the walk-in closet.
       closet: { at: [-2.4, -4.4], yaw: PI + 0.6, exit: [-1.9, -2.5], lift: 0, uses: ["closet", "closet_rail"] },
     },
-    views: {
-      bed: { look: [-2.0, 1.4, 2.1], zoom: 0.85, tilt: 0 },
-      closet: { look: [-2.0, 2.0, -3.6], zoom: 0.95, tilt: 0 },
-      top: TOP,
-    },
     taps: {
       bed_double: { station: "bedside", key: "reading", label: "Reading on the bed" },
       bed_day: { station: "bedside", key: "reading", label: "Reading on the bed" },
@@ -222,10 +214,6 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       basin: { at: [-0.2, 0.15], yaw: -PI / 2 + 0.85, exit: [0.4, 0.15], lift: 0, uses: ["vanity", "basin", "brush_cup"] },
       // Behind the drawn curtain: only the steam shows.
       shower: { at: [0.4, -3.3], yaw: 0, exit: [0.7, -1.2], lift: 0.2, hop: 1.3, uses: ["tub", "shower_shut", "shower_open"] },
-    },
-    views: {
-      mirror: { look: [-0.9, 2.1, 0.0], zoom: 0.95, tilt: 0 },
-      top: TOP,
     },
     taps: {
       vanity: { station: "basin", key: "brushing", label: "Brushing his teeth" },
@@ -245,7 +233,6 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       coffee: { at: [3.7, -2.52], yaw: PI, exit: [3.7, -1.6], lift: 0, uses: ["coffee"] },
       meeting: { at: [0.34, 1.9], yaw: PI / 2, exit: [-0.66, 0.45], lift: 0.06, hop: 0.75, pull: { node: "meet_chair", by: [-1.0, 0] }, uses: ["meeting"] },
     },
-    views: { top: TOP },
     taps: {
       office_desk: { station: "office_desk", key: "office_work", label: "Working at his desk" },
       office_chair: { station: "office_desk", key: "office_work", label: "Working at his desk" },
@@ -260,14 +247,12 @@ export const SCENES: Record<SceneKey, SceneDef> = {
   car: {
     hub: null,
     stations: { driver_seat: { at: [-0.33, 0.5], yaw: PI / 2, exit: [-0.33, 0.5], lift: 0.66 } },
-    views: { top: TOP },
     taps: {},
   },
   // He goes round the path (TRACK below).
   park: {
     hub: null,
     stations: { track: { at: [2.9, 0.3], yaw: PI, exit: [3.4, 0.3], lift: 0 } },
-    views: { top: TOP },
     taps: {},
   },
 };
@@ -305,9 +290,6 @@ export const TAP_NOTES: Record<string, string> = {
   balcony: "The balcony. The fresh air is free.",
   balcony_pot: "Something green on the balcony.",
   wall_heater: "The wall heater. It ticks when it warms up.",
-  stairs: "Up to the loft, where he works.",
-  banister: "Up to the loft, where he works.",
-  stairwell: "Look down: the living room.",
   window_side: "The other loft window. Good light until about four.",
   bar_top: "The half wall behind the sink. From here he can see the living room.",
   kt_stools: "Two stools at the bar, from days you logged a meal.",

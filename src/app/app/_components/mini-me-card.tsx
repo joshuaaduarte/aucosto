@@ -1,14 +1,16 @@
 // Today's Mini Josh: his picture for today's mood (rendered in Blender,
 // public/mini-me/), what he's up to, how he's doing, one fact and one way back. Taps through
-// to his own page (/app/me). Owner only; Today never loads three.js.
+// to his own page (/app/me). Owner only; Today loads three.js only
+// once you point at a link to his page (warm-mini-josh.tsx).
 
 import Image from "next/image";
 import Link from "next/link";
-import { MOOD_BACKDROP, moodPicture } from "@/lib/mini-me-look";
+import { firstArt, MOOD_BACKDROP, moodPicture } from "@/lib/mini-me-look";
 import type { MiniMeFull } from "@/lib/mini-me-data";
 import { PARTS, hoursLabel } from "@/lib/mini-me-earning";
 import type { ActionQuote } from "@/lib/action-quotes";
 import { Quote } from "@/components/ui";
+import { WarmMiniJosh } from "./warm-mini-josh";
 import { MiniMeFixButton } from "../me/_components/mini-me-fix-button";
 import { MiniMeJoinButton } from "../me/_components/mini-me-join-button";
 
@@ -45,6 +47,7 @@ export function MiniMeCard({ view, quote = null }: { view: MiniMeFull; quote?: A
       style={{ borderColor: "var(--border-soft)", background: "var(--bg-page)" }}
       data-testid="mini-me-card"
     >
+      <WarmMiniJosh files={firstArt(view.routine.scene, view.face, view.routine.cycle[0]?.key === "sleeping")} />
       <Link
         href="/app/me"
         className="relative block w-[7rem] shrink-0 overflow-hidden rounded-lg sm:w-[8.5rem]"

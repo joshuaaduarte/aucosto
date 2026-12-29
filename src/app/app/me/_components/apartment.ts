@@ -10,10 +10,10 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
 import type { AnaActivity } from "@/lib/mini-me-routine";
-import { decorOffset, DECOR_ITEMS, ON_WALL_TOPS, WALL_TOPS, type HomePart, type Layout } from "@/lib/mini-me-scenes";
+import { decorOffset, DECOR_ITEMS, GLASS_PARTS, ON_WALL_TOPS, WALL_TOPS, type HomePart, type Layout } from "@/lib/mini-me-scenes";
+import { copyOf } from "./room-stage";
 import { dressSurfaces } from "./room-surfaces";
 
 export const CLOUDS: Record<RoomLight["time"], string> = { dawn: "#FFE3DA", day: "#FFFFFF", golden: "#FFDDBE", night: "#59608C" };
@@ -34,6 +34,8 @@ export type NeighbourLook = {
   layout: Layout;
   /** Ana in the bedroom: asleep, she has the duvet up. */
   ana: AnaActivity | null;
+  /** Only the outline of its floor, seen through: it stands over the room on screen. */
+  glass?: boolean;
 };
 
 const SWITCHABLE = new Set<string>(SWITCHABLE_PIECES);
@@ -87,7 +89,6 @@ function melt(root: THREE.Object3D): THREE.Group {
       flat.applyMatrix4(mesh.matrixWorld);
       const material = mesh.material as THREE.Material;
       piles.set(material, [...(piles.get(material) ?? []), flat]);
-      from.dispose();
     }
     node.children.forEach(walk);
   };
@@ -99,6 +100,7 @@ function melt(root: THREE.Object3D): THREE.Group {
     const geometry = mergeGeometries(parts);
     if (!geometry) continue;
     const mesh = new THREE.Mesh(geometry, material);
+    geometry.userData.kept = "home";
     mesh.castShadow = material.name !== "glass" && material.name !== "lens";
     mesh.receiveShadow = true;
     out.add(mesh);
@@ -107,13 +109,30 @@ function melt(root: THREE.Object3D): THREE.Group {
 }
 
 /** Rooms already melted this visit, the newest look of each. */
-const melted = new Map<HomePart, { key: string; group: THREE.Group }>();
+const melted = new Map<string, { key: string; group: Promise<THREE.Group> }>();
 
-export async function loadNeighbour(loader: GLTFLoader, part: HomePart, look: NeighbourLook): Promise<THREE.Group> {
+/** A room as a neighbour: a fresh stand-in each time, sharing the shapes kept here. */
+export async function loadNeighbour(part: HomePart, look: NeighbourLook): Promise<THREE.Group> {
+  const slot = look.glass ? `${part} glass` : part;
   const key = JSON.stringify([look.pieces, look.light.time, look.light.sky, part === "bedroom" ? look.ana : null, look.layout]);
-  const had = melted.get(part);
-  if (had?.key === key) return had.group;
-  const room = (await loader.loadAsync(`/mini-me/${part}.glb`)).scene;
+  const had = melted.get(slot);
+  if (had?.key === key) return standIn(await had.group);
+  const group = build(part, look);
+  melted.set(slot, { key, group });
+  group.catch(() => melted.delete(slot));
+  void had?.group.then(drop, () => {});
+  return standIn(await group);
+}
+
+function standIn(group: THREE.Group): THREE.Group {
+  const copy = group.clone();
+  // A copy forgets that taps go through it.
+  copy.children.forEach((part, i) => (part.raycast = group.children[i]!.raycast));
+  return copy;
+}
+
+async function build(part: HomePart, look: NeighbourLook): Promise<THREE.Group> {
+  const room = await copyOf(part);
   room.traverse((node) => {
     const show = atRest(node.name, look);
     if (show !== null) node.visible = show;
@@ -127,20 +146,42 @@ export async function loadNeighbour(loader: GLTFLoader, part: HomePart, look: Ne
       if (node) node.position.set(node.position.x + dx, node.position.y, node.position.z + dz);
     }
   }
-  dressSurfaces(room);
+  if (look.glass) {
+    // Pieces sit one level under the scene's own root node.
+    let root: THREE.Object3D = room;
+    while (root.children.length === 1 && root.children[0]!.children.length > 0) root = root.children[0]!;
+    for (const node of root.children) if (!GLASS_PARTS.test(node.name)) node.visible = false;
+  } else dressSurfaces(room);
   const group = melt(room);
-  group.name = `home_${part}`;
-  melted.set(part, { key, group });
+  if (look.glass) {
+    const box = new THREE.Box3().setFromObject(group);
+    group.clear();
+    const slab = new THREE.BoxGeometry(...box.getSize(new THREE.Vector3()).toArray());
+    const edges = new THREE.EdgesGeometry(slab);
+    slab.userData.kept = edges.userData.kept = "home";
+    const tint = look.light.night ? "#C9D2FF" : "#FFFFFF";
+    group.add(
+      new THREE.Mesh(slab, new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.07, depthWrite: false })),
+      new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: tint, transparent: true, opacity: 0.75, depthWrite: false })),
+    );
+    for (const part of group.children) {
+      box.getCenter(part.position);
+      // A tap goes through it.
+      part.raycast = () => {};
+    }
+  }
+  group.name = `home_${part}${look.glass ? "_glass" : ""}`;
   return group;
 }
 
-/** Give back the graphics memory; the shapes stay for the next room. */
-export function restNeighbour(group: THREE.Group) {
-  group.removeFromParent();
-  group.traverse((node) => {
-    const mesh = node as THREE.Mesh;
-    if (!mesh.isMesh) return;
+function drop(group: THREE.Group) {
+  for (const mesh of group.children as THREE.Mesh[]) {
     mesh.geometry.dispose();
     (mesh.material as THREE.Material).dispose();
-  });
+  }
+}
+
+/** Leaving the page: give back the graphics memory; the shapes stay for the next visit. */
+export function restNeighbours() {
+  for (const { group } of melted.values()) void group.then(drop, () => {});
 }

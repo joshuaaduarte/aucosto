@@ -21,7 +21,15 @@ const nextConfig: NextConfig = {
     staleTimes: { dynamic: 30 },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Mini Josh's 3D files carry their version in the address (src/lib/mini-me-art.ts), so a browser can keep them.
+      {
+        source: "/mini-me/:file(.*\\.glb)",
+        has: [{ type: "query", key: "v" }],
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ];
   },
 };
 
