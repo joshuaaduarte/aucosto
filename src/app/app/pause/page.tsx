@@ -33,6 +33,8 @@ import { Quote } from "@/components/ui";
 import { loadPhonePlan } from "@/lib/if-then-data";
 import { ownLineForPause } from "@/lib/own-lines";
 import { listRecentInsights } from "@/lib/services/captured-insights";
+import { offersForPause } from "@/lib/better-picks";
+import { listPicks } from "@/lib/services/better-picks";
 import { quoteForPause } from "@/lib/action-quotes";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +58,7 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   // Past midnight is still last night: the count starts over at 4 AM.
   const todayStart = phoneDayStart(now);
 
-  const [lock, sessions, day, tasks, isWorkTask, lowDay, restDays, phonePlan, insights] = await Promise.all([
+  const [lock, sessions, day, tasks, isWorkTask, lowDay, restDays, phonePlan, insights, picks] = await Promise.all([
     getAppLock(userId, now, app),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
     getPauseDay(userId, todayStart, app),
@@ -66,8 +68,12 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
     listRestDays(userId, todayStart),
     loadPhonePlan(userId, now),
     listRecentInsights(userId, { limit: 300 }),
+    listPicks(userId),
   ]);
   const pauseKey = streakDayKey(todayStart);
+  const late = isLateNight(now);
+  // Something worth the time instead (src/lib/better-picks.ts). Never past bedtime.
+  const offers = late ? [] : offersForPause({ picks, dayKey: pauseKey, pausesToday: day.answered });
   const lowDayOn = Boolean(lowDay?.state.on);
   // Every other pause is one of your own lines (src/lib/own-lines.ts), except on a low day.
   const ownLine = lowDayOn ? null : ownLineForPause({ lines: insights, dayKey: pauseKey, pausesToday: day.answered });
@@ -132,14 +138,13 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
           </div>
           {quote}
         </div>
-        <LockScreen app={app} link={appLink(app)} locked={lock.locked} focus={lock.status === "focus"} tasks={shown} />
+        <LockScreen app={app} link={appLink(app)} locked={lock.locked} focus={lock.status === "focus"} tasks={shown} offers={lock.locked && lock.status !== "focus" ? offers : []} />
       </PauseFrame>
     );
   }
 
   const key = app.toLowerCase();
   const minutes = appUseTotals(sessions, todayStart, now).find((t) => t.app.toLowerCase() === key)?.minutes ?? 0;
-  const late = isLateNight(now);
   // Bed after 9 PM and rest on a day off: no task then, unless one is due.
   const due = tasks.find((item) => item.id === waitingTask?.id)?.dueOn === localDayKey(now);
   const task = late || (restDays.has(streakDayKey(todayStart)) && !due) ? null : waitingTask;
@@ -170,7 +175,8 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
         }
         face={face()}
         quote={quote}
-        restPick={restPick}
+        restPick={offers.length > 0 ? null : restPick}
+        offers={offers}
         task={task}
         late={late}
         waitSeconds={pauseWaitSeconds(day.opened)}

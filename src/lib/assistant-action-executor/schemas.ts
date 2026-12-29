@@ -2,6 +2,7 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
+import { PICK_TITLE_MAX, PICK_TOPIC_KEYS } from "@/lib/better-picks";
 import { z } from "zod";
 
 /** "YYYY-MM-DD" local day; null or "" clears it. */
@@ -522,6 +523,15 @@ export const SaveTripInput = z.object({
   remove: z.boolean().optional(),
 });
 
+export const AddPickInput = z.object({
+  title: z.string().trim().min(1).max(PICK_TITLE_MAX),
+  url: z.string().trim().min(1).max(2000),
+  by: z.string().trim().max(80).nullable().optional(),
+  minutes: z.number().int().min(1).max(600).nullable().optional(),
+  kind: z.enum(["watch", "read"]).optional(),
+  topic: z.enum(PICK_TOPIC_KEYS).optional(),
+});
+
 export const SavePlaceInput = z
   .object({
     name: z.string().trim().min(1).max(60),
@@ -696,6 +706,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   set_project_work: SetProjectWorkInput,
   set_job_switch: SetJobSwitchInput,
   save_trip: SaveTripInput,
+  add_pick: AddPickInput,
   save_place: SavePlaceInput,
   answer_stop: AnswerStopInput,
   create_rolodex_person: CreateRolodexPersonInput,

@@ -30,6 +30,7 @@ export type Tool =
   | "review"
   | "goals"
   | "trial"
+  | "pick"
   | "streak"
   | "phone"
   | "mini"

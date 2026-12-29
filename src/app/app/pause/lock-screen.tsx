@@ -12,6 +12,8 @@ import { TaskCheck, TaskRow } from "@/components/ui";
 import { LOCK_EMERGENCY_MINUTES, LOCK_EMERGENCY_WAIT_SECONDS } from "@/lib/app-lock";
 import { completeDoItemAction, reopenDoItemAction, startDoItemTimerAction } from "../do/actions";
 import { stopEntry } from "../time/actions";
+import type { PickOffer } from "@/lib/better-picks";
+import { PickOfferRow } from "./pick-offer";
 import { emergencyUnlockAction, leftAppForPauseAction } from "../_components/phone-nudge-actions";
 
 type Task = { id: string; title: string; done: boolean };
@@ -28,6 +30,7 @@ export function LockScreen({
   locked,
   focus,
   tasks,
+  offers,
 }: {
   app: string;
   link: string | null;
@@ -35,6 +38,8 @@ export function LockScreen({
   /** Locked by a running Dash or work timer. */
   focus: boolean;
   tasks: Task[];
+  /** Something to watch or read while the app stays shut. */
+  offers: PickOffer[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -138,6 +143,12 @@ export function LockScreen({
           ))}
         </ul>
       ) : null}
+
+      <PickOfferRow
+        offers={offers}
+        disabled={pending}
+        onChoose={(pick) => router.replace(`/app/picks/${encodeURIComponent(pick.id)}`)}
+      />
 
       {locked ? null : (
         <button

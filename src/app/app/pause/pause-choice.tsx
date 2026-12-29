@@ -11,7 +11,10 @@ import { useRouter } from "next/navigation";
 import { answerPauseAction, leftAppForPauseAction, startPutOffTaskAction } from "../_components/phone-nudge-actions";
 import type { PutOffTask } from "@/lib/phone-nudges";
 import { PASS_CHOICES, pauseTallyLine } from "@/lib/pause-screen";
+import type { PickOffer } from "@/lib/better-picks";
+import { choosePickInsteadAction } from "../picks/actions";
 import { FaceRing } from "./pause-frame";
+import { PickOfferRow } from "./pick-offer";
 
 /** Away this long, the question is stale: go to Today on return. */
 const STALE_MS = 5 * 60_000;
@@ -27,6 +30,7 @@ export function PauseChoice({
   face,
   quote,
   restPick,
+  offers,
   task,
   late,
   waitSeconds,
@@ -42,6 +46,8 @@ export function PauseChoice({
   face: ReactNode;
   quote: ReactNode;
   restPick: string | null;
+  /** Something to watch or read instead; empty after 9 PM. */
+  offers: PickOffer[];
   task: PutOffTask | null;
   /** After 9 PM: bed, not a task. */
   late: boolean;
@@ -106,6 +112,13 @@ export function PauseChoice({
       const result = await startPutOffTaskAction(app, task.id);
       if (!result.ok) return setNote(result.error);
       router.replace("/app");
+    });
+
+  const choosePick = (pick: PickOffer) =>
+    run(async () => {
+      const result = await choosePickInsteadAction(app, pick.id);
+      if (!result.ok) return setNote(result.error);
+      router.replace(`/app/picks/${encodeURIComponent(pick.id)}`);
     });
 
   const skip = () =>
@@ -207,6 +220,8 @@ export function PauseChoice({
             Want rest instead? {restPick}.
           </p>
         ) : null}
+
+        <PickOfferRow offers={offers} disabled={pending} onChoose={choosePick} />
 
         <button
           type="button"

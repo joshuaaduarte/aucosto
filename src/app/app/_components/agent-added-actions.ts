@@ -1,5 +1,6 @@
 "use server";
 
+import { setPickState } from "@/lib/services/better-picks";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { agentUndoKind } from "@/lib/assistant-undo";
@@ -63,6 +64,8 @@ export async function undoAgentActionAction(
         await undoLiveShift(userId, recordId);
       } else if (kind === "health_log") {
         await removeHealthLog(userId, recordId);
+      } else if (kind === "pick") {
+        await setPickState(userId, recordId, "hidden");
       } else {
         const membership = await getHouseholdMembership(userId);
         const homeUserId = membership && !membership.removed ? membership.dataUserId : userId;

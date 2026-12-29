@@ -13,7 +13,8 @@ export type AgentUndoKind =
   | "task_fit"
   | "day_draft"
   | "day_shift"
-  | "health_log";
+  | "health_log"
+  | "pick";
 
 /**
  * Only actions that created exactly one new thing (or one batch of list
@@ -37,6 +38,7 @@ const UNDO_BY_ACTION: Record<string, AgentUndoKind> = {
   shift_rest_of_day: "day_shift",
   log_meal: "health_log",
   log_drink: "health_log",
+  add_pick: "pick",
 };
 
 export function agentUndoKind(audit: {

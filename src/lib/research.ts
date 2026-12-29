@@ -100,6 +100,8 @@ const S = {
   lemahieu: { label: "Lemahieu, Scientific Reports, 2025", url: "https://www.news-medical.net/news/20250306/Does-abstaining-from-social-media-make-us-happier-people-Probably-not.aspx" },
   hjetland: { label: "Hjetland, Frontiers in Psychiatry, 2025", url: "https://doi.org/10.3389/fpsyt.2025.1548273" },
   bedtimePhone: { label: "He, PLOS ONE, 2020", url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7010281/" },
+  reedSwap: { label: "Reed, J. of Technology in Behavioral Science, 2023", url: "https://link.springer.com/article/10.1007/s41347-023-00304-7" },
+  bochumSwap: { label: "Ruhr University Bochum, 642 people, 2022", url: "https://www.sciencedaily.com/releases/2022/09/220907105433.htm" },
   biwer: { label: "Biwer, British J. of Educational Psychology, 2023", url: "https://pubmed.ncbi.nlm.nih.gov/36859717/" },
   breaks2025: { label: "Pomodoro and self-timed breaks, 2025", url: "https://www.mdpi.com/2076-328X/15/7/861" },
   albulescu: { label: "Albulescu, PLOS ONE, 2022", url: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9432722/" },
@@ -240,6 +242,16 @@ const LIST = [
       "In a three-week trial with 70 people, a reminder at a limit they had set themselves cut their worst app by about 29 minutes a day.",
     limits: "One short trial. The minutes on offer are our default.",
     sources: [S.wellspent],
+  },
+  {
+    id: "better-picks",
+    area: "Phone and focus",
+    rule: "When an app is paused, offer one thing worth watching or reading.",
+    basis: "mixed",
+    found:
+      "In a two-week trial with 642 people, cutting social media by half an hour a day helped mood, and doing that plus more exercise helped more. In a trial with 50 students, the group asked to swap in another activity mostly didn't do it.",
+    limits: "Nobody tested videos or articles as the swap. Moving is the better proven choice. One at a time and about 15 minutes are our defaults.",
+    sources: [S.bochumSwap, S.reedSwap],
   },
   {
     id: "phone-time",

@@ -384,6 +384,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Save or update a trip by name: startOn and endOn (YYYY-MM-DD, both included), zone (the destination's IANA time zone, null = same as home), budgetDollars (null clears). Same name updates that trip; left-out fields stay. remove: true deletes it. While a trip is on, its days are rest days, the usual day isn't drafted, work tasks show only when due and chores don't push. Pack with add_home_list_items on the list \"Pack: <name>\".",
   },
+  add_pick: {
+    action: "add_pick",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Put a video or article on the owner's Watch and read list, which the phone's pause screen offers instead of a feed: title, url, by (channel or author), minutes, topic (making, engineering, dash, arlo, ana, faith, body, money, other), kind (watch / read, guessed from the link). Open the link first and give its real length; keep most under 15 minutes. Read what's there, finished and hidden at GET /api/assistant/picks, and don't add things like the hidden ones. The same link twice is not added again.",
+  },
   save_place: {
     action: "save_place",
     risk: "low",

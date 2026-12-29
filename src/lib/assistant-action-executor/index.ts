@@ -31,6 +31,7 @@ import { executeAddHomeListItems, previewAddHomeListItems } from "./home";
 import { executeLogDrink, executeLogMeal, executeLogWeight, previewLogDrink, previewLogMeal, previewLogWeight } from "./health";
 import { executeSetGoals, previewSetGoals } from "./goals";
 import { executeSavePlace, previewSavePlace } from "./places";
+import { executeAddPick, previewAddPick } from "./picks";
 import { executeSaveTrip, previewSaveTrip } from "./trips";
 import { executeAnswerStop, previewAnswerStop } from "./stops";
 import { executeLogSleep, executeLogWakeTime, previewLogSleep, previewLogWakeTime } from "./rhythms";
@@ -106,6 +107,7 @@ const PREVIEWS: Record<
   set_project_work: previewSetProjectWork,
   set_job_switch: previewSetJobSwitch,
   save_trip: previewSaveTrip,
+  add_pick: previewAddPick,
   save_place: previewSavePlace,
   answer_stop: previewAnswerStop,
   // rolodex
@@ -176,6 +178,7 @@ const EXECUTES: Record<
   set_project_work: executeSetProjectWork,
   set_job_switch: executeSetJobSwitch,
   save_trip: executeSaveTrip,
+  add_pick: executeAddPick,
   save_place: executeSavePlace,
   answer_stop: executeAnswerStop,
   // rolodex

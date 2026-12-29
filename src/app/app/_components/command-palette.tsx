@@ -43,6 +43,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   "/app/health": "sleep steps weight meals water coffee",
   "/app/places": "map locations",
   "/app/trips": "travel packing",
+  "/app/picks": "videos articles youtube scroll instead later",
   "/app/me": "room closet character",
   "/app/reflect": "journal mood",
   "/app/insights": "trends patterns charts",
