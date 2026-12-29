@@ -187,6 +187,17 @@ export const NAV_TOOLS: NavTool[] = [
     ),
   },
   {
+    href: "/app/picks",
+    label: "Watch and read",
+    group: "life",
+    paths: (
+      <>
+        <rect x="1.75" y="3" width="11.5" height="9" rx="1.5" />
+        <path d="m6.25 5.5 3 2-3 2Z" />
+      </>
+    ),
+  },
+  {
     href: "/app/insights",
     label: "Insights",
     group: "life",

@@ -411,7 +411,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `set_job_switch`, `log_project_talk`, `save_place`, `save_trip`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `log_meal`, `log_drink`, `log_weight`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_goals`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `set_job_switch`, `log_project_talk`, `save_place`, `save_trip`, `add_pick`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `log_meal`, `log_drink`, `log_weight`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_goals`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -1419,3 +1419,7 @@ Steps: `shower`, `coffee`, `block`, `walk`. Read state from `facts.today.lowDay`
 ## Trips (`save_trip`)
 
 `{ "name": "Texas", "startOn": "2026-12-21", "endOn": "2027-01-03", "zone": "America/Chicago", "budgetDollars": 1500 }` saves a trip; the same name updates it and `remove: true` deletes it. While it is on, its days count as rest days, the usual day isn't drafted, work tasks are suggested only when due, and household chores don't push. The packing list is the Home list "Pack: <name>" (start it on the Trips page, then use `add_home_list_items`). The app's clock follows the owner's phone by itself; `zone` only sets the clock the Trips page shows plans in.
+
+## Watch and read (`add_pick`)
+
+`{ "title": "How a split-flap display works", "url": "https://www.youtube.com/watch?v=UAQJJAQSg_g", "by": "scottbez1", "minutes": 4, "topic": "making" }` puts something on the list the pause screen offers instead of a feed. Open the link first and give its real length. `GET /api/assistant/picks` lists every pick with `state` (`open`, `finished`, `hidden`); hidden ones say what he doesn't want more of. The same link is never added twice (a finished or hidden one comes back instead). Undo is on Today's "Added for you today".

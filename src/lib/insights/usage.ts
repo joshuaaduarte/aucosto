@@ -37,6 +37,7 @@ export const USAGE_AREAS: UsageArea[] = [
   { key: "rhythm", label: "Check-ins", href: "/app" },
   { key: "review", label: "Weekly review", href: "/app/review" },
   { key: "goals", label: "Goals", href: "/app/goals" },
+  { key: "pick", label: "Watch and read", href: "/app/picks" },
   { key: "trial", label: "Trials", href: "/app/insights/trial" },
   { key: "project", label: "Projects", href: "/app/projects" },
   { key: "finance", label: "Money", href: "/app/finance" },

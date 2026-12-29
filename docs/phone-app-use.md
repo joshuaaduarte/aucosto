@@ -208,3 +208,19 @@ recorded source shows as "Credited to ..."; add a source only when you know it. 
 answered pause today, gentle ones on a low day), on Today's Mini Josh card
 from Drifting down (changes hourly, hidden during a focus build) and on the
 low-day card. Rendered by `Quote` from `@/components/ui`.
+
+## Something better to watch or read
+
+Josh asked (2026-12-29) for things to watch and read when he's tempted to
+scroll. `src/lib/better-picks.ts` (pure, tested) holds a starter set of short
+videos and articles chosen from his goals, projects and Someday list, plus the
+rules; what he adds, finishes or hides is `pick.*` events
+(`services/better-picks.ts`). The pause and the task lock offer one, with
+"Another one" going round four; never after 9 PM and never while a work timer
+runs. Taking one counts as not opening the app
+(`phone.pause_answered { choice: "skip", pickId }`). A video plays at
+`/app/picks/[id]` in YouTube's own embedded player, so there is no feed beside
+it, and the page covers the player when the video ends, before the "watch
+next" tiles. Articles open in the browser. The list lives at `/app/picks`
+("Watch and read" in the menu); agents read `/api/assistant/picks` and add
+with `add_pick`.

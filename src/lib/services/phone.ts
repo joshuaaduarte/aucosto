@@ -225,7 +225,7 @@ export async function recordPauseAnswer(
   userId: string,
   app: string,
   choice: "open" | "skip",
-  extra: { taskId?: string; chosen?: boolean; minutes?: number } = {},
+  extra: { taskId?: string; pickId?: string; chosen?: boolean; minutes?: number } = {},
 ): Promise<void> {
   requireCan(userId, "phone", "write");
   const name = normalizeAppName(app);
@@ -238,6 +238,7 @@ export async function recordPauseAnswer(
       app: name,
       choice,
       ...(extra.taskId ? { taskId: extra.taskId } : {}),
+      ...(extra.pickId ? { pickId: extra.pickId } : {}),
       ...(extra.chosen ? { chosen: true } : {}),
       ...(extra.minutes ? { minutes: extra.minutes } : {}),
     },
