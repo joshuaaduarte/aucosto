@@ -152,6 +152,7 @@ export class RoomPicture {
   private checked = false;
   private filmed = false;
   private mirror = false;
+  private scale = 1;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     const gl = renderer.getContext();
@@ -219,10 +220,17 @@ export class RoomPicture {
     await Promise.all([made, ...film]);
   }
 
+  /** Draw smaller than the canvas and stretch it: keeps a slow graphics card quick while the view moves. */
+  setScale(scale: number) {
+    if (scale === this.scale || this.plain) return;
+    this.scale = scale;
+    this.resize();
+  }
+
   /** Match the canvas (call after the renderer's size changes). */
   resize() {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    const at = (k: number): [number, number] => [Math.max(1, Math.round(size.x / k)), Math.max(1, Math.round(size.y / k))];
+    const at = (k: number): [number, number] => [size.x, size.y].map((v) => Math.max(1, Math.round((v * this.scale) / k))) as [number, number];
     this.shot.setSize(...at(1));
     for (const t of this.ao) t.setSize(...at(2));
     for (const t of this.glow) t.setSize(...at(4));

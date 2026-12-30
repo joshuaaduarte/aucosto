@@ -4,18 +4,22 @@
 // room is on screen is up to mini-room.tsx). Shows his picture at once, then
 // swaps in the live room when the models load (three.js loads here only).
 //
-// Getting around (Josh, 2026-12-29: "the UX of navigating it is weird") works
-// like one place, not six pictures: going to another room, the camera glides
-// there from where it is, with the room you're leaving on screen until the next
-// is ready. Zooming out of a room steps back to the whole home; zooming in on
-// the whole home, or tapping a room, goes in; the stairs go up and down. Dragging
-// turns the view and leaves it there (with a mouse, up and down too). Pinch, the
-// + and - buttons or ctrl + scroll zoom, a double tap finds him. Tapping him, Ana
-// or Arlo gets a reaction; tapping a thing he uses sends him over to it; tapping
-// the window peeks at the other half of the day. Without WebGL the picture stays.
+// Getting around works like a model in CAD software (Josh, 2026-12-29: "just
+// being able to move around the model smoother ... Smooth and fast"): drag to turn
+// it all the way round, right drag or two fingers to slide it, wheel or pinch to
+// zoom at the cursor (room-controls.ts has every way in). It's one place, not six
+// pictures: move over to another room and that room comes alive, back off and
+// you see the whole home, and the camera never jumps in between. Until you take
+// hold the camera looks after itself: it follows him, and glides when a tab, a
+// tap on a room or the stairs sends it somewhere. "Find him" or a double tap
+// hands it back. Tapping him, Ana or Arlo gets a reaction; tapping a thing he
+// uses sends him over to it; tapping the window peeks at the other half of the
+// day. Without WebGL the picture stays.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { LiveRoomHandle } from "./room-live-scene";
+import type { Aim, LiveRoomHandle, Rig } from "./room-live-scene";
+import { takeControls, type Controls } from "./room-controls";
+import { placeFor } from "@/lib/mini-me-camera";
 import { moodModel, roomLight, type MoodKey } from "@/lib/mini-me-look";
 import { HOME_ROOMS, STATION_SCENE, isHomeRoom, type Activity, type AnaActivity, type FitKey, type HomeRoom, type SceneKey } from "@/lib/mini-me-routine";
 import type { BuildKey, BuildPlace } from "@/lib/mini-me-earning";
@@ -41,10 +45,15 @@ type Props = {
   hisRoom?: HomeRoom | null;
   /** The room a present waits in. */
   present?: HomeRoom | null;
-  /** A tap on another room. */
-  onRoom?: (room: HomeRoom) => void;
-  /** Zoomed out past a room: the whole home. */
+  /** To another room. `stay` = he can walk out without the view going after him. */
+  onRoom?: (room: HomeRoom, stay?: boolean) => void;
+  /** Backed off from a room: the whole home. */
   onHome?: () => void;
+  /** The view was taken hold of (it stops following him), or given back. */
+  onHold?: (held: boolean) => void;
+  /** The view fills the screen. */
+  full?: boolean;
+  onFull?: (full: boolean) => void;
   /** Which step of the cycle he's on, and where he walked in from, if he just did. */
   index: number;
   from: SceneKey | null;
@@ -69,18 +78,15 @@ type Props = {
   onPresent?: () => void;
 };
 
-/** How far a drag can turn the room: until you'd look along its walls. */
-const TURN = 0.8;
-/** How much higher or lower a mouse drag can look from. */
-const LEAN = { down: -0.33, up: 0.8 };
+/** He moves at this pace when nobody is moving the view; while someone is, every frame the screen can show is drawn. */
 const FRAME_MS = 1000 / 30;
-const ZOOM_TOP = 1.35;
-const ZOOM_STEP = 0.34;
-/** Zooming this far past a room goes out to the whole home; this far into the home goes into a room. */
-const PAST_ROOM = -0.12;
-const INTO_ROOM = 0.3;
-/** What the camera is on: him, the whole room, straight down, or wherever a free zoom left it. */
-type Aim = "him" | "all" | "above" | null;
+/** One press of + or −. */
+const PRESS = 1.4;
+/** Slower than this while the view moves (ms a frame), and it's drawn smaller until it stops. */
+const SLOW_MS = 21;
+const SMALLEST = 0.5;
+/** Shown until someone has moved the view once. */
+const HINT_KEY = "mini-josh-moved";
 
 /** Started as this file loads, so the 3D code comes down alongside the page instead of after it. */
 const roomCode = typeof window === "undefined" ? null : import("./room-live-scene");
@@ -90,7 +96,7 @@ const pill = "rounded-full px-3 py-1 text-[0.75rem] font-semibold shadow-sm";
 const zoomPill = "flex h-8 w-8 items-center justify-center rounded-full text-[1rem] font-semibold shadow-sm disabled:opacity-40 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10";
 const pillStyle = (on: boolean) => ({ background: on ? "#3b3428" : "rgba(255,255,255,0.88)", color: on ? "#ffffff" : "#3b3428" });
 
-export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, here, whole = false, hisRoom = null, present = null, onRoom, onHome, index, from, call, alone, onLeave, onCall, outfit, ana, layout, wip = null, arriving, onPresent }: Props) {
+export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cycle, scene, here, whole = false, hisRoom = null, present = null, onRoom, onHome, onHold, full = false, onFull, index, from, call, alone, onLeave, onCall, outfit, ana, layout, wip = null, arriving, onPresent }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
@@ -98,7 +104,9 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   const [seen, setSeen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [doing, setDoing] = useState<string | null>(cycle[index]?.label ?? null);
-  const [pick, setPick] = useState<Aim>("him");
+  /** What the camera is on by itself; null once someone has moved it. */
+  const [pick, setPick] = useState<Aim | null>("him");
+  const [hint, setHint] = useState<"mouse" | "touch" | null>(null);
   const [peek, setPeek] = useState(false);
   const [sky, setSky] = useState<[string, string] | null>(null);
   const [say, setSay] = useState<string | null>(null);
@@ -108,21 +116,24 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   const arranged = useRef<Layout>(layout);
   const decorOn = useRef(false);
   const handle = useRef<LiveRoomHandle | null>(null);
-  /** The camera as the person left it, so a rebuilt room comes back the same. */
-  const cam = useRef<{ pick: Aim; zoom: number }>({ pick: "him", zoom: 1 });
-  const turn = useRef({ yaw: 0, lean: 0 });
-  /** Which room (or the whole home) the camera was last in. */
-  const lastPlace = useRef<string | null>(null);
-  /** The room on screen now, kept there until the next one is ready to take its place. */
-  const onScreen = useRef<{ room: LiveRoomHandle; stop: () => void } | null>(null);
+  /** The camera, one for the whole visit: rooms come and go under it. */
+  const rig = useRef<Rig>({ view: null, free: false, aim: "him", place: null });
+  const controls = useRef<Controls | null>(null);
+  /** The place is changing because the view moved there: leave the camera alone. */
+  const carriedOver = useRef(false);
+  const fullNow = useRef(full);
+  /** The room that's up, for the hands and the clock. */
+  const up = useRef<{ whole: boolean; scene: SceneKey } | null>(null);
   const redraw = useRef<() => void>(() => {});
+  const tapped = useRef<(x: number, y: number, now: number) => void>(() => {});
   const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const key = JSON.stringify({ mood, stage, building, pieces, cycle, scene, here, whole, present, index, from, call, alone, outfit, ana, peek, wip });
-  const told = useRef({ onPresent, onLeave, onCall, onRoom, onHome });
+  const told = useRef({ onPresent, onLeave, onCall, onRoom, onHome, onHold });
   const names = useRef<Partial<Record<HomeRoom, HTMLButtonElement | null>>>({});
   useEffect(() => {
-    told.current = { onPresent, onLeave, onCall, onRoom, onHome };
-  }, [onPresent, onLeave, onCall, onRoom, onHome]);
+    told.current = { onPresent, onLeave, onCall, onRoom, onHome, onHold };
+    fullNow.current = full;
+  }, [onPresent, onLeave, onCall, onRoom, onHome, onHold, full]);
 
   const speak = useCallback((text: string) => {
     if (!text) return;
@@ -136,49 +147,171 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
   }, [whole, ready]);
   useEffect(() => () => void (sayTimer.current && clearTimeout(sayTimer.current)), []);
 
-  /** Point the camera: at him, the whole room, or straight down. */
-  const aim = useCallback((next: "him" | "all" | "above") => {
-    const room = handle.current;
-    if (!room) return;
-    if (next === "above") room.setAbove(true);
-    else room.setZoom(next === "him" ? 1 : 0);
-    cam.current = { pick: next, zoom: room.getZoom() };
+  /** Hand the camera back: to him, the whole room, or straight down. */
+  const aim = useCallback((next: Aim) => {
+    if (!handle.current) return;
+    controls.current?.stop();
+    Object.assign(rig.current, { free: false, aim: next });
     setPick(next);
+    if (next === "him") told.current.onHold?.(false);
     redraw.current();
   }, []);
-  /** Zoom to a point between; past the ends it goes out to the whole home, or into the room at x, y. */
-  const zoomTo = useCallback(
-    (zoom: number, at?: { x: number; y: number }) => {
-      const room = handle.current;
-      if (!room) return;
-      if (whole && zoom > INTO_ROOM) {
-        const under = at ? room.tap(at.x, at.y, 0)?.room : null;
-        return told.current.onRoom?.(under ?? hisRoom ?? "living");
-      }
-      if (!whole && zoom < PAST_ROOM && isHomeRoom(scene)) return told.current.onHome?.();
-      room.setZoom(zoom);
-      if (!whole) cam.current = { pick: null, zoom: room.getZoom() };
-      setPick(null);
-      redraw.current();
-    },
-    [whole, hisRoom, scene],
-  );
-  const zoomer = useRef(zoomTo);
-  useEffect(() => {
-    zoomer.current = zoomTo;
-  }, [zoomTo]);
 
-  // Leaving the page.
+  // The clock and the hands: started once, whatever room is up.
   useEffect(() => {
+    const el = wrap.current;
     const cv = canvas.current;
+    if (!el || !cv) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const live = () => handle.current;
+    let raf = 0;
+    let last = 0;
+    let visible = true;
+    // The rooms' names ride along as the home turns.
+    const label = () => {
+      const room = live();
+      if (!room || !up.current?.whole) return;
+      const { clientWidth: w, clientHeight: h } = el;
+      for (const { room: name, x, y } of room.names()) {
+        const tag = names.current[name];
+        if (tag) Object.assign(tag.style, { transform: `translate(${(x * w).toFixed(1)}px, ${(y * h).toFixed(1)}px)`, visibility: "visible" });
+      }
+    };
+    const draw = (now: number) => {
+      live()?.frame(now);
+      label();
+    };
+    redraw.current = () => {
+      if (reduce) draw(0);
+    };
+    controls.current = takeControls(el, {
+      room: live,
+      rig: rig.current,
+      full: () => fullNow.current,
+      still: reduce,
+      onGrab: () => {
+        setPick(null);
+        setHint(null);
+        localStorage.setItem(HINT_KEY, "1");
+        told.current.onHold?.(true);
+      },
+      onMove: () => {
+        if (reduce) draw(0);
+      },
+      // The view has come to rest: whatever is in the middle of it is the room that's live.
+      onRest: () => {
+        const room = live();
+        const at = up.current;
+        const { view } = rig.current;
+        if (!room || !at || !view || !isHomeRoom(at.scene)) return;
+        const middle = room.under(0, 0);
+        const now = at.whole ? "home" : at.scene;
+        const next = placeFor(now, view.far, middle.room, room.reach());
+        if (next === now || decorOn.current) return;
+        carriedOver.current = true;
+        if (next === "home") told.current.onHome?.();
+        else told.current.onRoom?.(next, true);
+      },
+      onTap: (x, y, now) => tapped.current(x, y, now),
+    });
+    // How long frames take while the view moves decides how finely they're drawn.
+    let scale = 1;
+    let times: number[] = [];
+    let before = Infinity;
+    const pace = (since: number) => {
+      if (since > 120 || times.push(since) < 12) return;
+      const usual = times.sort((a, b) => a - b)[6]!;
+      times = [];
+      if (usual <= SLOW_MS || before === 0) return;
+      // Drawing smaller didn't help: something else sets the pace (a phone saving power), so draw it sharp.
+      if (usual > before * 0.93) {
+        scale = 1;
+        before = 0;
+      } else if (scale > SMALLEST) {
+        before = usual;
+        scale = Math.max(SMALLEST, scale * 0.75);
+      }
+    };
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const room = live();
+      if (!visible || !room) return;
+      const since = now - last;
+      const moving = (controls.current?.tick(Math.min(0.1, since / 1000), now) ?? false) || room.gliding();
+      // A hair early is on time: waiting for the next one would halve the pace.
+      if (!moving && since < FRAME_MS - 4) return;
+      last = now;
+      if (moving) pace(since);
+      else times = [];
+      room.sharpness(moving ? scale : 1);
+      draw(now);
+    };
+    if (!reduce) raf = requestAnimationFrame(loop);
+    const resize = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      const room = live();
+      if (!room || r.width < 1) return;
+      room.resize(r.width, r.height);
+      draw(reduce ? 0 : performance.now());
+    });
+    resize.observe(el);
+    // Stop drawing when he's scrolled away or the tab is hidden.
+    const inView = new IntersectionObserver(([entry]) => {
+      visible = Boolean(entry?.isIntersecting) && !document.hidden;
+    });
+    inView.observe(el);
+    const onHide = () => {
+      visible = !document.hidden;
+    };
+    document.addEventListener("visibilitychange", onHide);
     return () => {
-      onScreen.current?.stop();
-      onScreen.current?.room.dispose(true);
-      onScreen.current = null;
+      cancelAnimationFrame(raf);
+      controls.current?.close();
+      controls.current = null;
+      resize.disconnect();
+      inView.disconnect();
+      document.removeEventListener("visibilitychange", onHide);
+      redraw.current = () => {};
+      // Leaving the page.
+      handle.current?.dispose(true);
       handle.current = null;
-      if (cv) void roomCode?.then(({ leaveHome }) => leaveHome(cv)).catch(() => {});
+      void roomCode?.then(({ leaveHome }) => leaveHome(cv)).catch(() => {});
     };
   }, []);
+
+  // A tap on the picture.
+  const lastTap = useRef(0);
+  useEffect(() => {
+    tapped.current = (x, y, now) => {
+      const room = handle.current;
+      if (!room) return;
+      if (decorOn.current) {
+        // Rearranging: a tap picks a piece, then a ring moves it there.
+        const res = room.decorTap(x, y);
+        speak(res.message);
+        if (res.layout) {
+          arranged.current = res.layout;
+          void saveMiniLayoutAction(res.layout).then((saved) => {
+            if (!saved.ok) speak(saved.error);
+          });
+        }
+        redraw.current();
+        return;
+      }
+      if (here && !whole && now - lastTap.current < 320) {
+        // A double tap finds him again.
+        lastTap.current = 0;
+        return aim("him");
+      }
+      lastTap.current = now;
+      const hit = room.tap(x, y, now);
+      if (hit?.room) return onRoom?.(hit.room);
+      if (hit?.call) onCall(hit.call);
+      if (hit?.present) onPresent?.();
+      else if (hit?.peek) setPeek((p) => !p);
+      else if (hit) speak(hit.message);
+    };
+  }, [here, whole, speak, aim, onRoom, onCall, onPresent]);
 
   useEffect(() => {
     const el = wrap.current;
@@ -189,8 +322,15 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
     const asleep = opts.cycle[opts.index]?.key === "sleeping";
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Off toward the next room right away; it takes over on the way.
-    const before = onScreen.current?.room ?? null;
-    if (isHomeRoom(opts.scene)) before?.headFor(opts.whole ? "home" : opts.scene);
+    const camera = rig.current;
+    const place = opts.whole ? "home" : opts.scene;
+    const carried = carriedOver.current;
+    carriedOver.current = false;
+    if (camera.place !== null && camera.place !== place && !carried) {
+      controls.current?.stop();
+      Object.assign(camera, { free: false, aim: opts.here && !opts.whole ? "him" : "all" });
+      if (isHomeRoom(opts.scene)) handle.current?.headFor(place as HomeRoom | "home");
+    }
     (roomCode ?? import("./room-live-scene"))
       .then(async ({ buildLiveRoom, warmRoom }) => {
         const rect = el.getBoundingClientRect();
@@ -221,8 +361,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           layout: arranged.current,
           wip: opts.wip,
           reveal: news,
-          // Asked for once the room is ready to go up: the one before is still moving.
-          cameFrom: () => onScreen.current?.room.pose() ?? null,
+          rig: camera,
           anaModel: opts.ana === "sleeping" ? "ana-sleep" : opts.ana ? "ana" : null,
           onActivity: (text) => {
             if (!disposed) setDoing(text);
@@ -233,13 +372,15 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           return;
         }
         // The one before steps aside.
-        const first = !onScreen.current;
-        onScreen.current?.stop();
-        onScreen.current?.room.dispose(true);
+        const first = !handle.current;
+        handle.current?.dispose(true);
         handle.current = room;
+        up.current = { whole: Boolean(opts.whole), scene: opts.scene };
         // The next room he'll walk into.
         const ahead = opts.cycle[(opts.index + 1) % opts.cycle.length];
         if (!reduce && ahead) warmRoom(STATION_SCENE[ahead.station]);
+        // Something new pops into place: the camera goes over to it.
+        if (news.length > 0) camera.free = false;
         if (news.length > 0 && arriving) arriving.current = [];
         setSky(light.backdrop);
         setCanDecorate(room.canDecorate);
@@ -248,193 +389,18 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           decorOn.current = false;
           setDecorating(false);
         }
-        // The camera as it was left; a room without him is shown whole.
-        const was = opts.whole ? { pick: "all" as Aim, zoom: 0 } : !opts.here && cam.current.pick === "him" ? { pick: "all" as Aim, zoom: 0 } : cam.current;
-        setPick(was.pick);
-        // From another room it glides; on the first look, and with reduced motion, it's just there.
-        const snap = first || reduce;
-        if (was.pick === "above") room.setAbove(true, snap);
-        else room.setZoom(was.pick === "all" ? 0 : was.pick === "him" ? 1 : was.zoom, snap);
-        const at = turn.current;
-        // A new place is seen from the usual side, turned to on the way there.
-        const place = opts.whole ? "home" : opts.scene;
-        let righting = lastPlace.current !== null && lastPlace.current !== place;
-        lastPlace.current = place;
-        if (righting && reduce) Object.assign(at, { yaw: 0, lean: 0 });
-        room.setTurn(at.yaw, at.lean);
-        let raf = 0;
-        let last = 0;
-        let visible = true;
-        const start = performance.now();
-        // The rooms' names ride along as the home turns.
-        const label = () => {
-          if (!opts.whole) return;
-          for (const { room: name, x, y } of room.names()) {
-            const tag = names.current[name];
-            if (tag) Object.assign(tag.style, { left: `${x * 100}%`, top: `${y * 100}%`, visibility: "visible" });
-          }
-        };
-        const loop = (now: number) => {
-          raf = requestAnimationFrame(loop);
-          if (!visible || now - last < FRAME_MS) return;
-          last = now;
-          // A short swing in on the first look, so it reads as 3D.
-          const k = first ? Math.min(1, (now - start) / 1400) : 1;
-          if (righting) {
-            if (touches.size > 0) righting = false;
-            at.yaw *= 0.9;
-            at.lean *= 0.9;
-          }
-          room.setTurn(at.yaw - 0.3 * (1 - k) * (1 - k), at.lean);
-          room.frame(now);
-          label();
-        };
-        const still = () => {
-          room.frame(0);
-          label();
-        };
-        redraw.current = () => {
-          if (reduce) still();
-        };
-        if (reduce) still();
-        else raf = requestAnimationFrame(loop);
+        // The camera as it was left. A room without him is shown whole, and a place with no way
+        // there from the last one (the office, the car, the park) starts from its usual view.
+        const joined = camera.place !== null && (camera.place === place || (isHomeRoom(opts.scene) && (camera.place === "home" || isHomeRoom(camera.place as SceneKey))));
+        if (!joined) camera.free = false;
+        if ((!opts.here || opts.whole) && camera.aim === "him") camera.aim = "all";
+        if (!joined || (reduce && !camera.free)) room.snap(first && !reduce);
+        camera.place = place;
+        setPick(camera.free ? null : camera.aim);
+        if (reduce) redraw.current();
         setReady(true);
         setSeen(true);
-
-        // Fingers on the room: one drags it round, two pinch to zoom, a quick touch is a tap.
-        const touches = new Map<number, { x: number; y: number }>();
-        let dragX: number | null = null;
-        let dragY = 0;
-        let from = { yaw: 0, lean: 0 };
-        let pinch: { gap: number; zoom: number } | null = null;
-        let downAt = 0;
-        let moved = 0;
-        let lastTap = 0;
-        const gap = () => {
-          const [a, b] = [...touches.values()];
-          return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
-        };
-        /** A point on the page as the room sees it: -1..1, up positive. */
-        const spot = (x: number, y: number) => {
-          const r = el.getBoundingClientRect();
-          return { x: ((x - r.left) / r.width) * 2 - 1, y: -(((y - r.top) / r.height) * 2 - 1) };
-        };
-        const down = (e: PointerEvent) => {
-          // Buttons over the room are not touches on the room.
-          if (e.target instanceof Element && e.target.closest("button")) return;
-          touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (touches.size === 2) {
-            pinch = { gap: gap(), zoom: room.getZoom() };
-            dragX = null;
-          } else if (touches.size === 1) {
-            dragX = e.clientX;
-            dragY = e.clientY;
-            from = { ...at };
-            downAt = performance.now();
-            moved = 0;
-          }
-        };
-        const move = (e: PointerEvent) => {
-          const t = touches.get(e.pointerId);
-          if (!t) return;
-          moved += Math.abs(e.clientX - t.x) + Math.abs(e.clientY - t.y);
-          t.x = e.clientX;
-          t.y = e.clientY;
-          if (pinch && touches.size === 2) {
-            const g = gap();
-            const [a, b] = [...touches.values()];
-            if (pinch.gap > 0 && g > 0 && a && b) zoomer.current(pinch.zoom + Math.log2(g / pinch.gap) * 0.9, spot((a.x + b.x) / 2, (a.y + b.y) / 2));
-            return;
-          }
-          if (dragX === null) return;
-          at.yaw = Math.max(-TURN, Math.min(TURN, from.yaw - (e.clientX - dragX) / 300));
-          // On a phone, up and down scrolls the page.
-          if (e.pointerType === "mouse") at.lean = Math.max(LEAN.down, Math.min(LEAN.up, from.lean + (e.clientY - dragY) / 300));
-          if (reduce) {
-            room.setTurn(at.yaw, at.lean);
-            still();
-          }
-        };
-        const up = (e: PointerEvent) => {
-          const had = touches.delete(e.pointerId);
-          if (touches.size < 2) pinch = null;
-          if (touches.size > 0) return;
-          const wasDrag = dragX !== null;
-          dragX = null;
-          const now = performance.now();
-          if (!had || !wasDrag || e.type === "pointercancel" || moved > 8 || now - downAt > 400) return;
-          const { x, y } = spot(e.clientX, e.clientY);
-          if (decorOn.current) {
-            // Rearranging: a tap picks a piece, then a ring moves it there.
-            const res = room.decorTap(x, y);
-            speak(res.message);
-            if (res.layout) {
-              arranged.current = res.layout;
-              void saveMiniLayoutAction(res.layout).then((saved) => {
-                if (!saved.ok) speak(saved.error);
-              });
-            }
-            redraw.current();
-            return;
-          }
-          if (opts.here && !opts.whole && now - lastTap < 320) {
-            // A double tap finds him again.
-            room.setZoom(1, reduce);
-            cam.current = { pick: "him", zoom: 1 };
-            setPick("him");
-            redraw.current();
-            lastTap = 0;
-            return;
-          }
-          lastTap = now;
-          const hit = room.tap(x, y, now);
-          if (hit?.room) return void told.current.onRoom?.(hit.room);
-          if (hit?.call) told.current.onCall(hit.call);
-          if (hit?.present) told.current.onPresent?.();
-          else if (hit?.peek) setPeek((p) => !p);
-          else if (hit) speak(hit.message);
-        };
-        const wheel = (e: WheelEvent) => {
-          if (!e.ctrlKey && !e.metaKey) return; // plain scrolling still scrolls the page
-          e.preventDefault();
-          zoomer.current(room.getZoom() - e.deltaY * 0.01, spot(e.clientX, e.clientY));
-        };
-        el.addEventListener("pointerdown", down);
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
-        window.addEventListener("pointercancel", up);
-        el.addEventListener("wheel", wheel, { passive: false });
-        const resize = new ResizeObserver(() => {
-          const r = el.getBoundingClientRect();
-          room.resize(r.width, r.height);
-          room.frame(reduce ? 0 : performance.now());
-          label();
-        });
-        resize.observe(el);
-        // Stop drawing when he's scrolled away or the tab is hidden.
-        const seen = new IntersectionObserver(([entry]) => {
-          visible = Boolean(entry?.isIntersecting) && !document.hidden;
-        });
-        seen.observe(el);
-        const onHide = () => {
-          visible = !document.hidden;
-        };
-        document.addEventListener("visibilitychange", onHide);
-        onScreen.current = {
-          room,
-          stop: () => {
-            cancelAnimationFrame(raf);
-            resize.disconnect();
-            seen.disconnect();
-            document.removeEventListener("visibilitychange", onHide);
-            el.removeEventListener("pointerdown", down);
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", up);
-            window.removeEventListener("pointercancel", up);
-            el.removeEventListener("wheel", wheel);
-            redraw.current = () => {};
-          },
-        };
+        if (first && !localStorage.getItem(HINT_KEY)) setHint(window.matchMedia("(pointer: coarse)").matches ? "touch" : "mouse");
         // With a moment to spare, read the rest of the home, so any room opens at once.
         const spare = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData !== true;
         if (first && spare && isHomeRoom(opts.scene)) setTimeout(() => HOME_ROOMS.forEach(warmRoom), 1500);
@@ -485,11 +451,12 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
 
   const live = ready && !failed;
   const stop = (e: React.PointerEvent) => e.stopPropagation();
+  /** The bottom row, clear of the phone's home bar on the full screen. */
+  const low = full ? "bottom-[calc(0.625rem+var(--safe-area-bottom))]" : "bottom-2.5";
   return (
     <div
       ref={wrap}
-      className="relative h-full w-full touch-pan-y select-none overflow-hidden"
-      style={{ cursor: ready ? "grab" : "default" }}
+      className={`relative h-full w-full select-none overflow-hidden ${full ? "touch-none" : "touch-pan-y"} ${seen ? "cursor-grab data-[grabbed]:cursor-grabbing" : ""}`}
       role="img"
       aria-label={label}
       data-testid="mini-me-live"
@@ -524,7 +491,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
                 names.current[room] = el;
               }}
               type="button"
-              className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold shadow-sm"
+              className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold shadow-sm"
               style={{ visibility: "hidden", ...pillStyle(hisRoom === room) }}
               onPointerDown={stop}
               onClick={() => onRoom?.(room)}
@@ -537,7 +504,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           ))
         : null}
       {seen && !failed ? (
-        <div className="absolute right-2.5 top-2.5 flex gap-1.5" onPointerDown={stop} data-testid="mini-me-views">
+        <div className={`absolute flex gap-1.5 ${full ? "right-[0.625rem] top-[calc(0.625rem+var(--safe-area-top))]" : "right-2.5 top-2.5"}`} onPointerDown={stop} data-testid="mini-me-views">
           {!whole ? (
             <button
               type="button"
@@ -558,22 +525,22 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
           <button type="button" className={pill} style={pillStyle(false)} data-testid="mini-me-photo" onClick={photo}>
             Photo
           </button>
+          {onFull ? (
+            <button type="button" className={pill} style={pillStyle(full)} aria-pressed={full} data-testid="mini-me-full" onClick={() => onFull(!full)}>
+              {full ? "Close" : "Full screen"}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {seen && !failed ? (
-        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5" onPointerDown={stop}>
+        <div className={`absolute right-2.5 flex items-center gap-1.5 ${low}`} onPointerDown={stop}>
           <button
             type="button"
             className={zoomPill}
             style={pillStyle(false)}
-            disabled={whole}
-            aria-label={pick === "all" ? "Zoom out to the whole home" : "Zoom out"}
+            aria-label="Zoom out"
             data-testid="mini-me-zoom-out"
-            onClick={() => {
-              // Close on him, then the whole room, then the whole home.
-              const zoom = handle.current?.getZoom() ?? 1;
-              zoomTo(zoom <= 0.02 ? -1 : Math.max(0, zoom - ZOOM_STEP));
-            }}
+            onClick={() => controls.current?.nudge(PRESS)}
           >
             −
           </button>
@@ -581,18 +548,35 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
             type="button"
             className={zoomPill}
             style={pillStyle(false)}
-            aria-label={whole ? "Zoom in to a room" : "Zoom in"}
+            aria-label="Zoom in"
             data-testid="mini-me-zoom-in"
-            onClick={() => zoomTo(whole ? 1 : Math.min(ZOOM_TOP, (handle.current?.getZoom() ?? 1) + ZOOM_STEP))}
+            onClick={() => controls.current?.nudge(1 / PRESS)}
           >
             +
           </button>
         </div>
       ) : null}
-      {live && whole ? (
-        <p className={`${pill} pointer-events-none absolute bottom-2.5 left-2.5`} style={pillStyle(false)}>
-          Tap a room to go in
+      {live && hint ? (
+        <p
+          className={`${pill} pointer-events-none absolute left-1/2 top-12 w-max max-w-[92%] -translate-x-1/2 text-center`}
+          style={{ ...pillStyle(false), marginTop: full ? "var(--safe-area-top)" : undefined }}
+          data-testid="mini-me-hint"
+        >
+          {hint === "mouse" ? "Drag to turn · right-drag to slide · scroll or pinch to zoom" : "Drag to turn · two fingers to slide and zoom"}
         </p>
+      ) : null}
+      {live && whole ? (
+        <button
+          type="button"
+          className={`${pill} absolute left-2.5 text-left ${low}`}
+          style={pillStyle(false)}
+          onPointerDown={stop}
+          onClick={() => aim("all")}
+          disabled={pick !== null}
+          data-testid="mini-me-fit"
+        >
+          {pick === null ? "Show all of it ›" : "Tap a room to go in"}
+        </button>
       ) : null}
       {live && say ? (
         <p
@@ -607,7 +591,7 @@ export function MiniJoshLive({ mood, stage, building, pieces, picture, label, cy
       {seen && !failed && here && !whole && cycle.length > 0 ? (
         <button
           type="button"
-          className={`${pill} absolute bottom-2.5 left-2.5 max-w-[60%] text-left`}
+          className={`${pill} absolute left-2.5 max-w-[60%] text-left ${low}`}
           style={pillStyle(false)}
           onPointerDown={stop}
           onClick={() => aim("him")}

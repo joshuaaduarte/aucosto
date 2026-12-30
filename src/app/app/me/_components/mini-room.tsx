@@ -16,9 +16,10 @@
 // src/lib/mini-me-earning.ts.
 
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useRef, useState, useTransition, type ComponentProps, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ComponentProps, type CSSProperties } from "react";
 import { SegmentedButtons } from "@/components/ui";
 import { showToast } from "@/app/app/_components/app-toast";
+import { useBodyScrollLock } from "@/app/app/_components/use-body-scroll-lock";
 import { revealOf, type ReadyReward } from "@/lib/mini-me-earning";
 import { piecesOf } from "@/lib/mini-me-look";
 import { PLACE_WORDS, roomOf } from "@/lib/mini-me-rooms";
@@ -77,7 +78,21 @@ export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room 
 
   /** Look at a room; the one he's in means going along with him. */
   const look = useCallback((next: Looking) => setLooking(next === his ? "him" : next), [his]);
+  /** The view was moved to a room by hand: it stays there when he walks out. */
+  const goTo = useCallback((next: HomeRoom, stay = false) => (stay ? setLooking(next) : look(next)), [look]);
   const goHome = useCallback(() => setLooking("home"), []);
+  /** Taken hold of, the view stays in the room it's in; given back, it goes along with him again. */
+  const onHold = useCallback((held: boolean) => setLooking((now) => (held ? (now === "him" && isHomeRoom(his) ? his : now) : "him")), [his]);
+  const [full, setFull] = useState(false);
+  useBodyScrollLock(full);
+  useEffect(() => {
+    if (!full) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFull(false);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [full]);
   const leave = useCallback((index: number) => setAt((now) => ({ index, from: STATION_SCENE[(now.call ?? routine.cycle[now.index] ?? routine.cycle[0]!).station], call: null })), [routine.cycle]);
   const call = useCallback(
     (activity: Activity) => {
@@ -120,9 +135,10 @@ export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room 
     <div className="space-y-3">
       <SegmentedButtons aria-label="Room" value={tab} onChange={look} options={tabs} data-testid="mini-rooms" />
       <div
-        className="relative aspect-[1/1] w-full overflow-hidden rounded-2xl border sm:aspect-[16/10]"
+        className={full ? "fixed inset-0 z-50 overflow-hidden" : "relative aspect-[1/1] w-full overflow-hidden rounded-2xl border sm:aspect-[16/10]"}
         style={frameStyle}
         data-testid="mini-me-room"
+        data-full={full ? "true" : "false"}
       >
         <MiniJoshLive
           {...room}
@@ -141,8 +157,11 @@ export function MiniRoom({ routine, anaHome, ready, frameStyle, pieces, ...room 
           ana={isHomeRoom(scene) ? anaHome : null}
           onLeave={leave}
           onCall={call}
-          onRoom={look}
+          onRoom={goTo}
           onHome={goHome}
+          onHold={onHold}
+          full={full}
+          onFull={setFull}
           arriving={arriving}
           onPresent={open}
         />
