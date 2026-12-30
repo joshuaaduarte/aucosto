@@ -11,8 +11,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
-import type { AnaActivity } from "@/lib/mini-me-routine";
+import type { AnaActivity, SceneKey } from "@/lib/mini-me-routine";
 import { decorOffset, DECOR_ITEMS, GLASS_PARTS, ON_WALL_TOPS, WALL_TOPS, type HomePart, type Layout } from "@/lib/mini-me-scenes";
+import { wallsOf, type Wall } from "@/lib/mini-me-camera";
 import { copyOf } from "./room-stage";
 import { dressSurfaces } from "./room-surfaces";
 
@@ -64,6 +65,39 @@ function atRest(name: string, look: NeighbourLook): boolean | null {
     default:
       return SWITCHABLE.has(name) ? look.pieces.includes(name) : null;
   }
+}
+
+/** Pieces sit one level under the scene's own root node. */
+function piecesRoot(room: THREE.Object3D): THREE.Object3D {
+  let root = room;
+  while (root.children.length === 1 && root.children[0]!.children.length > 0) root = root.children[0]!;
+  return root;
+}
+
+/** A tall wall with everything that hangs on it. It folds down when you go round behind it. */
+export type Shell = { wall: Wall; node: THREE.Object3D };
+/** How far off its wall's outer face a thing can reach and still hang on it (a shelf up off the floor, further), and how low a wall can stay up. */
+const HANGS = 0.95;
+const SHELF = { reach: 2.2, from: 1.6 };
+const LOW = 1.9;
+
+/** Gather a room's walls into shells (`room` stands at its own middle, not yet in the scene). */
+export function shellsOf(room: THREE.Object3D, name: SceneKey | HomePart): Shell[] {
+  room.updateMatrixWorld(true);
+  const root = piecesRoot(room);
+  const shells = wallsOf(name).map((wall) => ({ wall, node: new THREE.Group() }));
+  const box = new THREE.Box3();
+  for (const piece of [...root.children]) {
+    box.setFromObject(piece);
+    if (box.isEmpty() || box.max.y < LOW) continue;
+    const on = shells.find(({ wall }) => box.min[wall.axis] > wall.at - 0.4 && box.max[wall.axis] < wall.at + (box.min.y > SHELF.from ? SHELF.reach : HANGS));
+    on?.node.add(piece);
+  }
+  for (const [i, { node }] of shells.entries()) {
+    node.name = `shell_${i}`;
+    root.add(node);
+  }
+  return shells;
 }
 
 /** One mesh per material out of everything that shows under `root`, in root's own space. */
@@ -147,12 +181,17 @@ async function build(part: HomePart, look: NeighbourLook): Promise<THREE.Group> 
     }
   }
   if (look.glass) {
-    // Pieces sit one level under the scene's own root node.
-    let root: THREE.Object3D = room;
-    while (root.children.length === 1 && root.children[0]!.children.length > 0) root = root.children[0]!;
-    for (const node of root.children) if (!GLASS_PARTS.test(node.name)) node.visible = false;
+    for (const node of piecesRoot(room).children) if (!GLASS_PARTS.test(node.name)) node.visible = false;
   } else dressSurfaces(room);
+  // Its tall walls apart from the rest, so they can fold.
+  const walls = look.glass ? [] : shellsOf(room, part).map(({ node }) => {
+    const wall = melt(node);
+    node.removeFromParent();
+    wall.name = node.name;
+    return wall;
+  });
   const group = melt(room);
+  if (walls.length > 0) group.add(...walls);
   if (look.glass) {
     const box = new THREE.Box3().setFromObject(group);
     group.clear();
@@ -175,10 +214,12 @@ async function build(part: HomePart, look: NeighbourLook): Promise<THREE.Group> 
 }
 
 function drop(group: THREE.Group) {
-  for (const mesh of group.children as THREE.Mesh[]) {
+  group.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.geometry) return;
     mesh.geometry.dispose();
     (mesh.material as THREE.Material).dispose();
-  }
+  });
 }
 
 /** Leaving the page: give back the graphics memory; the shapes stay for the next visit. */

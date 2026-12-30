@@ -76,6 +76,8 @@ export function stageFor(canvas: HTMLCanvasElement): Stage {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Shadows don't change when only the view does, so the room says when to draw them again.
+  renderer.shadowMap.autoUpdate = false;
   // Asking each shader how it went makes the page wait for it.
   renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
   const pmrem = new THREE.PMREMGenerator(renderer);

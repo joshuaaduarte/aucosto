@@ -14,7 +14,8 @@ import { SWITCHABLE_PIECES, type RoomLight } from "@/lib/mini-me-look";
 import { closeStage, copyOf, readArt, stageFor } from "./room-stage";
 import { dressSurfaces } from "./room-surfaces";
 import type { BuildKey, BuildPlace } from "@/lib/mini-me-earning";
-import { loadNeighbour, paintSky, restNeighbours } from "./apartment";
+import { loadNeighbour, paintSky, restNeighbours, shellsOf } from "./apartment";
+import { arrived, axes, behindWall, between, eye, floorAt, foldsAway, FOV, hitBox, HOME_BOUNDS, PLACE_BOUNDS, ray, wallsOf, type Bounds, type Vec, type View } from "@/lib/mini-me-camera";
 import { sceneLife } from "./scene-life";
 import { HOME_ROOMS, STATION_SCENE, isHomeRoom, type HomeRoom, type Activity, type ActivityKey, type AnaActivity, type FitKey, type SceneKey, type StationKey } from "@/lib/mini-me-routine";
 import { handTools, ThoughtBubble } from "./room-props";
@@ -82,30 +83,37 @@ export type LiveRoomOptions = {
   homePieces?: string[];
   /** The room a present waits in. */
   present?: HomeRoom | null;
-  /** Where the camera was in the room before: it carries on from there. */
-  cameFrom?: () => CameraPose | null;
+  /** The view, kept from room to room (see Rig). */
+  rig: Rig;
   /** Told what he's doing now ("Working at his desk"), or null while he walks. */
   onActivity?: (label: string | null) => void;
 };
 
-/** Where the camera is, on the floor plan of the whole home (so it means the same from any room). */
-export type CameraPose = { look: [number, number, number]; far: number; rise: number };
+/** What the camera is on when nobody has hold of it: him, the whole room, or straight down. */
+export type Aim = "him" | "all" | "above";
+/**
+ * The camera, shared by every room of a visit so that going between them never
+ * jumps. `free` = the person has moved it: it stays exactly where they leave it.
+ * Otherwise it eases to `aim` by itself. `place` = where `view` was last in.
+ */
+export type Rig = { view: View | null; free: boolean; aim: Aim; place: SceneKey | "home" | null };
 
 /** What a tap landed on: words to show, and whether it asks to flip day and night. */
 export type TapResult = { message: string; peek?: boolean; present?: boolean; call?: Activity; /** Another room, seen from here. */ room?: HomeRoom } | null;
 
 export type LiveRoomHandle = {
-  /** Turn round the room, and look from higher up or lower down than usual (radians). */
-  setTurn: (yaw: number, lean?: number) => void;
-  /** Anywhere between: 0 = the whole room, 1 = close on him, up to ZOOM_MAX nearer still. */
-  setZoom: (zoom: number, snap?: boolean) => void;
-  getZoom: () => number;
-  /** Straight down on the room, like its floor plan. */
-  setAbove: (on: boolean, snap?: boolean) => void;
+  /** Go straight to where the camera is aimed (`swing` = from a little to the side, on the first look). */
+  snap: (swing?: boolean) => void;
+  /** The camera is on its way somewhere by itself. */
+  gliding: () => boolean;
   /** Start the camera toward another room (or the whole home) while that one is made ready. */
   headFor: (to: HomeRoom | "home") => void;
-  /** The camera now, to hand to the next room; null away from home. */
-  pose: () => CameraPose | null;
+  /** What's under a point of the picture (-1..1), on the floor plan, and which room it's in. */
+  under: (x: number, y: number) => { at: Vec; room: HomeRoom | null };
+  /** How far off the usual views of a room and of the whole home are, how far back you can go, and how far the view can wander. */
+  reach: () => { room: number; home: number; farthest: number; bounds: Bounds };
+  /** Left and right are swapped on the picture (-1), or not (1). */
+  side: 1 | -1;
   /** A tap at x, y in -1..1 (centre 0, up positive): he, Ana and Arlo react, things send him over. */
   tap: (x: number, y: number, ms: number) => TapResult;
   /** Rearranging: whether this place has pieces to move, and turning the mode on and off. */
@@ -118,6 +126,8 @@ export type LiveRoomHandle = {
   /** Where each room's name goes on the picture, as shares of it (0..1 from the top left). */
   names: () => Array<{ room: HomeRoom; x: number; y: number }>;
   resize: (width: number, height: number) => void;
+  /** Draw at a share of the full size (1 = every pixel): less while the view moves on a slow graphics card. */
+  sharpness: (scale: number) => void;
   /** Move him on to `ms` and draw one frame. */
   frame: (ms: number) => void;
   /** Done with this room. `keep` when another follows on the same canvas. */
@@ -243,11 +253,15 @@ const WIP_SPOT: Record<"printer" | "woodshop", { on: string; at: [number, number
 };
 
 const WALK_SPEED = 1.7; // room units per second
-export const ZOOM_MAX = 1.35;
 /** The camera's distance from the middle of the whole home, on a wide picture. */
 const HOME_FAR = 56;
-/** How high the camera looks from, in radians up from the floor. */
-const RISE = { room: 0.57, home: 0.62, above: 1.52, lowest: 0.24 };
+/** How high the camera looks from by itself, in radians up from the floor. */
+const RISE = { room: 0.57, home: 0.62, above: 1.52 };
+/** How fast it gets where it's going by itself, and how fast a wall folds (shares per second). */
+const GLIDE = 4.5;
+const FOLD = 13;
+/** Shadows are drawn again this often while the view moves (ms). */
+const SHADOWS_EVERY = 30;
 
 /** How long he stays at a thing you sent him to, in seconds. */
 const VISIT_SECONDS = 16;
@@ -737,8 +751,10 @@ export async function buildLiveRoom(
   const whole = Boolean(opts.whole) && homeRoom !== null;
   /** His home is drawn the other way round from the art (HOME_PLAN), so what you touch and where things show turn round too. */
   const side = homeRoom ? -1 : 1;
-  /** The rooms round this one. */
-  const around: readonly HomeRoom[] = homeRoom ? (whole ? HOME_ROOMS.filter((r) => r !== homeRoom) : NEIGHBOURS[homeRoom]) : [];
+  /** The rest of the home: all of it stands round this room, and what's in the way folds (see folds). */
+  const around: readonly HomeRoom[] = homeRoom ? HOME_ROOMS.filter((r) => r !== homeRoom) : [];
+  /** The ones near enough to light it. */
+  const lit: readonly HomeRoom[] = homeRoom && !whole ? NEIGHBOURS[homeRoom] : around;
   /** The one over it that shows as glass, so it stays on its stairs without hiding this room. */
   const glass = homeRoom && !whole ? GLASS_ABOVE[homeRoom] : undefined;
   /** From this room's middle to another part of the home. */
@@ -757,9 +773,9 @@ export async function buildLiveRoom(
   pivot.add(room);
   josh.rotation.order = "YXZ";
   pivot.add(josh);
+  const hers = new THREE.Group();
   if (ana) {
     ana.rotation.order = "YXZ";
-    const hers = new THREE.Group();
     if (!inBedroom) hers.position.copy(away("bedroom"));
     hers.add(ana);
     pivot.add(hers);
@@ -1039,15 +1055,15 @@ export async function buildLiveRoom(
   }
   // The rooms round this one keep a lamp on when it's dark.
   if (dusk > 0.3)
-    for (const part of around) {
+    for (const part of lit) {
       if (part === glass) continue;
-      const [lit] = PLACE_LAMPS[part] ?? [];
-      if (!lit) continue;
+      const [bulb] = PLACE_LAMPS[part] ?? [];
+      if (!bulb) continue;
       // The kitchen's hangs right under the loft: hung lower, it stays out of the gaps in the loft's floor.
       const under = part === "kitchen";
       if (under && inLoft && !whole) continue;
-      const lamp = new THREE.PointLight(lit[1], lit[2] * dusk * (whole ? 2.4 : 0.9), Math.min(under ? 5 : 12, lit[3]), 1.5);
-      lamp.position.set(...lit[0]).add(away(part));
+      const lamp = new THREE.PointLight(bulb[1], bulb[2] * dusk * (whole ? 2.4 : 0.9), Math.min(under ? 5 : 12, bulb[3]), 1.5);
+      lamp.position.set(...bulb[0]).add(away(part));
       if (under) lamp.position.y -= 2.2;
       scene.add(lamp);
     }
@@ -1068,66 +1084,97 @@ export async function buildLiveRoom(
     for (; lamps < Math.max(loft, evening ? 7 : 4); lamps += 1) scene.add(new THREE.PointLight("#000000", 0, 0.1));
   }
 
-  const camera = new THREE.PerspectiveCamera(26, width / height, 2, 220);
-  let yaw = 0;
+  const camera = new THREE.PerspectiveCamera(FOV, width / height, 2, 260);
+  const { rig } = opts;
   let w = width;
   let h = height;
-  // Close up, the camera follows him so his face reads on a phone; the
-  // whole room backs off to show everything. Both ease (see follow()).
-  // Zoom runs from the whole room (0) through close on him (1) to nearer still.
-  let zoom = 1;
-  let above = false;
   let heading: HomeRoom | "home" | null = null;
-  let lean = 0;
+  let party: Party | null = null;
   /** What the camera turns round when it isn't following him. */
   const middle = whole ? homeMiddle : LOOK_AT;
-  const look = middle.clone();
-  let dist = 0;
-  let party: Party | null = null;
   const lookGoal = new THREE.Vector3();
   const himGoal = new THREE.Vector3();
-  const shape = () => Math.max(0.6, w / h);
-  const homeDistance = () => HOME_FAR * Math.max(1, 1.3 / shape());
-  const roomDistance = () => 25.4 * Math.max(1, 1.36 / shape());
-  const goalDistance = () => {
-    if (heading) return heading === "home" ? homeDistance() : roomDistance();
-    const z = party?.look ? 0.8 : above ? 0.1 : zoom;
-    const full = whole ? homeDistance() : roomDistance();
-    return full + ((whole ? 26 : 13.8 * Math.max(1, 1.1 / shape())) - full) * z;
-  };
-  const goalLook = () => {
-    if (heading) return heading === "home" ? lookGoal.copy(homeMiddle) : lookGoal.copy(LOOK_AT).add(away(heading));
-    if (party?.look) return lookGoal.set(Math.max(-2.6, Math.min(2.6, party.centre.x)), Math.max(1.2, party.centre.y), Math.max(-2.8, Math.min(2.6, party.centre.z)));
-    if (above) return lookGoal.copy(middle);
+  const shape = () => w / h;
+  const tall = () => Math.max(0.6, shape());
+  const homeDistance = () => HOME_FAR * Math.max(1, 1.3 / tall());
+  const roomDistance = () => 25.4 * Math.max(1, 1.36 / tall());
+  const closeDistance = () => 13.8 * Math.max(1, 1.1 / tall());
+  /** Where the camera goes by itself: close on him so his face reads on a phone, back to show the room, or over it. */
+  const goal = (): View => {
+    const toPlan = (v: THREE.Vector3): Vec => [v.x + planFrom[0], v.y + planFrom[1], v.z + planFrom[2]];
+    if (heading === "home" || (whole && !heading)) return { look: toPlan(lookGoal.copy(homeMiddle)), far: homeDistance(), yaw: 0, rise: RISE.home };
+    if (heading) return { look: toPlan(lookGoal.copy(LOOK_AT).add(away(heading))), far: roomDistance(), yaw: 0, rise: RISE.room };
     // Stay inside the room so the frame never swings out past a wall.
-    const x = Math.max(-2.6, Math.min(2.6, josh.position.x));
-    const z = Math.max(-2.8, Math.min(2.6, josh.position.z));
-    himGoal.set(x, 1.75 + josh.position.y * 0.7, z);
-    return lookGoal.copy(middle).lerp(himGoal, Math.max(0, Math.min(1, zoom)));
+    const inside = (x: number, y: number, z: number) => himGoal.set(Math.max(-2.6, Math.min(2.6, x)), y, Math.max(-2.8, Math.min(2.6, z)));
+    if (party?.look) return { look: toPlan(inside(party.centre.x, Math.max(1.2, party.centre.y), party.centre.z)), far: closeDistance() * 0.8 + roomDistance() * 0.2, yaw: 0, rise: RISE.room };
+    if (rig.aim === "above") return { look: toPlan(lookGoal.copy(middle)), far: roomDistance() * 0.95, yaw: 0, rise: RISE.above };
+    if (rig.aim === "all") return { look: toPlan(lookGoal.copy(middle)), far: roomDistance(), yaw: 0, rise: RISE.room };
+    return { look: toPlan(inside(josh.position.x, 1.75 + josh.position.y * 0.7, josh.position.z)), far: closeDistance(), yaw: 0, rise: RISE.room };
   };
-  /** How far up the camera is, as an angle: the whole home from a little higher, so its inner walls hide less. */
-  const goalRise = () => (above && !heading ? RISE.above : Math.max(RISE.lowest, Math.min(RISE.above, ((heading ? heading === "home" : whole) ? RISE.home : RISE.room) + lean)));
-  let rise = goalRise();
+  /** The view on screen (the shared one; before this room is up, where it will be). */
+  const seen = () => rig.view ?? goal();
   const place = () => {
-    const a = Math.PI / 4 + yaw;
-    const out = Math.cos(rise) * dist;
-    camera.position.set(look.x + Math.sin(a) * out, look.y + Math.sin(rise) * dist, look.z + Math.cos(a) * out);
-    camera.aspect = w / h;
-    camera.lookAt(look);
+    const view = seen();
+    const { ahead } = axes(view);
+    camera.position.set(...eye(view)).sub(from0);
+    camera.aspect = shape();
+    // Nearer things need a nearer edge; far off, a farther one keeps edges crisp.
+    camera.near = Math.max(0.4, Math.min(3, view.far * 0.12));
+    camera.lookAt(camera.position.x + ahead[0], camera.position.y + ahead[1], camera.position.z + ahead[2]);
     camera.updateProjectionMatrix();
-    near.position.copy(camera.position).sub(look);
+    near.position.set(-ahead[0], -ahead[1], -ahead[2]).multiplyScalar(20);
   };
-  /** Ease the camera toward its goal; k = 1 snaps. */
-  const follow = (k: number) => {
-    look.lerp(goalLook(), k);
-    dist += (goalDistance() - dist) * k;
-    rise += (goalRise() - rise) * k;
-    place();
-  };
-  dist = goalDistance();
+  const from0 = new THREE.Vector3(...planFrom);
   /** Carrying on from the room before. */
-  const carried = Boolean(homeRoom && opts.motion && opts.cameFrom?.());
+  const carried = Boolean(homeRoom && opts.motion && rig.view && rig.place && (rig.place === "home" || isHomeRoom(rig.place)));
 
+  // Whatever stands between you and the room folds down to the floor: its walls when you go round
+  // behind them, other rooms when they're in front.
+  const folds: Array<{ node: THREE.Object3D; away: (view: View, from: Vec) => boolean; now: number }> = [];
+  const foldWalls = (part: SceneKey | "hall", shells: Array<{ wall: ReturnType<typeof wallsOf>[number]; node: THREE.Object3D }>) => {
+    for (const { wall, node } of shells) folds.push({ node, away: (_, from) => behindWall(part, wall, from), now: 1 });
+  };
+  const foldRoom = (part: HomeRoom, node: THREE.Object3D) => {
+    if (homeRoom && !whole && part !== glass) folds.push({ node, away: (view) => foldsAway(homeRoom, part, view.yaw), now: 1 });
+  };
+  foldWalls(opts.scene, shellsOf(room, opts.scene));
+  if (ana && !inBedroom) foldRoom("bedroom", hers);
+  /** k = 1 folds at once. */
+  const fold = (k: number) => {
+    const view = seen();
+    const from = eye(view);
+    let still = true;
+    for (const f of folds) {
+      const to = f.away(view, from) ? 0 : 1;
+      if (f.now === to) continue;
+      f.now += (to - f.now) * k;
+      if (Math.abs(to - f.now) < 0.01) f.now = to;
+      else still = false;
+      f.node.visible = f.now > 0;
+      f.node.scale.y = Math.max(0.001, f.now);
+      shadowsAt = -1;
+    }
+    return still;
+  };
+  let folded = true;
+  let shadowsAt = -1;
+
+  /** The boxes of what's in the room, for finding what's under the cursor without going through every triangle. */
+  let boxes: Array<{ node: THREE.Object3D; min: Vec; max: Vec }> | null = null;
+  const boxesNow = () => {
+    if (boxes) return boxes;
+    let root: THREE.Object3D = room;
+    while (root.children.length === 1 && root.children[0]!.children.length > 0) root = root.children[0]!;
+    boxes = [];
+    const box = new THREE.Box3();
+    for (const node of root.children) {
+      if (/^(shell_|base|plank|floor)/.test(node.name) || !node.visible) continue;
+      box.setFromObject(node);
+      if (box.isEmpty()) continue;
+      boxes.push({ node, min: [box.min.x + planFrom[0], box.min.y + planFrom[1], box.min.z + planFrom[2]], max: [box.max.x + planFrom[0], box.max.y + planFrom[1], box.max.z + planFrom[2]] });
+    }
+    return boxes;
+  };
 
   const raycaster = new THREE.Raycaster();
   const tapAt = new THREE.Vector2();
@@ -1448,7 +1495,7 @@ export async function buildLiveRoom(
       const look = lookRound(ms)!;
       missing = look.at;
       // Round to the camera, as far as a neck goes.
-      let to = Math.PI / 4 + yaw - facing;
+      let to = Math.PI / 4 + seen().yaw - facing;
       while (to > Math.PI) to -= Math.PI * 2;
       while (to < -Math.PI) to += Math.PI * 2;
       const turn = Math.max(-1.1, Math.min(1.1, to));
@@ -1603,7 +1650,11 @@ export async function buildLiveRoom(
       group.position.copy(away(part));
       if (shownOnce) await picture.prepare(group, camera, scene);
       if (disposed) return;
+      if (part !== "hall") foldRoom(part, group);
+      foldWalls(part, wallsOf(part).flatMap((wall, i) => (group.getObjectByName(`shell_${i}`) ? [{ wall, node: group.getObjectByName(`shell_${i}`)! }] : [])));
+      fold(1);
       pivot.add(group);
+      shadowsAt = -1;
       if (shownOnce && !opts.motion) {
         picture.setMirror(side < 0);
         picture.render(scene, camera);
@@ -1614,36 +1665,43 @@ export async function buildLiveRoom(
   const settled = settle().catch((error) => console.error("[mini-me] the rooms round this one failed", error));
   if (whole || carried) await settled;
   await picture.prepare(scene, camera);
-  const last = carried ? opts.cameFrom?.() : null;
-  if (last) {
-    look.set(...last.look).sub(new THREE.Vector3(...planFrom));
-    dist = last.far;
-    rise = last.rise;
-  }
 
   let camMs = -1;
   place();
   return {
-    setTurn: (radians, up) => {
-      yaw = radians * side;
-      if (up !== undefined) lean = up;
-      if (!opts.motion) rise = goalRise();
+    snap: (swing = false) => {
+      const to = goal();
+      rig.view = swing ? { ...to, yaw: to.yaw - 0.3 * side } : to;
+      folded = fold(1);
       place();
     },
-    setZoom: (value, snap = false) => {
-      zoom = Math.max(0, Math.min(ZOOM_MAX, value));
-      above = false;
-      if (snap) follow(1);
-    },
-    getZoom: () => zoom,
-    setAbove: (on, snap = false) => {
-      above = on;
-      if (snap) follow(1);
-    },
+    gliding: () => !folded || (!rig.free && !(rig.view && arrived(rig.view, goal()))),
     headFor: (to) => {
       if (homeRoom) heading = to;
     },
-    pose: () => (homeRoom ? { look: [look.x + planFrom[0], look.y + planFrom[1], look.z + planFrom[2]], far: dist, rise } : null),
+    under: (x, y) => {
+      const view = seen();
+      const from = eye(view);
+      const way = ray(view, x * side, y, shape());
+      const floor = homeRoom ? floorAt(from, way, glass) : null;
+      let far = floor?.far ?? (homeRoom ? null : hitBox(from, way, [-5.2, -0.4, -5.2], [5.2, 0, 5.2]));
+      let into = floor?.room ?? null;
+      for (const { node, min, max } of boxesNow()) {
+        if (!node.visible) continue;
+        const hit = hitBox(from, way, min, max);
+        if (hit === null || (far !== null && hit >= far)) continue;
+        far = hit;
+        into = homeRoom;
+      }
+      // Off the place altogether: the middle of it, so zooming there never ends up in empty air.
+      if (far === null) {
+        const home = homeRoom ? homeMiddle : LOOK_AT;
+        return { at: [home.x + planFrom[0], home.y + planFrom[1], home.z + planFrom[2]], room: null };
+      }
+      return { at: [from[0] + way[0] * far, from[1] + way[1] * far, from[2] + way[2] * far], room: into };
+    },
+    reach: () => ({ room: roomDistance(), home: homeDistance(), farthest: homeRoom ? homeDistance() * 1.3 : roomDistance() * 1.6, bounds: homeRoom ? HOME_BOUNDS : PLACE_BOUNDS }),
+    side,
     tap: (x, y, ms) => {
       camera.updateMatrixWorld();
       pivot.updateMatrixWorld(true);
@@ -1776,12 +1834,14 @@ export async function buildLiveRoom(
         return { room, x: (at.x * side + 1) / 2, y: (1 - at.y) / 2 };
       }),
     resize: (nw, nh) => {
+      if (nw === w && nh === h) return;
       w = nw;
       h = nh;
       renderer.setSize(nw, nh, false);
       picture.resize();
       place();
     },
+    sharpness: (scale) => picture.setScale(scale),
     frame: (ms) => {
       shownOnce = true;
       // Set as each frame is drawn: the room before may still be on screen while this one is made.
@@ -1792,9 +1852,16 @@ export async function buildLiveRoom(
         pop(ms);
         wiggle(ms);
       }
-      const dt = camMs < 0 || !opts.motion ? 1 : Math.min(0.1, (ms - camMs) / 1000);
+      const dt = camMs < 0 ? 0 : Math.max(0, Math.min(0.1, (ms - camMs) / 1000));
       camMs = ms;
-      follow(dt >= 1 ? 1 : 1 - Math.exp(-dt * (heading || carried ? 3.4 : 2.2)));
+      if (!rig.view) rig.view = goal();
+      else if (!rig.free) rig.view = between(rig.view, goal(), opts.motion ? 1 - Math.exp(-dt * GLIDE) : 1);
+      folded = fold(opts.motion ? 1 - Math.exp(-dt * FOLD) : 1);
+      place();
+      if (!opts.motion || shadowsAt < 0 || ms - shadowsAt >= SHADOWS_EVERY) {
+        shadowsAt = ms;
+        renderer.shadowMap.needsUpdate = true;
+      }
       picture.render(scene, camera);
     },
     dispose: (keep = false) => {
