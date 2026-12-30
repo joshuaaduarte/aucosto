@@ -125,7 +125,8 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       // The camp chair he starts with and the sofa: same spot, same seat height.
       sofa: { at: [1.05, 0.16], yaw: 0, exit: [1.05, 1.9], lift: 0.27, hop: 0.9, uses: ["sofa_start", "lr_sofa"] },
       beanbag: { at: [-0.2, 3.42], yaw: PI * 0.25, exit: [-0.5, 1.9], lift: 0.36, hop: 1.2, uses: ["shop_bean_bag"] },
-      arlo: { at: [1.35, 2.0], yaw: 1.166, exit: [1.35, 2.0], lift: -0.43 },
+      // On his knees at the edge of the cushion, near enough to reach Arlo's back.
+      arlo: { at: [1.72, 2.1], yaw: 1.166, exit: [1.2, 1.9], lift: -0.29, uses: ["arlo_cushion", "arlo_blanket", "unlock_arlo_happy", "unlock_arlo_low"] },
       center: { at: [0.5, 1.75], yaw: PI / 4, exit: [0.5, 1.75], lift: 0 },
       floor: { at: [0.5, 1.75], yaw: PI / 4, exit: [0.5, 1.75], lift: -0.43 },
     },
@@ -171,7 +172,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       stove: { at: [3.25, -2.55], yaw: PI - 0.75, exit: [3.25, -1.7], lift: 0, uses: ["stove", "pan", "pot_soup", "counters", "counter_tops", "microwave"] },
       brew: { at: [2.35, -2.55], yaw: PI - 0.75, exit: [2.35, -1.7], lift: 0, uses: ["counters", "counter_tops", "coffee_maker", "kt_table", "kt_chair_two"] },
       // At the half wall, looking out over the living room.
-      sink: { at: [5.3, 0.45], yaw: 0.25, exit: [5.0, -0.4], lift: 0, uses: ["counters", "counter_tops", "sink", "kt_runner"] },
+      sink: { at: [5.3, 0.62], yaw: 0.25, exit: [5.0, -0.4], lift: 0, uses: ["counters", "counter_tops", "sink", "kt_runner"] },
       table: { at: [-2.56, -2.6], yaw: PI / 2, exit: [-3.2, -0.9], lift: 0.06, hop: 0.75, pull: { node: "eat_chair", by: [-0.75, 0] }, uses: ["eat_chair", "table_start", "kt_table", "place"] },
     },
     taps: {
@@ -196,8 +197,8 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       bed: { at: [-0.12, 3.35], yaw: PI / 2, exit: [1.3, 3.1], lift: 1.73, hop: 0.5, uses: ["bed_double", "unlock_bed"] },
       // Sitting on the foot of the bed, legs over the edge.
       bedside: { at: [-0.42, 3.3], yaw: PI / 2, exit: [1.3, 3.1], lift: 0.745, hop: 0.45, uses: ["bed_double", "unlock_bed"] },
-      // In the doorway of the walk-in closet.
-      closet: { at: [-2.4, -4.4], yaw: PI + 0.6, exit: [-1.9, -2.5], lift: 0, uses: ["closet", "closet_rail"] },
+      // Just out of the walk-in closet, facing the room with a shirt in each hand.
+      closet: { at: [-2.1, -3.5], yaw: 0.45, exit: [-1.9, -2.5], lift: 0, uses: ["closet", "closet_rail"] },
     },
     taps: {
       bed_double: { station: "bedside", key: "reading", label: "Reading on the bed" },
