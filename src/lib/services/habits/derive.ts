@@ -538,3 +538,43 @@ export function resolveHabitTaskLane(habit: HabitSummary): DoLane | null {
   if (!habit.dueToday || habit.completedToday || habit.keptAliveToday) return null;
   return "today";
 }
+
+function groupByDay<T>(rows: T[], at: (row: T) => Date): Map<string, T[]> {
+  const byDay = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = localDayKey(at(row));
+    byDay.set(key, [...(byDay.get(key) ?? []), row]);
+  }
+  return byDay;
+}
+
+/**
+ * Every daily-style habit's days from `from` through today, by local day: due
+ * and done or not. A habit counts from the day it was created until the day it
+ * was archived, so past days keep the habits they had. Weekly habits are left
+ * out: they aren't owed on any one day.
+ */
+export function habitDays(
+  habits: HabitWithRelations[],
+  from: Date,
+  now: Date,
+): Map<string, Array<{ id: string; title: string; done: boolean }>> {
+  const byDay = new Map<string, Array<{ id: string; title: string; done: boolean }>>();
+  const days: Date[] = [];
+  for (let day = startOfDay(from); day <= now; day = endOfDay(day)) days.push(day);
+  for (const habit of habits) {
+    if (habit.cadence === "weekly") continue;
+    const entries = groupByDay(habit.entries, (entry) => entry.loggedAt);
+    const timeEntries = groupByDay(habit.timeEntries, (entry) => entry.startedAt);
+    const created = localDayKey(habit.createdAt);
+    const archived = habit.archivedAt ? localDayKey(habit.archivedAt) : null;
+    for (const day of days) {
+      const key = localDayKey(day);
+      const done = progressForWindow(habit, entries.get(key) ?? [], timeEntries.get(key) ?? []) >= habit.targetCount;
+      const due = key >= created && (archived === null || key < archived) && isDueOnDate(habit, day);
+      if (!done && !due) continue;
+      byDay.set(key, [...(byDay.get(key) ?? []), { id: habit.id, title: habit.title, done }]);
+    }
+  }
+  return byDay;
+}

@@ -9,6 +9,7 @@ import {
   type HabitSummary,
   type HabitTaskSummary,
   compareHabitDisplayOrder,
+  habitDays,
   resolveHabitTaskLane,
   summarizeHabit,
 } from "./derive";
@@ -105,4 +106,24 @@ export async function listHabitEntriesBetween(
     select: { habitId: true, loggedAt: true },
     orderBy: { loggedAt: "asc" },
   });
+}
+
+/**
+ * Habits due and done per local day since `from` (rules: habitDays). Archived
+ * habits are included for the days they were live; "Later" ones are not.
+ */
+export async function listHabitDays(userId: string, from: Date, now: Date) {
+  requireCan(userId, "habit", "read");
+  const [habits, prefs] = await Promise.all([
+    prisma.habit.findMany({
+      where: { userId, OR: [{ archivedAt: null }, { archivedAt: { gte: from } }] },
+      include: {
+        entries: { where: { loggedAt: { gte: from } } },
+        timeEntries: { where: { endedAt: { not: null }, startedAt: { gte: from } } },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    listHabitPreferences(userId),
+  ]);
+  return habitDays(habits.filter((habit) => prefs.get(habit.id)?.focus !== "later"), from, now);
 }

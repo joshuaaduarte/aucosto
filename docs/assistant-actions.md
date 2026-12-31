@@ -1412,6 +1412,11 @@ snapshot at `facts.today.game` (`wins`, `challenge`, `challengeDoneToday`,
 `milestone`) — the same lines Today shows. A missed challenge is never worded
 as a failure; don't add that wording in replies either.
 
+Green days are at `facts.today.dayScore` (`done`, `total`, `green`, `left`,
+`greenDaysThisWeek`): the day's habits plus one sitting of 30+ minutes on a
+goal, green at 70%. Logging what the owner did (`log_habit`, time entries)
+moves it; never log something they didn't say to turn a day green.
+
 Agent writes that record what the owner *did* (`time.logged/started/stopped/
 resumed`, `habit.logged`, `reflect.saved`, `rhythm.*`, `do.completed`) count
 toward the weekly app streak and "finished this week"; planning writes don't.

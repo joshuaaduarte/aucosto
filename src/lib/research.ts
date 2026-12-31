@@ -16,6 +16,7 @@
 
 import { LOCK_UNLOCK_MINUTES } from "@/lib/app-lock";
 import { STREAK_GOAL_DAYS } from "@/lib/app-streak";
+import { GOAL_BLOCK_MINUTES, GREEN_SHARE } from "@/lib/day-score";
 import { GOAL_BLOCK_MAX, GOAL_BLOCK_MIN, GOAL_BLOCKS_A_DAY } from "@/lib/day-builder";
 import { NEXT_TO_LATER_DAYS } from "@/lib/do-tidy";
 import { LONG_SPEND_MULTIPLE, SPEND_MULTIPLE } from "@/lib/finance-enough";
@@ -406,6 +407,15 @@ const LIST = [
     found: "Seeing a broken streak made people do less afterwards, and being able to repair it softened that. Goals with a few spare days built in kept people going after a slip.",
     limits: `${STREAK_GOAL_DAYS} of 7 is our choice.`,
     sources: [S.streaks, S.reserves],
+  },
+  {
+    id: "green-day",
+    area: "Habits",
+    rule: `A day turns green at ${Math.round(GREEN_SHARE * 100)}% of your habits plus one goal block of ${GOAL_BLOCK_MINUTES} minutes.`,
+    basis: "mixed",
+    found: "In 138 randomized studies, checking progress helped people reach their goals. Seeing a broken streak made people do less afterwards, so a miss is left blank and one miss doesn't end a run.",
+    limits: `Nobody has tested the ${Math.round(GREEN_SHARE * 100)}% line or the ${GOAL_BLOCK_MINUTES} minutes. Both are defaults.`,
+    sources: [S.harkin, S.streaks, S.reserves],
   },
   {
     id: "your-patterns",
