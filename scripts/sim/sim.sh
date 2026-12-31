@@ -8,6 +8,8 @@
 #   scripts/sim/sim.sh app             build the iPhone app for the simulator, pointed at localhost
 #   scripts/sim/sim.sh timer "Brush teeth" [category]   run a timer (Mini Josh does what it says)
 #   scripts/sim/sim.sh timer           no timer
+#   scripts/sim/sim.sh place Work      say he's at a place (nothing = home)
+#   scripts/sim/sim.sh earn printer    open a step of his room (printer, woodshop, desk…)
 #   scripts/sim/sim.sh stop            stop the database
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -55,6 +57,7 @@ app)
   echo "$HOME_DIR/build/Build/Products/Debug-iphonesimulator/App.app"
   ;;
 timer) node scripts/sim/db.mjs timer "${2:-}" "${3:-}" ;;
+place|earn) node scripts/sim/db.mjs "$1" "${2:-}" ;;
 stop) "$PG/native/bin/pg_ctl" -D "$DATA" stop -m fast ;;
-*) sed -n 2,14p "$0"; exit 1 ;;
+*) sed -n 2,16p "$0"; exit 1 ;;
 esac

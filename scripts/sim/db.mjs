@@ -10,6 +10,8 @@ const db = new pg.Client({ connectionString: url.href });
 await db.connect();
 const email = process.env.SEED_USER_EMAIL;
 const [what, label, category] = process.argv.slice(2);
+const event = (id, tool, type, ref, meta) =>
+  db.query(`insert into "Event"(id,"userId",tool,type,"refId",meta,at) values ($1,$2,$3,$4,$5,$6,now() at time zone 'utc')`, [randomUUID(), id, tool, type, ref, JSON.stringify(meta)]);
 const user = async () => (await db.query('select id from "User" where email=$1', [email])).rows[0].id;
 
 if (what === "setup") {
@@ -34,10 +36,17 @@ if (what === "setup") {
       [randomUUID(), id, label, category || null],
     );
   // An open screen redraws itself when a new event shows up (live-refresh.tsx).
-  await db.query(
-    `insert into "Event"(id,"userId",tool,type,meta,at) values ($1,$2,'time',$3,$4,now() at time zone 'utc')`,
-    [randomUUID(), id, label ? "time.started" : "time.stopped", JSON.stringify({ label: label ?? "" })],
-  );
+  await event(id, "time", label ? "time.started" : "time.stopped", null, { label: label ?? "" });
   console.log(label ? `Timer running: ${label}` : "No timer running");
-} else throw new Error("setup | person | timer");
+} else if (what === "place") {
+  // Where the phone says he is: "place Work", or "place" for home.
+  const id = await user();
+  await db.query(`insert into "LocationEvent"(id,"userId",place,kind,"occurredAt","createdAt") values ($1,$2,$3,'arrive',now() at time zone 'utc',now() at time zone 'utc')`, [randomUUID(), id, label || "Home"]);
+  await event(id, "location", "location.arrive", null, { place: label || "Home" });
+  console.log(`At ${label || "Home"}`);
+} else if (what === "earn") {
+  // A step of his room, opened: "earn printer", "earn woodshop" (keys in src/lib/mini-me-earning.ts).
+  await event(await user(), "mini", "mini.reward_opened", label, { kind: "step", item: null, receipt: "" });
+  console.log(`Opened: ${label}`);
+} else throw new Error("setup | person | timer | place | earn");
 await db.end();

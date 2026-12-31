@@ -223,7 +223,7 @@ export function poseFor(key: ActivityKey, t: number, stand: Stand): Pose {
       p.spin = 0.62 * (1 - over) - 0.45 * over;
       p.lean = 0.42 * over;
       const stroke = sin(t * 17) * brush;
-      p.head = 0.12 + 0.2 * over + 0.012 * stroke;
+      p.head = -0.05 + 0.1 * other + 0.37 * over + 0.012 * stroke;
       p.turn = 0.12 - 0.22 * other + 0.2 * during(c, 12.8, 13.3, 14.2, 14.8);
       p.tilt = 0.05 - 0.13 * other;
       // The bristles on his teeth: along them on one side, small up and down on the other.
