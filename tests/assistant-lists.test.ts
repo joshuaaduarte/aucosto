@@ -222,6 +222,7 @@ describe("serializeProject", () => {
       nextAction: "Ship the API",
       lastWorkedAt: "2026-10-14T08:00:00.000Z",
       daysUntilTarget: 10,
+      timeline: [],
     });
   });
 });

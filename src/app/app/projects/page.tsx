@@ -22,9 +22,10 @@ import { listRestDays } from "@/lib/services/streaks";
 import { getWorkspaceNamesByProjectId } from "@/lib/services/work";
 import { NewProjectSheet } from "./_components/new-project-sheet";
 import { PageAddButton } from "../_components/page-add-button";
-import { PageHeader } from "@/components/ui";
+import { PageHeader, Segmented } from "@/components/ui";
 import { Why } from "@/components/ui/why";
 import { ProjectList } from "./_components/project-list";
+import { TimelineSection } from "./_components/timeline-section";
 import type { ProjectCardView } from "./_components/project-card";
 import type { AllocationSegmentView } from "./_components/time-allocation-bar";
 
@@ -37,9 +38,69 @@ function lookAgainFields(status: string, targetDate: Date | null, now: Date) {
   return { lookAgain: lookAgainLabel(targetDate, now), lookAgainDue: day.getTime() <= now.getTime() };
 }
 
-export default async function ProjectsPage() {
+type SeasonView = ReturnType<typeof seasonStatus> | null;
+
+function ProjectsHeader({ season: season_ }: { season: SeasonView }) {
+  return (
+    <PageHeader
+      title="Projects"
+      actions={
+        <>
+          <Link
+            href="/app/projects/season"
+            className="btn-ghost whitespace-nowrap"
+            style={season_?.wrapDue ? { color: "var(--accent-strong)" } : undefined}
+          >
+            {season_ ? (
+              <>
+                <span className="hidden sm:inline">{season_.season.name} · </span>
+                <span className="sm:hidden">Season: </span>
+                {season_.timing}
+              </>
+            ) : (
+              "Set a season"
+            )}
+          </Link>
+          <PageAddButton target="project" label="New project" />
+        </>
+      }
+    />
+  );
+}
+
+function ViewSwitch({ view }: { view: "board" | "timeline" }) {
+  return (
+    <Segmented
+      aria-label="Project view"
+      value={view}
+      options={[
+        { value: "board", label: "Board", href: "/app/projects" },
+        { value: "timeline", label: "Timeline", href: "/app/projects?view=timeline" },
+      ]}
+    />
+  );
+}
+
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const { view } = await searchParams;
   const userId = await resolveActiveUserId();
   const now = new Date();
+
+  if (view === "timeline") {
+    const [areas, season, timeline] = await Promise.all([
+      listAreas(userId),
+      getSeason(userId),
+      TimelineSection({ userId, today: now.toLocaleDateString("en-CA") }),
+    ]);
+    return (
+      <div className="space-y-6">
+        <ProjectsHeader season={season ? seasonStatus(season, now) : null} />
+        <ViewSwitch view="timeline" />
+        {timeline}
+        <NewProjectSheet areas={areas} />
+      </div>
+    );
+  }
 
   const [cards, areas, allocation, workNames, season, steps, restDays] = await Promise.all([
     listBoardProjects(userId),
@@ -96,29 +157,8 @@ export default async function ProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Projects"
-        actions={
-          <>
-            <Link
-              href="/app/projects/season"
-              className="btn-ghost whitespace-nowrap"
-              style={season_?.wrapDue ? { color: "var(--accent-strong)" } : undefined}
-            >
-              {season_ ? (
-                <>
-                  <span className="hidden sm:inline">{season_.season.name} · </span>
-                  <span className="sm:hidden">Season: </span>
-                  {season_.timing}
-                </>
-              ) : (
-                "Set a season"
-              )}
-            </Link>
-            <PageAddButton target="project" label="New project" />
-          </>
-        }
-      />
+      <ProjectsHeader season={season_} />
+      <ViewSwitch view="board" />
 
       <div className="fade-in-delay-1">
         <ProjectList

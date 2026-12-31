@@ -19,6 +19,8 @@ import { loadNextSteps } from "@/lib/project-steps-data";
 import { listDecideBy } from "@/lib/services/decide-by";
 import { Why } from "@/components/ui/why";
 import { DecideByCard } from "../_components/decide-by";
+import { listProjectTimelines } from "@/lib/services/project-timeline";
+import { ProjectTimelineCard } from "../_components/project-timeline";
 import { listProjectTalks } from "@/lib/services/project-talks";
 import { ProjectTalks } from "../_components/project-talks";
 import { WorkProjectToggle } from "../_components/work-project-toggle";
@@ -45,7 +47,7 @@ export default async function ProjectDetailPage({
   const userId = await resolveActiveUserId();
   const now = new Date();
 
-  const [detail, areas, plan, tools, isWork, workMarks, talks, steps, decideBy] = await Promise.all([
+  const [detail, areas, plan, tools, isWork, workMarks, talks, steps, decideBy, timelines] = await Promise.all([
     getBoardProject(userId, id),
     listAreas(userId),
     getProjectPlan(userId, id).catch(() => null),
@@ -55,6 +57,7 @@ export default async function ProjectDetailPage({
     listProjectTalks(userId, now),
     loadNextSteps(userId, now, { projectId: id }),
     listDecideBy(userId),
+    listProjectTimelines(userId),
   ]);
   if (!detail) notFound();
 
@@ -141,6 +144,15 @@ export default async function ProjectDetailPage({
           now={now}
         />
       </div>
+
+      {project.status === "done" ? null : (
+        <Card padding="sm" className="fade-in-delay-1">
+          <ProjectTimelineCard
+            project={{ id: project.id, name: project.name, stages: timelines.get(project.id) ?? [] }}
+            today={now.toLocaleDateString("en-CA")}
+          />
+        </Card>
+      )}
 
       <Card padding="sm" className="fade-in-delay-1">
         <DecideByCard projectId={project.id} row={decideBy.get(project.id) ?? null} why={<Why id="decide-by" />} />
