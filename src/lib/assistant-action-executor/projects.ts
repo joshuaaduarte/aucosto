@@ -7,11 +7,13 @@ import { boardStatusMeta, isNowStatus, normalizeBoardStatus, nowSlotError } from
 import { updateProject, listBoardProjects, createBoardProject, deleteProject, getProjectDeleteImpact, countUnlinkedCategoryTime, linkCategoryTimeToProject, setSeason } from "@/lib/services/projects";
 import { setNextStep } from "@/lib/services/project-steps";
 import { updateProjectPlan, addProjectQuestion, addProjectBlocker, getProjectPlan } from "@/lib/services/project-planning";
-import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetProjectLinksInput, LogProjectTalkInput, SetProjectWorkInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
+import { AddProjectBlockerInput, AddProjectMilestoneInput, AddProjectQuestionInput, CreateProjectInput, DeleteProjectInput, LinkTimeToProjectInput, SetProjectNextActionInput, SetProjectLinksInput, LogProjectTalkInput, SetProjectTimelineInput, SetProjectWorkInput, SetSeasonInput, UpdateProjectInput, UpdateProjectPlanInput } from "./schemas";
 import { err, err2, errAmbiguous, fmtMinutes, resolveProjectRef, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 import { getProjectLinks, setProjectLinks } from "@/lib/services/project-tools";
 import { logTalk, setTalkGoal } from "@/lib/services/project-talks";
+import { setProjectTimeline } from "@/lib/services/project-timeline";
+import { cleanStages, stageDates, stagesProblem, type TimelineStage } from "@/lib/project-timeline";
 import { setProjectWork } from "@/lib/services/work-hours";
 import { TOOL_KINDS, TOOL_LABELS, normalizeLinks, type ProjectLinksMeta } from "@/lib/project-tools";
 
@@ -608,6 +610,39 @@ export async function executeLogProjectTalk(userId: string, n: Record<string, un
     summary: talkId
       ? `Logged a conversation with ${String(n.who)} for ${String(n.projectName ?? "the project")}`
       : `${String(n.projectName ?? "Project")}: ${Number(n.perWeek)} conversations a week`,
+  };
+}
+
+export async function previewSetProjectTimeline(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = SetProjectTimelineInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { projectName, projectId, stages } = parsed.data;
+  const problem = stagesProblem(stages);
+  if (problem) return err(problem);
+  const ref = await resolveProjectRef(userId, { projectName, projectId });
+  if (!ref.ok) return errAmbiguous(ref.error, ref.candidates);
+  const clean = cleanStages(stages);
+  return {
+    ok: true,
+    previewText: clean.length
+      ? `${ref.project.name}: ${clean.map((stage) => `${stage.name}, ${stageDates(stage)}`).join("; ")}`
+      : `Clear the dates of ${ref.project.name}`,
+    normalizedInput: { projectId: ref.project.id, projectName: ref.project.name, stages: clean },
+    warnings: [],
+  };
+}
+
+export async function executeSetProjectTimeline(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  const projectId = String(n.projectId);
+  const stages = n.stages as TimelineStage[];
+  await setProjectTimeline(userId, projectId, stages);
+  return {
+    ok: true,
+    recordId: projectId,
+    recordType: "ProjectTimeline",
+    summary: stages.length
+      ? `${String(n.projectName ?? "Project")}: ${stages.length} ${stages.length === 1 ? "stage" : "stages"} on the timeline`
+      : `${String(n.projectName ?? "Project")}: dates cleared`,
   };
 }
 

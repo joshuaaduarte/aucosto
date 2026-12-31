@@ -276,7 +276,8 @@ List projects with IDs, status, open task counts, and next actions.
       "doneTaskCount": 7,
       "nextAction": "Ship the API",
       "lastWorkedAt": "2024-06-24T08:00:00.000Z",
-      "daysUntilTarget": 10
+      "daysUntilTarget": 10,
+      "timeline": [{ "name": "Order parts", "start": "2024-07-01", "end": "2024-07-14" }]
     }
   ],
   "count": 1
@@ -411,7 +412,7 @@ through the same risk gating and audit trail as the REST routes. See
 | `high` | `true` | Always rejected — cannot execute via API |
 
 Current risk assignments:
-- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_work`, `set_job_switch`, `log_project_talk`, `save_place`, `save_trip`, `add_pick`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `log_meal`, `log_drink`, `log_weight`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_goals`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
+- `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_timeline`, `set_project_work`, `set_job_switch`, `log_project_talk`, `save_place`, `save_trip`, `add_pick`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `log_meal`, `log_drink`, `log_weight`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_goals`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
 - `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
@@ -908,6 +909,7 @@ with a project attached, so every time path links one:
   latest one wins; the board and hub show it, and the wrap-up screen
   (`/app/projects/season`) opens in its last three days.
 - `log_project_talk` (`projectName`/`projectId`, `who`, optional `learned`, optional `perWeek` 0 to 10; low risk) logs an outside conversation for a project; `perWeek` sets the weekly goal and only when the person asks
+- `set_project_timeline` (`projectName`/`projectId`, `stages`: up to 8 of `{ name, start, end }` as YYYY-MM-DD, both days included; low risk) sets the bars on Projects → Timeline. It replaces the whole list, so read the project's `timeline` from `GET /api/assistant/projects` first; `[]` clears it.
 - `set_project_work` (`projectName`/`projectId`, `work` true/false; low risk)
 - `set_job_switch` (`to`, `lastDay`, `startDay` as YYYY-MM-DD, optional `from`, or `clear: true`; low risk; only from what the person said) dates a change of jobs. Nothing moves until `startDay`; from then the Work page, the employer cue for work tasks and "Work" on a block mean the new job. The latest wins; `clear` works only before `startDay`.
 - `save_place` (`name`; for a new place `address` (looked up server-side) or `latitude`+`longitude`; optional `notes` (hours, mass times, schedules), `watch` (iPhone watches it, 18 max, default false for new), `radius` 100–400, `startsLabel`; same name updates, and an update never moves the pin unless you pass latitude+longitude (a changed address is stored as text only); low risk)

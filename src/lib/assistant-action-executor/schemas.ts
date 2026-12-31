@@ -570,6 +570,14 @@ export const LogProjectTalkInput = z
   })
   .refine((input) => input.who !== undefined || input.perWeek !== undefined, { message: "Give who, perWeek, or both." });
 
+export const SetProjectTimelineInput = z.object({
+  projectName: z.string().min(1).max(200).optional(),
+  projectId: z.string().min(1).max(64).optional(),
+  stages: z
+    .array(z.object({ name: z.string().trim().min(1).max(60), start: z.string().max(10), end: z.string().max(10) }))
+    .max(8),
+});
+
 export const SetProjectWorkInput = z.object({
   projectName: z.string().min(1).max(200).optional(),
   projectId: z.string().min(1).max(64).optional(),
@@ -703,6 +711,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   set_season: SetSeasonInput,
   set_project_links: SetProjectLinksInput,
   log_project_talk: LogProjectTalkInput,
+  set_project_timeline: SetProjectTimelineInput,
   set_project_work: SetProjectWorkInput,
   set_job_switch: SetJobSwitchInput,
   save_trip: SaveTripInput,

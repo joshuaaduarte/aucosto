@@ -4,6 +4,8 @@
 // thin wrapper over the existing service reads — no new data-access logic.
 // Serializers are pure and shape rows for JSON output.
 
+import type { TimelineStage } from "@/lib/project-timeline";
+import { listProjectTimelines } from "@/lib/services/project-timeline";
 import "server-only";
 
 import { z } from "zod";
@@ -143,6 +145,8 @@ export interface AssistantProjectRow {
   nextAction: string | null;
   lastWorkedAt: string | null;
   daysUntilTarget: number | null;
+  /** Dated stages on Projects → Timeline; empty when none are set. */
+  timeline: TimelineStage[];
 }
 
 export interface AssistantCalendarRow {
@@ -206,7 +210,7 @@ export function serializeHabit(habit: HabitSummary): AssistantHabitRow {
   };
 }
 
-export function serializeProject(project: BoardProjectCard): AssistantProjectRow {
+export function serializeProject(project: BoardProjectCard, timeline: TimelineStage[] = []): AssistantProjectRow {
   return {
     id: project.id,
     name: project.name,
@@ -216,6 +220,7 @@ export function serializeProject(project: BoardProjectCard): AssistantProjectRow
     nextAction: project.nextAction ?? null,
     lastWorkedAt: iso(project.lastWorkedAt),
     daysUntilTarget: project.daysUntilTarget ?? null,
+    timeline,
   };
 }
 
@@ -271,8 +276,8 @@ export async function fetchAssistantHabits(
 export async function fetchAssistantProjects(
   userId: string,
 ): Promise<{ items: AssistantProjectRow[]; count: number }> {
-  const projects = await listBoardProjects(userId);
-  return { items: projects.map(serializeProject), count: projects.length };
+  const [projects, timelines] = await Promise.all([listBoardProjects(userId), listProjectTimelines(userId)]);
+  return { items: projects.map((project) => serializeProject(project, timelines.get(project.id))), count: projects.length };
 }
 
 export async function fetchAssistantCalendar(

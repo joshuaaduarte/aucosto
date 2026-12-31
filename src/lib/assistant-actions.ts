@@ -360,6 +360,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Log an outside conversation (customer, investor, anyone not on the team) for a project: projectName or projectId, who, learned (what they said, optional). perWeek (0 to 10) sets how many the project wants a week, only when the person says so; 0 stops counting. Only log what the person said happened.",
   },
+  set_project_timeline: {
+    action: "set_project_timeline",
+    risk: "low",
+    confirmationRequired: false,
+    supported: true,
+    description:
+      "Set the dated stages drawn as bars on Projects → Timeline: projectName or projectId, stages (up to 8, each name, start and end as YYYY-MM-DD, both days included). Replaces the project's whole list, so read GET /api/assistant/projects first and send back the stages that stay; [] clears it.",
+  },
   set_project_work: {
     action: "set_project_work",
     risk: "low",

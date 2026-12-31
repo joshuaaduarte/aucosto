@@ -182,6 +182,7 @@ const EVENT_LABELS: Record<string, string> = {
   "project.entry_tagged": "tagged a time entry to a project",
   "project.time_linked": "counted past time toward a project",
   "project.season_set": "set the project season",
+  "project.timeline_set": "set a project's dates",
   "project.decide_by_set": "set a decide-by date",
   "project.decide_by_answered": "answered a decide-by date",
   "project.next_time_set": "noted where to start next time",
