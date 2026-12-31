@@ -151,9 +151,9 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     well: [[-3.18, 3.0, 0], [-3.18, 2.0, 0]],
     stations: {
       // Square to the desk: he sits at the front of the chair with his legs under the desk.
-      desk: { at: [-1.4, -2.84], yaw: PI, exit: [0.0, -1.75], lift: 0.06, hop: 0.75, pull: { node: "chair", by: [0, 1.0] }, uses: ["chair", "desk"] },
-      printer: { at: [0.72, -2.55], yaw: PI, exit: [0.72, -1.9], lift: 0, uses: ["station_printer"] },
-      bench: { at: [2.6, -2.48], yaw: PI, exit: [2.2, -1.75], lift: 0, uses: ["bench", "start_boxes", "focus_drone"] },
+      desk: { at: [-1.4, -2.84], yaw: PI, exit: [0.0, -1.75], lift: 0.06, view: -2.3, hop: 0.75, pull: { node: "chair", by: [0, 1.0] }, uses: ["chair", "desk"] },
+      printer: { at: [0.72, -2.55], yaw: PI, exit: [0.72, -1.9], lift: 0, view: -1.9, uses: ["station_printer"] },
+      bench: { at: [2.6, -2.48], yaw: PI, exit: [2.2, -1.75], lift: 0, view: -1.9, uses: ["bench", "start_boxes", "focus_drone"] },
     },
     taps: {
       desk: { station: "desk", key: "working", label: "Working at his desk" },
@@ -230,10 +230,10 @@ export const SCENES: Record<SceneKey, SceneDef> = {
   office: {
     hub: [0.4, 0.2],
     stations: {
-      office_desk: { at: [-1.4, -2.44], yaw: PI, exit: [0.0, -1.5], lift: 0.06, hop: 0.75, pull: { node: "office_chair", by: [0, 1.0] }, uses: ["office_chair", "office_desk"] },
+      office_desk: { at: [-1.4, -2.44], yaw: PI, exit: [0.0, -1.5], lift: 0.06, view: -2.3, hop: 0.75, pull: { node: "office_chair", by: [0, 1.0] }, uses: ["office_chair", "office_desk"] },
       // Side-on to the board so his marker hand reaches it and his face stays in view.
-      whiteboard: { at: [-2.82, 1.0], yaw: 0, exit: [-2.3, 0.5], lift: 0, uses: ["whiteboard"] },
-      coffee: { at: [3.7, -2.52], yaw: PI, exit: [3.7, -1.6], lift: 0, uses: ["coffee"] },
+      whiteboard: { at: [-2.82, 1.0], yaw: 0, exit: [-2.3, 0.5], lift: 0, view: -0.5, uses: ["whiteboard"] },
+      coffee: { at: [3.7, -2.52], yaw: PI, exit: [3.7, -1.6], lift: 0, view: 0.75, uses: ["coffee"] },
       meeting: { at: [0.34, 1.9], yaw: PI / 2, exit: [-0.66, 0.45], lift: 0.06, hop: 0.75, pull: { node: "meet_chair", by: [-1.0, 0] }, uses: ["meeting"] },
     },
     taps: {

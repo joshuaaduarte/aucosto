@@ -16,10 +16,13 @@ rerun `web` for site changes.
 
 - `sim.sh timer "Brush teeth"` starts a timer; Mini Josh does what it says
   (words in `mini-me-routine.ts`). An open page follows within 10 seconds.
+- `sim.sh dev` serves the same address with live edits, quicker for trying things.
+- `sim.sh place Work` puts him at the office (`place` = home); `sim.sh earn printer`
+  opens a step of his room.
 - `film.sh <udid> <name> <seconds>` films the screen and lays the frames out in
   one picture. `COUNT`, `STEP` and `COLS` set the frames; `OUT` the folder.
 - Let typed text land before the next tap: the simulator runs a little behind.
-- The Mac has to stay awake: asleep, filming hangs.
+- The Mac has to stay awake with its lid open: asleep, filming hangs.
 
 **It shows:** layout, the notch and keyboard, the app shell, taps, WebKit
 drawing, motions. **It can't show:** real speed, heat or battery (it runs on
