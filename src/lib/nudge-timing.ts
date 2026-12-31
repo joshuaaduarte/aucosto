@@ -154,6 +154,8 @@ function joinBlocks(blocks: NudgeBlock[]): string {
 export function buildPlanNudge(options: {
   reflected: boolean;
   plannedTomorrow: number;
+  /** What the day builder would put on it: "Workout 4:30 AM, Dash 5:50 AM and 4 more". */
+  draft?: string | null;
 }): { title: string; body: string; url: string } | null {
   if (options.plannedTomorrow > 0 && options.reflected) return null;
 
@@ -162,6 +164,14 @@ export function buildPlanNudge(options: {
       title: "Tomorrow's set 👌",
       body: "Two minutes on how today went, while it's fresh.",
       url: "/app/reflect",
+    };
+  }
+
+  if (options.draft) {
+    return {
+      title: "Tomorrow is drafted 🌙",
+      body: `${options.draft}. ${options.reflected ? "" : "Reflect on today, then "}${options.reflected ? "Keep" : "keep"} it or change it.`,
+      url: "/app/plan",
     };
   }
 

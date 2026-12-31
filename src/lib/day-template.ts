@@ -124,6 +124,8 @@ export function learnDayTemplate(
 }
 
 export type DraftBlock = {
+  /** The template block it came from. */
+  slot: string;
   title: string;
   startsAt: Date;
   endsAt: Date;
@@ -143,7 +145,7 @@ export const DRAFT_MAX_SLIDE_MINUTES = 90;
 export type DraftPlan = {
   blocks: DraftBlock[];
   /** Usual blocks left out because the day already holds something there. */
-  leftOut: Array<{ title: string; usualStart: Date }>;
+  leftOut: Array<{ title: string; usualStart: Date; slot?: string }>;
 };
 
 const STEP_MS = 5 * 60_000;
@@ -205,11 +207,12 @@ export function planDraftFromTemplate(input: {
     const slidMinutes = (start - baseStart) / 60_000;
     const stillClashes = busy.some((span) => span.start < end && span.end > start);
     if (stillClashes || slidMinutes > DRAFT_MAX_SLIDE_MINUTES) {
-      leftOut.push({ title: block.title, usualStart });
+      leftOut.push({ title: block.title, usualStart, slot: block.slot });
       continue;
     }
     if (end > endOfDay.getTime()) continue;
     drafts.push({
+      slot: block.slot,
       title: block.title,
       startsAt: new Date(start),
       endsAt: new Date(end),

@@ -59,7 +59,8 @@ export async function undoAgentActionAction(
       } else if (kind === "task_fit") {
         await undoTaskFit(userId, recordId);
       } else if (kind === "day_draft") {
-        await undoDayDraft(userId, recordId);
+        // plan_days files several days as one row.
+        for (const day of recordId.split(",")) await undoDayDraft(userId, day);
       } else if (kind === "day_shift") {
         await undoLiveShift(userId, recordId);
       } else if (kind === "health_log") {

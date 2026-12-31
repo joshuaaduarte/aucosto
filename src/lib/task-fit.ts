@@ -237,6 +237,8 @@ export function fitTasksIntoDay(input: {
   busy: BusyWindow[];
   day: Date;
   now: Date;
+  /** Start looking here instead of 8:00 on a future day (never before now today). */
+  dayStart?: Date;
   dayEnd?: Date;
   maxTasks?: number;
   bufferMinutes?: number;
@@ -264,7 +266,13 @@ export function fitTasksIntoDay(input: {
       end: span.endsAt.getTime() + (span.bufferAfterMinutes ?? bufferMinutes) * MINUTE,
     }));
 
-  const startMs = window.startAt?.getTime() ?? null;
+  const isToday = atLocal(input.day, 0).getTime() === atLocal(input.now, 0).getTime();
+  const startMs =
+    window.startAt && input.dayStart
+      ? isToday
+        ? Math.max(window.startAt.getTime(), input.dayStart.getTime())
+        : input.dayStart.getTime()
+      : (window.startAt?.getTime() ?? null);
   const endMs = dayEnd.getTime();
   let tasksPlaced = 0;
 

@@ -215,6 +215,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Draft a day (date YYYY-MM-DD, default tomorrow) from the usual day: blocks planned on at least 4 of the last 6 matching days (workday or weekend), at their usual time, sized by how long they really take. Adds tentative blocks; skips any already on that day. Preview shows the blocks first",
   },
+  plan_days: {
+    action: "plan_days",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Plan one or more whole days by Aucosto's own rules; use this instead of working out a plan yourself and writing blocks one by one. Input: date (YYYY-MM-DD, default tomorrow), days (1-7, default 1), preview (true to only look). Per day: the blocks planned on the last same weekday, what's due, goals still short of their weekly hours, then a couple of Today tasks; max 8 blocks, around everything already there, with room for drives and wind down. Days that already have 3 or more blocks, trips and days off are left alone. Adds tentative blocks and returns each block with its reason, what did not fit and notes. Undo from the hub",
+  },
   fit_tasks_into_day: {
     action: "fit_tasks_into_day",
     risk: "medium",

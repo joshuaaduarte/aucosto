@@ -19,7 +19,7 @@ import { confirmVisit, skipVisit } from "@/lib/visit-confirmations";
 import { blockCategoryName, loadDeviceBlocks } from "@/lib/device-today";
 import { categoryForLabel, pickBlockToStart, tapTime, type DeviceBlock } from "@/lib/native-timer";
 import { OVERRUN_SNOOZED_EVENT } from "@/lib/timer-overrun";
-import { draftDayFromTemplate } from "@/lib/services/day-draft";
+import { planDays } from "@/lib/day-builder-data";
 import type { ViewerContext } from "@/lib/viewer-context";
 
 
@@ -192,14 +192,14 @@ export async function answerConfirmations(
   };
 }
 
-/** "Use my usual day" on the evening notification: draft tomorrow's blocks. */
+/** "Use my usual day" on the evening notification: the built plan for tomorrow, as drafts. */
 export async function draftTomorrow(viewer: ViewerContext, now: Date = new Date()): Promise<DeviceActionResult> {
   if (viewer.role !== "owner") return { ok: false, error: "Plans are on the owner's account." };
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(12, 0, 0, 0);
-  const { created } = await draftDayFromTemplate(viewer.effectiveUserId, tomorrow);
-  return created.length > 0
-    ? { ok: true, message: `Drafted ${created.length} blocks for tomorrow.` }
-    : { ok: false, error: "Not enough history yet for a usual day. Open the app to plan it." };
+  const [planned] = await planDays(viewer.effectiveUserId, tomorrow, { days: 1, now });
+  return planned
+    ? { ok: true, message: `Drafted ${planned.added} blocks for tomorrow.` }
+    : { ok: false, error: "Nothing to draft for tomorrow. Open the app to plan it." };
 }

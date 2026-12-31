@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { Card, PageHeader, SectionLabel } from "@/components/ui";
+import { Card, PageHeader, SectionLabel, Segmented } from "@/components/ui";
 import {
   defaultSlotsForDay,
   resolvePlanMode,
   startOfDay,
 } from "@/lib/day-plan";
-import { draftLengthLabel, leftOutLine, templateLearningLine } from "@/lib/day-template";
+import { toBuiltDayView } from "@/lib/built-day-view";
+import { builtSummary } from "@/lib/day-builder";
+import { buildDays, BUILD_DAYS_MAX, getAutoPlan } from "@/lib/day-builder-data";
 import { localDayKey } from "@/lib/plan-baseline";
 import { getDayDraft } from "@/lib/services/day-draft";
 import { listCalendarItems } from "@/lib/services/calendar";
@@ -23,14 +25,16 @@ import { getKnownNamesForClient } from "@/lib/services/activity-names";
 import { CopyDay } from "./copy-day";
 import { ConfirmList, type ConfirmBlock } from "./confirm-list";
 import { PlanForm } from "./plan-form";
-import { UsualDay, type UsualDayRow } from "./usual-day";
+import { BuiltDayList } from "./built-day";
+import { PlanWeek, type PlanWeekDay } from "./plan-week";
 
 export const dynamic = "force-dynamic";
 
 // The plan screen has exactly two jobs, and which one it shows is decided by
 // the data and the clock, never by a tab: if today already has a plan, confirm
 // it; if the day still has runway, shape today; otherwise shape tomorrow.
-// Both push nudges deep-link straight here.
+// Both push nudges deep-link straight here. `?day=` plans any of the next
+// seven days. The plan itself is worked out by rules (src/lib/day-builder.ts).
 
 function timeLabel(date: Date): string {
   return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -42,16 +46,20 @@ const LOAD_NOTE_WHY: Record<PlanLoadNote["key"], AdviceId> = {
   rest: "planned-rest",
 };
 
-export default async function PlanPage() {
-  const userId = await resolveActiveUserId();
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
+  const [userId, { day: dayParam }] = await Promise.all([resolveActiveUserId(), searchParams]);
   const now = new Date();
+  const days = Array.from({ length: BUILD_DAYS_MAX }, (_, index) => startOfDay(now, index));
+  const asked = days.findIndex((day) => localDayKey(day) === dayParam);
 
   const todayBlocks = await listPlannedBlocks(userId, startOfDay(now));
-  const mode = resolvePlanMode({ now, hasPlanToday: todayBlocks.length > 0 });
+  const usual = resolvePlanMode({ now, hasPlanToday: todayBlocks.length > 0 });
+  const mode: { kind: "confirm" | "plan"; dayOffset: number } =
+    asked === -1 || (asked === 0 && usual.kind === "confirm") ? usual : { kind: "plan", dayOffset: asked };
 
   const [targetBlocks, running, knownNames] = await Promise.all([
-    mode.kind === "plan" && mode.dayOffset === 1
-      ? listPlannedBlocks(userId, startOfDay(now, 1))
+    mode.kind === "plan" && mode.dayOffset > 0
+      ? listPlannedBlocks(userId, startOfDay(now, mode.dayOffset))
       : Promise.resolve(todayBlocks),
     getRunningEntry(userId),
     mode.kind === "plan" ? getKnownNamesForClient(userId, now) : Promise.resolve(undefined),
@@ -98,13 +106,36 @@ export default async function PlanPage() {
   const onTheDay = dayItems
     .filter((item) => !editable.has(item.id))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
-  const draft = mode.kind === "plan" ? await getDayDraft(userId, targetDay) : null;
-  const usualRows: UsualDayRow[] = (draft?.blocks ?? []).map((block) => ({
-    title: block.title,
-    window: `${timeLabel(block.startsAt)}–${timeLabel(block.endsAt)}`,
-    length: draftLengthLabel(block),
-    shifted: block.shifted,
-  }));
+  // The day built by rules, the week after it, and days to copy.
+  const [built, week, autoPlan, draft] = await Promise.all([
+    mode.kind === "plan"
+      ? buildDays(userId, targetDay, { now })
+          .then(([day]) => day ?? null)
+          .catch((error) => {
+            console.error("[plan] could not build the day", error);
+            return null;
+          })
+      : null,
+    buildDays(userId, startOfDay(now, 1), { days: BUILD_DAYS_MAX - 1, now, skipPlanned: true }).catch((error) => {
+      console.error("[plan] could not build the week", error);
+      return [];
+    }),
+    getAutoPlan(userId),
+    mode.kind === "plan" && mode.dayOffset < 2 ? getDayDraft(userId, targetDay) : null,
+  ]);
+  const builtView = built ? toBuiltDayView(built, now) : null;
+  const weekDays = week.flatMap((day): PlanWeekDay[] => {
+    const rows = day.rows.filter((row) => row.picked);
+    if (rows.length === 0) return [];
+    return [
+      {
+        day: day.day,
+        label: new Date(`${day.day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
+        count: rows.length,
+        summary: builtSummary(rows),
+      },
+    ];
+  });
   const dayName =
     mode.dayOffset === 0
       ? "today"
@@ -116,7 +147,9 @@ export default async function PlanPage() {
       ? undefined
       : mode.dayOffset === 0
         ? "Shape the day"
-        : "Tonight";
+        : mode.dayOffset === 1
+          ? "Tonight"
+          : "Ahead";
 
   const heading =
     mode.kind === "confirm"
@@ -128,13 +161,13 @@ export default async function PlanPage() {
   const lede =
     mode.kind === "confirm"
       ? "You set these already. Confirm them, or start one now."
-      : "Two or three blocks is enough. Naming when you'll do something is most of what makes it happen.";
+      : "Worked out from your week, your goals and what's due. Untick anything.";
 
   const planForm = (
     <PlanForm
       knownNames={knownNames}
       target={mode.dayOffset === 0 ? "today" : "tomorrow"}
-      slots={defaultSlotsForDay({ now, dayOffset: mode.dayOffset })}
+      slots={defaultSlotsForDay({ now, dayOffset: mode.dayOffset === 0 ? 0 : 1 })}
       initial={targetBlocks
         .slice()
         .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
@@ -159,7 +192,7 @@ export default async function PlanPage() {
         subtitle={
           <>
             <span className="font-semibold" style={{ color: "var(--text)" }}>
-              {heading}
+              {heading.endsWith("?") ? heading : `${heading}.`}
             </span>{" "}
             {lede}
           </>
@@ -167,6 +200,15 @@ export default async function PlanPage() {
       />
 
       <div className="max-w-lg space-y-6">
+        <Segmented
+          aria-label="Day to plan"
+          value={localDayKey(targetDay)}
+          options={days.map((day, index) => ({
+            value: localDayKey(day),
+            label: index === 0 ? "Today" : day.toLocaleDateString("en-US", { weekday: "short" }),
+            href: `/app/plan?day=${localDayKey(day)}`,
+          }))}
+        />
         {loadNotes.length > 0 ? (
           <Card
             as="ul"
@@ -191,15 +233,15 @@ export default async function PlanPage() {
           />
         ) : (
           <>
-          {draft && (usualRows.length > 0 || draft.template.daysSeen > 0) ? (
-            <UsualDay
-              target={mode.dayOffset === 0 ? "today" : "tomorrow"}
-              heading={`Your usual ${targetDay.toLocaleDateString("en-US", { weekday: "long" })}`}
-              rows={usualRows}
-              learning={templateLearningLine(draft.template)}
-              leftOut={leftOutLine(draft.leftOut)}
-              calendarHref={`/app/calendar?view=1d&day=${localDayKey(targetDay)}`}
-            />
+          {builtView ? (
+            <Card as="section" padding="none" className="px-4 py-3.5">
+              <h2 className="text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
+                {built?.planned && builtView.rows.length > 0 ? `What could still go on ${dayName}` : `A plan for ${dayName}`}
+              </h2>
+              <div className="mt-1">
+                <BuiltDayList key={`${builtView.day}-${builtView.rows.length}`} view={builtView} why={<Why id="built-day" />} />
+              </div>
+            </Card>
           ) : null}
           {draft && !draft.away ? (
             <CopyDay
@@ -242,9 +284,9 @@ export default async function PlanPage() {
               </ul>
             </Card>
           ) : null}
-          {onTheDay.length >= 4 && targetBlocks.length === 0 ? (
+          {mode.dayOffset > 1 ? null : (onTheDay.length >= 4 || (builtView?.rows.length ?? 0) > 0) && targetBlocks.length === 0 ? (
             <details>
-              <summary className="btn-ghost inline-flex cursor-pointer list-none">Add blocks</summary>
+              <summary className="btn-ghost inline-flex cursor-pointer list-none">Write your own</summary>
               <div className="mt-3">{planForm}</div>
             </details>
           ) : (
@@ -252,6 +294,8 @@ export default async function PlanPage() {
           )}
           </>
         )}
+
+        <PlanWeek key={weekDays.map((day) => day.day).join()} days={weekDays} auto={autoPlan} />
 
         <div className="pt-2">
           <Link

@@ -21,6 +21,7 @@
 
 import { NextResponse } from "next/server";
 import { bearerMatches } from "@/lib/bearer";
+import { resolveOwnerUserId } from "@/lib/owner";
 import { ensureOwnerZone } from "@/lib/owner-zone";
 import { NUDGE_SLOTS, slotDueAt, type NudgeSlot } from "@/lib/nudge-timing";
 import { resolveNudge } from "@/lib/nudge-resolver";
@@ -37,6 +38,7 @@ import { syncAllStaleCalendarFeeds } from "@/lib/services/calendar-feeds";
 import { runTimerChecks } from "@/lib/timer-overrun";
 import { runDailyTaskSink } from "@/lib/services/do/tidy";
 import { pruneOldStops } from "@/lib/services/stops";
+import { runAutoPlan } from "@/lib/day-builder-data";
 import { autoLogSureStops } from "@/lib/day-recap";
 
 export const dynamic = "force-dynamic";
@@ -113,6 +115,14 @@ export async function GET(request: Request) {
     } catch (error) {
       console.error("[cron/nudges] log nudge failed", { userId: partnerId }, error);
     }
+  }
+
+  // "Plan tomorrow by itself": an unplanned tomorrow is drafted before the
+  // evening push, so the push talks about what's there. The owner's switch
+  // works without notifications too. Never throws.
+  if (slot === "evening") {
+    const ownerId = await resolveOwnerUserId();
+    for (const userId of new Set([...(ownerId ? [ownerId] : []), ...userIds])) await runAutoPlan(userId, now);
   }
 
   for (const userId of userIds) {

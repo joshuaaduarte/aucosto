@@ -261,6 +261,24 @@ function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
+/** Put back the task statuses an add changed, except tasks whose block was kept. */
+export async function restoreTaskStatuses(
+  userId: string,
+  restore: unknown,
+  keptTaskIds: ReadonlySet<string>,
+): Promise<void> {
+  const rows = Array.isArray(restore) ? (restore as Array<{ taskId?: unknown; status?: unknown }>) : [];
+  for (const row of rows) {
+    if (typeof row.taskId !== "string" || typeof row.status !== "string") continue;
+    if (keptTaskIds.has(row.taskId)) continue;
+    const task = await getDoItemSummary(userId, row.taskId);
+    // Only undo our own change: a task finished or moved on since stays put.
+    if (task && task.status === "scheduled") {
+      await updateDoItem(userId, row.taskId, { status: row.status as typeof task.status });
+    }
+  }
+}
+
 /**
  * Take back one "fit my tasks" add: remove its blocks and put each task's
  * status back. A block that already has tracked time linked to it is kept
@@ -279,9 +297,6 @@ export async function undoTaskFit(
   if (undone) throw new Error("Already undone.");
   const meta = (added.meta ?? {}) as Record<string, unknown>;
   const ids = stringArray(meta.ids);
-  const restore = Array.isArray(meta.restore)
-    ? (meta.restore as Array<{ taskId?: unknown; status?: unknown }>)
-    : [];
 
   const existing = (await Promise.all(ids.map((id) => getCalendarItem(userId, id)))).filter(
     (item): item is NonNullable<typeof item> => Boolean(item),
@@ -299,15 +314,7 @@ export async function undoTaskFit(
     await deleteCalendarItem(userId, item.id);
     removed += 1;
   }
-  for (const row of restore) {
-    if (typeof row.taskId !== "string" || typeof row.status !== "string") continue;
-    if (keptTaskIds.has(row.taskId)) continue;
-    const task = await getDoItemSummary(userId, row.taskId);
-    // Only undo our own change: a task finished or moved on since stays put.
-    if (task && task.status === "scheduled") {
-      await updateDoItem(userId, row.taskId, { status: row.status as typeof task.status });
-    }
-  }
+  await restoreTaskStatuses(userId, meta.restore, keptTaskIds);
   await recordEvent({
     userId,
     tool: "calendar",

@@ -94,6 +94,10 @@ import { WeeklyReviewCard } from "./_components/weekly-review-card";
 import { neediestGoal, weekStart } from "@/lib/life-budget";
 import { formatMinutes as goalHours } from "@/lib/learned-durations";
 import { loadBudgetWeek } from "@/lib/life-budget-data";
+import { toBuiltDayView } from "@/lib/built-day-view";
+import { loadAutoPlanned, loadDayOffer, runAutoPlan } from "@/lib/day-builder-data";
+import { BuiltDayList } from "./plan/built-day";
+import { AutoPlanned } from "./plan/auto-planned";
 import { plansForToday, triggerNow, triggerWhen } from "@/lib/if-then";
 import { getIfThenPlans } from "@/lib/services/goals";
 import { IfThenRow } from "./_components/if-then-row";
@@ -168,6 +172,8 @@ export default async function HubPage() {
     after(() => syncStaleCalendarFeeds(feedUserId));
     // Mini Josh's finished weeks become saved totals.
     after(() => bankMiniWeeks(feedUserId).catch((error) => console.error("[mini-me] saving weeks failed", error)));
+    // "Plan tomorrow by itself", for evenings when the push didn't run.
+    after(() => runAutoPlan(feedUserId));
   }
 
   // Every read below is independent, so they all start at once: one round
@@ -179,6 +185,7 @@ export default async function HubPage() {
   const todayKey = streakDayKey(now);
   const reviewSince = new Date(now.getTime() - 21 * 86_400_000);
   const planDayStart = startOfPlanDay(now);
+  const offerDay = now.getHours() >= PLAN_TODAY_CUTOFF_HOUR ? startOfPlanDay(now, 1) : now.getHours() < 11 ? planDayStart : null;
   const formatHubTime = (date: Date) =>
     date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone });
   // Signed in (any role) / owner-only reads; the fallback is what a viewer
@@ -307,6 +314,8 @@ export default async function HubPage() {
     trials,
     decideBy,
     decisions,
+    dayOffer,
+    autoPlanned,
   ] = await Promise.all([
     forViewer((id) => getRunningEntry(id), null),
     forViewer((id) => listCompletedSince(id, startOfWeek()), []),
@@ -439,6 +448,10 @@ export default async function HubPage() {
     forOwner((id) => listTrials(id), [] as Trial[]),
     forOwner((id) => listDecideBy(id), new Map<string, DecideBy>()),
     forOwner((id) => listDecisions(id), [] as Decision[]),
+    // A plan worked out by rules (src/lib/day-builder.ts): tomorrow's from
+    // late afternoon, today's in the morning, while the day has none.
+    offerDay ? sinkDone.then(() => forOwner((id) => loadDayOffer(id, offerDay, now), null)) : Promise.resolve(null),
+    forOwner((id) => loadAutoPlanned(id, now), null),
   ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
@@ -838,6 +851,26 @@ export default async function HubPage() {
       detail: lowOffer.line,
       needsAnswer: true,
       body: <LowDayOffer line={lowOffer.line} why={<Why id="low-day" />} />,
+    });
+  }
+  if (dayOffer && !(lowDayIsOn && dayOffer.day === todayKey)) {
+    const view = toBuiltDayView(dayOffer, now);
+    forYou.push({
+      key: `plan-${dayOffer.day}`,
+      icon: "🗓️",
+      title: view.name === "today" ? "A plan for today" : "A plan for tomorrow",
+      detail: view.summary,
+      needsAnswer: true,
+      body: <BuiltDayList view={view} why={<Why id="built-day" />} />,
+    });
+  }
+  if (autoPlanned) {
+    forYou.push({
+      key: `auto-plan-${autoPlanned.day}`,
+      icon: "🗓️",
+      title: autoPlanned.tomorrow ? "Tomorrow planned itself" : "Today planned itself",
+      detail: `${autoPlanned.blocks} ${autoPlanned.blocks === 1 ? "block" : "blocks"}, as drafts`,
+      body: <AutoPlanned day={autoPlanned.day} />,
     });
   }
   if (confirmCount > 0) {
