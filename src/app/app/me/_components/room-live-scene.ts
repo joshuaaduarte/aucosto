@@ -171,7 +171,7 @@ type Station = Omit<StationDef, "at" | "exit" | "via" | "pull" | "uses"> & {
 const STATIONS = Object.fromEntries(
   Object.entries(STATION_DEFS).map(([key, s]) => [
     key,
-    { yaw: s.yaw, lift: s.lift, hop: s.hop, at: v2(s.at), exit: v2(s.exit), via: s.via ? v2(s.via) : undefined, pull: s.pull ? { node: s.pull.node, by: v2(s.pull.by) } : undefined },
+    { yaw: s.yaw, view: s.view, lift: s.lift, hop: s.hop, at: v2(s.at), exit: v2(s.exit), via: s.via ? v2(s.via) : undefined, pull: s.pull ? { node: s.pull.node, by: v2(s.pull.by) } : undefined },
   ]),
 ) as Record<StationKey, Station>;
 
@@ -808,6 +808,8 @@ export async function buildLiveRoom(
   let h = height;
   let heading: HomeRoom | "home" | null = null;
   let party: Party | null = null;
+  /** How far round the camera goes for what he's doing, so his hands show (kept up by `frame`). */
+  let turned = 0;
   /** What the camera turns round when it isn't following him. */
   const middle = whole ? homeMiddle : LOOK_AT;
   const lookGoal = new THREE.Vector3();
@@ -827,7 +829,7 @@ export async function buildLiveRoom(
     if (party?.look) return { look: toPlan(inside(party.centre.x, Math.max(1.2, party.centre.y), party.centre.z)), far: closeDistance() * 0.8 + roomDistance() * 0.2, yaw: 0, rise: RISE.room };
     if (rig.aim === "above") return { look: toPlan(lookGoal.copy(middle)), far: roomDistance() * 0.95, yaw: 0, rise: RISE.above };
     if (rig.aim === "all") return { look: toPlan(lookGoal.copy(middle)), far: roomDistance(), yaw: 0, rise: RISE.room };
-    return { look: toPlan(inside(josh.position.x, 1.75 + josh.position.y * 0.7, josh.position.z)), far: closeDistance(), yaw: 0, rise: RISE.room };
+    return { look: toPlan(inside(josh.position.x, 1.75 + josh.position.y * 0.7, josh.position.z)), far: closeDistance(), yaw: turned, rise: RISE.room };
   };
   /** The view on screen (the shared one; before this room is up, where it will be). */
   const seen = () => rig.view ?? goal();
@@ -1404,9 +1406,12 @@ export async function buildLiveRoom(
   await picture.prepare(scene, camera);
 
   let camMs = -1;
+  const turnNow = () => (here && !gone && !walking ? (STATIONS[act.station].view ?? 0) : 0);
+  turned = turnNow();
   place();
   return {
     snap: (swing = false) => {
+      turned = turnNow();
       const to = goal();
       rig.view = swing ? { ...to, yaw: to.yaw - 0.3 * side } : to;
       folded = fold(1);
@@ -1591,6 +1596,7 @@ export async function buildLiveRoom(
       }
       const dt = camMs < 0 ? 0 : Math.max(0, Math.min(0.1, (ms - camMs) / 1000));
       camMs = ms;
+      turned = turnNow();
       if (!rig.view) rig.view = goal();
       else if (!rig.free) rig.view = between(rig.view, goal(), opts.motion ? 1 - Math.exp(-dt * GLIDE) : 1);
       folded = fold(opts.motion ? 1 - Math.exp(-dt * FOLD) : 1);

@@ -39,6 +39,8 @@ export type StationDef = {
   hop?: number;
   /** A chair at a desk or table: it slides back with him so his legs come out from under before he gets up. */
   pull?: { node: string; by: Spot };
+  /** How far the camera goes round from its usual corner to see his hands at work here (radians; more = further to the plan's right). */
+  view?: number;
   /** The pieces he's meant to touch here (his seat, the desk he reaches over). */
   uses?: string[];
 };
@@ -169,7 +171,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     door: [-1.12, 2.8],
     stations: {
       // Turned a little from the counter, so his face shows while he works.
-      stove: { at: [3.25, -2.55], yaw: PI - 0.75, exit: [3.25, -1.7], lift: 0, uses: ["stove", "pan", "pot_soup", "counters", "counter_tops", "microwave"] },
+      stove: { at: [3.25, -2.55], yaw: PI, exit: [3.25, -1.7], lift: 0, view: -1.8, uses: ["stove", "pan", "pot_soup", "counters", "counter_tops", "microwave"] },
       brew: { at: [2.35, -2.55], yaw: PI - 0.75, exit: [2.35, -1.7], lift: 0, uses: ["counters", "counter_tops", "coffee_maker", "kt_table", "kt_chair_two"] },
       // At the half wall, looking out over the living room.
       sink: { at: [5.3, 0.62], yaw: 0.25, exit: [5.0, -0.4], lift: 0, uses: ["counters", "counter_tops", "sink", "kt_runner"] },
@@ -212,7 +214,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     hub: [0.75, 0.0],
     door: [0.6, 1.5],
     stations: {
-      basin: { at: [-0.2, 0.15], yaw: -PI / 2 + 0.85, exit: [0.4, 0.15], lift: 0, uses: ["vanity", "basin", "brush_cup"] },
+      basin: { at: [-0.2, 0.15], yaw: -PI / 2 + 0.85, exit: [0.4, 0.15], lift: 0, view: -0.5, uses: ["vanity", "basin", "brush_cup"] },
       // Behind the drawn curtain: only the steam shows.
       shower: { at: [0.4, -3.3], yaw: 0, exit: [0.7, -1.2], lift: 0.2, hop: 1.3, uses: ["tub", "shower_shut", "shower_open"] },
     },

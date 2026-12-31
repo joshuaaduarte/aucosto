@@ -4,6 +4,7 @@
 #
 #   scripts/sim/sim.sh db              start the throwaway Postgres (made on first run)
 #   scripts/sim/sim.sh web             build the site and serve it on localhost (stays in front)
+#   scripts/sim/sim.sh dev             the same address with live edits, for trying things (slower pages)
 #   scripts/sim/sim.sh app             build the iPhone app for the simulator, pointed at localhost
 #   scripts/sim/sim.sh timer "Brush teeth" [category]   run a timer (Mini Josh does what it says)
 #   scripts/sim/sim.sh timer           no timer
@@ -40,6 +41,10 @@ web)
   npx next build
   exec npx next start -p "$PORT" -H 127.0.0.1
   ;;
+dev)
+  npx prisma generate >/dev/null
+  exec npx next dev -p "$PORT" -H 127.0.0.1
+  ;;
 app)
   npx cap sync ios
   # Only the generated (gitignored) config points at this Mac.
@@ -51,5 +56,5 @@ app)
   ;;
 timer) node scripts/sim/db.mjs timer "${2:-}" "${3:-}" ;;
 stop) "$PG/native/bin/pg_ctl" -D "$DATA" stop -m fast ;;
-*) sed -n 2,13p "$0"; exit 1 ;;
+*) sed -n 2,14p "$0"; exit 1 ;;
 esac
