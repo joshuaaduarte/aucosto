@@ -4,6 +4,8 @@
 import "server-only";
 import { createCalendarItem, getCalendarItem, updateCalendarItem, deleteCalendarItem, lockDayPlan } from "@/lib/services/calendar";
 import { draftLengthLabel, leftOutLine, templateLearningLine } from "@/lib/day-template";
+import type { BuiltDay } from "@/lib/day-builder";
+import { buildDays, planDays } from "@/lib/day-builder-data";
 import { draftDayFromTemplate, getDayDraft } from "@/lib/services/day-draft";
 import { addTaskFitBlocks, getTaskFitPlan } from "@/lib/services/task-fit";
 import { partTitle, unplacedReasonText } from "@/lib/task-fit";
@@ -11,7 +13,7 @@ import { formatMinutes } from "@/lib/learned-durations";
 import { applyLiveShift, getLiveDay } from "@/lib/services/live-day";
 import { liveLine } from "@/lib/live-day";
 import { joinActivityNames, unjoinActivityName } from "@/lib/services/activity-names";
-import { CreateCalendarBlockInput, DeleteCalendarEventInput, DraftDayFromTemplateInput, FitTasksIntoDayInput, JoinActivityNamesInput, LockDayPlanInput, ShiftRestOfDayInput, UpdateCalendarEventInput } from "./schemas";
+import { CreateCalendarBlockInput, DeleteCalendarEventInput, DraftDayFromTemplateInput, FitTasksIntoDayInput, JoinActivityNamesInput, PlanDaysInput, LockDayPlanInput, ShiftRestOfDayInput, UpdateCalendarEventInput } from "./schemas";
 import { err, err2, idNotFound, localDatePart, localTimePart, parseLocalDateTimeStrict, resolveOptionalProject, zodErr } from "./shared";
 import { ExecuteResult, PreviewResult } from "./types";
 
@@ -304,6 +306,85 @@ export async function executeDraftDayFromTemplate(
     recordId: result.day,
     recordType: "DayDraft",
     summary: `Drafted ${result.created.length} blocks on ${result.day} from your usual day`,
+  };
+}
+
+// ── plan_days ──────────────────────────────────────────────────────────────
+
+const builtDayDetails = (day: BuiltDay) => ({
+  day: day.day,
+  quiet: day.quiet,
+  alreadyPlanned: day.planned,
+  blocks: day.rows
+    .filter((row) => row.picked)
+    .map((row) => ({
+      title: row.title,
+      startsAt: row.startsAt.toISOString(),
+      endsAt: row.endsAt.toISOString(),
+      why: row.why,
+    })),
+  notAdded: [
+    ...day.rows.filter((row) => !row.picked).map((row) => `${row.title}: ${row.why}`),
+    ...day.leftOut,
+  ],
+  notes: day.notes,
+});
+
+export async function previewPlanDays(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = PlanDaysInput.safeParse(raw ?? {});
+  if (!parsed.success) return zodErr(parsed.error);
+  const now = new Date();
+  const date = parsed.data.date ?? tomorrowDatePart(now);
+  const day = parseLocalDateTimeStrict(date, "12:00");
+  if (!day.ok) return err(`Invalid date: ${day.error}`);
+  if (date < localDatePart(now)) return err(`${date} is in the past. Nothing to plan.`);
+  const days = parsed.data.days ?? 1;
+  const built = await buildDays(userId, day.date, { days, now, skipPlanned: true });
+  const lines = built.map((plan) => {
+    const rows = plan.rows.filter((row) => row.picked);
+    const label = `${new Date(`${plan.day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" })} ${plan.day}`;
+    if (rows.length === 0) {
+      const why = plan.planned ? "already planned" : plan.quiet ? `left alone (${plan.quiet})` : "no pattern or goals to go on yet";
+      return `${label}: ${why}`;
+    }
+    return `${label}:\n${rows
+      .map((row) => `  ${localTimePart(row.startsAt)}–${localTimePart(row.endsAt)} ${row.title} (${row.why})`)
+      .join("\n")}`;
+  });
+  if (!built.some((plan) => plan.rows.some((row) => row.picked))) return err(`Nothing to plan. ${lines.join("; ")}`);
+  return {
+    ok: true,
+    previewText: `${parsed.data.preview ? "Preview only. " : ""}Plan ${days === 1 ? date : `${days} days from ${date}`} by Aucosto's rules:\n${lines.join("\n")}`,
+    normalizedInput: {
+      date,
+      dayIso: day.date.toISOString(),
+      days,
+      preview: parsed.data.preview === true,
+      plan: built.map(builtDayDetails),
+    },
+    warnings: built.flatMap((plan) => plan.leftOut.map((line) => `${plan.day}: ${line}`)),
+  };
+}
+
+export async function executePlanDays(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  if (n.preview === true) {
+    return {
+      ok: true,
+      recordId: null,
+      recordType: "DayPlanPreview",
+      summary: "Preview only, nothing added",
+      details: { plan: n.plan ?? [] },
+    };
+  }
+  const added = await planDays(userId, new Date(String(n.dayIso)), { days: Number(n.days) || 1 });
+  const blocks = added.reduce((sum, day) => sum + day.added, 0);
+  return {
+    ok: true,
+    // One draft per day; Undo takes each of them back.
+    recordId: added.map((day) => day.day).join(",") || null,
+    recordType: "DayDraft",
+    summary: `Planned ${added.length} ${added.length === 1 ? "day" : "days"}, ${blocks} blocks, from your week and goals`,
+    details: { added, plan: n.plan ?? [] },
   };
 }
 

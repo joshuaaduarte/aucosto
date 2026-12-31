@@ -25,6 +25,7 @@ import {
 } from "@/lib/services/calendar";
 import { findLatestEvent, recordEvent } from "@/lib/services/events";
 import { getJobSwitch } from "@/lib/services/job-switch";
+import { restoreTaskStatuses } from "@/lib/services/task-fit";
 import { listBlockWork } from "@/lib/services/time-calendar";
 import { listBoardProjects } from "@/lib/services/projects";
 import { homeSlotNotes, nowProjectForTitle } from "@/lib/project-link";
@@ -295,15 +296,19 @@ export async function undoDayDraft(
   const work = await listBlockWork(userId, existing);
   let removed = 0;
   let kept = 0;
+  const keptTaskIds = new Set<string>();
   for (const item of existing) {
     const linked = work.get(item.id);
     if (linked && (linked.finishedCount > 0 || linked.running)) {
       kept += 1;
+      if (item.sourceTool === "do" && item.sourceRefId) keptTaskIds.add(item.sourceRefId);
       continue;
     }
     await deleteCalendarItem(userId, item.id);
     removed += 1;
   }
+  // Task blocks from the day builder: put each task's status back.
+  await restoreTaskStatuses(userId, meta.restore, keptTaskIds);
   await recordEvent({
     userId,
     tool: "calendar",

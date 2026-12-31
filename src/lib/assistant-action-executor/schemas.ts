@@ -379,6 +379,15 @@ export const DraftDayFromTemplateInput = z.object({
     .optional(),
 });
 
+export const PlanDaysInput = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD")
+    .optional(),
+  days: z.coerce.number().int().min(1).max(7).optional(),
+  preview: z.boolean().optional(),
+});
+
 export const FitTasksIntoDayInput = z.object({
   date: z
     .string()
@@ -683,6 +692,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   log_wake_time: LogWakeTimeInput,
   lock_day_plan: LockDayPlanInput,
   draft_day_from_template: DraftDayFromTemplateInput,
+  plan_days: PlanDaysInput,
   fit_tasks_into_day: FitTasksIntoDayInput,
   shift_rest_of_day: ShiftRestOfDayInput,
   join_activity_names: JoinActivityNamesInput,

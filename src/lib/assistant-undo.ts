@@ -20,7 +20,7 @@ export type AgentUndoKind =
  * Only actions that created exactly one new thing (or one batch of list
  * items) can be undone by removing it, plus habit archives and merges, which
  * keep everything they touched and can be put back, and the two day-shaping
- * batches (fit_tasks_into_day, draft_day_from_template), which remove the
+ * batches (fit_tasks_into_day, draft_day_from_template, plan_days), which remove the
  * blocks they added, and shift_rest_of_day, which puts moved blocks back.
  * Other edits,
  * completions, timers and reflections are shown without an undo.
@@ -35,6 +35,7 @@ const UNDO_BY_ACTION: Record<string, AgentUndoKind> = {
   merge_habits: "habit_merge",
   fit_tasks_into_day: "task_fit",
   draft_day_from_template: "day_draft",
+  plan_days: "day_draft",
   shift_rest_of_day: "day_shift",
   log_meal: "health_log",
   log_drink: "health_log",

@@ -5,7 +5,8 @@ import { z } from "zod";
 import { slotWindow, startOfDay } from "@/lib/day-plan";
 import { localDayKey } from "@/lib/plan-baseline";
 import { confirmPlan, savePlan } from "@/lib/services/day-plan";
-import { copyDayPlan, draftDayFromTemplate, undoDayDraft } from "@/lib/services/day-draft";
+import { copyDayPlan, undoDayDraft } from "@/lib/services/day-draft";
+import { addBuiltDay, BUILD_DAYS_MAX, planDays, setAutoPlan } from "@/lib/day-builder-data";
 import { startEntry } from "@/lib/services/time";
 import { setEntryCalendarLink } from "@/lib/services/time-calendar";
 import { withViewer } from "@/lib/server-action";
@@ -99,15 +100,95 @@ export async function startPlannedBlockAction(formData: FormData) {
   }, "Could not start the timer.");
 }
 
-/** "Add my usual day": the learned template as tentative calendar blocks. */
-export async function draftUsualDayAction(target: "today" | "tomorrow") {
-  const parsed = targetSchema.safeParse(target);
+const dayKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const atNoon = (day: string) => new Date(`${day}T12:00:00`);
+
+/** Is this one of the days the plan screen offers (today and the six after)? */
+function plannable(day: string): boolean {
+  const now = new Date();
+  return day >= localDayKey(now) && day <= localDayKey(startOfDay(now, BUILD_DAYS_MAX));
+}
+
+const builtDaySchema = z.object({
+  day: dayKeySchema,
+  rows: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(200),
+        startIso: z.string().datetime({ offset: true }),
+        endIso: z.string().datetime({ offset: true }),
+        taskId: z.string().min(1).max(100).optional(),
+      }),
+    )
+    .min(1)
+    .max(20),
+  offered: z.array(z.string().max(300)).max(40),
+  skipped: z.array(z.string().max(300)).max(40),
+});
+
+/** Add the blocks that were kept from a built day. */
+export async function addBuiltDayAction(input: z.input<typeof builtDaySchema>) {
+  const parsed = builtDaySchema.safeParse(input);
+  if (!parsed.success || !plannable(parsed.data.day)) {
+    return { ok: false as const, error: "Those times don't look right. Look again." };
+  }
+  const { day, rows, offered, skipped } = parsed.data;
+  return withViewer(async (userId) => {
+    const result = await addBuiltDay(
+      userId,
+      atNoon(day),
+      rows.map((row) => ({
+        title: row.title,
+        startsAt: new Date(row.startIso),
+        endsAt: new Date(row.endIso),
+        taskId: row.taskId,
+      })),
+      { offered, skipped },
+    );
+    revalidatePlanPaths();
+    revalidatePath("/app/do");
+    return { ok: true as const, added: result.added };
+  }, "Could not plan the day.");
+}
+
+/** Plan several unplanned days as they stand, each with its own Undo. */
+export async function buildWeekAction(days: string[]) {
+  const parsed = z.array(dayKeySchema).min(1).max(BUILD_DAYS_MAX).safeParse(days);
+  if (!parsed.success || !parsed.data.every(plannable)) return { ok: false as const, error: "Unknown day." };
+  return withViewer(async (userId) => {
+    const wanted = new Set(parsed.data);
+    const added = await planDays(userId, new Date(), { only: wanted });
+    revalidatePlanPaths();
+    revalidatePath("/app/do");
+    if (added.length === 0) return { ok: false as const, error: "Those days are planned already." };
+    return { ok: true as const, days: added.map((row) => row.day) };
+  }, "Could not plan those days.");
+}
+
+/** Take a day's (or several days') planned blocks back off the calendar. */
+export async function undoBuiltDaysAction(days: string[]) {
+  const parsed = z.array(dayKeySchema).min(1).max(BUILD_DAYS_MAX).safeParse(days);
   if (!parsed.success) return { ok: false as const, error: "Unknown day." };
   return withViewer(async (userId) => {
-    const result = await draftDayFromTemplate(userId, resolveDay(parsed.data));
+    let kept = 0;
+    for (const day of parsed.data) kept += (await undoDayDraft(userId, day)).kept;
     revalidatePlanPaths();
-    return { ok: true as const, added: result.created.length };
-  }, "Could not draft the day.");
+    revalidatePath("/app/do");
+    return kept > 0
+      ? { ok: false as const, error: `Undone, except ${kept} with time tracked on ${kept === 1 ? "it" : "them"}.` }
+      : { ok: true as const };
+  }, "Could not undo that.");
+}
+
+/** Let an unplanned tomorrow plan itself in the evening, or not. */
+export async function setAutoPlanAction(on: boolean) {
+  const parsed = z.boolean().safeParse(on);
+  if (!parsed.success) return { ok: false as const, error: "Could not save that." };
+  return withViewer(async (userId) => {
+    await setAutoPlan(userId, parsed.data);
+    revalidatePlanPaths();
+    return { ok: true as const };
+  }, "Could not save that.");
 }
 
 const copyDaySchema = z.object({

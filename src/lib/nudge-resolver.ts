@@ -15,6 +15,10 @@ import {
   type NudgeSlot,
 } from "@/lib/nudge-timing";
 import { getReflection } from "@/lib/services/reflect";
+import { builtSummary } from "@/lib/day-builder";
+import { loadDayOffer } from "@/lib/day-builder-data";
+import { isPlannableBlock } from "@/lib/plan-baseline";
+import { listCalendarItems } from "@/lib/services/calendar";
 import { buildCheckInNudge, untrackedMinutes } from "@/lib/confirm-events";
 import { loadPendingConfirmations } from "@/lib/event-confirmations";
 import { getRunningEntry, listEntriesBetween } from "@/lib/services/time";
@@ -159,21 +163,30 @@ export async function resolveNudge(
     return resolveCheckIn(userId, now);
   }
 
-  const [reflection, tomorrow, recapLine] = await Promise.all([
+  const tomorrowStart = startOfDay(now, 1);
+  const [reflection, tomorrow, recapLine, offer] = await Promise.all([
     getReflection(userId, dayKey(now)),
-    listPlannedBlocks(userId, startOfDay(now, 1)),
+    // Blocks from any screen count as a plan, mirrored calendars don't.
+    listCalendarItems(userId, { from: tomorrowStart, to: startOfDay(now, 2) }).then((items) =>
+      items.filter(
+        (item) =>
+          item.status !== "cancelled" && isPlannableBlock(item) && item.sourceTool !== "feed" && item.sourceTool !== "phone",
+      ),
+    ),
     recapNudgeLine(userId, now),
+    loadDayOffer(userId, tomorrowStart, now),
   ]);
 
   const plan = buildPlanNudge({
     reflected: isRatedReflection(reflection),
     plannedTomorrow: tomorrow.length,
+    draft: offer ? builtSummary(offer.rows.filter((row) => row.picked)) : null,
   });
   // Stops to check ride inside the evening nudge (volume cap), or go alone.
   if (recapLine) {
     if (!plan) return { title: "Your day is ready", body: recapLine, url: "/app/day" };
     plan.body = `${plan.body} ${recapLine}`;
   }
-  // iPhone app: "Use my usual day" drafts tomorrow right from the notification.
+  // iPhone app: "Use my usual day" plans tomorrow right from the notification.
   return plan && tomorrow.length === 0 ? { ...plan, category: PLAN_TOMORROW_CATEGORY } : plan;
 }

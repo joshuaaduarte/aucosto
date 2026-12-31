@@ -16,6 +16,7 @@
 
 import { LOCK_UNLOCK_MINUTES } from "@/lib/app-lock";
 import { STREAK_GOAL_DAYS } from "@/lib/app-streak";
+import { GOAL_BLOCK_MAX, GOAL_BLOCK_MIN, GOAL_BLOCKS_A_DAY } from "@/lib/day-builder";
 import { NEXT_TO_LATER_DAYS } from "@/lib/do-tidy";
 import { LONG_SPEND_MULTIPLE, SPEND_MULTIPLE } from "@/lib/finance-enough";
 import { EMERGENCY_MONTHS, HIGH_INTEREST_BPS } from "@/lib/finance-ladder";
@@ -132,6 +133,8 @@ const S = {
   subtraction: { label: "Adams, Nature, 2021", url: "https://sciencedaily.com/releases/2021/04/210407135801.htm" },
   retrieval: { label: "Spaced retrieval, review of 29 studies, 2021", url: "https://link.springer.com/10.1007/s10648-020-09572-8" },
   forecasting: { label: "Forecast training, 2016", url: "https://core-cms.cambridgecore.org/core/product/123EB18425391D05FA6581FDBB3F309F/core-reader" },
+  routines: { label: "Beshears, gym routines, Management Science, 2020", url: "https://www.hbs.edu/faculty/Pages/item.aspx?num=59135" },
+  control: { label: "Dietvorst, Management Science, 2018", url: "https://repository.upenn.edu/marketing_papers/389" },
 } satisfies Record<string, ResearchSource>;
 
 const LIST = [
@@ -301,6 +304,16 @@ const LIST = [
       "People guess their own tasks too short: in the classic study only about 30% finished when they said they would. Looking at how long it took last time is the usual fix.",
     limits: `Until there's history, work tasks get ${pct(WORK_OVERRUN - 1)}% extra, which is how far yours have run over.`,
     sources: [S.buehler],
+  },
+  {
+    id: "built-day",
+    area: "Planning",
+    rule: "Draft the day from your own week, your goals' hours and what's due. You untick what doesn't fit.",
+    basis: "mixed",
+    found:
+      "People were much more willing to follow an imperfect formula when they could change its answer, even slightly. In a gym experiment, people rewarded only for going at a set time went less often than people rewarded for going at any time. So a goal gets its usual hour when that's free, and another one near the hours you've done it before when it isn't.",
+    limits: `Neither study is about planning a day. Sharing a goal's hours evenly over the days left, ${GOAL_BLOCK_MIN} to ${GOAL_BLOCK_MAX} minutes at a time and ${GOAL_BLOCKS_A_DAY} goals a day, is our default.`,
+    sources: [S.control, S.routines],
   },
   {
     id: "block-cap",

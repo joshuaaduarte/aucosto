@@ -413,7 +413,7 @@ through the same risk gating and audit trail as the REST routes. See
 
 Current risk assignments:
 - `low`: `add_gift_idea`, `add_person_followup`, `add_project_blocker`, `add_project_milestone`, `add_project_question`, `add_reflection`, `add_rolodex_interaction`, `create_habit`, `create_project`, `create_rolodex_person`, `create_task`, `log_habit`, `set_project_next_action`, `tidy_tasks`, `set_season`, `set_project_links`, `set_project_timeline`, `set_project_work`, `set_job_switch`, `log_project_talk`, `save_place`, `save_trip`, `add_pick`, `answer_stop`, `add_home_list_items`, `log_wake_time`, `log_sleep`, `log_meal`, `log_drink`, `log_weight`, `lock_day_plan`, `join_activity_names`, `start_challenge`, `set_goals`, `set_low_day`, `suggest_purchase`, `suggest_purchases`
-- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
+- `medium`: `archive_habit`, `merge_habits`, `complete_task`, `create_calendar_block`, `delete_calendar_event`, `draft_day_from_template`, `plan_days`, `fit_tasks_into_day`, `shift_rest_of_day`, `delete_project`, `delete_time_entry`, `edit_time_entry`, `link_time_to_project`, `log_time_entries`, `log_time_entry`, `start_timer`, `stop_timer`, `swap_timer`, `update_calendar_event`, `update_project`, `update_project_plan`, `update_rolodex_person`, `update_task`
 - `high`: `finance_write` (also `supported: false`)
 
 ---
@@ -570,6 +570,29 @@ POST /api/assistant/actions/execute
   optional when there is exactly one list; a wrong name returns the valid names.
 - `log_habit.date` logs for a past local day (never the future). Omit for today.
 - All times are app-local, 24-hour.
+
+### Plan whole days (medium risk)
+
+```json
+{ "action": "plan_days", "input": { "preview": true } }
+{ "action": "plan_days", "input": { "date": "2027-01-11", "days": 7 } }
+```
+
+Aucosto plans the day itself, by rules and with no AI call. **Use this instead
+of working out a plan and writing `create_calendar_block` calls**: one call
+covers up to 7 days. Then change only what the person asked for.
+
+- **What goes on a day**, in order: the blocks planned on the last same weekday
+  (else the usual workday or weekend day), what's due by the day after, goals
+  still short of their weekly hours after everything planned that week (30 to
+  90 min, at most two), then at most two other Today tasks.
+- **What it keeps to:** 8 blocks, nothing on top of what's there, room for
+  drives, 15 min after work, personal things outside weekday 8:00 to 18:30,
+  nothing after winding down.
+- **Left alone:** days with 3 or more blocks already, trips, days off, low days.
+- Blocks are tentative. Preview's `normalizedInput.plan` (and execute's
+  `details.plan`) has each block with `why`, plus `notAdded` and `notes`.
+- **Undo** from the hub takes back every day the call added.
 
 ### Fit Today tasks into open time (medium risk)
 

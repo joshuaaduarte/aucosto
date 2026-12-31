@@ -12,6 +12,7 @@ export type AgentAddedRow = {
 
 const QUIET_WITHOUT_RECORD = new Set([
   "fit_tasks_into_day",
+  "plan_days",
   "relink_people",
   "tidy_tasks",
   "shift_rest_of_day",

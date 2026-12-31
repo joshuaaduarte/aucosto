@@ -2,7 +2,7 @@
 // (Split out of the former single-file assistant-action-executor.ts.)
 
 import "server-only";
-import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeDraftDayFromTemplate, executeFitTasksIntoDay, previewFitTasksIntoDay,
+import { executeCreateCalendarBlock, executeDeleteCalendarEvent, executeDraftDayFromTemplate, executeFitTasksIntoDay, previewFitTasksIntoDay, executePlanDays, previewPlanDays,
   previewShiftRestOfDay,
   previewJoinActivityNames,
   executeShiftRestOfDay,
@@ -73,6 +73,7 @@ const PREVIEWS: Record<
   delete_calendar_event: previewDeleteCalendarEvent,
   lock_day_plan: previewLockDayPlan,
   draft_day_from_template: previewDraftDayFromTemplate,
+  plan_days: previewPlanDays,
   fit_tasks_into_day: previewFitTasksIntoDay,
   shift_rest_of_day: previewShiftRestOfDay,
   join_activity_names: previewJoinActivityNames,
@@ -145,6 +146,7 @@ const EXECUTES: Record<
   delete_calendar_event: executeDeleteCalendarEvent,
   lock_day_plan: executeLockDayPlan,
   draft_day_from_template: executeDraftDayFromTemplate,
+  plan_days: executePlanDays,
   fit_tasks_into_day: executeFitTasksIntoDay,
   shift_rest_of_day: executeShiftRestOfDay,
   join_activity_names: executeJoinActivityNames,
