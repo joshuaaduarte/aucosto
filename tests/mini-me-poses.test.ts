@@ -4,6 +4,7 @@ import { Rig } from "@/app/app/me/_components/limbs";
 import { lerpPose, poseFor, type Pose, type Stand } from "@/app/app/me/_components/poses";
 import { HandTools } from "@/app/app/me/_components/room-props";
 import { STATION_DEFS } from "@/lib/mini-me-scenes";
+import { axes } from "@/lib/mini-me-camera";
 import type { ActivityKey, StationKey } from "@/lib/mini-me-routine";
 
 // His joints, where the art has them (public/mini-me/josh-*.glb).
@@ -143,4 +144,29 @@ describe("going from one thing to the next", () => {
     expect(between.armR.reach).toBeCloseTo(0.3);
     expect(between.armR.hy).toBe(brush.armR.hy);
   });
+});
+
+// The camera stands where the station says (`view`), at the height it follows him from (RISE.room).
+describe("Mini Josh's hands, from where you watch", () => {
+  const seenFrom = (key: ActivityKey, station: StationKey, view: number) => {
+    const ahead = new THREE.Vector3(...axes({ yaw: view, rise: 0.57 }).ahead);
+    let clear = 0;
+    for (const t of moments) {
+      const m = at(key, station, t);
+      const turn = new THREE.Matrix4().makeRotationY(STATION_DEFS[station].yaw + m.p.spin);
+      const toCamera = ahead.clone().negate().applyMatrix4(turn.invert());
+      const head = m.head.getWorldPosition(new THREE.Vector3());
+      const free = (["armL", "armR"] as const).some((side) => {
+        const from = m.hand(side).sub(head);
+        const along = Math.max(0, -from.dot(toCamera));
+        return from.addScaledVector(toCamera, along).length() > 0.95;
+      });
+      if (free) clear += 1;
+    }
+    return clear / moments.length;
+  };
+  for (const [key, station] of DOES.filter(([, s]) => STATION_DEFS[s].view !== undefined))
+    it(`${key} (${station}): a hand shows past his head`, () => {
+      expect(seenFrom(key, station, STATION_DEFS[station].view!)).toBeGreaterThan(0.8);
+    });
 });

@@ -223,7 +223,7 @@ export function poseFor(key: ActivityKey, t: number, stand: Stand): Pose {
       p.spin = 0.62 * (1 - over) - 0.45 * over;
       p.lean = 0.42 * over;
       const stroke = sin(t * 17) * brush;
-      p.head = 0.12 + 0.2 * over + 0.012 * stroke;
+      p.head = -0.05 + 0.1 * other + 0.37 * over + 0.012 * stroke;
       p.turn = 0.12 - 0.22 * other + 0.2 * during(c, 12.8, 13.3, 14.2, 14.8);
       p.tilt = 0.05 - 0.13 * other;
       // The bristles on his teeth: along them on one side, small up and down on the other.
@@ -242,13 +242,14 @@ export function poseFor(key: ActivityKey, t: number, stand: Stand): Pose {
       // Stirring the pan, a hand on his hip; now and then a taste off the spoon.
       const c = t % 13;
       const taste = during(c, 8.2, 9, 10.6, 11.4);
-      p.lean = 0.16 * (1 - taste);
-      p.head = 0.24 * (1 - taste) + 0.05;
+      // Barely bent over it: his head would hide the pan.
+      p.lean = 0.03 * (1 - taste);
+      p.head = 0.12 * (1 - taste) + 0.05;
       p.turn = 0.02 * (1 - taste) + aside(t) * taste * 0.6;
       const pan = spot(2.93, 1.47, -3.76);
       const a = t * 3.6;
       const tip = pan.add(v(0.12 * cos(a), 0, 0.12 * sin(a)));
-      const stir = v(-0.25, -0.75, 0.55).normalize();
+      const stir = v(-0.48, -0.66, 0.5).normalize();
       const lips = onFace(p, stand, 0.04, MOUTH.y - 0.02, MOUTH.z + 0.08);
       const lift = v(-0.85, 0.36, -0.18).normalize();
       const dir = mix(stir, lift, taste).normalize();
