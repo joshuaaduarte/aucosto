@@ -11,13 +11,15 @@ map. Paths are relative to repo root.
 The daily command center, composed from every other tool.
 
 - **Page:** `src/app/app/page.tsx` — fetches in one `Promise.all`, derives,
-  renders: header → **Now slot** (only the cards that fit the hour, chosen by
-  `pickNowCards` in `_lib/hub-now.ts`: sleep while asleep; sleep + morning
-  check-in 05–11 until done; reflection then "going to bed" from 18:00;
-  otherwise `FocusModuleCard`) → yesterday's reflection (mornings) →
-  `TodayPlanCard` (plan blocks + today's calendar events as one timeline,
-  `buildTodayTimeline`) → `DailyDigestSection` (stat strip) →
-  `InsightOfTheDayCard` (renders nothing without an insight) → `HubMore`
+  renders by part of day (`dayMoment`, `_lib/today-moment.ts`: morning, day,
+  evening): date line → a running block's `TodayPlanCard` → **Now slot**
+  (`pickNowCards` in `_lib/hub-now.ts`: sleep while asleep; sleep + morning
+  check-in; reflection then "going to bed" in the evening; otherwise
+  `FocusModuleCard` when there is no plan) → `TodayPlanCard` (plan blocks +
+  today's calendar events as one timeline, `buildTodayTimeline`) →
+  `GlanceRow` → `ForYouList` (`arrangeForYou`: four rows that fit the hour,
+  the rest folded) → Mini Josh →
+  `HubMore`
   (`<details>`: reflection strip, sleep card, projects, quick actions,
   decision prompts, connections, workspace).
 - **Navigation:** `_components/nav-model.tsx` is the one tool list (groups:

@@ -1,27 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { buildTodayTimeline, pickNowCards } from "@/app/app/_lib/hub-now";
 
-const base = { sleepState: "none" as const, morningCompleted: false, reflectedToday: false };
+const base = { sleepState: "none" as const, reflectedToday: false };
 
 describe("pickNowCards", () => {
   it("shows only the sleep card while asleep", () => {
-    expect(pickNowCards({ ...base, hour: 2, sleepState: "running" })).toEqual(["sleep"]);
-    expect(pickNowCards({ ...base, hour: 7, sleepState: "running" })).toEqual(["sleep"]);
+    expect(pickNowCards({ ...base, moment: "day", sleepState: "running" })).toEqual(["sleep"]);
+    expect(pickNowCards({ ...base, moment: "morning", sleepState: "running" })).toEqual(["sleep"]);
   });
 
   it("shows sleep and the morning check-in until the morning is done", () => {
-    expect(pickNowCards({ ...base, hour: 7 })).toEqual(["sleep", "morning"]);
-    expect(pickNowCards({ ...base, hour: 7, sleepState: "logged", morningCompleted: true })).toEqual(["focus"]);
+    expect(pickNowCards({ ...base, moment: "morning" })).toEqual(["sleep", "morning"]);
+    expect(pickNowCards({ ...base, moment: "day", sleepState: "logged" })).toEqual(["focus"]);
   });
 
   it("falls back to focus during the day", () => {
-    expect(pickNowCards({ ...base, hour: 14 })).toEqual(["focus"]);
+    expect(pickNowCards({ ...base, moment: "day" })).toEqual(["focus"]);
   });
 
   it("asks for the reflection, then bed, in the evening", () => {
-    expect(pickNowCards({ ...base, hour: 21 })).toEqual(["reflect-today", "sleep"]);
-    expect(pickNowCards({ ...base, hour: 21, reflectedToday: true })).toEqual(["sleep"]);
-    expect(pickNowCards({ ...base, hour: 21, reflectedToday: true, sleepState: "logged" })).toEqual(["focus"]);
+    expect(pickNowCards({ ...base, moment: "evening" })).toEqual(["reflect-today", "sleep"]);
+    expect(pickNowCards({ ...base, moment: "evening", reflectedToday: true })).toEqual(["sleep"]);
+    expect(pickNowCards({ ...base, moment: "evening", reflectedToday: true, sleepState: "logged" })).toEqual(["focus"]);
   });
 });
 

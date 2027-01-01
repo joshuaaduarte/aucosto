@@ -7,6 +7,7 @@ import { formatDuration, formatNumber } from "@/lib/health-trends";
 import { fmtMinutes, usualPhrase, type PhoneHeadline } from "@/lib/phone-nudges";
 import { categoryColor } from "@/lib/time-categories";
 import type { DailyDigestLine } from "../_lib/daily-digest";
+import { orderGlance, type DayMoment } from "../_lib/today-moment";
 import { StreakTile } from "./streak-line";
 import {
   statCellStyle,
@@ -17,7 +18,8 @@ import {
   statValueClass,
 } from "@/components/ui";
 
-// Today's glance row: the day in a few numbers, right under the greeting.
+// Today's glance row: the day in a few numbers, under the plan. A phone shows
+// the three that matter at this hour (today-moment.ts); wider screens show all.
 //
 // Oura's Today tab and Apple Fitness both open on a short row of numbers
 // before anything else; the hub had the same facts spread over a sentence,
@@ -168,6 +170,7 @@ export function GlanceRow({
   streak,
   phone,
   health = null,
+  moment,
 }: {
   /** Time, habits and (when visible) money, from the daily digest. */
   lines: DailyDigestLine[];
@@ -175,23 +178,26 @@ export function GlanceRow({
   phone: { headline: PhoneHeadline | null; summary: PhoneDaySummary | null } | null;
   /** Last night's sleep and steps so far; links to the Health page. */
   health?: HealthGlance | null;
+  /** The part of the day: decides which tiles come first. */
+  moment: DayMoment;
 }) {
   const time = lines.find((line) => line.key === "time");
   const habits = lines.find((line) => line.key === "habits");
   const finance = lines.find((line) => line.key === "finance");
   const showPhone = Boolean(phone?.headline && phone.headline.totalMinutes > 0);
 
-  const tiles: Array<{ key: string; node: ReactNode }> = [];
-  if (time) tiles.push({ key: "time", node: <DigestTile line={time} /> });
-  if (habits) tiles.push({ key: "habits", node: <DigestTile line={habits} /> });
-  if (streak) tiles.push({ key: "streak", node: <StreakTile view={streak} href="/app/insights/usage" /> });
-  if (health) tiles.push({ key: "health", node: <HealthTile health={health} /> });
+  const found: Array<{ key: string; node: ReactNode }> = [];
+  if (time) found.push({ key: "time", node: <DigestTile line={time} /> });
+  if (habits) found.push({ key: "habits", node: <DigestTile line={habits} /> });
+  if (streak) found.push({ key: "streak", node: <StreakTile view={streak} href="/app/insights/usage" /> });
+  if (health) found.push({ key: "health", node: <HealthTile health={health} /> });
   if (showPhone && phone?.headline) {
-    tiles.push({ key: "phone", node: <PhoneTile headline={phone.headline} summary={phone.summary} /> });
+    found.push({ key: "phone", node: <PhoneTile headline={phone.headline} summary={phone.summary} /> });
   }
-  if (finance) tiles.push({ key: "finance", node: <DigestTile line={finance} /> });
+  if (finance) found.push({ key: "finance", node: <DigestTile line={finance} /> });
 
-  if (tiles.length === 0) return null;
+  if (found.length === 0) return null;
+  const tiles = orderGlance(found, moment);
 
   const wide =
     tiles.length >= 6
@@ -206,18 +212,13 @@ export function GlanceRow({
   return (
     <section className="fade-in-delay-1" aria-label="Today at a glance" data-testid="glance-row">
       <div
-        className={`${statGridClass} ${tiles.length === 3 || tiles.length >= 5 ? "grid-cols-3" : "grid-cols-2"} ${wide}`}
+        className={`${statGridClass} ${tiles.length >= 3 ? "grid-cols-3" : "grid-cols-2"} ${wide}`}
         style={statGridStyle}
       >
         {tiles.map((tile, index) => (
           <div
             key={tile.key}
-            className={
-              // Three across on a phone; the last of five fills its row.
-              tiles.length === 5 && index === tiles.length - 1
-                ? "col-span-2 sm:col-span-1"
-                : undefined
-            }
+            className={index >= 3 ? "hidden sm:block" : undefined}
             style={statCellStyle}
           >
             {tile.node}

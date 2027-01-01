@@ -2,7 +2,7 @@
 
 // The hub's contextual morning Rhythm card. Rhythms aren't a page — they're
 // the connective tissue the hub grows at the day's edges. The morning check-in
-// (05:00–10:00) lives here: log your wake time, knock out morning habits, then
+// (see today-moment.ts for its hours) lives here: log your wake time, knock out morning habits, then
 // wrap it up.
 //
 // Sleep state and the reflection nudge used to share this card behind the same
@@ -24,6 +24,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { quickLogHabitAction } from "../habits/actions";
 import { formatRhythmDuration } from "@/lib/rhythms";
+import { MORNING_FROM_HOUR, MORNING_UNTIL_HOUR } from "../_lib/today-moment";
 
 export type MorningCardState = {
   /** A wakeup session exists for today (the morning was started). */
@@ -443,7 +444,7 @@ export function RhythmHubCard({
 
   if (hour === null) return null;
 
-  const inMorning = hour >= 5 && hour < 10;
+  const inMorning = hour >= MORNING_FROM_HOUR && hour < MORNING_UNTIL_HOUR;
   if (!inMorning) return null; // outside the morning window → no morning card
 
   // A completed morning no longer shows habits / "Done with morning", but the

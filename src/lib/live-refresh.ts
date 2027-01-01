@@ -30,6 +30,13 @@ export function nextLiveAction(input: {
   return input.busy ? "defer" : "refresh";
 }
 
+/** Today changes with the hour: a screen left open redraws when it turns. */
+export function hourTurned(drawnAt: number, now: number): boolean {
+  const drawn = new Date(drawnAt);
+  const current = new Date(now);
+  return drawn.getHours() !== current.getHours() || drawn.toDateString() !== current.toDateString();
+}
+
 /**
  * Is the person in the middle of something a redraw could disturb? Typing in
  * a field, or a modal / bottom sheet open (they lock body scroll by fixing it).

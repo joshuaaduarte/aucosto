@@ -260,7 +260,7 @@ export function LowDaySwitch() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
-    <p className="px-1 text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
+    <p className="text-[0.75rem]" style={{ color: "var(--text-faint)" }}>
       Rough day?{" "}
       <button
         type="button"
