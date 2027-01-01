@@ -268,20 +268,6 @@ export function deriveConnections(input: {
   return items.slice(0, 4);
 }
 
-export function hourOfDayGreeting(timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    hour12: false,
-    timeZone,
-  }).formatToParts(new Date());
-  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "12");
-  if (hour < 5) return "Still up";
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  if (hour < 21) return "Good evening";
-  return "Good night";
-}
-
 export function resolveViewerTimeZone(timeZone: string | null | undefined): string {
   if (!timeZone || timeZone === "UTC") {
     return "America/Los_Angeles";

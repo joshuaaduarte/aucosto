@@ -15,7 +15,7 @@
 
 import { useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { isBusy, LIVE_POLL_MS, LIVE_RESUME_MIN_GAP_MS, nextLiveAction } from "@/lib/live-refresh";
+import { hourTurned, isBusy, LIVE_POLL_MS, LIVE_RESUME_MIN_GAP_MS, nextLiveAction } from "@/lib/live-refresh";
 import { pauseOutcome } from "./pause-check";
 import { TIMER_CHANGED_EVENT } from "./native-bridge-events";
 
@@ -37,10 +37,12 @@ export function LiveRefresh() {
     let inflight = false;
     let pending = false;
     let lastCheck = 0;
+    let drawnAt = Date.now();
     let retry: ReturnType<typeof setTimeout> | null = null;
 
     const redraw = () => {
       pending = false;
+      drawnAt = Date.now();
       // Opening Instagram is on its way to its pause: a redraw now would cancel it.
       void pauseOutcome().then((outcome) => {
         if (outcome !== "coming") startTransition(() => router.refresh());
@@ -67,6 +69,10 @@ export function LiveRefresh() {
         } else if (action === "defer") {
           known.current = latest;
           pending = true;
+        } else if (window.location.pathname === "/app" && hourTurned(drawnAt, Date.now())) {
+          // Today looks different in the morning, by day and in the evening.
+          if (personIsBusy()) pending = true;
+          else redraw();
         }
       } catch {
         // Offline or a blip: the next tick tries again.

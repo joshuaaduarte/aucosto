@@ -2,24 +2,26 @@
 // sleep, morning check-in, reflection) the hub shows only what fits the hour.
 //
 //   • asleep (a sleep session is running) → the sleep card, to wake up
-//   • morning (05:00–10:59) until the morning check-in is done → sleep + morning
-//   • evening (18:00 on) → today's reflection, then "going to bed"
+//   • morning, until the morning check-in is done → sleep + morning
+//   • evening → today's reflection, then "going to bed"
 //   • otherwise → the one generated focus recommendation
 //
+// Which of those it is comes from dayMoment (today-moment.ts).
 // Pure and server-side; the server clock is pinned to the owner's timezone.
+
+import type { DayMoment } from "./today-moment";
 
 export type NowCard = "sleep" | "morning" | "reflect-today" | "focus";
 
 export function pickNowCards(input: {
-  hour: number;
+  moment: DayMoment;
   sleepState: "running" | "logged" | "none";
-  morningCompleted: boolean;
   reflectedToday: boolean;
 }): NowCard[] {
-  const { hour, sleepState, morningCompleted, reflectedToday } = input;
+  const { moment, sleepState, reflectedToday } = input;
   if (sleepState === "running") return ["sleep"];
-  if (hour >= 5 && hour < 11 && !morningCompleted) return ["sleep", "morning"];
-  if (hour >= 18) {
+  if (moment === "morning") return ["sleep", "morning"];
+  if (moment === "evening") {
     const cards: NowCard[] = [];
     if (!reflectedToday) cards.push("reflect-today");
     if (sleepState === "none") cards.push("sleep");

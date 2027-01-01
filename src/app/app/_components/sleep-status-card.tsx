@@ -327,20 +327,13 @@ function SleepBedtime() {
 
   return (
     <Shell>
-      <div className="flex items-start gap-3">
-        <span aria-hidden className="text-[1.375rem] leading-none">
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="text-[1.125rem] leading-none">
           🌙
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
-            Track your sleep
-          </p>
-          <p className="mt-0.5 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
-            Start a sleep session when you head to bed.
-          </p>
-        </div>
-      </div>
-      <div className="mt-3">
+        <p className="min-w-0 flex-1 text-[0.875rem] font-semibold" style={{ color: "var(--text)" }}>
+          Off to bed?
+        </p>
         <button type="button" onClick={goToBed} disabled={pending} className="btn-ink">
           {pending ? "…" : "Going to bed"}
         </button>

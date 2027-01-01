@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NAV_GROUPS, NavIcon, navActive, SETTINGS_PATHS, visibleTools, type NavTool } from "./_components/nav-model";
+import { NAV_GROUPS, NavIcon, navActive, navSection, SETTINGS_PATHS, visibleTools, type NavTool } from "./_components/nav-model";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { openCommandPalette } from "./_components/command-palette";
 import { openQuickCapture } from "./_components/quick-capture";
@@ -190,11 +190,13 @@ export function AppSidebar(props: NavProps) {
 }
 
 /**
- * The slim bar on top of every phone page: the logo (back to Today) and
- * Search. Pages, theme and sign out live in the tab bar's More sheet; a
+ * The slim bar on top of every phone page: the logo (back to Today), the
+ * page's name and Search. PageHeader leaves the name out on a phone because
+ * it's here. Pages, theme and sign out live in the tab bar's More sheet; a
  * household partner has no More sheet, so theirs stay here.
  */
 export function MobileNav({ isDemoMode, isPartner = false }: NavProps) {
+  const section = navSection(usePathname());
   return (
     <header
       className="lg:hidden sticky top-0 z-20 flex shrink-0 items-center gap-2 px-4"
@@ -214,9 +216,15 @@ export function MobileNav({ isDemoMode, isPartner = false }: NavProps) {
         >
           A
         </span>
-        <span className="text-[0.875rem] font-semibold tracking-tight" style={{ color: "var(--text)" }}>
-          aucosto
-        </span>
+        <span className="sr-only">{isPartner ? "Home" : "Today"}</span>
+      </Link>
+      <Link
+        href={section.href}
+        className="flex min-h-[2.75rem] items-center text-[1rem] font-semibold tracking-tight"
+        style={{ color: "var(--text)" }}
+        data-testid="mobile-section"
+      >
+        {section.label}
       </Link>
       {isDemoMode && (
         <span

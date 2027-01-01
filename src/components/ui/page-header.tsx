@@ -10,6 +10,10 @@
 //   - `actions` holds the page's AddButton plus at most one or two quiet links.
 //   - Sub-pages pass `backHref` (and `backLabel`, default "Back").
 //   - `leading` sits left of the title (a person page's PersonAvatar size="lg").
+//   - On a phone the top bar already says the page's name, so a top-level page
+//     (no `backHref`) keeps its title for screen readers only and its live
+//     line and actions share one row. Every page without a `backHref` must
+//     therefore be named by `navSection` (nav-model.tsx).
 // Server-component safe.
 
 import Link from "next/link";
@@ -36,14 +40,16 @@ export function PageHeader({
   leading,
   className = "",
 }: PageHeaderProps) {
+  const named = !backHref && !leading;
+  const bare = named && !eyebrow && !subtitle && !actions;
   return (
     <header
       data-page-header
       // flex-wrap: the actions sit beside the title when they fit (also on a
       // phone) and drop below it when they don't.
-      className={`fade-in flex flex-wrap items-end justify-between gap-x-4 gap-y-3 ${className}`}
+      className={`${bare ? "max-lg:sr-only " : ""}fade-in flex flex-wrap items-center justify-between gap-x-4 gap-y-3 lg:items-end ${className}`}
     >
-      <div className="min-w-[min(100%,12rem)] flex-1">
+      <div className={`min-w-[min(100%,12rem)] flex-1 ${named && !eyebrow && !subtitle ? "max-lg:sr-only" : ""}`}>
         {backHref ? (
           <Link
             href={backHref}
@@ -74,14 +80,14 @@ export function PageHeader({
           </div>
         ) : (
           <h1
-            className={`${eyebrow ? "mt-1 " : ""}text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]`}
+            className={`${named ? "max-lg:sr-only " : ""}${eyebrow ? "mt-1 " : ""}text-[1.5rem] font-bold tracking-tight sm:text-[1.875rem]`}
             style={{ color: "var(--text)", letterSpacing: "-0.025em" }}
           >
             {title}
           </h1>
         )}
         {subtitle ? (
-          <p className="mt-1 text-[0.8125rem]" style={{ color: "var(--text-muted)" }}>
+          <p className={`${named && !eyebrow ? "lg:mt-1" : "mt-1"} text-[0.8125rem]`} style={{ color: "var(--text-muted)" }}>
             {subtitle}
           </p>
         ) : null}

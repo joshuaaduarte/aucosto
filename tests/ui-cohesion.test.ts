@@ -74,7 +74,7 @@ function navLabels(): Map<string, string> {
 
 /** Pages with no standard header, and why. Keep this list short. */
 const NO_PAGE_HEADER: Record<string, string> = {
-  "": "Today (hub) opens with its own greeting header (_components/hub-header.tsx).",
+  "": "Today (hub) opens with its own one-line header (_components/hub-header.tsx).",
   pause: "Full-screen phone pause interstitial, not a tool page.",
   rhythms: "Redirects to /app; renders nothing.",
 };

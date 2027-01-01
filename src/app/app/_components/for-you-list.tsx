@@ -84,11 +84,34 @@ function RowFace({ item }: { item: ForYouItem }) {
 const rowClass =
   "flex min-h-[3.25rem] w-full cursor-pointer list-none items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-bg-hover";
 
+function Row({ item }: { item: ForYouItem }) {
+  return (
+    <li data-testid={`for-you-${item.key}`} style={{ borderColor: "var(--border-faint)" }}>
+      {item.body ? (
+        <details className="for-you-row group">
+          <summary className={rowClass}>
+            <RowFace item={item} />
+          </summary>
+          <div className="for-you-body px-4 pb-3">{item.body}</div>
+        </details>
+      ) : (
+        <Link href={item.href ?? "#"} className={rowClass}>
+          <RowFace item={item} />
+        </Link>
+      )}
+    </li>
+  );
+}
+
 export function ForYouList({
   items,
+  rest = [],
   footer = null,
 }: {
+  /** The rows worth seeing now (arrangeForYou in _lib/today-moment.ts). */
   items: ForYouItem[];
+  /** The others, behind one "N more" line. */
+  rest?: ForYouItem[];
   /** A quiet line under the rows (the insight of the day). */
   footer?: ReactNode;
 }) {
@@ -111,27 +134,30 @@ export function ForYouList({
               className="rounded-full px-1.5 text-[0.6875rem] tabular normal-case tracking-normal"
               style={{ background: "var(--bg-tint-strong)", color: "var(--text-muted)" }}
             >
-              {items.length}
+              {items.length + rest.length}
             </span>
           </p>
           <ul className="divide-y" style={{ borderColor: "var(--border-faint)" }}>
             {items.map((item) => (
-              <li key={item.key} data-testid={`for-you-${item.key}`} style={{ borderColor: "var(--border-faint)" }}>
-                {item.body ? (
-                  <details className="for-you-row group">
-                    <summary className={rowClass}>
-                      <RowFace item={item} />
-                    </summary>
-                    <div className="for-you-body px-4 pb-3">{item.body}</div>
-                  </details>
-                ) : (
-                  <Link href={item.href ?? "#"} className={rowClass}>
-                    <RowFace item={item} />
-                  </Link>
-                )}
-              </li>
+              <Row key={item.key} item={item} />
             ))}
           </ul>
+          {rest.length > 0 ? (
+            <details className="for-you-row border-t" style={{ borderColor: "var(--border-faint)" }} data-testid="for-you-more">
+              <summary
+                className="flex min-h-[2.75rem] cursor-pointer list-none items-center justify-between gap-3 px-4 text-[0.8125rem] transition-colors hover:bg-bg-hover"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {rest.length} more, for later
+                <Chevron />
+              </summary>
+              <ul className="divide-y border-t" style={{ borderColor: "var(--border-faint)" }}>
+                {rest.map((item) => (
+                  <Row key={item.key} item={item} />
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </>
       ) : null}
       {footer ? (

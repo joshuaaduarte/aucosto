@@ -302,6 +302,15 @@ export function navActive(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** The page a path belongs to, for the phone's top bar ("/app/projects/x" → Projects). */
+export function navSection(pathname: string): { href: string; label: string } {
+  const tool = NAV_TOOLS.find((t) => navActive(t.href, pathname));
+  if (tool) return { href: tool.href, label: tool.label };
+  if (navActive("/app/settings", pathname)) return { href: "/app/settings", label: "Settings" };
+  if (navActive("/app/assistant", pathname)) return { href: "/app/assistant", label: "Assistant" };
+  return { href: "/app", label: "aucosto" };
+}
+
 export function visibleTools({ showFinance, isPartner }: { showFinance: boolean; isPartner: boolean }): NavTool[] {
   return NAV_TOOLS.filter((t) => showFinance || !t.finance).filter((t) => !isPartner || t.partner);
 }
