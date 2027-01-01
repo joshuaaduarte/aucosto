@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { auth } from "@/auth";
 import { startOfMonth, startOfPreviousMonth } from "@/lib/money";
 import { listCalendarItems, listUpcomingCalendarItems } from "@/lib/services/calendar";
 import { restBlockCounts } from "@/lib/plan-load";
@@ -49,7 +48,6 @@ import {
   deriveConnections,
   deriveFocusModule,
   deriveTopActions,
-  hourOfDayGreeting,
   resolveViewerTimeZone,
   sumSpend,
 } from "./_components/hub-derive";
@@ -157,11 +155,10 @@ import { TRIP_SOON_DAYS, daysBetween, leadTrip, tripOn, tripRange, tripWhen } fr
 import { deriveDailyDigest } from "./_lib/daily-digest";
 import { deriveHubPrompts } from "./_lib/hub-prompts";
 import { buildTodayTimeline, pickNowCards } from "./_lib/hub-now";
+import { arrangeForYou, dayMoment } from "./_lib/today-moment";
 
 export default async function HubPage() {
-  const session = await auth();
   const context = await getViewerContext();
-  const firstName = session?.user?.name?.split(" ")[0];
   const timezone = resolveViewerTimeZone(context?.timezone);
 
   const userId = context?.effectiveUserId;
@@ -568,7 +565,6 @@ export default async function HubPage() {
     timeZone: timezone,
   }).format(now);
 
-  const greeting = hourOfDayGreeting(timezone);
   // Away from home, say whose clock the times are in ("Central Time").
   const awayZone = sameClock(timezone, homeZone(), now) ? null : zoneName(timezone, now);
 
@@ -673,10 +669,15 @@ export default async function HubPage() {
   });
 
   // One "Now" slot instead of a stack of contextual cards (see _lib/hub-now).
-  const nowCards = pickNowCards({
+  // Morning, day or evening: decides what leads and what waits (_lib/today-moment).
+  const moment = dayMoment({
     hour: nowHour,
-    sleepState: sleepCardState,
     morningCompleted: wakeStatus?.morning?.completed ?? false,
+    blocksLeft: hubPlanBlocks.some((block) => block.inProgress || !(block.past || block.done || block.deferred)),
+  });
+  const nowCards = pickNowCards({
+    moment,
+    sleepState: sleepCardState,
     reflectedToday,
   });
 
@@ -784,6 +785,16 @@ export default async function HubPage() {
   const firstPerson = peopleReminders[0] ? peopleReminderLine(peopleReminders[0]) : null;
   const confirmCount = confirmRows.length + taskCloseRows.length;
   const forYou: ForYouItem[] = [];
+  if (staleNotices.length > 0) {
+    forYou.push({
+      key: "stale",
+      icon: "⚠️",
+      title: staleNotices.length === 1 ? staleNotices[0]!.title : `${staleNotices.length} sources stopped sending data`,
+      detail: "Numbers that use it may be behind",
+      needsAnswer: true,
+      body: <StaleDataCard notices={staleNotices} />,
+    });
+  }
   const trip = leadTrip(trips, todayKey);
   if (trip && daysBetween(todayKey, trip.startOn) <= TRIP_SOON_DAYS) {
     forYou.push({
@@ -1173,17 +1184,42 @@ export default async function HubPage() {
     });
   }
 
+  const weekday = now.getDay();
+  const asks = arrangeForYou(forYou, {
+    moment,
+    dayOff: weekday === 0 || weekday === 6 || restDaysToday.has(todayKey),
+  });
+  const blockRunning = !lowDayIsOn && hubPlanBlocks.some((block) => block.inProgress && !block.done);
+  // Too late in the evening to make the day a small one.
+  const showLowDaySwitch = Boolean(lowDay) && !lowDayIsOn && !lowOffer && moment !== "evening";
+  const planCard = userId && !lowDayIsOn ? (
+    <TodayPlanCard
+      blocks={hubPlanBlocks}
+      runningLabel={runningEntry?.label ?? null}
+      canPlanToday={canPlanToday}
+      fit={fitPlan ? toFitTasksView(fitPlan) : null}
+      live={
+        liveDay
+          ? {
+              offer: liveDay.offer && liveDay.line ? liveDay.line : null,
+              lastShift: liveDay.lastShift
+                ? { batchId: liveDay.lastShift.batchId, moved: liveDay.lastShift.moved }
+                : null,
+            }
+          : null
+      }
+    />
+  ) : null;
+
   return (
     // Wide screens: the page breaks out of the reading column so the day
     // (left) and everything that wants a look (right) sit side by side.
     <div className="space-y-5 sm:space-y-6 xl:-mx-[110px]">
       <HubHeader
         todayLong={awayZone ? `${todayLong} · ${awayZone}` : todayLong}
-        greeting={greeting}
-        firstName={firstName}
         placeLine={
           currentPlace
-            ? `At ${currentPlace.place} since ${currentPlace.since.toLocaleTimeString(
+            ? `${currentPlace.place} since ${currentPlace.since.toLocaleTimeString(
                 "en-US",
                 { hour: "numeric", minute: "2-digit", timeZone: timezone },
               )}`
@@ -1191,27 +1227,8 @@ export default async function HubPage() {
         }
       />
 
-      {/* How green the day is, and the wall of days it joins. */}
+      {/* How green the day is, in one line. Opens to the checks. */}
       {dayScore ? <GreenDayCard key={todayKey} {...dayScore} why={<Why id="green-day" className="mt-2" />} /> : null}
-
-      {/* The day in a few numbers: time, habits (unless the card above has
-          them), this week, phone, money. */}
-      <GlanceRow
-        lines={dayScore ? digest.lines.filter((line) => line.key !== "habits") : digest.lines}
-        streak={appStreak}
-        phone={phoneToday ? { headline: phoneToday.headline, summary: phoneToday.summary } : null}
-        health={
-          // No night from Health or a log: show the phone's estimate, marked as one.
-          deviceSleep && believableNight(deviceSleep) && healthGlance?.sleepMinutes == null
-            ? {
-                stepsToday: healthGlance?.stepsToday ?? null,
-                mealsToday: healthGlance?.mealsToday ?? 0,
-                sleepMinutes: deviceSleep.asleepMinutes,
-                sleepEstimated: true,
-              }
-            : healthGlance
-        }
-      />
 
       {returnState.isReturning ? (
         <ReturnCard
@@ -1219,8 +1236,6 @@ export default async function HubPage() {
           hasPlanToday={todayPlan.length > 0}
         />
       ) : null}
-
-      <StaleDataCard notices={staleNotices} />
 
       <div className="space-y-5 sm:space-y-6 xl:grid xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start xl:gap-8 xl:space-y-0">
       <div className="min-w-0 space-y-5 sm:space-y-6" data-testid="today-main">
@@ -1236,9 +1251,12 @@ export default async function HubPage() {
         />
       ) : null}
 
+      {/* A block that's running leads, whatever the hour. */}
+      {blockRunning ? planCard : null}
+
       {/* Now: only what fits this hour (focus, sleep, morning or reflection). */}
       {userId ? (
-        nowSlot.some(Boolean) ? <div className="space-y-3">{nowSlot}</div> : null
+        nowSlot.some(Boolean) ? <div className="space-y-3 empty:hidden">{nowSlot}</div> : null
       ) : (
         <FocusModuleCard focus={focus} />
       )}
@@ -1264,24 +1282,40 @@ export default async function HubPage() {
           </div>
         </details>
       ) : null}
-      {userId && !lowDayIsOn ? (
-        <TodayPlanCard
-          blocks={hubPlanBlocks}
-          runningLabel={runningEntry?.label ?? null}
-          canPlanToday={canPlanToday}
-          fit={fitPlan ? toFitTasksView(fitPlan) : null}
-          live={
-            liveDay
-              ? {
-                  offer: liveDay.offer && liveDay.line ? liveDay.line : null,
-                  lastShift: liveDay.lastShift
-                    ? { batchId: liveDay.lastShift.batchId, moved: liveDay.lastShift.moved }
-                    : null,
-                }
-              : null
-          }
-        />
-      ) : null}
+      {blockRunning ? null : planCard}
+
+      {/* The day in a few numbers: time, habits, this week, phone, money. */}
+      <GlanceRow
+        moment={moment}
+        // The strip at the top already has the habits.
+        lines={dayScore ? digest.lines.filter((line) => line.key !== "habits") : digest.lines}
+        green={dayScore?.grid ?? null}
+        streak={appStreak}
+        phone={phoneToday ? { headline: phoneToday.headline, summary: phoneToday.summary } : null}
+        health={
+          // No night from Health or a log: show the phone's estimate, marked as one.
+          deviceSleep && believableNight(deviceSleep) && healthGlance?.sleepMinutes == null
+            ? {
+                stepsToday: healthGlance?.stepsToday ?? null,
+                mealsToday: healthGlance?.mealsToday ?? 0,
+                sleepMinutes: deviceSleep.asleepMinutes,
+                sleepEstimated: true,
+              }
+            : healthGlance
+        }
+      />
+
+      {sameNameOffers.length > 0 ? <SameActivityCard suggestions={sameNameOffers} /> : null}
+
+      </div>
+      <div className="min-w-0 space-y-5 sm:space-y-6" data-testid="today-side">
+      <ForYouList
+        items={asks.shown}
+        rest={asks.rest}
+        // Looking back is for the evening.
+        footer={moment === "evening" && insightOfTheDay ? <InsightOfTheDayCard insight={insightOfTheDay} variant="footer" /> : null}
+      />
+
       {/* After the day itself: how it's going, not what to do. */}
       {miniMe ? (
         <MiniMeCard
@@ -1294,7 +1328,7 @@ export default async function HubPage() {
           })}
         />
       ) : null}
-      {game || appStreak ? (
+      {game || appStreak || showLowDaySwitch ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1">
           {game ? (
             <GameLines
@@ -1308,17 +1342,9 @@ export default async function HubPage() {
             />
           ) : null}
           {appStreak ? <RestToday view={appStreak} /> : null}
+          {showLowDaySwitch ? <LowDaySwitch /> : null}
         </div>
       ) : null}
-      {lowDay && !lowDayIsOn && !lowOffer ? <LowDaySwitch /> : null}
-      {sameNameOffers.length > 0 ? <SameActivityCard suggestions={sameNameOffers} /> : null}
-
-      </div>
-      <div className="min-w-0 space-y-5 sm:space-y-6" data-testid="today-side">
-      <ForYouList
-        items={forYou}
-        footer={<InsightOfTheDayCard insight={insightOfTheDay} variant="footer" />}
-      />
 
       {userId && context?.role !== "partner" ? (
         <>
@@ -1331,6 +1357,8 @@ export default async function HubPage() {
       </div>
 
       <HubMore>
+        {moment === "evening" ? null : <InsightOfTheDayCard insight={insightOfTheDay} />}
+
         {nowCards.includes("reflect-today") ? null : reflectToday}
 
         {userId && !nowCards.includes("sleep") && sleepCardState !== "none" ? sleepCard : null}

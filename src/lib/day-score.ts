@@ -1,8 +1,10 @@
 // Green days: one square per day, like a contribution graph.
 //
 // - A day is made of its habits (the ones due that day) plus one goal block:
-//   one sitting of GOAL_BLOCK_MINUTES or more on any of your goals. Time
-//   tracked for a habit doesn't also count as the goal block.
+//   one sitting of GOAL_BLOCK_MINUTES or more of Dash or a workout (Josh,
+//   2027-01-01: the two that slip). Walks don't count, and time tracked for a
+//   habit doesn't also count as the goal block.
+// - Yesterday can still be filled in today; after that a day is locked.
 // - A day turns green at GREEN_SHARE of those, so 4 habits + a goal block is
 //   green at 4 of 5. Less than that is a lighter shade, everything is deepest.
 // - Past days are judged by the habits you had then, so trimming or adding
@@ -20,12 +22,12 @@ import { weekStartOf } from "@/lib/insights/shared";
 
 /** Share of the day's checks that turns it green. A default, not research. */
 export const GREEN_SHARE = 0.7;
-/** One sitting this long on a goal counts. A default, not research. */
+/** One sitting this long of Dash or a workout counts. A default, not research. */
 export const GOAL_BLOCK_MINUTES = 30;
 /** A pause this short doesn't split a sitting. */
 export const SITTING_GAP_MINUTES = 10;
-/** Weeks drawn on Today, and on the Habits page. */
-export const TODAY_WEEKS = 26;
+/** Weeks Today reads for the run, and weeks drawn on the Habits page. */
+export const TODAY_WEEKS = 8;
 export const YEAR_WEEKS = 53;
 
 const MINUTE = 60_000;
@@ -57,6 +59,23 @@ export function todayLine(done: number, total: number, rest: boolean): string {
 }
 
 // ── The goal block ─────────────────────────────────────────────────────────
+
+const WORKOUT = /\b(workout|gym|strength|lifting|weights|intervals|yoga|pilates|swim|swimming|cycling|hike|hiking|jog|jogging|soccer)\b|^\W*(run|running)\b/i;
+const NOT_A_WORKOUT = /\b(walk|walking|stretch|stretching)\b/i;
+
+/** Which goal block an entry is part of, or null. Words at the job ("strength review") don't count. */
+export function goalBlockKind(entry: { label: string; category?: string | null; project?: string | null }): "dash" | "workout" | null {
+  if (/\bdash\b/i.test(`${entry.label} | ${entry.category ?? ""} | ${entry.project ?? ""}`)) return "dash";
+  const category = (entry.category ?? "").trim().toLowerCase();
+  if (category === "work") return null;
+  if (WORKOUT.test(entry.label)) return "workout";
+  return category === "exercise" && !NOT_A_WORKOUT.test(entry.label) ? "workout" : null;
+}
+
+/** Something that happened at `at` counts if it was written down by the end of the next day. */
+export function loggedInTime(at: Date, loggedAt: Date): boolean {
+  return streakDayKey(loggedAt) <= streakDayKey(addDaysTo(at, 1));
+}
 
 export type GoalSitting = { goalId: string; label: string; startedAt: Date; endedAt: Date };
 export type GoalBlock = { label: string; minutes: number };
@@ -117,8 +136,6 @@ export function buildDayGrid(input: {
   /** Habits due (or done) per local day. */
   habits: ReadonlyMap<string, HabitCheck[]>;
   goalBlocks: ReadonlyMap<string, GoalBlock>;
-  /** False when no goals are saved: days are then habits only. */
-  hasGoals: boolean;
   restDays: ReadonlySet<string>;
   /** Low days whose whole list was finished. */
   lowDaysDone: ReadonlySet<string>;
@@ -131,10 +148,10 @@ export function buildDayGrid(input: {
       if (key > todayKey) return { key, state: "future", level: 0, done: 0, total: 0, did: [] };
       const habits = input.habits.get(key) ?? [];
       const block = input.goalBlocks.get(key);
-      const blockDone = input.hasGoals && (block?.minutes ?? 0) >= GOAL_BLOCK_MINUTES;
+      const blockDone = (block?.minutes ?? 0) >= GOAL_BLOCK_MINUTES;
       const did = habits.filter((habit) => habit.done).map((habit) => habit.title);
       if (blockDone) did.push(`${block!.label} ${block!.minutes}m`);
-      const total = habits.length + (input.hasGoals ? 1 : 0);
+      const total = habits.length + 1;
       const low = input.lowDaysDone.has(key);
       const level = dayLevel(did.length, total);
       return {
@@ -166,7 +183,7 @@ export function buildDayGrid(input: {
 
 /** "3 green days this week · 6 in a row". Counts up only. */
 export function gridLine(grid: Pick<DayGrid, "greenThisWeek" | "run" | "best" | "greenTotal">): string {
-  if (grid.greenTotal === 0) return "Your first green day starts the wall.";
+  if (grid.greenTotal === 0) return "Your first green day starts it off.";
   const week = `${grid.greenThisWeek} green ${grid.greenThisWeek === 1 ? "day" : "days"} this week`;
   const good = grid.greenThisWeek >= STREAK_GOAL_DAYS ? ", a good week" : "";
   const run = grid.run >= 2 ? ` · run of ${grid.run}` : "";
@@ -181,7 +198,7 @@ export function cellLine(cell: DayCell): string {
   return `${date}: ${cell.done} of ${cell.total} · ${cell.did.join(", ")}`;
 }
 
-/** One of today's checks, as the card shows it. */
+/** One of a day's checks, as the card shows it. */
 export type TodayCheck = {
   key: string;
   title: string;

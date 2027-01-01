@@ -250,6 +250,17 @@ export const ArchiveHabitInput = z
   })
   .refine((v) => v.habitName || v.habitId, { message: "habitName or habitId is required" });
 
+export const UpdateHabitInput = z
+  .object({
+    habitName: z.string().min(1, "habitName cannot be empty").max(200).optional(),
+    habitId: z.string().min(1, "habitId cannot be empty").max(100).optional(),
+    title: z.string().trim().min(1, "title cannot be empty").max(200).optional(),
+    /** In the habit's own unit: steps for a count, minutes for a timed one. */
+    target: z.number().int().min(1).max(100_000).optional(),
+  })
+  .refine((v) => v.habitName || v.habitId, { message: "habitName or habitId is required" })
+  .refine((v) => v.title !== undefined || v.target !== undefined, { message: "title or target is required" });
+
 export const MergeHabitsInput = z
   .object({
     fromHabitName: z.string().min(1, "fromHabitName cannot be empty").max(200).optional(),
@@ -707,6 +718,7 @@ export const ACTION_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   suggest_purchases: SuggestPurchasesInput,
   create_habit: CreateHabitInput,
   archive_habit: ArchiveHabitInput,
+  update_habit: UpdateHabitInput,
   merge_habits: MergeHabitsInput,
   add_reflection: AddReflectionInput,
   update_project: UpdateProjectInput,

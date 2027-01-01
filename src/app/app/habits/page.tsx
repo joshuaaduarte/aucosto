@@ -230,9 +230,9 @@ export default async function HabitsPage() {
       )}
 
       {dayScore ? (
-        <section className="fade-in-delay-2 space-y-3">
+        <section id="green-days" className="fade-in-delay-2 scroll-mt-20 space-y-3">
           <SectionLabel>Your year in green days</SectionLabel>
-          <DayWall weeks={dayScore.grid.weeks} todayKey={dayScore.grid.todayKey} line={gridLine(dayScore.grid)} scroll />
+          <DayWall weeks={dayScore.grid.weeks} todayKey={dayScore.grid.todayKey} line={gridLine(dayScore.grid)} />
           <Why id="green-day" />
         </section>
       ) : null}

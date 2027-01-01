@@ -239,7 +239,8 @@ export type AssistantSnapshot = {
       } | null;
 
       /**
-       * Green days: the day's habits plus one goal block of 30+ minutes;
+       * Green days: the day's habits plus one sitting of 30+ minutes of
+       * Dash or a workout;
        * green at 70% (4 of 5). `left` is what's still open today.
        */
       dayScore: { done: number; total: number; green: boolean; left: string[]; greenDaysThisWeek: number } | null;

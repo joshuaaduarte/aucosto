@@ -8,6 +8,7 @@ import {
   listHabits,
   logHabitProgress,
   mergeHabits,
+  updateHabit,
   type HabitSummary,
 } from "@/lib/services/habits";
 import {
@@ -17,6 +18,7 @@ import {
   MergeHabitsInput,
   SetLowDayInput,
   StartChallengeInput,
+  UpdateHabitInput,
 } from "./schemas";
 import { streakDayKey } from "@/lib/app-streak";
 import { ACCOUNTED_TITLE, currentChallenge } from "@/lib/game";
@@ -235,6 +237,39 @@ export async function executeArchiveHabit(
     recordType: "Habit",
     summary: reopen ? `Reopened habit "${habit.title}"` : `Archived habit "${habit.title}"`,
   };
+}
+
+export async function previewUpdateHabit(userId: string, raw: unknown): Promise<PreviewResult> {
+  const parsed = UpdateHabitInput.safeParse(raw);
+  if (!parsed.success) return zodErr(parsed.error);
+  const { habitName, habitId, title, target } = parsed.data;
+  const picked = pickHabit(await listHabits(userId), { name: habitName, id: habitId }, "habit");
+  if (!picked.ok) return picked.preview;
+  const habit = picked.habit;
+  const changes = [
+    ...(title !== undefined ? [`name: "${habit.title}" to "${title}"`] : []),
+    ...(target !== undefined ? [`target: ${habit.targetCount} to ${target}`] : []),
+  ];
+  return {
+    ok: true,
+    previewText: `Change habit "${habit.title}"\n${changes.join("\n")}\nIts history is kept, and past days are read against the new target.`,
+    normalizedInput: {
+      habitId: habit.id,
+      habitTitle: habit.title,
+      ...(title !== undefined ? { title } : {}),
+      ...(target !== undefined ? { target } : {}),
+    },
+    warnings: [],
+  };
+}
+
+export async function executeUpdateHabit(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
+  const habit = await updateHabit(userId, String(n.habitId), {
+    ...(typeof n.title === "string" ? { title: n.title } : {}),
+    ...(typeof n.target === "number" ? { targetCount: n.target } : {}),
+  });
+  if (!habit) throw new Error("That habit no longer exists.");
+  return { ok: true, recordId: habit.id, recordType: "Habit", summary: `Changed habit "${habit.title}"` };
 }
 
 export async function previewMergeHabits(userId: string, raw: unknown): Promise<PreviewResult> {

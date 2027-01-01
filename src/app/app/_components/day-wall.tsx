@@ -35,32 +35,48 @@ function cellStyle(cell: DayCell, isToday: boolean, picked: boolean): CSSPropert
   };
 }
 
+/** One day's square. */
+export function DaySquare({
+  cell,
+  isToday,
+  picked = false,
+  showFuture = false,
+}: {
+  cell: DayCell;
+  isToday: boolean;
+  picked?: boolean;
+  /** Draw days still to come as empty squares instead of leaving a gap. */
+  showFuture?: boolean;
+}) {
+  const future = cell.state === "future";
+  return (
+    <span
+      data-day={future ? undefined : cell.key}
+      data-level={cell.level}
+      title={future ? undefined : cellLine(cell)}
+      className="block h-[14px] w-[14px] cursor-pointer rounded-[3px] transition-colors duration-300"
+      style={cellStyle(future && showFuture ? { ...cell, state: "day" } : cell, isToday, picked)}
+    />
+  );
+}
+
 export function DayWall({
   weeks,
   todayKey,
-  todayLevel,
   line,
-  scroll = false,
 }: {
   weeks: DayCell[][];
   todayKey: string;
-  /** Today's shade as ticked on screen, ahead of the server. */
-  todayLevel?: DayLevel;
   /** What the line under the wall says until a day is tapped. */
   line: string;
-  /** Scroll sideways to older weeks; otherwise only the weeks that fit show. */
-  scroll?: boolean;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const shown = weeks.map((week) =>
-    week.map((cell) => (cell.key === todayKey && todayLevel !== undefined ? { ...cell, level: todayLevel } : cell)),
-  );
-  const pickedCell = picked ? shown.flat().find((cell) => cell.key === picked) : undefined;
+  const pickedCell = picked ? weeks.flat().find((cell) => cell.key === picked) : undefined;
   return (
     <div className="min-w-0">
       <div
-        // rtl starts the scroller at the newest week, and clips the oldest.
-        className={`${scroll ? "overflow-x-auto" : "overflow-hidden"} py-1 pr-1`}
+        // rtl starts the scroller at the newest week.
+        className="overflow-x-auto py-1 pr-1"
         dir="rtl"
         role="img"
         aria-label={`Green days. ${line}`}
@@ -71,7 +87,7 @@ export function DayWall({
         }}
       >
         <div className="flex w-max gap-[3px]" dir="ltr">
-          {shown.map((week, index) => {
+          {weeks.map((week, index) => {
             // A month's name sits over the week its 1st falls in.
             const first = week.find((cell) => cell.key.endsWith("-01"));
             const month = first
@@ -80,17 +96,10 @@ export function DayWall({
             return (
               <div key={week[0]!.key} className="flex w-[14px] flex-col gap-[3px]">
                 <span className="h-3 whitespace-nowrap text-[0.625rem] leading-3" style={{ color: "var(--text-faint)" }}>
-                  {month && index < shown.length - 1 ? month : ""}
+                  {month && index < weeks.length - 1 ? month : ""}
                 </span>
                 {week.map((cell) => (
-                  <span
-                    key={cell.key}
-                    data-day={cell.state === "future" ? undefined : cell.key}
-                    data-level={cell.level}
-                    title={cell.state === "future" ? undefined : cellLine(cell)}
-                    className="block h-[14px] w-[14px] cursor-pointer rounded-[3px] transition-colors duration-300"
-                    style={cellStyle(cell, cell.key === todayKey, cell.key === picked)}
-                  />
+                  <DaySquare key={cell.key} cell={cell} isToday={cell.key === todayKey} picked={cell.key === picked} />
                 ))}
               </div>
             );

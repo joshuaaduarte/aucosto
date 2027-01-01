@@ -13,7 +13,8 @@ import {
   resolveHabitTaskLane,
   summarizeHabit,
 } from "./derive";
-import { listHabitPreferences } from "./preferences";
+import { loggedInTime } from "@/lib/day-score";
+import { HEALTH_NOTE, listHabitPreferences } from "./preferences";
 import { listRestDays } from "@/lib/services/streaks";
 import { impliedHealthMetric } from "@/lib/health-habits";
 import { memoPerRequest } from "@/lib/request-memo";
@@ -110,7 +111,9 @@ export async function listHabitEntriesBetween(
 
 /**
  * Habits due and done per local day since `from` (rules: habitDays). Archived
- * habits are included for the days they were live; "Later" ones are not.
+ * habits are included for the days they were live; "Later" ones are not. A
+ * check-in written down later than the next day doesn't count (loggedInTime),
+ * except Apple Health's, which arrive whenever the phone syncs.
  */
 export async function listHabitDays(userId: string, from: Date, now: Date) {
   requireCan(userId, "habit", "read");
@@ -125,5 +128,15 @@ export async function listHabitDays(userId: string, from: Date, now: Date) {
     }),
     listHabitPreferences(userId),
   ]);
-  return habitDays(habits.filter((habit) => prefs.get(habit.id)?.focus !== "later"), from, now);
+  return habitDays(
+    habits
+      .filter((habit) => prefs.get(habit.id)?.focus !== "later")
+      .map((habit) => ({
+        ...habit,
+        entries: habit.entries.filter((entry) => entry.notes === HEALTH_NOTE || loggedInTime(entry.loggedAt, entry.createdAt)),
+        timeEntries: habit.timeEntries.filter((entry) => loggedInTime(entry.startedAt, entry.createdAt)),
+      })),
+    from,
+    now,
+  );
 }

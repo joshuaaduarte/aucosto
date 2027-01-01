@@ -411,7 +411,7 @@ const LIST = [
   {
     id: "green-day",
     area: "Habits",
-    rule: `A day turns green at ${Math.round(GREEN_SHARE * 100)}% of your habits plus one goal block of ${GOAL_BLOCK_MINUTES} minutes.`,
+    rule: `A day turns green at ${Math.round(GREEN_SHARE * 100)}% of your habits plus ${GOAL_BLOCK_MINUTES} minutes of Dash or a workout.`,
     basis: "mixed",
     found: "In 138 randomized studies, checking progress helped people reach their goals. Seeing a broken streak made people do less afterwards, so a miss is left blank and one miss doesn't end a run.",
     limits: `Nobody has tested the ${Math.round(GREEN_SHARE * 100)}% line or the ${GOAL_BLOCK_MINUTES} minutes. Both are defaults.`,

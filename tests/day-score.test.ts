@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildDayGrid, cellLine, dayLevel, greenAt, gridLine, longestGoalBlocks, todayLine, type GoalBlock, type HabitCheck,
+  buildDayGrid, cellLine, dayLevel, greenAt, gridLine, goalBlockKind, loggedInTime, longestGoalBlocks, todayLine, type GoalBlock, type HabitCheck,
 } from "@/lib/day-score";
 
 // Thursday
@@ -11,7 +11,7 @@ const habits = (done: number, total = 4): HabitCheck[] =>
 const block: GoalBlock = { label: "Dash", minutes: 45 };
 const grid = (over: Partial<Parameters<typeof buildDayGrid>[0]> = {}) =>
   buildDayGrid({
-    now, weeks: 2, habits: new Map(), goalBlocks: new Map(), hasGoals: true, restDays: new Set(), lowDaysDone: new Set(), ...over,
+    now, weeks: 2, habits: new Map(), goalBlocks: new Map(), restDays: new Set(), lowDaysDone: new Set(), ...over,
   });
 const day = (g: ReturnType<typeof grid>, key: string) => g.weeks.flat().find((c) => c.key === key)!;
 
@@ -38,6 +38,16 @@ describe("goal block", () => {
     expect(longestGoalBlocks([sit("dash", at(6), at(6, 20)), sit("dash", at(9), at(9, 15))]).get("2026-12-31")?.minutes).toBe(20);
     expect(longestGoalBlocks([sit("dash", at(6), at(6, 20)), sit("gym", at(6, 20), at(6, 40))]).get("2026-12-31")?.minutes).toBe(20);
   });
+  it("is Dash or a workout: not a walk, a stretch or a word at the job", () => {
+    const kind = (label: string, category: string | null = null) => goalBlockKind({ label, category });
+    expect(["Dash", "Dash huddle with Troy", "Workout: mobility + strength A", "🏃 Run"].map((l) => kind(l))).toEqual(["dash", "dash", "workout", "workout"]);
+    expect([kind("Walk Arlo", "exercise"), kind("Stretch", "exercise"), kind("Strength review", "work"), kind("Dashboard fixes"), kind("Dinner with Ana")]).toEqual([null, null, null, null, null]);
+    expect(goalBlockKind({ label: "PR reviews", category: "work", project: "Dash" })).toBe("dash");
+  });
+  it("takes yesterday until tonight, then locks", () => {
+    expect(loggedInTime(new Date(2026, 11, 30, 12), new Date(2026, 11, 31, 23, 50))).toBe(true);
+    expect(loggedInTime(new Date(2026, 11, 29, 12), new Date(2026, 11, 31, 0, 5))).toBe(false);
+  });
   it("counts an overlapping minute once", () => {
     expect(longestGoalBlocks([sit("dash", at(6), at(6, 20)), sit("dash", at(6, 10), at(6, 25))]).get("2026-12-31")?.minutes).toBe(25);
   });
@@ -48,10 +58,6 @@ describe("the wall", () => {
     const key = "2026-12-30";
     expect(day(grid({ habits: new Map([[key, habits(3)]]), goalBlocks: new Map([[key, block]]) }), key)).toMatchObject({ done: 4, total: 5, level: 3 });
     expect(day(grid({ habits: new Map([[key, habits(3)]]), goalBlocks: new Map([[key, { label: "Dash", minutes: 29 }]]) }), key).level).toBe(2);
-  });
-  it("judges habits alone when there are no goals", () => {
-    const key = "2026-12-30";
-    expect(day(grid({ hasGoals: false, habits: new Map([[key, habits(3)]]), goalBlocks: new Map([[key, block]]) }), key)).toMatchObject({ done: 3, total: 4, level: 3 });
   });
   it("turns a finished low day green and hides what is still to come", () => {
     const g = grid({ lowDaysDone: new Set(["2026-12-29"]) });
@@ -69,7 +75,7 @@ describe("the wall", () => {
     expect(grid({ habits: new Map([["2026-12-29", habits(4)], ["2026-12-30", habits(4)]]) }).run).toBe(2);
   });
   it("talks in counts, never in losses", () => {
-    expect(gridLine({ greenTotal: 0, greenThisWeek: 0, run: 0, best: 0 })).toBe("Your first green day starts the wall.");
+    expect(gridLine({ greenTotal: 0, greenThisWeek: 0, run: 0, best: 0 })).toBe("Your first green day starts it off.");
     expect(gridLine({ greenTotal: 9, greenThisWeek: 5, run: 2, best: 6 })).toBe("5 green days this week, a good week · run of 2 · best run 6");
     expect(cellLine(day(grid(), "2026-12-30"))).toBe("Wed, Dec 30: nothing logged");
   });
