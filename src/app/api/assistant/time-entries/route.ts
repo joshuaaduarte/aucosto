@@ -1,12 +1,16 @@
 // One day's time entries, as logged (read-only). Lets an agent that logs the
 // day from messages see what is already there before adding to it: timers,
 // taps, and what the iPhone filled in by itself (`fromPhone`, times est.),
+// and what started a timer when it wasn't a tap in the app (`startedBy`:
+// "arrival" at a saved place, "phone_button" on a widget or lock screen),
 // so it corrects those instead of logging the same thing twice.
 //
 // GET /api/assistant/time-entries?date=YYYY-MM-DD (defaults to today, server-local).
 
 import { resolveAssistantAuth } from "@/lib/assistant-auth";
 import { MOTION_NOTE } from "@/lib/motion-trips";
+import { PLACE_AUTO_STARTED_EVENT } from "@/lib/motion-confirmations";
+import { listEventsOfTypeSince } from "@/lib/services/events";
 import { listEntriesBetween } from "@/lib/services/time";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -29,7 +33,19 @@ export async function GET(req: Request) {
   const to = new Date(from);
   to.setDate(to.getDate() + 1);
 
-  const entries = await listEntriesBetween(authed.userId, { from, to });
+  // A timer running into this day can have started the day before.
+  const since = new Date(from.getTime() - 24 * 60 * 60 * 1000);
+  const [entries, arrivals, starts] = await Promise.all([
+    listEntriesBetween(authed.userId, { from, to }),
+    listEventsOfTypeSince(authed.userId, PLACE_AUTO_STARTED_EVENT, since).catch(() => []),
+    listEventsOfTypeSince(authed.userId, "time.started", since, { limit: 1000 }).catch(() => []),
+  ]);
+  const startedBy = new Map<string, string>();
+  for (const event of starts) {
+    const source = (event.meta as { source?: unknown } | null)?.source;
+    if (event.refId && typeof source === "string") startedBy.set(event.refId, source);
+  }
+  for (const event of arrivals) if (event.refId) startedBy.set(event.refId, "arrival");
   return NextResponse.json({
     date: from.toLocaleDateString("en-CA"),
     entries: entries.map((entry) => ({
@@ -41,6 +57,7 @@ export async function GET(req: Request) {
       running: !entry.endedAt,
       notes: entry.notes,
       calendarEventId: entry.calendarEventId ?? null,
+      startedBy: startedBy.get(entry.id) ?? null,
       fromPhone: Boolean(entry.notes?.includes(MOTION_NOTE)),
     })),
   });

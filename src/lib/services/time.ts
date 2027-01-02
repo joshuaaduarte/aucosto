@@ -262,6 +262,9 @@ export async function createPastEntry(
   return entry;
 }
 
+/** A timer begun outside the app's own pages. */
+export type TimerSource = "arrival" | "phone_button";
+
 export async function startEntry(
   userId: string,
   input: {
@@ -274,6 +277,8 @@ export async function startEntry(
     // actually began at the start of the untracked gap, not now). Defaults to
     // now. Capped at 24h in the past to mirror the backfill ceiling.
     startedAt?: Date;
+    /** What started it, when it wasn't a tap in the app: kept on the event. */
+    source?: TimerSource;
   },
 ): Promise<TimeEntry> {
   requireCan(userId, "time", "write");
@@ -326,7 +331,13 @@ export async function startEntry(
     tool: "time",
     type: "time.started",
     refId: entry.id,
-    meta: { label: entry.label, category: entry.category, doItemId: entry.doItemId, habitId: entry.habitId },
+    meta: {
+      label: entry.label,
+      category: entry.category,
+      doItemId: entry.doItemId,
+      habitId: entry.habitId,
+      ...(input.source ? { source: input.source } : {}),
+    },
   });
   for (const id of stoppedIds) {
     schedulePeopleLink(userId, { kind: "time", id });

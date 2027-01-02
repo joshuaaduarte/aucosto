@@ -490,7 +490,8 @@ export type ArrivalStart = {
 
 /**
  * What arriving at a saved place starts, if anything. Nothing while a timer
- * runs, at Home, after you've left again, or for an old arrival. Otherwise
+ * runs, at Home or where you slept last night (`sleptHere`: a family house, a
+ * hotel), after you've left again, or for an old arrival. Otherwise
  * the planned block under way or starting within 20 minutes (not one that is
  * itself a trip, or already has time logged against it), else the place's
  * own default ("Work" at the office).
@@ -501,12 +502,13 @@ export function pickArrivalStart<E extends { id: string; title: string; startsAt
   now: Date;
   hasRunningTimer: boolean;
   leftSince: boolean;
+  sleptHere: boolean;
   events: E[];
   linkedEventIds: Set<string>;
   placeDefault: { label: string; category: string | null } | null;
 }): ArrivalStart | null {
   const at = input.arrivedAt.getTime();
-  if (input.hasRunningTimer || input.leftSince || isHomePlace(input.place)) return null;
+  if (input.hasRunningTimer || input.leftSince || input.sleptHere || isHomePlace(input.place)) return null;
   if (at > input.now.getTime() || input.now.getTime() - at > ARRIVAL_STALE_MINUTES * MINUTE) return null;
   const block = input.events
     .filter(
