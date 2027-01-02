@@ -7,7 +7,9 @@ import {
 } from "@/lib/do";
 import { listDoItems, type DoItemSummary } from "@/lib/services/do";
 import { listProjects } from "@/lib/services/projects";
-import { getWorkContextForDoItems } from "@/lib/services/work";
+import { loadRightNow } from "@/lib/right-now";
+import { loadAreaTest } from "@/lib/services/work-hours";
+import { AREA_LABEL, TASK_AREAS, countAreas, isTaskArea } from "@/lib/task-areas";
 import { estimationSparkline } from "@/lib/insights";
 import { Sparkline } from "../insights/_components/charts";
 import { todayKeyNow } from "@/lib/do-dates";
@@ -17,6 +19,9 @@ import { LATER_CAP } from "@/lib/do-tidy";
 import { loadTidyNotice, previewLaterCap } from "@/lib/services/do/tidy";
 import { TidyTasksCard } from "../_components/tidy-tasks-card";
 import { LaterCapCard } from "../_components/later-cap-card";
+import { RightNowList } from "../_components/right-now-list";
+import { toRightNowRows } from "../_components/right-now-rows";
+import { Why } from "@/components/ui/why";
 import { DoCreateForm } from "./create-form";
 import { DoItemCard } from "./do-item-card";
 import { Card, EmptyState, PageHeader, SectionLabel, Segmented } from "@/components/ui";
@@ -125,14 +130,16 @@ function OverflowList<T>({
 export default async function DoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ context?: string; task?: string }>;
+  searchParams: Promise<{ area?: string; task?: string }>;
 }) {
-  const { context: rawContext, task: rawTask } = await searchParams;
+  const { area: rawArea, task: rawTask } = await searchParams;
   const userId = await resolveActiveUserId();
-  const [allItems, projects, workContext, durations, tidyNotice, laterCap] = await Promise.all([
+  const now = new Date();
+  const [allItems, projects, areaOf, rightNow, durations, tidyNotice, laterCap] = await Promise.all([
     listDoItems(userId, { includeDone: true }),
     listProjects(userId),
-    getWorkContextForDoItems(userId),
+    loadAreaTest(userId),
+    loadRightNow(userId, now),
     getLearnedDurations(userId),
     loadTidyNotice(userId),
     previewLaterCap(userId),
@@ -142,23 +149,13 @@ export default async function DoPage({
   const learnedFor = (item: DoItemSummary) =>
     item.estimatedMinutes ? null : (findDurationStat(durations, item.title)?.usualMinutes ?? null);
 
-  // Optional work-context filter: work tasks are ordinary DoItems linked into
-  // a Work workspace; the pills only appear once such links exist.
-  const context =
-    workContext.size > 0 && (rawContext === "work" || rawContext === "personal")
-      ? rawContext
-      : "all";
-  const items = allItems.filter((item) =>
-    context === "work"
-      ? workContext.has(item.id)
-      : context === "personal"
-        ? !workContext.has(item.id)
-        : true,
+  // One area at a time (Work, Home & Ana, Dash, Personal), or all of them.
+  const area = isTaskArea(rawArea) ? rawArea : null;
+  const items = area ? allItems.filter((item) => areaOf(item) === area) : allItems;
+  const areaCounts = countAreas(
+    allItems.filter((item) => item.status !== "done" && item.effectiveLane !== "upcoming").map(areaOf),
   );
-  // Tasks from two jobs: the filter covers both, so it just says Work.
-  const workspaceNames = new Set([...workContext.values()].map((entry) => entry.workspaceName));
-  const workspaceName =
-    workspaceNames.size > 1 ? "Work" : ([...workspaceNames][0] ?? null);
+  const areasShown = TASK_AREAS.filter((option) => areaCounts[option] > 0 || option === area);
 
   const openItems = items.filter((item) => item.status !== "done");
   // Tasks waiting for their day sit under Upcoming, out of the four lanes.
@@ -226,6 +223,8 @@ export default async function DoPage({
       projects={projects}
       todayKey={todayKey}
       learnedMinutes={learnedFor(item)}
+      area={areaOf(item)}
+      showArea={!area}
     />
   );
   // Opened from Search: that one task, on top, with its details showing.
@@ -269,10 +268,30 @@ export default async function DoPage({
               projects={projects}
               todayKey={todayKey}
               learnedMinutes={learnedFor(found)}
+              area={areaOf(found)}
               startOpen
             />
           </ol>
         </Card>
+      ) : null}
+
+      {!area && !found && (rightNow.picks.length > 0 || rightNow.busy || rightNow.windDown) ? (
+        <SectionCard title="Right now">
+          {rightNow.picks.length === 0 ? (
+            <p className="text-[0.875rem]" style={{ color: "var(--text-muted)" }}>
+              {rightNow.busy
+                ? `Your plan has ${rightNow.line.split(" · ").at(-1)}. Nothing here needs you before then.`
+                : "Nothing here needs you tonight."}
+            </p>
+          ) : (
+            <RightNowList
+              rows={toRightNowRows(rightNow.picks)}
+              line={rightNow.line}
+              waiting={rightNow.waiting}
+              why={<Why id="right-now" />}
+            />
+          )}
+        </SectionCard>
       ) : null}
 
       {tidyNotice ? <TidyTasksCard eventId={tidyNotice.eventId} rows={tidyNotice.rows} job={tidyNotice.job} /> : null}
@@ -283,15 +302,18 @@ export default async function DoPage({
         />
       ) : null}
 
-      {workspaceName ? (
+      {areasShown.length > 1 ? (
         <Segmented
           className="fade-in"
-          aria-label="Task context"
-          value={context}
+          aria-label="Area"
+          value={area ?? "all"}
           options={[
             { value: "all", label: "All", href: "/app/do" },
-            { value: "work", label: workspaceName, href: "/app/do?context=work" },
-            { value: "personal", label: "Personal", href: "/app/do?context=personal" },
+            ...areasShown.map((option) => ({
+              value: option,
+              label: `${AREA_LABEL[option]} ${areaCounts[option]}`,
+              href: `/app/do?area=${option}`,
+            })),
           ]}
         />
       ) : null}
@@ -300,7 +322,7 @@ export default async function DoPage({
         <EmptyState
           className="fade-in"
           icon="✓"
-          title="Nothing on your list."
+          title={area ? `Nothing under ${AREA_LABEL[area]}.` : "Nothing on your list."}
           body="Add a task with New task, or press + from any page. Habits stay on the Habits page."
         />
       ) : (

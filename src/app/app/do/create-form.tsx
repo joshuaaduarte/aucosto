@@ -2,11 +2,12 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { DO_BUCKET_SUGGESTIONS, DO_LANE_LABELS, DO_LANES } from "@/lib/do";
+import { DO_LANE_LABELS, DO_LANES } from "@/lib/do";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { AddButton } from "@/components/ui/add-button";
 import { createDoItemAction, type DoState } from "./actions";
 import { useBodyScrollLock } from "../_components/use-body-scroll-lock";
+import { AreaOptions } from "./area-options";
 import { TaskDateChips, TaskDateFields, useTaskDateParse } from "./task-date-preview";
 
 const initialState: DoState = undefined;
@@ -199,22 +200,17 @@ export function DoCreateForm({
                         className="block text-[0.75rem] font-medium"
                         style={{ color: "var(--text-muted)" }}
                       >
-                        Bucket
+                        Area
                       </label>
-                      <input
+                      <select
                         id="do-bucket"
                         name="bucket"
-                        list="do-bucket-suggestions"
                         className="field"
-                        placeholder="work, wedding, health"
                         value={bucket}
                         onChange={(event) => setBucket(event.target.value)}
-                      />
-                      <datalist id="do-bucket-suggestions">
-                        {DO_BUCKET_SUGGESTIONS.map((suggestion) => (
-                          <option key={suggestion} value={suggestion} />
-                        ))}
-                      </datalist>
+                      >
+                        <AreaOptions />
+                      </select>
                     </div>
 
                     <div className="space-y-1.5">

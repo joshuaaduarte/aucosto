@@ -10,7 +10,8 @@
 //    and logs drives and sure Arlo walks at the minutes the phone recorded;
 // 3. leaving a place stops the timer that arriving there started;
 // 4. arriving starts the planned block that is due, else the place's own
-//    default (rules: `pickArrivalStart`). Home starts nothing.
+//    default (rules: `pickArrivalStart`). Home starts nothing, nor does the
+//    place you slept last night.
 //
 // Every change is an event listed in "Filled in for you" with Undo.
 // Composes services only (no prisma here).
@@ -28,6 +29,7 @@ import {
   getCalendarItemCategoryIds,
   listCalendarItems,
 } from "@/lib/services/calendar";
+import { sleptAtPlace } from "@/lib/location";
 import { listEventsOfTypeSince, recordEvent } from "@/lib/services/events";
 import { listLocationSignalsBetween, recordLocationEvent } from "@/lib/services/location";
 import { getRunningEntry, listEntriesBetween, startEntry, stopRunning } from "@/lib/services/time";
@@ -177,6 +179,11 @@ async function startForArrival(
     leftSince: fresh.some(
       (crossing) => crossing.kind === "leave" && same(crossing.place, arrival.place) && crossing.at > arrival.at,
     ),
+    sleptHere: sleptAtPlace(
+      arrival.place,
+      fresh.map((crossing) => ({ place: crossing.place, kind: crossing.kind, occurredAt: crossing.at })),
+      arrival.at,
+    ),
     events,
     linkedEventIds: new Set(events.filter((event) => linked.has(backingCalendarItemId(event.id))).map((event) => event.id)),
     placeDefault: arrival.starts ?? null,
@@ -203,7 +210,7 @@ async function startForArrival(
     const id = ids.get(pick.calendarEventId);
     category = (id ? categories.find((record) => record.id === id)?.name : null) ?? arrival.starts?.category ?? null;
   }
-  const entry = await startEntry(userId, { label: pick.label, category, startedAt: startsAt });
+  const entry = await startEntry(userId, { label: pick.label, category, startedAt: startsAt, source: "arrival" });
   if (pick.calendarEventId) {
     await setEntryCalendarLink(userId, entry.id, pick.calendarEventId).catch((error) =>
       console.error("[places] calendar link failed", error),

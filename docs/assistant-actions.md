@@ -630,6 +630,23 @@ order instead (done/waiting/already-planned ones are skipped with a warning).
 - **Undo:** the hub's "Added for you today" row removes the batch's blocks
   and puts each task's status back (blocks with tracked time stay).
 
+### What to do right now
+
+```http
+GET /api/assistant/right-now
+```
+
+Up to 5 open tasks that fit this moment, best first, each with its `area`
+(work / home / dash / personal) and `why`. Worked out by rules
+(`src/lib/task-moment.ts`) from the place the phone last arrived at, the hour,
+the weather, the block on now, the time left before the next one and deadlines.
+`moment` says what it was based on, `waiting` counts the Today and Next tasks
+set aside and why, `busy` means the plan has something else on, `windDown`
+means it's late. Suggest from this list instead of picking from
+`GET /api/assistant/tasks`; those rows carry `area` too. `area` on
+`update_task` moves one task (`null` goes back to the rules), and
+`set_project_work` with `area` moves a whole project.
+
 ### The live day: forecast and "shift the rest" (medium risk)
 
 ```http
@@ -936,7 +953,7 @@ with a project attached, so every time path links one:
   (`/app/projects/season`) opens in its last three days.
 - `log_project_talk` (`projectName`/`projectId`, `who`, optional `learned`, optional `perWeek` 0 to 10; low risk) logs an outside conversation for a project; `perWeek` sets the weekly goal and only when the person asks
 - `set_project_timeline` (`projectName`/`projectId`, `stages`: up to 8 of `{ name, start, end }` as YYYY-MM-DD, both days included; low risk) sets the bars on Projects → Timeline. It replaces the whole list, so read the project's `timeline` from `GET /api/assistant/projects` first; `[]` clears it.
-- `set_project_work` (`projectName`/`projectId`, `work` true/false; low risk)
+- `set_project_work` (`projectName`/`projectId`, `area` work / home / dash / personal, or the older `work` true/false; low risk) says which area its tasks belong to. One task is moved with `update_task` and `area`.
 - `set_job_switch` (`to`, `lastDay`, `startDay` as YYYY-MM-DD, optional `from`, or `clear: true`; low risk; only from what the person said) dates a change of jobs. Nothing moves until `startDay`; from then the Work page, the employer cue for work tasks and "Work" on a block mean the new job. The latest wins; `clear` works only before `startDay`.
 - `save_place` (`name`; for a new place `address` (looked up server-side) or `latitude`+`longitude`; optional `notes` (hours, mass times, schedules), `watch` (iPhone watches it, 18 max, default false for new), `radius` 100–400, `startsLabel`; same name updates, and an update never moves the pin unless you pass latitude+longitude (a changed address is stored as text only); low risk)
 - `log_meal` (`text`; optional `date` + `time`, default now, up to 14 days back; `meal` breakfast / lunch / dinner / snack; `protein`, `vegOrFruit`, `ateOut`, read from the words when left out; `id` + `time` changes a meal already logged; never calories; undoable from Today; low risk)
@@ -1010,7 +1027,9 @@ and confirm. Nothing is linked without an explicit `calendarEventId` /
 GET /api/assistant/time-entries?date=2026-12-08
 ```
 (date defaults to today, server-local.) Every entry that overlaps the day:
-`{ id, label, category, startedAt, endedAt, running, notes, calendarEventId, fromPhone }`.
+`{ id, label, category, startedAt, endedAt, running, notes, calendarEventId, startedBy, fromPhone }`.
+`startedBy` says what began a timer that no tap in the app began: `"arrival"`
+(reaching a saved place) or `"phone_button"` (widget, lock screen, Siri), else null.
 `fromPhone: true` marks entries the iPhone app logged by itself from its motion
 record (drives; note "(est.) from iPhone"). **Read this before logging a
 commute, a dog walk or a timer stop from a message**: if the phone already

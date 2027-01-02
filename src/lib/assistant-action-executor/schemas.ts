@@ -4,6 +4,7 @@
 import "server-only";
 import { PICK_TITLE_MAX, PICK_TOPIC_KEYS } from "@/lib/better-picks";
 import { z } from "zod";
+import { TASK_AREAS } from "@/lib/task-areas";
 
 /** "YYYY-MM-DD" local day; null or "" clears it. */
 const TaskDay = z
@@ -37,6 +38,7 @@ export const UpdateTaskInput = z.object({
     .min(1, "taskId cannot be empty"),
   title: z.string().min(1, "title cannot be empty").max(200, "title must be 200 characters or fewer").optional(),
   bucket: z.enum(["today", "next", "later", "someday"]).optional(),
+  area: z.enum(TASK_AREAS).nullable().optional(),
   projectName: z.string().optional(),
   startOn: TaskDay,
   dueOn: TaskDay,
@@ -601,8 +603,9 @@ export const SetProjectTimelineInput = z.object({
 export const SetProjectWorkInput = z.object({
   projectName: z.string().min(1).max(200).optional(),
   projectId: z.string().min(1).max(64).optional(),
-  work: z.boolean(),
-});
+  work: z.boolean().optional(),
+  area: z.enum(TASK_AREAS).optional(),
+}).refine((input) => input.area !== undefined || input.work !== undefined, { message: "Give area or work." });
 
 export const CreateRolodexPersonInput = z.object({
   displayName: z.string().min(1).max(200),

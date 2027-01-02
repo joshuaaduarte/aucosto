@@ -6,6 +6,7 @@ import { createDoItem, updateDoItem, getDoItemSummary } from "@/lib/services/do"
 import { mergeDates, type TaskDatesPatch } from "@/lib/services/do/dates";
 import { previewTaskSink, runTaskSink } from "@/lib/services/do/tidy";
 import { NO_DATES, dayLabel, dueLabel, effectiveLane, repeatLabel, todayKeyNow, type TaskDates } from "@/lib/do-dates";
+import { AREA_LABEL } from "@/lib/task-areas";
 import { laneWord, tidyHeadline, type TidyLane } from "@/lib/do-tidy";
 import { CompleteTaskInput, CreateTaskInput, TidyTasksInput, UpdateTaskInput } from "./schemas";
 import { err, err2, idNotFound, resolveProjectByName, zodErr } from "./shared";
@@ -121,7 +122,7 @@ export async function previewUpdateTask(
   if (!parsed.success) {
     return zodErr(parsed.error);
   }
-  const { taskId, title, bucket, projectName } = parsed.data;
+  const { taskId, title, bucket, area, projectName } = parsed.data;
   const task = await getDoItemSummary(userId, taskId);
   const datesPatch = datesPatchFrom(parsed.data);
   if (!task) {
@@ -169,6 +170,8 @@ export async function previewUpdateTask(
   if (bucket !== undefined) normalizedInput.lane = bucket;
   if (projectId !== undefined) normalizedInput.projectId = projectId;
 
+  if (area !== undefined && area !== (task.bucket ?? null)) normalizedInput.area = area;
+
   const currentDates: TaskDates = { startOn: task.startOn, dueOn: task.dueOn, repeat: task.repeat };
   let nextDates: TaskDates;
   try {
@@ -186,6 +189,7 @@ export async function previewUpdateTask(
   }
   if (title !== undefined && title !== task.title) changes.push(`title → "${title}"`);
   if (bucket !== undefined && bucket !== task.lane) changes.push(`lane → [${bucket}]`);
+  if ("area" in normalizedInput) changes.push(`area → ${area ? AREA_LABEL[area] : "automatic"}`);
   if (projectId !== undefined) {
     if (projectId === task.projectId) {
       // Already on this project — not a change.
@@ -199,7 +203,7 @@ export async function previewUpdateTask(
   }
   if (changes.length === 0) {
     return err(
-      "No changes specified — pass at least one of: title, bucket, projectName, startOn, dueOn, repeat",
+      "No changes specified — pass at least one of: title, bucket, area, projectName, startOn, dueOn, repeat",
     );
   }
 
@@ -257,6 +261,7 @@ export async function executeUpdateTask(
   if (n.title !== undefined && n.title !== null) patch.title = String(n.title);
   if (n.lane !== undefined && n.lane !== null)
     patch.lane = n.lane as "today" | "next" | "later" | "someday";
+  if ("area" in n) patch.bucket = n.area ? String(n.area) : null;
   if ("projectId" in n) patch.projectId = n.projectId ? String(n.projectId) : null;
   for (const key of ["startOn", "dueOn", "repeat"] as const) {
     if (key in n) patch[key] = (n[key] as string | null) ?? null;
