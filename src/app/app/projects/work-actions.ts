@@ -2,18 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { setProjectWork } from "@/lib/services/work-hours";
+import { TASK_AREAS } from "@/lib/task-areas";
+import { setProjectArea } from "@/lib/services/work-hours";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 
-const Input = z.object({ projectId: z.string().min(1).max(64), work: z.boolean() });
+const Input = z.object({ projectId: z.string().min(1).max(64), area: z.enum(TASK_AREAS) });
 
-/** Mark a project as work (its tasks wait for working hours) or not. */
-export async function setProjectWorkAction(input: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+/** Put a project in an area (work tasks wait for working hours). */
+export async function setProjectAreaAction(input: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   const parsed = Input.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That didn't look right." };
   try {
     const userId = await resolveActiveUserId();
-    await setProjectWork(userId, parsed.data.projectId, parsed.data.work);
+    await setProjectArea(userId, parsed.data.projectId, parsed.data.area);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Could not save that." };
   }

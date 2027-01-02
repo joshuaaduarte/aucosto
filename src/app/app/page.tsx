@@ -64,7 +64,11 @@ import { TodayPlanCard, type HubPlanBlock } from "./_components/today-plan-card"
 import { toFitTasksView } from "./_components/fit-tasks-view";
 import { listBlockWork } from "@/lib/services/time-calendar";
 import { getTaskFitPlan } from "@/lib/services/task-fit";
-import { listSuggestedTasksForNow, loadWorkTaskTest, okToSuggest } from "@/lib/services/work-hours";
+import { loadRightNow } from "@/lib/right-now";
+import { RightNowList } from "./_components/right-now-list";
+import { toRightNowRows } from "./_components/right-now-rows";
+import { Card } from "@/components/ui";
+import { loadWorkTaskTest, okToSuggest } from "@/lib/services/work-hours";
 import { getLiveDay } from "@/lib/services/live-day";
 import { getActivityJoinSuggestions } from "@/lib/services/activity-names";
 import { SameActivityCard } from "./_components/same-activity-card";
@@ -257,7 +261,7 @@ export default async function HubPage() {
     accounts,
     thisMonthTx,
     lastMonthTx,
-    suggestedTasks,
+    rightNow,
     suggestedHabits,
     allHabits,
     projects,
@@ -323,8 +327,8 @@ export default async function HubPage() {
     accountsRead,
     forFinance((id) => listTransactions(id, { since: startOfMonth(), limit: 1000 }), []),
     forFinance((id) => listTransactions(id, { since: startOfPreviousMonth(), limit: 1000 }), []),
-    // Outside working hours, no work tasks unless due today or overdue.
-    forViewer((id) => listSuggestedTasksForNow(id, { limit: 3 }), []),
+    // The tasks that fit this moment (src/lib/task-moment.ts). Never throws.
+    sinkDone.then(() => forViewer((id) => loadRightNow(id, now), null)),
     forViewer((id) => listSuggestedHabits(id, { limit: 3 }), []),
     habitsRead,
     forViewer((id) => listProjects(id), []),
@@ -462,6 +466,7 @@ export default async function HubPage() {
     reviewState?.kind === "priorities" ? priorityOutcomes(reviewState.review, allTasks) : [];
   const reviewShip = reviewState?.kind === "priorities" ? shipOutcome(reviewState.review, shippedWeeks) : null;
   const todayStart = startOfToday();
+  const suggestedTasks = rightNow?.picks.map((pick) => pick.item) ?? [];
 
   // Sleep is always surfaced (like the running-timer bar) — never gated behind
   // a time-of-day window. We track the current night's "sleep cycle": the
@@ -766,6 +771,15 @@ export default async function HubPage() {
   // Logging last night is an ask, not something happening now: it joins the
   // "For you" list instead of leading the page.
   const sleepInForYou = Boolean(userId) && sleepBackfillShowing && nowCards.includes("sleep");
+  const rightNowList =
+    rightNow && rightNow.picks.length > 0 ? (
+      <RightNowList
+        rows={toRightNowRows(rightNow.picks)}
+        line={rightNow.line}
+        waiting={rightNow.waiting}
+        why={<Why id="right-now" />}
+      />
+    ) : null;
   const nowSlot = nowCards.map((card) =>
     card === "sleep" ? (
       sleepInForYou ? null : sleepCard
@@ -774,8 +788,18 @@ export default async function HubPage() {
     ) : card === "reflect-today" ? (
       reflectToday
     ) : hubPlanBlocks.length > 0 || lowDay?.state.on ? null : (
-      // With a plan, the plan card below already says what is next.
-      <FocusModuleCard key="focus" focus={focus} />
+      // With a plan, the plan card below already says what is next, and the
+      // tasks for now are a row in "For you".
+      rightNowList && !runningEntry ? (
+        <Card as="section" key="right-now">
+          <h2 className="mb-1 text-[1rem] font-semibold tracking-tight" style={{ color: "var(--text)" }}>
+            Right now
+          </h2>
+          {rightNowList}
+        </Card>
+      ) : (
+        <FocusModuleCard key="focus" focus={focus} />
+      )
     ),
   );
 
@@ -793,6 +817,19 @@ export default async function HubPage() {
       detail: "Numbers that use it may be behind",
       needsAnswer: true,
       body: <StaleDataCard notices={staleNotices} />,
+    });
+  }
+  // Something to do in the time the plan leaves open.
+  const topPick = rightNow?.picks[0];
+  const rightNowLeads = nowCards.includes("focus") && hubPlanBlocks.length === 0;
+  if (topPick && rightNowList && !rightNowLeads && !runningEntry && !rightNow.busy && !lowDay?.state.on) {
+    forYou.push({
+      key: "right-now",
+      icon: "👉",
+      title: `Now: ${topPick.item.title}`,
+      detail: topPick.why,
+      needsAnswer: true,
+      body: rightNowList,
     });
   }
   const trip = leadTrip(trips, todayKey);

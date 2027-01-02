@@ -25,6 +25,8 @@ import {
   projectMarksFromEvents,
   type WorkTaskLike,
 } from "@/lib/work-tasks";
+import { makeAreaTest, projectAreasFromEvents, type TaskArea } from "@/lib/task-areas";
+import { cantWait } from "@/lib/task-moment";
 
 type TaskLike = WorkTaskLike & { dueOn?: string | null };
 
@@ -40,12 +42,36 @@ export async function listProjectWorkMarks(userId: string): Promise<Map<string, 
   }
 }
 
+/** Areas set by hand on a project, newest per project. Empty on failure. */
+export async function listProjectAreas(userId: string): Promise<Map<string, TaskArea>> {
+  requireCan(userId, "projects", "read");
+  try {
+    return projectAreasFromEvents(await listEventsOfTypeSince(userId, PROJECT_WORK_EVENT, new Date(0), { limit: 500 }));
+  } catch (error) {
+    console.error("[work-hours] listProjectAreas failed", error);
+    return new Map();
+  }
+}
+
+/** Put a project in an area. Work is suggested only in working hours. */
+export async function setProjectArea(userId: string, projectId: string, area: TaskArea): Promise<void> {
+  await saveProjectMark(userId, projectId, { work: area === "work", area });
+}
+
 /** Mark a project as work (suggested only in working hours) or not. */
 export async function setProjectWork(userId: string, projectId: string, work: boolean): Promise<void> {
+  await saveProjectMark(userId, projectId, work ? { work, area: "work" } : { work });
+}
+
+async function saveProjectMark(
+  userId: string,
+  projectId: string,
+  meta: { work: boolean; area?: TaskArea },
+): Promise<void> {
   requireCan(userId, "projects", "write");
   const projects = await listProjectPickerOptions(userId);
   if (!projects.some((project) => project.id === projectId)) throw new Error("Project not found.");
-  await recordEvent({ userId, tool: "projects", type: PROJECT_WORK_EVENT, refId: projectId, meta: { work } });
+  await recordEvent({ userId, tool: "projects", type: PROJECT_WORK_EVENT, refId: projectId, meta });
 }
 
 /**
@@ -70,21 +96,35 @@ export async function loadWorkTaskTest(userId: string): Promise<(task: WorkTaskL
   });
 }
 
+/** Which area is this task in (rules in src/lib/task-areas.ts)? Never throws. */
+export async function loadAreaTest(userId: string): Promise<(task: WorkTaskLike) => TaskArea> {
+  const [isWork, projects, projectAreas] = await Promise.all([
+    loadWorkTaskTest(userId),
+    listProjectPickerOptions(userId).catch(() => []),
+    listProjectAreas(userId),
+  ]);
+  return makeAreaTest({
+    isWork,
+    projectNames: new Map(projects.map((project) => [project.id, project.name])),
+    projectAreas,
+  });
+}
+
 /** Due on `day` or overdue: needs doing, so working hours don't apply. */
 export function isDueBy(task: TaskLike, day: Date): boolean {
   return Boolean(task.dueOn && task.dueOn <= localDayKey(day));
 }
 
-/** Outside working hours, can this task be offered? Work tasks only when due. */
+/** Outside working hours, can this task be offered? Work tasks only when due today or just past it. */
 export function okToSuggest(
   task: TaskLike,
   now: Date,
   isWork: (task: WorkTaskLike) => boolean,
 ): boolean {
-  return isWorkingHours(now) || !isWork(task) || isDueBy(task, now);
+  return isWorkingHours(now) || !isWork(task) || cantWait(task, now);
 }
 
-/** Outside working hours (or on a trip), drop work tasks that aren't due today or overdue. */
+/** Outside working hours (or on a trip), drop work tasks that aren't due today or up to three days late. */
 export async function dropAfterHoursWorkTasks<T extends TaskLike>(
   userId: string,
   tasks: T[],
@@ -95,7 +135,7 @@ export async function dropAfterHoursWorkTasks<T extends TaskLike>(
   const away = await isAway(userId, now);
   if (isWorkingHours(now) && !away) return tasks;
   const isWork = await loadWorkTaskTest(userId);
-  return tasks.filter((task) => !isWork(task) || isDueBy(task, now));
+  return tasks.filter((task) => !isWork(task) || cantWait(task, now));
 }
 
 /** The suggested next tasks, minus work tasks out of working hours. */

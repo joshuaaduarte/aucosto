@@ -41,6 +41,7 @@ import { BLOCK_MINUTES } from "@/lib/mini-me-focus";
 import { PLAN_BLOCK_CAP, WORK_BUFFER_MINUTES } from "@/lib/plan-load";
 import { CIRCLE_TARGET } from "@/lib/rolodex-circle";
 import { FIT_CHUNK_MINUTES, WORK_OVERRUN } from "@/lib/task-fit";
+import { RAIN_LIKELY, TOO_COLD, TOO_HOT } from "@/lib/task-moment";
 import { STEP_DEADLINE_DAYS, STEP_MINUTES } from "@/lib/project-steps";
 import { NOW_LIMIT } from "@/lib/projects";
 import { PRIORITY_LIMIT } from "@/lib/weekly-review";
@@ -296,6 +297,16 @@ const LIST = [
     sources: [S.biwer, S.breaks2025],
   },
   // ── Planning ─────────────────────────────────────────────────────────────
+  {
+    id: "right-now",
+    area: "Planning",
+    rule: "Suggest the tasks that fit where you are, the hour, the weather, your plan and the time left.",
+    basis: "yours",
+    found:
+      "You asked for this, and the lines in it are yours: job tasks stay in work hours, early mornings are for Dash, evenings lean toward home. Anything that can't be done now waits, and each pick says why it's there.",
+    limits: `No study sets the order. The points, the shop and calling hours, and the weather limits (${RAIN_LIKELY}% chance of rain, ${TOO_COLD}° to ${TOO_HOT}°) are our defaults.`,
+    sources: [],
+  },
   {
     id: "durations",
     area: "Planning",

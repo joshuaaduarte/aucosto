@@ -1,11 +1,11 @@
 import { formatMinutes } from "@/lib/do";
-import { listSuggestedTasksForNow } from "@/lib/services/work-hours";
+import { loadRightNow } from "@/lib/right-now";
 import { resolveActiveUserId } from "@/lib/viewer-context";
 import { WidgetCard } from "./widget-card";
 
 export async function DoWidget() {
   const userId = await resolveActiveUserId();
-  const items = await listSuggestedTasksForNow(userId, { limit: 3 });
+  const items = (await loadRightNow(userId, new Date())).picks.map((pick) => pick.item);
   const next = items[0] ?? null;
 
   return (

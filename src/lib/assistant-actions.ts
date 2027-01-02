@@ -30,7 +30,7 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     risk: "medium",
     confirmationRequired: true,
     supported: true,
-    description: "Update task title, lane, project, or dates (startOn / dueOn as YYYY-MM-DD, repeat like \"every week\"; null clears)",
+    description: "Update task title, lane, area (work / home / dash / personal; null = worked out by rules), project, or dates (startOn / dueOn as YYYY-MM-DD, repeat like \"every week\"; null clears)",
   },
   tidy_tasks: {
     action: "tidy_tasks",
@@ -390,7 +390,7 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     confirmationRequired: false,
     supported: true,
     description:
-      "Mark a project as work (work: true) or not (work: false). Tasks in a work project are only suggested in working hours (weekdays 8 to 5:30) unless due today or overdue. Undo by setting it back.",
+      "Say which area a project's tasks belong to (area: work / home / dash / personal; work: true or false still works). Tasks in a work project are only suggested in working hours (weekdays 8 to 5:30) unless due today or overdue. Undo by setting it back.",
   },
   set_job_switch: {
     action: "set_job_switch",

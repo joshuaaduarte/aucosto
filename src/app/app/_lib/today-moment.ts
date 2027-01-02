@@ -47,6 +47,7 @@ export const FOR_YOU_SHOWN = 4;
 // as timely, so it waits in the fold unless there's room.
 const FITS: Record<string, readonly DayMoment[]> = {
   stale: ["morning", "day", "evening"],
+  "right-now": ["morning", "day", "evening"],
   trip: ["morning", "day", "evening"],
   move: ["morning", "day"],
   "new-job": ["morning", "day"],

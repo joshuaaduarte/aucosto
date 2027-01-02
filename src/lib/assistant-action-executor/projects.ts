@@ -14,7 +14,8 @@ import { getProjectLinks, setProjectLinks } from "@/lib/services/project-tools";
 import { logTalk, setTalkGoal } from "@/lib/services/project-talks";
 import { setProjectTimeline } from "@/lib/services/project-timeline";
 import { cleanStages, stageDates, stagesProblem, type TimelineStage } from "@/lib/project-timeline";
-import { setProjectWork } from "@/lib/services/work-hours";
+import { setProjectArea, setProjectWork } from "@/lib/services/work-hours";
+import { AREA_LABEL, isTaskArea } from "@/lib/task-areas";
 import { TOOL_KINDS, TOOL_LABELS, normalizeLinks, type ProjectLinksMeta } from "@/lib/project-tools";
 
 export async function previewUpdateProject(
@@ -649,15 +650,18 @@ export async function executeSetProjectTimeline(userId: string, n: Record<string
 export async function previewSetProjectWork(userId: string, raw: unknown): Promise<PreviewResult> {
   const parsed = SetProjectWorkInput.safeParse(raw);
   if (!parsed.success) return zodErr(parsed.error);
-  const { projectName, projectId, work } = parsed.data;
+  const { projectName, projectId, area } = parsed.data;
+  const work = area ? area === "work" : parsed.data.work === true;
   const ref = await resolveProjectRef(userId, { projectName, projectId });
   if (!ref.ok) return errAmbiguous(ref.error, ref.candidates);
   return {
     ok: true,
     previewText: work
       ? `Mark ${ref.project.name} as work: its tasks wait for working hours`
-      : `Mark ${ref.project.name} as not work`,
-    normalizedInput: { projectId: ref.project.id, projectName: ref.project.name, work },
+      : area
+        ? `Put ${ref.project.name} under ${AREA_LABEL[area]}`
+        : `Mark ${ref.project.name} as not work`,
+    normalizedInput: { projectId: ref.project.id, projectName: ref.project.name, work, ...(area ? { area } : {}) },
     warnings: [],
   };
 }
@@ -665,11 +669,15 @@ export async function previewSetProjectWork(userId: string, raw: unknown): Promi
 export async function executeSetProjectWork(userId: string, n: Record<string, unknown>): Promise<ExecuteResult> {
   const projectId = String(n.projectId);
   const work = n.work === true;
-  await setProjectWork(userId, projectId, work);
+  const area = isTaskArea(n.area) ? n.area : null;
+  if (area) await setProjectArea(userId, projectId, area);
+  else await setProjectWork(userId, projectId, work);
   return {
     ok: true,
     recordId: projectId,
     recordType: "ProjectWork",
-    summary: `${String(n.projectName ?? "Project")} marked ${work ? "as work" : "not work"}`,
+    summary: area
+      ? `${String(n.projectName ?? "Project")} is under ${AREA_LABEL[area]}`
+      : `${String(n.projectName ?? "Project")} marked ${work ? "as work" : "not work"}`,
   };
 }
