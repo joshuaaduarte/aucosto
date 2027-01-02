@@ -11,12 +11,12 @@
 // fires visibilitychange on resume). When the marker moves, router.refresh()
 // re-renders the server components in place (client state is kept). If the
 // person is typing or has a sheet open, the redraw waits until they're done.
-// Hidden tabs don't poll.
+// Hidden tabs don't poll, and neither does an unanswered pause (pause-check.ts).
 
 import { useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { hourTurned, isBusy, LIVE_POLL_MS, LIVE_RESUME_MIN_GAP_MS, nextLiveAction } from "@/lib/live-refresh";
-import { pauseOutcome } from "./pause-check";
+import { pauseHeld, pauseOutcome } from "./pause-check";
 import { TIMER_CHANGED_EVENT } from "./native-bridge-events";
 
 function personIsBusy(): boolean {
@@ -45,7 +45,7 @@ export function LiveRefresh() {
       drawnAt = Date.now();
       // Opening Instagram is on its way to its pause: a redraw now would cancel it.
       void pauseOutcome().then((outcome) => {
-        if (outcome !== "coming") startTransition(() => router.refresh());
+        if (outcome !== "coming" && !pauseHeld()) startTransition(() => router.refresh());
       });
       // A timer may have started or stopped: let the iPhone app redraw its
       // lock screen and widgets too (no-op on the web).
@@ -54,6 +54,11 @@ export function LiveRefresh() {
 
     const check = async () => {
       if (inflight || document.visibilityState !== "visible") return;
+      if (pauseHeld()) {
+        // Opened straight onto a pause: whatever comes after it has changed.
+        if (known.current === undefined) known.current = "before-pause";
+        return;
+      }
       inflight = true;
       lastCheck = Date.now();
       try {

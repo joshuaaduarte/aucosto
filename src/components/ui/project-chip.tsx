@@ -10,7 +10,7 @@
 //   - size: "sm" (0.75rem, meta lines, default) or "md" (0.8125rem).
 // Server-component safe.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { CSSProperties } from "react";
 import { categoryColor } from "@/lib/time-categories";
 

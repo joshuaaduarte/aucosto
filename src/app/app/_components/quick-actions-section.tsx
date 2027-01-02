@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { CalendarItem } from "@/generated/prisma/client";
 import type { DoItemSummary } from "@/lib/services/do";
 import type { HabitSummary } from "@/lib/services/habits";

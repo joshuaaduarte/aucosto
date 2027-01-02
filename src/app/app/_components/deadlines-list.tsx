@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { ProjectChip } from "@/components/ui";
 import type { DeadlinesView } from "@/lib/deadlines";
 

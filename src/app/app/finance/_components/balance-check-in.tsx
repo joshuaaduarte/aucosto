@@ -7,7 +7,7 @@
 //    split into what you put in and what the market did.
 // Blank rows are left as they are.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatUSDFromCents } from "@/lib/money";

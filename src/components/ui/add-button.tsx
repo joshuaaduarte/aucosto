@@ -6,7 +6,7 @@
 //     for pages whose form listens for the header button via a window event.
 // No "use client": it becomes a client component only where a client file imports it.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { ButtonHTMLAttributes } from "react";
 
 export const addButtonClass = "btn-ghost shrink-0";

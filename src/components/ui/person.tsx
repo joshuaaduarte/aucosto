@@ -13,7 +13,7 @@
 // use PersonAvatar size="md" + the name in their own layout.
 // Server-component safe.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { CSSProperties, ReactNode } from "react";
 import { categoryColor } from "@/lib/time-categories";
 import { personInitial } from "@/lib/home";

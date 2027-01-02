@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { TaskCheck, TaskRow } from "@/components/ui";
 import type { HubReviewState, PriorityOutcome, ShipOutcome } from "@/lib/weekly-review";
 import { ShipTick } from "./ship-tick";

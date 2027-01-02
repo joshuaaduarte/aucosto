@@ -2,7 +2,7 @@
 // with Aucosto's guess at what each one was. One tap logs the time. Owner
 // only. Rules: src/lib/day-stops.ts; loader: src/lib/day-recap.ts.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { redirect } from "next/navigation";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { loadDayRecap } from "@/lib/day-recap";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { FoldChevron, PageHeader, SegmentedButtons } from "@/components/ui";
 import { createPersonAction, type RolodexFormState } from "../actions";
 

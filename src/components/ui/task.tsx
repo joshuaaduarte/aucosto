@@ -36,7 +36,7 @@
 //
 // Server-component safe (no hooks); handlers are passed by client parents.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import { dayLabel, dueLabel, repeatLabel } from "@/lib/do-dates";
 import { TaskCheckSubmit } from "./task-check-submit";

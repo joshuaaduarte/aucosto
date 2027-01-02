@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getTellerConnectConfig } from "@/lib/teller";

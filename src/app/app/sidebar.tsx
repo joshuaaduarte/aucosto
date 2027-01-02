@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { usePathname } from "next/navigation";
 import { NAV_GROUPS, NavIcon, navActive, navSection, SETTINGS_PATHS, visibleTools, type NavTool } from "./_components/nav-model";
 import { ThemeToggle } from "@/components/theme-toggle";

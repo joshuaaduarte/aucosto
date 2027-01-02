@@ -4,7 +4,7 @@
 // and the switch that lets tomorrow plan itself.
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Card } from "@/components/ui";
 import { useSave } from "../_components/use-save";
 import { buildWeekAction, setAutoPlanAction, undoBuiltDaysAction } from "./actions";

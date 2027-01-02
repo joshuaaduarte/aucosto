@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { RolodexPersonSummary } from "@/lib/services/rolodex";
 import type { WorkWorkspaceSummary } from "@/lib/work";
 import { createTaskAction, linkPersonAction, linkProjectAction } from "../actions";

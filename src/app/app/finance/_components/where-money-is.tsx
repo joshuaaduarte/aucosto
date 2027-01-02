@@ -4,7 +4,7 @@
 // its balance is; long-term money sits apart and is never counted as ready.
 // Server component; the breakdowns open with <details>, no client JS.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { formatUSDFromCents } from "@/lib/money";
 import type { Freshness, MoneyMap, SpokenForPart } from "@/lib/finance-money-map";
 import { SectionLabel } from "@/components/ui";

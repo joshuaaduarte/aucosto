@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { dueLabel, taskKindLabel, type WorkTaskSummary } from "@/lib/work";
 import { toggleTaskDoneAction, updateTaskAction } from "../actions";
 import { DeleteWorkTaskButton } from "./delete-task-button";

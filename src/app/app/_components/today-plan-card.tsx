@@ -7,7 +7,7 @@
 // one-tap timer start. When there's no plan it becomes a single prompt rather
 // than another empty card.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { startPlannedBlockAction } from "../plan/actions";

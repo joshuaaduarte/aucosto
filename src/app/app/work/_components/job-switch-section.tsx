@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Card } from "@/components/ui";
 import { jobSwitchLine, type JobSwitch } from "@/lib/job-switch";
 import { clearJobSwitchAction, setJobSwitchAction } from "../actions";

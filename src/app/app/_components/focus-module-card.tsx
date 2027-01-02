@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { SparkIcon } from "./icons";
 import type { FocusModule, TopAction } from "./hub-types";
 

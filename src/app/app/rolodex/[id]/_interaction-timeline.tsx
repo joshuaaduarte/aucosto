@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { RolodexInteraction } from "@/lib/services/rolodex";
 import { addInteractionAction, updateFollowUpAction } from "../actions";
 import { removeAutoInteractionAction } from "../people-actions";

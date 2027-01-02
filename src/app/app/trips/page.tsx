@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Card, EmptyState, PageHeader, SectionLabel } from "@/components/ui";
 import { isTrueExpenseTransaction } from "@/lib/finance-types";
 import { formatUSDFromCents } from "@/lib/money";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { ReactNode } from "react";
 
 // "For you" on Today: the small asks of the day, one line each, in one card.

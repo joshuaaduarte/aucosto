@@ -4,7 +4,7 @@
 // it from a server component (pass it to a client card as children) so the
 // research list stays out of the browser bundle.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { BASIS_LABEL, adviceFor, type Advice, type AdviceId } from "@/lib/research";
 
 export function AdviceEvidence({ advice }: { advice: Advice }) {

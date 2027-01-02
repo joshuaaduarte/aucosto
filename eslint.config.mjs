@@ -19,6 +19,14 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    // Links in the app don't load pages ahead of a tap (src/components/app-link.tsx says why).
+    files: ["src/app/app/**", "src/components/**", "src/lib/**"],
+    ignores: ["src/components/app-link.tsx"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [{ name: "next/link", message: 'Use "@/components/app-link".' }] }],
+    },
+  },
   globalIgnores([
     ".next/**",
     "out/**",

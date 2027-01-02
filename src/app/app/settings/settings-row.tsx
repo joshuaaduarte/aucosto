@@ -6,7 +6,7 @@
 // opens the row a #anchor points at). No hooks, so client components (the
 // iPhone panel) can use these too.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Card, SectionLabel } from "@/components/ui";
 
 export function SettingsGroup({

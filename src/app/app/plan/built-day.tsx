@@ -5,7 +5,7 @@
 // Plan and, flattened, in Today's For you list.
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { BuiltDayView } from "@/lib/built-day-view";
 import { useSave } from "../_components/use-save";
 import { addBuiltDayAction, undoBuiltDaysAction } from "./actions";

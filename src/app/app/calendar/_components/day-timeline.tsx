@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import type { LinkableTask } from "../../time/entry-editor";
 import { hiddenActualLabels, type DayTimelineModel } from "../_lib/timeline";
@@ -226,13 +226,6 @@ export function CalendarTimeline({
       el.removeEventListener("transitionend", settle);
     };
   }, [anchorDay]);
-
-  // Warm the adjacent days so a committed swipe lands with minimal blank.
-  useEffect(() => {
-    if (!isTouch) return;
-    router.prefetch(prevDayHref);
-    router.prefetch(nextDayHref);
-  }, [isTouch, prevDayHref, nextDayHref, router]);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!isTouch || animatingRef.current) return;

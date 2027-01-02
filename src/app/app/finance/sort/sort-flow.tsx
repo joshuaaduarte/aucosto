@@ -5,7 +5,7 @@
 // from that shop in the same tap and remembers the shop, so later entries
 // from quick add, the iPhone Shortcut and bank files arrive sorted.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useMemo, useState, useTransition } from "react";
 import { formatUSDFromCents } from "@/lib/money";
 import { financeCategoryLook } from "@/lib/quick-capture";

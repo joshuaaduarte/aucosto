@@ -2,7 +2,7 @@
 // on phones). Read-only: tap a day to open it on the timeline, where blocks
 // are edited. Linked calendars (iCal links and the iPhone's own) show too.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { listCalendarItems } from "@/lib/services/calendar";
 import { calendarFeedNames, FEED_SOURCE_TOOL } from "@/lib/services/calendar-feeds";
 import { resolveActiveUserId } from "@/lib/viewer-context";

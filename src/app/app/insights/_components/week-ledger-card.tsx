@@ -3,7 +3,7 @@
 // Rules: src/lib/week-ledger.ts. Streamed by its pages (it reads up to two
 // weeks of day strips), so it never holds the rest back.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { ledgerDuration } from "@/lib/day-ledger";
 import { categoryColor, categoryLabel } from "@/lib/time-categories";
 import { weekLedgerChange, weekLedgerHeadline, type WeekLedgerItem } from "@/lib/week-ledger";

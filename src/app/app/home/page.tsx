@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { householdMemberNames, listHouseholdMembers } from "@/lib/household";
 import { describeEventType } from "@/lib/event-types";
 import { homeDaysUntil, homeDueLabel, personShare } from "@/lib/home";

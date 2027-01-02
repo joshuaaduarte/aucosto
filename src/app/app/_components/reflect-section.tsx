@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { moodColor, moodEmoji } from "@/lib/reflect";
 
 // Hub reflection strip: last 7 days of mood as colored dots (tap → history)

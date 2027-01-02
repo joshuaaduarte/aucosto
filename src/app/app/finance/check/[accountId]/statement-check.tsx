@@ -7,7 +7,7 @@
 //   3. Type the statement's starting and ending balance. If it adds up,
 //      everything on it is locked as "matches the bank".
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useActionState, useMemo, useState, useTransition } from "react";
 import { checkStatementBalance } from "@/lib/finance-statement-match";
 import { parseCurrencyToCents } from "@/lib/finance-accounts";

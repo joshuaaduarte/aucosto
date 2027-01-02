@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { describeAway } from "@/lib/day-plan";
 
 // Shown when the owner comes back after a real gap.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { NOW_LIMIT, formatBudgetMinutes } from "@/lib/projects";
 import { saveSeasonAction, seasonCallAction } from "../season-actions";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { momentumDotColor } from "@/lib/projects";
 import type { NextStepView } from "@/lib/project-steps";
 import { NextStepControl } from "./next-step";

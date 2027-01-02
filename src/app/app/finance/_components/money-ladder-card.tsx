@@ -4,7 +4,7 @@
 // rungs under it, and a short form for what balances can't show (match, card
 // debt, HSA, Roth IRAs, 401(k) max). Rules in src/lib/finance-ladder.ts.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { SegmentedButtons } from "@/components/ui";

@@ -12,7 +12,7 @@
 // earns). Loader: src/lib/mini-me-data.ts. Tone: one fact and one way back
 // for each part of the day, never a lecture. Nothing opened is ever lost.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { redirect } from "next/navigation";
 import { preload } from "react-dom";
 import { after } from "next/server";
