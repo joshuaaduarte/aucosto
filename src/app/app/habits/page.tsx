@@ -14,6 +14,9 @@ import { TemplatePicker } from "./_components/template-picker";
 import { FocusPicker } from "./_components/focus-picker";
 import { Why } from "@/components/ui/why";
 import { HabitTrimCard, HabitTrimNotice } from "./_components/trim-card";
+import { DayWall } from "../_components/day-wall";
+import { YEAR_WEEKS, gridLine } from "@/lib/day-score";
+import { loadDayScore } from "@/lib/day-score-data";
 import { loadHabitTrim } from "@/lib/services/habits/trim";
 import { Card, FoldChevron, PageHeader, SectionLabel, sectionLabelClass, sectionLabelStyle } from "@/components/ui";
 
@@ -28,10 +31,11 @@ function currentTime() {
 
 export default async function HabitsPage() {
   const userId = await resolveActiveUserId();
-  const [habits, prefsReady, trim] = await Promise.all([
+  const [habits, prefsReady, trim, dayScore] = await Promise.all([
     listHabits(userId, { includeArchived: true }),
     habitPreferencesReady(userId),
     loadHabitTrim(userId),
+    loadDayScore(userId, currentTime(), YEAR_WEEKS),
   ]);
 
   const allActive = habits.filter((habit) => !habit.archivedAt);
@@ -224,6 +228,14 @@ export default async function HabitsPage() {
           </section>
         </>
       )}
+
+      {dayScore ? (
+        <section id="green-days" className="fade-in-delay-2 scroll-mt-20 space-y-3">
+          <SectionLabel>Your year in green days</SectionLabel>
+          <DayWall weeks={dayScore.grid.weeks} todayKey={dayScore.grid.todayKey} line={gridLine(dayScore.grid)} />
+          <Why id="green-day" />
+        </section>
+      ) : null}
 
       <HabitCreateForm />
 

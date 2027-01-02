@@ -41,7 +41,7 @@ function mockHabits(list: ReturnType<typeof habit>[], overrides: Record<string, 
 
 describe("archive_habit / merge_habits registry", () => {
   it("are medium risk, need confirmation, and are supported", () => {
-    for (const action of ["archive_habit", "merge_habits"]) {
+    for (const action of ["archive_habit", "update_habit", "merge_habits"]) {
       const def = ACTION_REGISTRY[action]!;
       expect(def.risk).toBe("medium");
       expect(def.confirmationRequired).toBe(true);
@@ -165,5 +165,20 @@ describe("merge_habits", () => {
     const result = await executeAction("u", "merge_habits", { fromHabitId: "h1", intoHabitId: "h2" });
     expect(result.ok).toBe(false);
     expect(m.mergeHabits).not.toHaveBeenCalled();
+  });
+});
+
+describe("update_habit", () => {
+  beforeEach(() => vi.resetModules());
+
+  it("changes only the name and target it was given", async () => {
+    const updateHabit = vi.fn(async (_u: string, id: string, input: { title?: string }) => habit(id, input.title ?? "10,000 steps"));
+    mockHabits([habit("h1", "10,000 steps", { targetCount: 10_000, goalUnit: "count" })], { updateHabit });
+    const { previewAction, executeAction } = await import("@/lib/assistant-action-executor");
+    const input = { habitName: "10,000 steps", title: "7,000 steps", target: 7000 };
+    expect((await previewAction("u", "update_habit", input)).previewText).toContain("target: 10000 to 7000");
+    expect(await executeAction("u", "update_habit", input)).toMatchObject({ ok: true, recordId: "h1" });
+    expect(updateHabit).toHaveBeenCalledWith("u", "h1", { title: "7,000 steps", targetCount: 7000 });
+    expect((await previewAction("u", "update_habit", { habitName: "10,000 steps" })).ok).toBe(false);
   });
 });

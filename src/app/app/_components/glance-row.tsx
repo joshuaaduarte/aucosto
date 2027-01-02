@@ -8,6 +8,8 @@ import { fmtMinutes, usualPhrase, type PhoneHeadline } from "@/lib/phone-nudges"
 import { categoryColor } from "@/lib/time-categories";
 import type { DailyDigestLine } from "../_lib/daily-digest";
 import { orderGlance, type DayMoment } from "../_lib/today-moment";
+import type { DayGrid } from "@/lib/day-score";
+import { GreenWeekTile } from "./green-day-card";
 import { StreakTile } from "./streak-line";
 import {
   statCellStyle,
@@ -171,6 +173,7 @@ export function GlanceRow({
   phone,
   health = null,
   moment,
+  green = null,
 }: {
   /** Time, habits and (when visible) money, from the daily digest. */
   lines: DailyDigestLine[];
@@ -180,6 +183,8 @@ export function GlanceRow({
   health?: HealthGlance | null;
   /** The part of the day: decides which tiles come first. */
   moment: DayMoment;
+  /** Green days: this tile takes the place of the show-up streak. */
+  green?: DayGrid | null;
 }) {
   const time = lines.find((line) => line.key === "time");
   const habits = lines.find((line) => line.key === "habits");
@@ -189,7 +194,8 @@ export function GlanceRow({
   const found: Array<{ key: string; node: ReactNode }> = [];
   if (time) found.push({ key: "time", node: <DigestTile line={time} /> });
   if (habits) found.push({ key: "habits", node: <DigestTile line={habits} /> });
-  if (streak) found.push({ key: "streak", node: <StreakTile view={streak} href="/app/insights/usage" /> });
+  if (green) found.push({ key: "streak", node: <GreenWeekTile grid={green} /> });
+  else if (streak) found.push({ key: "streak", node: <StreakTile view={streak} href="/app/insights/usage" /> });
   if (health) found.push({ key: "health", node: <HealthTile health={health} /> });
   if (showPhone && phone?.headline) {
     found.push({ key: "phone", node: <PhoneTile headline={phone.headline} summary={phone.summary} /> });

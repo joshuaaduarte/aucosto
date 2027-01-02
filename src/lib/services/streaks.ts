@@ -161,6 +161,27 @@ export async function getLowDay(userId: string, day: string, now: Date = new Dat
   }
 }
 
+/** Low days since `since` whose whole list was finished. Empty on failure. */
+export async function listFinishedLowDays(userId: string, since: Date): Promise<Set<string>> {
+  requireCan(userId, "streak", "read");
+  try {
+    const [setEvents, stepEvents] = await Promise.all([
+      listEventsOfTypeSince(userId, LOW_DAY_SET_EVENT, since, { limit: 500 }),
+      listEventsOfTypeSince(userId, LOW_DAY_STEP_EVENT, since, { limit: 2000 }),
+    ]);
+    const days = new Set(setEvents.flatMap((event) => (event.refId ? [event.refId] : [])));
+    return new Set(
+      [...days].filter((day) => {
+        const state = lowDayStateFor(day, setEvents, stepEvents);
+        return state.on && state.complete;
+      }),
+    );
+  } catch (error) {
+    console.error("listFinishedLowDays failed", error);
+    return new Set();
+  }
+}
+
 /** Switch a day to a low day, or back to a full day. */
 export async function setLowDay(userId: string, day: string, on: boolean): Promise<void> {
   requireCan(userId, "streak", "write");

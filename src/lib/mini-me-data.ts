@@ -11,6 +11,7 @@ import { SLEEP_MIN_MINUTES, STEPS_TARGET } from "@/lib/health-guide";
 import { foldTotalsDays, foldTotalsNights, readHealthTotalsMeta } from "@/lib/health-sync";
 import { isMovementEntry, localDayKey, mergeNights, nightMinutes } from "@/lib/health-trends";
 import { HEALTH_MEAL_LOGGED_EVENT, loadFoodLog } from "@/lib/meal-log";
+import { loadGreenDays } from "@/lib/day-score-data";
 import { streakDayKey } from "@/lib/app-streak";
 import {
   deriveMiniMe,
@@ -105,6 +106,7 @@ type EarnSources = {
   picksAuto: Array<{ refId: string | null; meta: unknown }>;
   care: CareSources;
   teethHabitId: string | null;
+  green: ReadonlySet<string>;
 };
 
 /** What fills the rooms: health totals, workouts, sleep and meals since the day counting starts from. */
@@ -177,7 +179,7 @@ function countDays(src: EarnSources, from: string, now: Date) {
     const ids = lockTaskIdsFromMeta(event.meta);
     if (event.refId && ids.length > 0 && !picks.has(event.refId)) picks.set(event.refId, ids);
   }
-  return { apps, clean, days: tallyDays({ blocks: clean.blocks, tasks: moments.tasks, habits: moments.habits, picks, care: careDays(src, now), from }) };
+  return { apps, clean, days: tallyDays({ blocks: clean.blocks, tasks: moments.tasks, habits: moments.habits, picks, care: careDays(src, now), green: src.green, from }) };
 }
 
 /** The event reads behind countDays (timers and phone use are read by the caller, who needs them anyway). */
@@ -203,16 +205,17 @@ export async function bankMiniWeeks(userId: string, now: Date = new Date()): Pro
   const today = streakDayKey(now);
   if (weeksToBank(banked, [], today).length === 0) return 0;
   const since = startOfDayKey(from);
-  const [entries, sessions, watch, [tasks, habits, picksSet, picksAuto], care, habitList] = await Promise.all([
+  const [entries, sessions, watch, [tasks, habits, picksSet, picksAuto], care, habitList, green] = await Promise.all([
     listEntriesBetween(userId, { from: since, to: now }),
     listPhoneSessionsSince(userId, since, now),
     getPhoneWatchSettings(userId),
     readDone(userId, since),
     readCare(userId, since, now),
     listHabits(userId),
+    loadGreenDays(userId, since, now),
   ]);
   const { days } = countDays(
-    { entries, sessions, watched: watchedAppNames(watch), tasks, habits, picksSet, picksAuto, care, teethHabitId: teethHabitOf(habitList)?.id ?? null },
+    { entries, sessions, watched: watchedAppNames(watch), tasks, habits, picksSet, picksAuto, care, teethHabitId: teethHabitOf(habitList)?.id ?? null, green },
     from,
     now,
   );
@@ -272,7 +275,7 @@ async function loadAll(ctx: MiniMeContext, now: Date): Promise<Loaded> {
   const from = liveFrom(weeks);
   const lookback = new Date(Math.min(todayStart.getTime(), phoneStart.getTime(), startOfDayKey(from).getTime()));
 
-  const [allSessions, watch, allEntries, purchases, done, glance, blocks, care, lastMeal, habits, waiting, lowDay, doneEvents, place, signals, fitPicks, opened, pick, mode, restDays, plan] =
+  const [allSessions, watch, allEntries, purchases, done, glance, blocks, care, lastMeal, habits, waiting, lowDay, doneEvents, place, signals, fitPicks, opened, pick, mode, restDays, plan, green] =
     await Promise.all([
       safe("phone", () => listPhoneSessionsSince(userId, lookback, now), []),
       safe("watch", () => getPhoneWatchSettings(userId), null),
@@ -297,6 +300,7 @@ async function loadAll(ctx: MiniMeContext, now: Date): Promise<Loaded> {
       safe("start", () => getMiniStartMode(userId), "fresh" as const),
       safe("rest days", () => listRestDays(userId, startOfDayKey(FRESH_START_DAY)), new Set<string>()),
       safe("plan", () => loadPlanNow(userId, now), null),
+      safe("green days", () => loadGreenDays(userId, startOfDayKey(from), now), new Set<string>()),
     ]);
   const mealsToday = care.meals.filter((meal) => meal.at >= todayStart);
 
@@ -333,7 +337,7 @@ async function loadAll(ctx: MiniMeContext, now: Date): Promise<Loaded> {
 
   const [tasks, habitRows, picksSet, picksAuto] = doneEvents;
   const counted = countDays(
-    { entries: allEntries, sessions: allSessions, watched: watchedNames, tasks, habits: habitRows, picksSet, picksAuto, care, teethHabitId: teethHabit?.id ?? null },
+    { entries: allEntries, sessions: allSessions, watched: watchedNames, tasks, habits: habitRows, picksSet, picksAuto, care, teethHabitId: teethHabit?.id ?? null, green },
     from,
     now,
   );

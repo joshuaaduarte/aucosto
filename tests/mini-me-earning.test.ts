@@ -306,4 +306,11 @@ describe("coming back", () => {
   it("never beats showing up", () => {
     expect(PARTS.comeback).toBeLessThan(COMEBACK_AFTER_DAYS * partsForDay(day("2026-12-26", { blocks: 1 })));
   });
+
+  it("pays a little for a green day, and keeps it through a saved week", () => {
+    const [day] = tallyDays({ blocks: [], tasks: [], habits: [], picks: new Map(), green: ["2026-12-29"], from: "2026-12-25" });
+    expect(partsForDay(day!)).toBe(PARTS.green);
+    const [week] = bankedWeeks([{ refId: "2026-12-21", meta: { days: [day] } }]);
+    expect(week!.days[0]!.green).toBe(true);
+  });
 });
