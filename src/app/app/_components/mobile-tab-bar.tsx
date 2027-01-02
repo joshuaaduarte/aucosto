@@ -9,7 +9,7 @@
 // --mobile-tabbar-height (globals.css) so the running-timer bar and FABs
 // stack above it.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { usePathname } from "next/navigation";
 import { Fragment, useRef, useState, useSyncExternalStore } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { ReactNode } from "react";
 import type { StreakView } from "@/lib/app-streak";
 import type { PhoneDaySummary } from "@/lib/app-usage";

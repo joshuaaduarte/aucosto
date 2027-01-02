@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Card, PageHeader, SectionLabel, Segmented } from "@/components/ui";
 import {
   defaultSlotsForDay,

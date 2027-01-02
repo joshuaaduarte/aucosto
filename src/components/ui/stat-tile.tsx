@@ -10,7 +10,7 @@
 // `columns` is the count on wider screens; phones show two per row. Server-
 // component safe.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { ReactNode } from "react";
 import {
   statCellStyle,

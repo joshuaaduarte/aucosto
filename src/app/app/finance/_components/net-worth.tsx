@@ -2,7 +2,7 @@
 // per-account contribution + growth settings). Server components; the
 // settings forms are client components from tracking-forms.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { formatUSDFromCents } from "@/lib/money";
 import { formatAccountKind } from "@/lib/finance-accounts";
 import { isLiabilityKind } from "@/lib/finance-statement-match";

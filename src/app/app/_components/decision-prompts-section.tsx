@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { HubPrompt } from "../_lib/hub-prompts";
 import { toneAccent } from "./hub-types";
 import { ArrowRight } from "./icons";

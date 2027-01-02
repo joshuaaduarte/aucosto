@@ -5,7 +5,7 @@
 // while today is unrated after 6pm; the full reflection form stays one tap
 // away for notes.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { MOOD_SCALE } from "@/lib/reflect";

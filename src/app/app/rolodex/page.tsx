@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { getViewerContext, resolveActiveUserId } from "@/lib/viewer-context";
 import { PhoneContactsOffer } from "./phone-contacts-offer";
 import {

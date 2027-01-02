@@ -2,7 +2,7 @@
 
 // "Tomorrow planned itself": what the evening switch added, with its Undo.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useSave } from "../_components/use-save";
 import { undoBuiltDaysAction } from "./actions";
 

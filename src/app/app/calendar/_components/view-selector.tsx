@@ -8,7 +8,7 @@
 // to the saved preference on mount.
 
 import { useEffect, useRef } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import {
   segmentedItemClass,

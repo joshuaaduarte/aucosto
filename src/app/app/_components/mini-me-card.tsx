@@ -4,7 +4,7 @@
 // once you point at a link to his page (warm-mini-josh.tsx).
 
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { firstArt, MOOD_BACKDROP, moodPicture } from "@/lib/mini-me-look";
 import type { MiniMeFull } from "@/lib/mini-me-data";
 import { PARTS, hoursLabel } from "@/lib/mini-me-earning";

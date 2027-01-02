@@ -5,7 +5,7 @@
 // Renders nothing in a browser or on an app build without places.
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { PlacesState } from "@/lib/native/bridge";
 import { phoneSetupState, placesLine } from "@/lib/phone-setup";
 import { PHONE_SETUP_EVENT, announceSetupChange, askPlaces, readPlaces } from "./phone-actions";

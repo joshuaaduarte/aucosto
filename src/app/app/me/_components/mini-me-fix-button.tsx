@@ -3,7 +3,7 @@
 // One way back: a link, or a one-tap action (log a meal, brushed, start a
 // walk). After an action the page refreshes so Mini Josh perks up at once.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { VitalFix } from "@/lib/mini-me";

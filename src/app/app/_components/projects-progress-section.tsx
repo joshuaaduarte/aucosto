@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { SectionLabel } from "@/components/ui";
 import { Why } from "@/components/ui/why";
 import { progressLine } from "@/lib/project-steps";

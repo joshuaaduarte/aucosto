@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { toneAccent, type ConnectionItem } from "./hub-types";
 import { ArrowRight } from "./icons";
 

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { DailyInsight } from "@/lib/insights";
 
 // One rotating data-backed observation between the focus hero and the stat

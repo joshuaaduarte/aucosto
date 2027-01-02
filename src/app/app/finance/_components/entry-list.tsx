@@ -18,7 +18,7 @@ import {
 import { UndoToast, type UndoToastState } from "./undo-toast";
 import { CategoryBadge } from "./recent-entries";
 import { financeCategoryLook } from "@/lib/quick-capture";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { SectionLabel } from "@/components/ui";
 
 export type EntryView = {

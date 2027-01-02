@@ -16,7 +16,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { isPausePath } from "@/lib/pause-handoff";
-import { pauseOutcome } from "./pause-check";
+import { pauseHeld, pauseOutcome } from "./pause-check";
 import { TIMER_CHANGED_EVENT } from "./native-bridge-events";
 
 type NativeWindow = Window & { Capacitor?: { isNativePlatform?: () => boolean } };
@@ -78,7 +78,7 @@ export function NativeBridge() {
           console.warn("[native] motion", error);
           return null;
         });
-        if ((newTrips ?? 0) > 0) router.refresh();
+        if ((newTrips ?? 0) > 0 && !pauseHeld()) router.refresh();
         if (!(await ensureLinked())) return;
         const bridge = getBridge();
         if (!bridge) return;
@@ -89,10 +89,10 @@ export function NativeBridge() {
           console.warn("[native] reminders", error);
           return null;
         });
-        if (tasks) router.refresh();
+        if (tasks && !pauseHeld()) router.refresh();
         const outcome = await syncPhoneCalendars();
         const read = outcome?.read;
-        if (read && read.created + read.updated + read.removed > 0) router.refresh();
+        if (read && read.created + read.updated + read.removed > 0 && !pauseHeld()) router.refresh();
       } catch (error) {
         console.warn("[native] bridge", error);
       } finally {

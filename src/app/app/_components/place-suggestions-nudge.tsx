@@ -7,7 +7,7 @@
 // renaming and removing stay on the Places page.
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { suggestionDetail } from "@/lib/place-suggestions";
 import {

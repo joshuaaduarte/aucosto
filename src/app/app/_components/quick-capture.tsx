@@ -13,7 +13,7 @@
 // Logging money uses a built-in number pad on phones so the system keyboard
 // never covers the form; on desktop the amount field takes typed digits.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { PersonAvatar, TaskCheck } from "@/components/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { filterMerchants, parseAmountInput, type MerchantSuggestion } from "@/lib/finance-entries";

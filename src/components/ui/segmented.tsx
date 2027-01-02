@@ -8,7 +8,7 @@
 // For in-page state (no navigation) use SegmentedButtons from
 // "./segmented-client". Both share the look in ./segmented-styles.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import {
   segmentedItemClass,
   segmentedItemStyle,

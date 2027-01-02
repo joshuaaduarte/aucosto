@@ -5,7 +5,7 @@
 // check-in on the Overview tab. Each row goes straight to the job; card bills
 // can be marked paid right here.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useState, useTransition } from "react";
 import { formatUSDFromCents } from "@/lib/money";
 import { answerPurchaseSuggestion, logAllPurchaseSuggestions, markCardBillPaid } from "../actions";

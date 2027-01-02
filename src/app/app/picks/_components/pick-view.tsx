@@ -3,7 +3,7 @@
 // The player. It covers itself the moment the video ends, so YouTube's own
 // "watch next" tiles never get a turn, and the way on is to stop.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useEffect, useRef, useState } from "react";
 import type { PickKind } from "@/lib/better-picks";
 import { useSave } from "../../_components/use-save";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useState } from "react";
 import { Card, EmptyState, FoldChevron, SegmentedButtons } from "@/components/ui";
 import { PICK_TOPICS, pickDetail, type PickRow } from "@/lib/better-picks";

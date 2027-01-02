@@ -16,7 +16,7 @@
 //     therefore be named by `navSection` (nav-model.tsx).
 // Server-component safe.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { ReactNode } from "react";
 
 export type PageHeaderProps = {

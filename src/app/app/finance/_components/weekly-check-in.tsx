@@ -1,7 +1,7 @@
 // The weekly money date as a short guided list: each line is one thing to
 // do, with a link straight to where you do it. About 15 minutes together.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { formatUSDFromCents } from "@/lib/money";
 import { dueLabel, type MoneyDateSummary } from "@/lib/finance-planning";
 import { MoneyDateDoneButton } from "./planning-forms";

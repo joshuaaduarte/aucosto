@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { startOfMonth, startOfPreviousMonth } from "@/lib/money";
 import { listCalendarItems, listUpcomingCalendarItems } from "@/lib/services/calendar";
 import { restBlockCounts } from "@/lib/plan-load";

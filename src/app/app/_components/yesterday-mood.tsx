@@ -4,7 +4,7 @@
 // used to open the full reflection form, and nobody ever got as far as
 // picking a face there. Saving refreshes the hub, which drops the row.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useState, useTransition } from "react";
 import { MOOD_SCALE } from "@/lib/reflect";
 import { quickMoodAction } from "../reflect/actions";

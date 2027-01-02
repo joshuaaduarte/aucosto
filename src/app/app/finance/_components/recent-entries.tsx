@@ -1,7 +1,7 @@
 // The last few entries on the Overview, each with its category icon and who
 // logged it, so you can see at a glance that today's purchases made it in.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { formatUSDFromCents } from "@/lib/money";
 import { financeCategoryLook } from "@/lib/quick-capture";
 import type { EntryView } from "./entry-list";

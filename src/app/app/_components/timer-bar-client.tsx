@@ -10,7 +10,7 @@
 // this bar is always on screen, it's the highest-value place to capture a
 // thought mid-task regardless of which page you're on.
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { formatDuration } from "@/lib/time";

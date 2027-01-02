@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import {
   dueLabel,
   WORK_PROJECT_STATUSES,

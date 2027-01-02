@@ -12,7 +12,7 @@ import { answerPauseAction, leftAppForPauseAction, startPutOffTaskAction } from 
 import type { PutOffTask } from "@/lib/phone-nudges";
 import { PASS_CHOICES, pauseTallyLine } from "@/lib/pause-screen";
 import type { PickOffer } from "@/lib/better-picks";
-import { pauseOutcome } from "../_components/pause-check";
+import { holdPause, pauseOutcome } from "../_components/pause-check";
 import { choosePickInsteadAction } from "../picks/actions";
 import { FaceRing } from "./pause-frame";
 import { PickOfferRow } from "./pick-offer";
@@ -59,6 +59,8 @@ export function PauseChoice({
   const [left, setLeft] = useState(waitSeconds);
   /** Set once the app stays shut: the closing screen's line. */
   const [closed, setClosed] = useState<string | null>(null);
+  /** "Open" was picked: this screen is out of date once he's back. */
+  const [passed, setPassed] = useState(false);
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<string | null>(null);
   const hiddenAt = useRef<number | null>(null);
@@ -67,6 +69,11 @@ export function PauseChoice({
   useEffect(() => {
     void leftAppForPauseAction(app);
   }, [app]);
+
+  useEffect(() => {
+    holdPause(!passed);
+    return () => holdPause(false);
+  }, [passed]);
 
   useEffect(() => {
     if (left <= 0) return;
@@ -124,7 +131,6 @@ export function PauseChoice({
 
   const skip = () =>
     run(async () => {
-      // Read before saving: the save refreshes the counts in the props.
       const tally = pauseTallyLine({ opened, turnedBack: turnedBack + 1 });
       const result = await answerPauseAction(app, "skip");
       if (!result.ok) return setNote(result.error);
@@ -135,6 +141,7 @@ export function PauseChoice({
     run(async () => {
       const result = await answerPauseAction(app, "open", options);
       if (!result.ok) return setNote(result.error);
+      setPassed(true);
       if (link) window.location.href = link;
       else setNote(options.minutes ? `OK. ${app} opens for ${options.minutes} minutes.` : `OK. ${app} opens now.`);
     });

@@ -5,7 +5,7 @@
 // book for the week ahead.
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { wallClockWindow } from "@/lib/wall-clock";
 import type { ProjectReviewRow } from "@/lib/weekly-review";

@@ -6,7 +6,7 @@
 // Desktop hides this entirely (the ViewSelector + nav arrows cover it).
 
 import { useEffect, useRef } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 
 function shiftIso(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00`);

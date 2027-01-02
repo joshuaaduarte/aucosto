@@ -17,6 +17,7 @@ import {
   isNativeApp,
   readAndSendAppleHealth,
 } from "./apple-health-read";
+import { pauseHeld } from "./pause-check";
 
 const MIN_INTERVAL_MS = 20 * 60 * 1000;
 const LOOKBACK_DAYS = 2;
@@ -41,7 +42,7 @@ export function NativeHealthSync() {
         });
         if (disabled) localStorage.setItem(HEALTH_DISABLED_KEY, "1");
         localStorage.setItem(HEALTH_LAST_SYNC_KEY, String(Date.now()));
-        if (changed) router.refresh();
+        if (changed && !pauseHeld()) router.refresh();
       } catch (error) {
         console.warn("[health] sync failed", error);
       } finally {

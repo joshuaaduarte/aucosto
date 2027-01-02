@@ -44,7 +44,8 @@ export async function answerPauseAction(
       chosen: parsed.data.choice === "open" && parsed.data.chosen === true,
       minutes: parsed.data.choice === "open" ? parsed.data.minutes : undefined,
     });
-    revalidatePath("/app");
+    // No revalidatePath: it would draw the whole pause again in this answer.
+    // Today picks the answer up through LiveRefresh.
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Couldn't save that." };

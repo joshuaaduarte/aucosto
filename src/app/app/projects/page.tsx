@@ -7,7 +7,7 @@ import {
   formatLastWorkedShort,
   lookAgainLabel,
 } from "@/lib/projects";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { weekStart } from "@/lib/life-budget";
 import { loadNextSteps } from "@/lib/project-steps-data";
 import { progressLine } from "@/lib/project-steps";

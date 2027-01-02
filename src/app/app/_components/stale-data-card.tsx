@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/app-link";
 import type { StaleNotice } from "@/lib/data-freshness";
 
 // "Data stopped arriving" — one quiet card, one line per source. It appears

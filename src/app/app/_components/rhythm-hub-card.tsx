@@ -20,7 +20,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { quickLogHabitAction } from "../habits/actions";
 import { formatRhythmDuration } from "@/lib/rhythms";
