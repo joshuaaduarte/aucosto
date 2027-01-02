@@ -175,6 +175,13 @@ export function freshStartLabel(now: Date): string | null {
   return null;
 }
 
+/** A copy of `date` moved by whole local days. */
+export function addDaysTo(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
 /** One scheduled slot (a due day, or a week for weekly habits), oldest first. */
 export type StreakSlot = "hit" | "miss" | "rest" | "open";
 

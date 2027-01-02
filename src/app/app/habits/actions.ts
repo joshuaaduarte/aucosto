@@ -354,6 +354,32 @@ export async function quickLogHabitAction(formData: FormData): Promise<{ loggedA
   return { loggedAt: loggedAt.toISOString() };
 }
 
+/** One tap on Today's green-day strip, for today or yesterday. Answers in the shape useSave wants. */
+export async function tickHabitAction(
+  id: string,
+  day: "today" | "yesterday" = "today",
+): Promise<{ ok: true; loggedAt: string } | { ok: false; error: string }> {
+  try {
+    if (day === "yesterday") {
+      const userId = await resolveActiveUserId();
+      const habit = (await listHabits(userId)).find((item) => item.id === id);
+      if (!habit) return { ok: false, error: "That habit isn't on your list any more." };
+      const loggedAt = new Date();
+      loggedAt.setDate(loggedAt.getDate() - 1);
+      loggedAt.setHours(12, 0, 0, 0);
+      await logHabitProgress(userId, id, { quantity: habit.targetCount, notes: null, mode: "full", loggedAt });
+      revalidateHabits();
+      return { ok: true, loggedAt: loggedAt.toISOString() };
+    }
+    const formData = new FormData();
+    formData.set("id", id);
+    const saved = await quickLogHabitAction(formData);
+    return saved ? { ok: true, loggedAt: saved.loggedAt } : { ok: false, error: "That habit isn't on your list any more." };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Could not save." };
+  }
+}
+
 /** Undo one tap from the card: only that log goes, earlier ones today stay. */
 export async function undoQuickLogHabitAction(input: { id: string; loggedAt: string }) {
   const userId = await resolveActiveUserId();

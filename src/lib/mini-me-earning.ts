@@ -41,7 +41,7 @@ export const MAX_BUILD_STEPS_A_DAY = 8;
 export const MAX_CARRY_STEPS = 3;
 export const GOOD_WEEK_DAYS = 5;
 
-export const PARTS = { block: 2, firstBlock: 3, task: 2, picked: 4, habit: 1, goodWeek: 40, comeback: 8 } as const;
+export const PARTS = { block: 2, firstBlock: 3, task: 2, picked: 4, habit: 1, goodWeek: 40, comeback: 8, green: 5 } as const;
 
 // ------------------------------------------------------------------ the room, step by step
 
@@ -156,6 +156,8 @@ export type DayTally = {
   habits: number;
   /** Good days for the rooms: which of these happened (src/lib/mini-me-rooms.ts). */
   care?: CareKey[];
+  /** The day turned green (src/lib/day-score.ts). */
+  green?: boolean;
 };
 
 const CARE_KEYS: CareKey[] = ROOM_LADDERS.map((l) => l.care);
@@ -188,6 +190,8 @@ export function tallyDays(input: {
   picks: Map<string, readonly string[]>;
   /** Days (YYYY-MM-DD) you moved, ate, slept well and brushed. */
   care?: Partial<Record<CareKey, Iterable<string>>>;
+  /** Green days (YYYY-MM-DD). */
+  green?: Iterable<string>;
   from: string;
 }): DayTally[] {
   const days = new Map<string, DayTally>();
@@ -218,6 +222,10 @@ export function tallyDays(input: {
       if (row) row.care = [...(row.care ?? []), key];
     }
   }
+  for (const day of new Set(input.green ?? [])) {
+    const row = at(day);
+    if (row) row.green = true;
+  }
   return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
 }
 
@@ -232,7 +240,8 @@ export function partsForDay(d: DayTally): number {
     (blocks > 0 ? PARTS.firstBlock : 0) +
     (d.tasks - d.picked) * PARTS.task +
     d.picked * PARTS.picked +
-    d.habits * PARTS.habit
+    d.habits * PARTS.habit +
+    (d.green ? PARTS.green : 0)
   );
 }
 
@@ -282,6 +291,7 @@ export function bankedWeeks(events: Array<{ refId: string | null; meta: unknown 
           picked: num(d.picked),
           habits: num(d.habits),
           ...(Array.isArray(d.care) ? { care: CARE_KEYS.filter((key) => (d.care as unknown[]).includes(key)) } : {}),
+          ...(d.green === true ? { green: true } : {}),
         })),
     );
   }

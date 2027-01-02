@@ -34,6 +34,7 @@ import { sumDurations } from "@/lib/time-summary";
 import { getViewerContext } from "@/lib/viewer-context";
 import { ConnectionsSection } from "./_components/connections-section";
 import { RestToday } from "./_components/streak-line";
+import { GreenDayCard } from "./_components/green-day-card";
 import { GlanceRow } from "./_components/glance-row";
 import { MiniMeCard } from "./_components/mini-me-card";
 import { quoteForLowDay, quoteWhenDrifting } from "@/lib/action-quotes";
@@ -117,6 +118,8 @@ import { headlineText } from "@/lib/phone-nudges";
 import { loadPhoneToday } from "./_components/phone-today-data";
 import { loadPhoneChangeRows } from "./_components/phone-changes-data";
 import { loadAgentAddedRows } from "./_components/agent-added-data";
+import { loadDayScore } from "@/lib/day-score-data";
+import { TODAY_WEEKS } from "@/lib/day-score";
 import { loadAppStreak } from "./_components/app-streak-data";
 import { loadGame } from "@/lib/game-data";
 import { GameLines } from "./_components/game-lines";
@@ -313,6 +316,7 @@ export default async function HubPage() {
     decisions,
     dayOffer,
     autoPlanned,
+    dayScore,
   ] = await Promise.all([
     forViewer((id) => getRunningEntry(id), null),
     forViewer((id) => listCompletedSince(id, startOfWeek()), []),
@@ -449,6 +453,8 @@ export default async function HubPage() {
     // late afternoon, today's in the morning, while the day has none.
     offerDay ? sinkDone.then(() => forOwner((id) => loadDayOffer(id, offerDay, now), null)) : Promise.resolve(null),
     forOwner((id) => loadAutoPlanned(id, now), null),
+    // Green days: today's checks and the wall of days. Never throws.
+    forOwner((id) => loadDayScore(id, now, TODAY_WEEKS), null),
   ]);
   const projectSeasonStatus = projectSeason ? seasonStatus(projectSeason, now) : null;
   const reviewState = userId && context?.role !== "partner" ? hubReviewState(now, savedReviews) : null;
@@ -1221,6 +1227,9 @@ export default async function HubPage() {
         }
       />
 
+      {/* How green the day is, in one line. Opens to the checks. */}
+      {dayScore ? <GreenDayCard key={todayKey} {...dayScore} why={<Why id="green-day" className="mt-2" />} /> : null}
+
       {returnState.isReturning ? (
         <ReturnCard
           awayDays={returnState.awayDays}
@@ -1278,7 +1287,9 @@ export default async function HubPage() {
       {/* The day in a few numbers: time, habits, this week, phone, money. */}
       <GlanceRow
         moment={moment}
-        lines={digest.lines}
+        // The strip at the top already has the habits.
+        lines={dayScore ? digest.lines.filter((line) => line.key !== "habits") : digest.lines}
+        green={dayScore?.grid ?? null}
         streak={appStreak}
         phone={phoneToday ? { headline: phoneToday.headline, summary: phoneToday.summary } : null}
         health={

@@ -155,6 +155,14 @@ export const ACTION_REGISTRY: Record<string, ActionDef> = {
     description:
       "Archive a habit (habitName or habitId); its history is kept and it stops showing. reopen: true brings an archived habit back. Undo from the hub",
   },
+  update_habit: {
+    action: "update_habit",
+    risk: "medium",
+    confirmationRequired: true,
+    supported: true,
+    description:
+      "Rename a habit or change how much counts as done (habitName or habitId, plus title and/or target). Its history is kept and read against the new target",
+  },
   merge_habits: {
     action: "merge_habits",
     risk: "medium",

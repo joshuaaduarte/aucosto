@@ -9,10 +9,12 @@ import {
   type HabitSummary,
   type HabitTaskSummary,
   compareHabitDisplayOrder,
+  habitDays,
   resolveHabitTaskLane,
   summarizeHabit,
 } from "./derive";
-import { listHabitPreferences } from "./preferences";
+import { loggedInTime } from "@/lib/day-score";
+import { HEALTH_NOTE, listHabitPreferences } from "./preferences";
 import { listRestDays } from "@/lib/services/streaks";
 import { impliedHealthMetric } from "@/lib/health-habits";
 import { memoPerRequest } from "@/lib/request-memo";
@@ -105,4 +107,36 @@ export async function listHabitEntriesBetween(
     select: { habitId: true, loggedAt: true },
     orderBy: { loggedAt: "asc" },
   });
+}
+
+/**
+ * Habits due and done per local day since `from` (rules: habitDays). Archived
+ * habits are included for the days they were live; "Later" ones are not. A
+ * check-in written down later than the next day doesn't count (loggedInTime),
+ * except Apple Health's, which arrive whenever the phone syncs.
+ */
+export async function listHabitDays(userId: string, from: Date, now: Date) {
+  requireCan(userId, "habit", "read");
+  const [habits, prefs] = await Promise.all([
+    prisma.habit.findMany({
+      where: { userId, OR: [{ archivedAt: null }, { archivedAt: { gte: from } }] },
+      include: {
+        entries: { where: { loggedAt: { gte: from } } },
+        timeEntries: { where: { endedAt: { not: null }, startedAt: { gte: from } } },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    listHabitPreferences(userId),
+  ]);
+  return habitDays(
+    habits
+      .filter((habit) => prefs.get(habit.id)?.focus !== "later")
+      .map((habit) => ({
+        ...habit,
+        entries: habit.entries.filter((entry) => entry.notes === HEALTH_NOTE || loggedInTime(entry.loggedAt, entry.createdAt)),
+        timeEntries: habit.timeEntries.filter((entry) => loggedInTime(entry.startedAt, entry.createdAt)),
+      })),
+    from,
+    now,
+  );
 }

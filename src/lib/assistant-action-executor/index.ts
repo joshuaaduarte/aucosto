@@ -20,6 +20,8 @@ import {
   previewCreateHabit,
   previewLogHabit,
   previewMergeHabits,
+  previewUpdateHabit,
+  executeUpdateHabit,
 } from "./habits";
 import {
   executeSuggestPurchase,
@@ -90,6 +92,7 @@ const PREVIEWS: Record<
   set_low_day: previewSetLowDay,
   create_habit: previewCreateHabit,
   archive_habit: previewArchiveHabit,
+  update_habit: previewUpdateHabit,
   merge_habits: previewMergeHabits,
   add_reflection: previewAddReflection,
   update_project: previewUpdateProject,
@@ -163,6 +166,7 @@ const EXECUTES: Record<
   set_low_day: executeSetLowDay,
   create_habit: executeCreateHabit,
   archive_habit: executeArchiveHabit,
+  update_habit: executeUpdateHabit,
   merge_habits: executeMergeHabits,
   add_reflection: executeAddReflection,
   update_project: executeUpdateProject,

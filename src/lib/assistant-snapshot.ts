@@ -26,6 +26,7 @@ import { getLockTasks } from "@/lib/services/app-lock";
 import { lockDayLine } from "@/lib/app-lock";
 import { headlineText } from "@/lib/phone-nudges";
 import { loadHealthDay, type HealthDayRead } from "@/lib/health-confirmations";
+import { loadDayScore } from "@/lib/day-score-data";
 import { loadGame } from "@/lib/game-data";
 import { getLowDay, listRestDays } from "@/lib/services/streaks";
 import { challengeLine, milestoneLine, winsLine } from "@/lib/game";
@@ -236,6 +237,13 @@ export type AssistantSnapshot = {
         challengeDoneToday: boolean | null;
         milestone: string | null;
       } | null;
+
+      /**
+       * Green days: the day's habits plus one sitting of 30+ minutes of
+       * Dash or a workout;
+       * green at 70% (4 of 5). `left` is what's still open today.
+       */
+      dayScore: { done: number; total: number; green: boolean; left: string[]; greenDaysThisWeek: number } | null;
 
       /**
        * Low-day mode: on = today is a deliberately tiny day (shower, coffee,
@@ -597,6 +605,18 @@ export async function buildAssistantSnapshot(
       milestone: game.milestones ? milestoneLine(game.milestones) : null,
     };
   });
+  const dayScore = await section("game.dayScore", null, async () => {
+    const view = await loadDayScore(userId, now, 1);
+    if (!view) return null;
+    const { done, total, level } = view.today;
+    return {
+      done,
+      total,
+      green: level >= 3,
+      left: view.checks.filter((check) => !check.done).map((check) => check.title),
+      greenDaysThisWeek: view.grid.greenThisWeek,
+    };
+  });
   const lowDayToday = await section("lowDay.today", null, async () => {
     const view = await getLowDay(userId, todayKey, now);
     return { on: view.state.on, stepsDone: [...view.state.done], complete: view.state.complete };
@@ -738,6 +758,7 @@ export async function buildAssistantSnapshot(
       phone: phoneToday,
       health: healthToday,
       game: gameToday,
+      dayScore,
       lowDay: lowDayToday,
     },
     yesterday: {
