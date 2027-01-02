@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useTransition } from "react";
 import {
-  DO_BUCKET_SUGGESTIONS,
   DO_LANE_LABELS,
   DO_LANES,
   DO_STATUSES,
@@ -11,7 +10,7 @@ import {
 } from "@/lib/do";
 import type { DoItemSummary } from "@/lib/services/do";
 import { MentionTextarea } from "@/components/mention-textarea";
-import { categoryColor } from "@/lib/time-categories";
+import { AREA_LABEL, type TaskArea } from "@/lib/task-areas";
 import { DueChip, ProjectChip, SectionLabel, TaskCheck, TaskMeta, TaskRow } from "@/components/ui";
 import {
   REPEAT_CHOICES,
@@ -34,6 +33,8 @@ import {
 } from "./actions";
 import { StartTimerButton } from "../_components/start-timer-button";
 import { NOT_SAVED, showToast } from "../_components/app-toast";
+import { AreaTag } from "../_components/right-now-list";
+import { AreaOptions } from "./area-options";
 import { ScheduleTaskModal } from "./schedule-modal";
 
 // Two-step delete (consistent with time entries / habits / projects):
@@ -212,8 +213,14 @@ export function DoItemCard({
   todayKey,
   learnedMinutes = null,
   startOpen = false,
+  area,
+  showArea = true,
 }: {
   item: DoItemSummary;
+  /** Which part of life it belongs to (src/lib/task-areas.ts). */
+  area: TaskArea;
+  /** Off when the page already shows one area. */
+  showArea?: boolean;
   projects: Array<{ id: string; name: string }>;
   /** Today's local day, from the server, so dates read the same on both sides. */
   todayKey: string;
@@ -267,6 +274,9 @@ export function DoItemCard({
     done && item.effectiveActualMinutes ? `took ${formatMinutes(item.effectiveActualMinutes)}` : null,
   ].filter((part): part is string => Boolean(part));
 
+  // A project called the same as its area (Dash) is named once.
+  const projectShown = showArea && item.projectName === AREA_LABEL[area] ? null : item.projectName;
+
   return (
     <>
       <li>
@@ -290,32 +300,21 @@ export function DoItemCard({
           titleExpanded={open}
           meta={
             <>
-              {item.bucket || item.projectName || meta.length ? (
-                <TaskMeta>
-                  {item.bucket ? (
-                    <>
-                      <span
-                        className="h-1.5 w-1.5 shrink-0 rounded-full"
-                        style={{ background: categoryColor(item.bucket) }}
-                        aria-hidden
-                      />
-                      <span className="shrink-0">{item.bucket}</span>
-                    </>
-                  ) : null}
-                  {item.projectName ? (
-                    <>
-                      {item.bucket ? <span aria-hidden>·</span> : null}
-                      <ProjectChip name={item.projectName} id={item.projectId} linked={false} />
-                    </>
-                  ) : null}
-                  {meta.length ? (
-                    <span className="min-w-0 break-words">
-                      {item.bucket || item.projectName ? "· " : ""}
-                      {meta.join(" · ")}
-                    </span>
-                  ) : null}
-                </TaskMeta>
-              ) : null}
+              <TaskMeta>
+                {showArea ? <AreaTag area={area} /> : null}
+                {projectShown ? (
+                  <>
+                    {showArea ? <span aria-hidden>·</span> : null}
+                    <ProjectChip name={projectShown} id={item.projectId} linked={false} />
+                  </>
+                ) : null}
+                {meta.length ? (
+                  <span className="min-w-0 break-words">
+                    {showArea || projectShown ? "· " : ""}
+                    {meta.join(" · ")}
+                  </span>
+                ) : null}
+              </TaskMeta>
               <DateChips item={item} todayKey={todayKey} />
             </>
           }
@@ -442,20 +441,16 @@ export function DoItemCard({
                     htmlFor={`bucket-${item.id}`}
                     style={{ color: "var(--text-muted)" }}
                   >
-                    Bucket
+                    Area
                   </label>
-                  <input
+                  <select
                     id={`bucket-${item.id}`}
                     name="bucket"
-                    list={`bucket-suggestions-${item.id}`}
                     defaultValue={item.bucket ?? ""}
                     className="field"
-                  />
-                  <datalist id={`bucket-suggestions-${item.id}`}>
-                    {DO_BUCKET_SUGGESTIONS.map((suggestion) => (
-                      <option key={suggestion} value={suggestion} />
-                    ))}
-                  </datalist>
+                  >
+                    <AreaOptions current={item.bucket} automatic={area} />
+                  </select>
                 </div>
                 <div className="space-y-1.5">
                   <label

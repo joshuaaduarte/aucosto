@@ -9,7 +9,8 @@ import {
   getDoItemSummary,
   listDoItems,
 } from "@/lib/services/do";
-import { listSuggestedTasksForNow, loadWorkTaskTest, okToSuggest } from "@/lib/services/work-hours";
+import { loadRightNow } from "@/lib/right-now";
+import { loadWorkTaskTest, okToSuggest } from "@/lib/services/work-hours";
 import { listHabits } from "@/lib/services/habits";
 import {
   getCalendarItemCategoryIds,
@@ -287,7 +288,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     recent,
     windowEntries,
     todayCalendarItems,
-    suggestedTasks,
+    rightNow,
     habitList,
     openTasks,
     runningDoSummary,
@@ -317,7 +318,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
     recentRead,
     listEntriesBetween(userId, { from: sevenDaysAgo, to: tomorrow }),
     listCalendarItems(userId, { from: todayStart, to: tomorrow }),
-    listSuggestedTasksForNow(userId, { limit: 4 }),
+    loadRightNow(userId, now, 4),
     listHabits(userId),
     listDoItems(userId, { includeDone: false }),
     runningRead.then((entry) => (entry?.doItem ? getDoItemSummary(userId, entry.doItem.id) : null)),
@@ -688,15 +689,15 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
       color: colorFor(habit.bucket ?? "habit"),
     }));
 
-  // Today's tasks: prefer the ones laned for today, fall back to suggestions.
-  // Out of working hours, work tasks wait unless they're due.
+  // What fits this moment first (src/lib/task-moment.ts), then the rest of
+  // Today. Out of working hours, work tasks wait unless they're due.
   const todayLaneTasks = openTasks.filter(
     (task) =>
       task.effectiveLane === "today" && task.status !== "waiting" && okToSuggest(task, now, isWorkTask),
   );
-  const taskChoices = (
-    todayLaneTasks.length > 0 ? todayLaneTasks : suggestedTasks
-  ).slice(0, 6);
+  const fitsNow = rightNow.picks.map((pick) => pick.item);
+  const fitsNowIds = new Set(fitsNow.map((task) => task.id));
+  const taskChoices = [...fitsNow, ...todayLaneTasks.filter((task) => !fitsNowIds.has(task.id))].slice(0, 6);
   const quickStartTasks = taskChoices.map((task) => ({
     id: task.id,
     title: task.title,

@@ -23,6 +23,7 @@ import { localDayKey } from "@/lib/do-dates";
 import { lockHeadline, lockHint } from "@/lib/app-lock";
 import { getAppLock, getPauseDay, listPhoneSessionsSince } from "@/lib/services/phone";
 import { listDoItems } from "@/lib/services/do";
+import { loadDoableTest } from "@/lib/right-now";
 import { loadWorkTaskTest } from "@/lib/services/work-hours";
 import { requireViewerContext } from "@/lib/viewer-context";
 import { LockScreen } from "./lock-screen";
@@ -52,12 +53,13 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
   // Past midnight is still last night: the count starts over at 4 AM.
   const todayStart = phoneDayStart(now);
 
-  const [lock, sessions, day, tasks, isWorkTask, lowDay, restDays, phonePlan, insights, picks] = await Promise.all([
+  const [lock, sessions, day, tasks, isWorkTask, doable, lowDay, restDays, phonePlan, insights, picks] = await Promise.all([
     getAppLock(userId, now, app),
     listPhoneSessionsSince(userId, new Date(todayStart.getTime() - 2 * 3_600_000), now),
     getPauseDay(userId, todayStart, app),
     listDoItems(userId).catch(() => []),
     loadWorkTaskTest(userId),
+    loadDoableTest(userId, now),
     getLowDay(userId, streakDayKey(now), now).catch(() => null),
     listRestDays(userId, todayStart),
     loadPhonePlan(userId, now),
@@ -106,8 +108,10 @@ export default async function PausePage({ searchParams }: { searchParams: Promis
       testId="pause-quote"
     />
   );
-  // Work tasks wait for working hours (rules in src/lib/work-tasks.ts).
-  const waitingTask = pickPutOffTask(tasks, localDayKey(now), now, { isWorkTask });
+  // Only a task that can be done here and now (src/lib/task-moment.ts). A used-up
+  // lock still offers one when nothing fits, since a task is the way to earn more.
+  const putOff = (from: typeof tasks) => pickPutOffTask(from, localDayKey(now), now, { isWorkTask });
+  const waitingTask = putOff(tasks.filter(doable)) ?? (lock.status === "spent" ? putOff(tasks) : null);
 
   if (lock.status !== "off" && lock.status !== "no_tasks") {
     // Used up: any task earns more, so offer the one that has waited longest.

@@ -14,7 +14,7 @@ import { ProjectDetailBody } from "../_components/health-panel";
 import { ProjectPlanSection } from "../_components/project-plan-section";
 import { ProjectToolsSection } from "../_components/project-tools-section";
 import { getProjectToolsView } from "@/lib/services/project-tools";
-import { listProjectWorkMarks, loadWorkTaskTest } from "@/lib/services/work-hours";
+import { listProjectAreas, loadAreaTest } from "@/lib/services/work-hours";
 import { loadNextSteps } from "@/lib/project-steps-data";
 import { listDecideBy } from "@/lib/services/decide-by";
 import { Why } from "@/components/ui/why";
@@ -23,7 +23,7 @@ import { listProjectTimelines } from "@/lib/services/project-timeline";
 import { ProjectTimelineCard } from "../_components/project-timeline";
 import { listProjectTalks } from "@/lib/services/project-talks";
 import { ProjectTalks } from "../_components/project-talks";
-import { WorkProjectToggle } from "../_components/work-project-toggle";
+import { ProjectAreaPicker } from "../_components/project-area-picker";
 
 export const dynamic = "force-dynamic";
 
@@ -47,13 +47,13 @@ export default async function ProjectDetailPage({
   const userId = await resolveActiveUserId();
   const now = new Date();
 
-  const [detail, areas, plan, tools, isWork, workMarks, talks, steps, decideBy, timelines] = await Promise.all([
+  const [detail, areas, plan, tools, areaOf, projectAreas, talks, steps, decideBy, timelines] = await Promise.all([
     getBoardProject(userId, id),
     listAreas(userId),
     getProjectPlan(userId, id).catch(() => null),
     getProjectToolsView(userId, id, now).catch(() => null),
-    loadWorkTaskTest(userId),
-    listProjectWorkMarks(userId),
+    loadAreaTest(userId),
+    listProjectAreas(userId),
     listProjectTalks(userId, now),
     loadNextSteps(userId, now, { projectId: id }),
     listDecideBy(userId),
@@ -166,10 +166,10 @@ export default async function ProjectDetailPage({
       )}
 
       <Card padding="sm" className="fade-in-delay-1">
-        <WorkProjectToggle
+        <ProjectAreaPicker
           projectId={project.id}
-          work={isWork({ id: "", projectId: project.id })}
-          guessed={!workMarks.has(project.id)}
+          area={areaOf({ id: "", projectId: project.id })}
+          guessed={!projectAreas.has(project.id)}
         />
       </Card>
 

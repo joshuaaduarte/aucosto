@@ -6,15 +6,6 @@ export const DO_STATUSES = [
   "waiting",
   "done",
 ] as const;
-export const DO_BUCKET_SUGGESTIONS = [
-  "work",
-  "business",
-  "wedding",
-  "personal",
-  "health",
-  "home",
-  "admin",
-] as const;
 
 export type DoLane = (typeof DO_LANES)[number];
 export type DoStatus = (typeof DO_STATUSES)[number];

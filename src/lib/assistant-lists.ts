@@ -11,7 +11,8 @@ import "server-only";
 import { z } from "zod";
 
 import { listDoItems, type DoItemSummary } from "@/lib/services/do";
-import { loadWorkTaskTest } from "@/lib/services/work-hours";
+import { loadRightNow } from "@/lib/right-now";
+import { loadAreaTest, loadWorkTaskTest } from "@/lib/services/work-hours";
 import { listHabits, type HabitSummary } from "@/lib/services/habits";
 import { listBoardProjects, type BoardProjectCard } from "@/lib/services/projects";
 import {
@@ -121,6 +122,8 @@ export interface AssistantTaskRow {
   effectiveLane: string;
   /** A job task: only suggest it in working hours unless due (src/lib/work-tasks.ts). */
   isWork?: boolean;
+  /** work | home | dash | personal (src/lib/task-areas.ts). */
+  area?: string;
 }
 
 export interface AssistantHabitRow {
@@ -250,16 +253,29 @@ export async function fetchAssistantTasks(
   userId: string,
   query: TasksQuery,
 ): Promise<{ items: AssistantTaskRow[]; count: number }> {
-  const [items, isWork] = await Promise.all([
+  const [items, isWork, areaOf] = await Promise.all([
     listDoItems(userId, {
       includeDone: query.includeDone,
       limit: query.limit,
     }),
     loadWorkTaskTest(userId),
+    loadAreaTest(userId),
   ]);
   return {
-    items: items.map((item) => ({ ...serializeTask(item), isWork: isWork(item) })),
+    items: items.map((item) => ({ ...serializeTask(item), isWork: isWork(item), area: areaOf(item) })),
     count: items.length,
+  };
+}
+
+/** What to do right now, by rules (src/lib/task-moment.ts). No coordinates. */
+export async function fetchAssistantRightNow(userId: string) {
+  const { picks, line, waiting, busy, windDown } = await loadRightNow(userId, new Date(), 5);
+  return {
+    moment: line || null,
+    waiting,
+    busy,
+    windDown,
+    picks: picks.map(({ item, area, why }) => ({ id: item.id, title: item.title, area, why, dueOn: item.dueOn, projectName: item.projectName })),
   };
 }
 
