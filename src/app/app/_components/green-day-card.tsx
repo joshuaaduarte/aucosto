@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useState, type ReactNode } from "react";
 import { Card, FoldChevron, StatTile, TaskCheck } from "@/components/ui";
 import { STREAK_GOAL_DAYS } from "@/lib/app-streak";
