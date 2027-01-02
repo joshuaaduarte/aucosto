@@ -338,6 +338,7 @@ describe("part 2: saved places", () => {
     now: at("08:18"),
     hasRunningTimer: false,
     leftSince: false,
+    sleptHere: false,
     linkedEventIds: new Set<string>(),
     placeDefault: { label: "Work", category: "work" },
   };
@@ -360,6 +361,7 @@ describe("part 2: saved places", () => {
     expect(pickArrivalStart({ ...base, events, place: "Home" })).toBeNull();
     expect(pickArrivalStart({ ...base, events, hasRunningTimer: true })).toBeNull();
     expect(pickArrivalStart({ ...base, events, leftSince: true })).toBeNull();
+    expect(pickArrivalStart({ ...base, events, sleptHere: true })).toBeNull();
     expect(pickArrivalStart({ ...base, events, now: at("12:00") })).toBeNull();
   });
 });

@@ -1027,7 +1027,9 @@ and confirm. Nothing is linked without an explicit `calendarEventId` /
 GET /api/assistant/time-entries?date=2026-12-08
 ```
 (date defaults to today, server-local.) Every entry that overlaps the day:
-`{ id, label, category, startedAt, endedAt, running, notes, calendarEventId, fromPhone }`.
+`{ id, label, category, startedAt, endedAt, running, notes, calendarEventId, startedBy, fromPhone }`.
+`startedBy` says what began a timer that no tap in the app began: `"arrival"`
+(reaching a saved place) or `"phone_button"` (widget, lock screen, Siri), else null.
 `fromPhone: true` marks entries the iPhone app logged by itself from its motion
 record (drives; note "(est.) from iPhone"). **Read this before logging a
 commute, a dog walk or a timer stop from a message**: if the phone already

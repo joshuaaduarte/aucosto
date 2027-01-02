@@ -44,6 +44,7 @@ async function startFromBlock(
       doItemId: block.sourceTool === "do" ? block.sourceRefId : null,
       habitId: block.sourceTool === "habit" ? block.sourceRefId : null,
       startedAt,
+      source: "phone_button",
     });
     entryId = entry.id;
   }
@@ -83,6 +84,7 @@ export async function runTimerAction(
       label: input.label.slice(0, 120),
       category: categoryForLabel(input.label, recent),
       startedAt: at,
+      source: "phone_button",
     });
     return { ok: true, message: `Started ${input.label}.` };
   }
